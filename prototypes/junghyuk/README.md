@@ -1,8 +1,10 @@
 # 대사 · 효과음 · 음악 구분 시제품 (`prototypes/junghyuk`)
 
-- 브랜치: `proto/sound`
+- 브랜치: `feat/#3-sound`
 - 작성·측정일: 2026-12-19
 - 목표: 오디오에서 **대사(`dialogue`) · 효과음(`sfx`) · 음악(`bgm`)** 구간을 `10`개 이상 JSON으로 뽑고, **맞은 개수/전체**와 **처리 시간**을 실측해 기록한다.
+- 함께 있는 것: 구간 JSON을 자막 JSON으로 바꾸는 연출 매퍼(`agent_style_mapper.py`, [5장](#5-연출-매퍼-agent_style_mapperpy))와 자막용 웹폰트 `15`종(`font/`, [font/README.md](font/README.md))
+- 데이터셋·모델 조사: [docs/소리_데이터셋_정리.md](../../docs/소리_데이터셋_정리.md)
 
 ---
 
@@ -78,13 +80,16 @@ python classify_sound.py
 - `classify_sound.py`: YAMNet ONNX 구간 분류 + 채점·시간 측정 스크립트
 - `fetch_backup_audio.py`: HuggingFace 예비 음원 수집 + `16 kHz` WAV 변환 스크립트
 - `build_backup_set.py`: 한국어 대사·겹침 포함 테스트셋 B(`15`구간) 생성 스크립트
-- `requirements.txt`: `numpy`, `onnxruntime`, `soundfile`
+- `agent_style_mapper.py`: 구간 JSON → 자막 JSON 변환·에이전트 프롬프트 생성 스크립트 (표준 라이브러리만 사용, [5장](#5-연출-매퍼-agent_style_mapperpy))
+- `requirements.txt`: `numpy`, `onnxruntime`, `soundfile` (그 아래 선택 백엔드는 주석 처리되어 설치되지 않음)
 - `output/ground_truth.json`: `15`구간 정답 타임스탬프 JSON (세트 A)
 - `output/prediction.json`: 실제 실행 결과 `17`구간 JSON (세트 A)
 - `output/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록 (세트 A)
 - `output/setB/ground_truth.json`: `15`구간 정답 타임스탬프 JSON (세트 B)
 - `output/setB/prediction.json`: 실제 실행 결과 `13`구간 JSON (세트 B)
 - `output/setB/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록 (세트 B)
+- `font/`: 자막용 웹폰트 `15`종, CSS, 허용 목록·크기 보정 JS, 폰트 다시 받기 스크립트 (자세한 내용: [font/README.md](font/README.md))
+- `.cache/` (Git 제외, 실행 시 생성): 테스트 WAV, 원본 음원(`raw_samples/`), 예비 음원(`backup/`), YAMNet 모델(`yamnet/`)
 
 ### 미확인 항목
 - 한국어 대사 음원과 대사·배경음악이 동시에 겹치는 실제 드라마 영상에서의 일치율은 이번 테스트셋에 포함하지 않아 **미확인**이다. (세트 B는 낭독형 한국어 음성과 음악을 `-12 dB`로 합성한 모의 겹침이며 실제 드라마 영상은 여전히 **미확인**이다.)
@@ -130,3 +135,26 @@ python fetch_backup_audio.py
 python build_backup_set.py
 python classify_sound.py --audio .cache/test_setB.wav --gt output/setB/ground_truth.json --pred-out output/setB/prediction.json --metrics-out output/setB/metrics.json
 ```
+
+---
+
+## 5. 연출 매퍼 (`agent_style_mapper.py`)
+
+1단계 구간 JSON(`prediction.json` 또는 `ground_truth.json`)을 받아 폰트(`fontKey`)와 움직임 프리셋을 고른 자막 JSON(`schemaVersion: 1`)을 만든다. 움직임 프리셋은 `calm-bottom`, `shout-pop`, `slam-edge`, `phone-ring`, `shake-short`, `fade-gone` `6`개이고, 광과민성 기준(깜빡임 `3 Hz` 미만, 사라지기 전 `1초` 정지)에 맞춰 만들어 두었다.
+
+| `--mode` | 하는 일 |
+| :--- | :--- |
+| `rule` (기본값) | `cueType`과 세부 라벨(`detail`) 키워드 규칙으로 폰트·프리셋을 정해 자막 JSON 저장 |
+| `export-prompt` | LLM 에이전트에 줄 프롬프트·허용 목록·응답 스키마를 JSON으로 저장 |
+| `compile-agent` | 에이전트 응답 JSON(`--agent-out`)을 허용 목록으로 검사한 뒤 자막 JSON 저장 (목록 밖 폰트·프리셋은 기본값으로 바꿈) |
+
+```powershell
+cd prototypes/junghyuk
+python agent_style_mapper.py --in output/prediction.json --mode rule --out output/subtitles.json
+python agent_style_mapper.py --in output/prediction.json --mode export-prompt --out output/agent_prompt.json
+python agent_style_mapper.py --in output/prediction.json --mode compile-agent --agent-out <응답.json> --out output/subtitles.json
+```
+
+- `--out`을 안 주면 실행한 폴더 아래 `sample_output/subtitles.json`에 저장된다. 파일 맨 위 주석의 `scripts/agent_style_mapper.py`, `sample_output/` 경로는 예전 위치다.
+- 2026-12-19 세트 A `prediction.json`으로 `rule`·`export-prompt` 모드 실행 확인: 자막 `17`개 생성.
+- **미해결:** 매퍼의 폰트 키(`pretendard-regular`, `gmarket-bold`, `schoolsafety-wave` 등)가 `font/font_registry.json`의 `fontKey`(`pretendard`, `gmarket-sans`, `hakgyo-mulgyeol` 등)와 다르다. 프론트에서 `font_scale_fitter.js`로 그대로 받으면 `15`개 중 `11`개가 `pretendard`로 바뀐다. 키를 레지스트리 기준으로 맞추는 작업이 남아 있다. (자세한 내용: [font/README.md](font/README.md) 7장)
