@@ -1,0 +1,30 @@
+name: 기능 작업
+description: 새 기능이나 할 일을 등록해요. 이슈 번호로 브랜치를 만들어요.
+labels: ["기능"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이슈를 만들면 번호(#12 같은)가 생겨요. 이 번호로 브랜치를 만들어요: `feat/#12-설명`
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇을 하나요
+      placeholder: 예) 방 생성 API를 만들어요
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 기준
+      description: 어떻게 되면 끝난 건가요?
+      placeholder: |
+        - [ ] POST /rooms 로 방이 만들어져요
+        - [ ] dev 서버에서 동작을 확인했어요
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: 담당자
+      placeholder: 예) @molru-1

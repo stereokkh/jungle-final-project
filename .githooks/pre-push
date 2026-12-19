@@ -1,0 +1,43 @@
+#!/bin/sh
+# push 전에 검사해요.
+#  - main, dev 로 바로 push 금지 (Git 규칙 ①)
+#  - 브랜치 이름 형식 검사 (Git 규칙 ②)
+
+re='^(feat|fix|refactor|docs|chore|test|style)/#[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$'
+zero=0000000000000000000000000000000000000000
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # 브랜치 삭제 push 는 통과
+  [ "$local_sha" = "$zero" ] && continue
+
+  case "$remote_ref" in
+    refs/heads/*) ;;
+    *) continue ;;   # 태그 등은 검사 안 함
+  esac
+  branch=${remote_ref#refs/heads/}
+
+  case "$branch" in
+    main|dev)
+      echo ""
+      echo "❌ '$branch' 로는 바로 push 할 수 없어요."
+      echo "   작업 브랜치를 push 한 뒤 GitHub에서 PR을 만들어요."
+      echo "   예) git push -u origin feat/#12-login"
+      echo ""
+      exit 1
+      ;;
+  esac
+
+  if ! printf '%s\n' "$branch" | grep -qE "$re"; then
+    echo ""
+    echo "❌ 브랜치 이름이 규칙과 달라요: $branch"
+    echo ""
+    echo "   형식: 종류/#이슈번호-설명   (설명은 영어 소문자, 숫자, - 만)"
+    echo "   예)   feat/#12-login, fix/#15-score-sync"
+    echo ""
+    echo "   이름 바꾸기: git branch -m feat/#이슈번호-설명"
+    echo ""
+    exit 1
+  fi
+done
+
+exit 0
