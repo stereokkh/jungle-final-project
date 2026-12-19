@@ -1,0 +1,177 @@
+{
+  "matched": 15,
+  "total": 15,
+  "accuracyPct": 100.0,
+  "byClass": {
+    "dialogue": {
+      "matched": 7,
+      "total": 7
+    },
+    "sfx": {
+      "matched": 4,
+      "total": 4
+    },
+    "bgm": {
+      "matched": 4,
+      "total": 4
+    }
+  },
+  "details": [
+    {
+      "id": 1,
+      "startMs": 0,
+      "endMs": 4000,
+      "expected": "dialogue",
+      "expectedDetail": "ko_0",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 2,
+      "startMs": 4500,
+      "endMs": 8500,
+      "expected": "sfx",
+      "expectedDetail": "siren",
+      "predicted": "sfx",
+      "predictedDetail": "Siren",
+      "correct": true
+    },
+    {
+      "id": 3,
+      "startMs": 9000,
+      "endMs": 13000,
+      "expected": "bgm",
+      "expectedDetail": "gtzan_classical",
+      "predicted": "bgm",
+      "predictedDetail": "Music",
+      "correct": true
+    },
+    {
+      "id": 4,
+      "startMs": 13500,
+      "endMs": 17500,
+      "expected": "dialogue",
+      "expectedDetail": "ko_speech+music_-12dB",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 5,
+      "startMs": 18000,
+      "endMs": 22000,
+      "expected": "sfx",
+      "expectedDetail": "dog_bark",
+      "predicted": "sfx",
+      "predictedDetail": "Animal",
+      "correct": true
+    },
+    {
+      "id": 6,
+      "startMs": 22500,
+      "endMs": 26500,
+      "expected": "bgm",
+      "expectedDetail": "gtzan_jazz",
+      "predicted": "bgm",
+      "predictedDetail": "Music",
+      "correct": true
+    },
+    {
+      "id": 7,
+      "startMs": 27000,
+      "endMs": 31000,
+      "expected": "dialogue",
+      "expectedDetail": "ko_1",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 8,
+      "startMs": 31500,
+      "endMs": 35500,
+      "expected": "sfx",
+      "expectedDetail": "jackhammer",
+      "predicted": "sfx",
+      "predictedDetail": "Sewing machine",
+      "correct": true
+    },
+    {
+      "id": 9,
+      "startMs": 36000,
+      "endMs": 40000,
+      "expected": "bgm",
+      "expectedDetail": "gtzan_rock",
+      "predicted": "bgm",
+      "predictedDetail": "Music",
+      "correct": true
+    },
+    {
+      "id": 10,
+      "startMs": 40500,
+      "endMs": 44500,
+      "expected": "dialogue",
+      "expectedDetail": "ko_2",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 11,
+      "startMs": 45000,
+      "endMs": 49000,
+      "expected": "sfx",
+      "expectedDetail": "air_conditioner",
+      "predicted": "sfx",
+      "predictedDetail": "Vehicle",
+      "correct": true
+    },
+    {
+      "id": 12,
+      "startMs": 49500,
+      "endMs": 53500,
+      "expected": "bgm",
+      "expectedDetail": "gtzan_hiphop",
+      "predicted": "bgm",
+      "predictedDetail": "Music",
+      "correct": true
+    },
+    {
+      "id": 13,
+      "startMs": 54000,
+      "endMs": 58000,
+      "expected": "dialogue",
+      "expectedDetail": "ko_3",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 14,
+      "startMs": 58500,
+      "endMs": 62500,
+      "expected": "dialogue",
+      "expectedDetail": "ko_speech+music_-12dB",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    },
+    {
+      "id": 15,
+      "startMs": 63000,
+      "endMs": 67000,
+      "expected": "dialogue",
+      "expectedDetail": "ko_4",
+      "predicted": "dialogue",
+      "predictedDetail": "Speech",
+      "correct": true
+    }
+  ],
+  "model": "YAMNet ONNX (bragigmbh/yamnet-onnx, AudioSet 521)",
+  "audioDurationSec": 67.0,
+  "predictedSegmentCount": 13,
+  "modelLoadSec": 0.048,
+  "inferenceSec": 0.104,
+  "totalSec": 0.152
+}

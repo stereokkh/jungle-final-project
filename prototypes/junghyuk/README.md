@@ -76,10 +76,57 @@ python classify_sound.py
 ### 파일 목록
 - `build_sample_audio.py`: `15`구간 테스트 WAV + 정답 JSON 생성 스크립트
 - `classify_sound.py`: YAMNet ONNX 구간 분류 + 채점·시간 측정 스크립트
-- `requirements.txt`: `numpy`, `onnxruntime`
-- `output/ground_truth.json`: `15`구간 정답 타임스탬프 JSON
-- `output/prediction.json`: 실제 실행 결과 `17`구간 JSON
-- `output/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록
+- `fetch_backup_audio.py`: HuggingFace 예비 음원 수집 + `16 kHz` WAV 변환 스크립트
+- `build_backup_set.py`: 한국어 대사·겹침 포함 테스트셋 B(`15`구간) 생성 스크립트
+- `requirements.txt`: `numpy`, `onnxruntime`, `soundfile`
+- `output/ground_truth.json`: `15`구간 정답 타임스탬프 JSON (세트 A)
+- `output/prediction.json`: 실제 실행 결과 `17`구간 JSON (세트 A)
+- `output/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록 (세트 A)
+- `output/setB/ground_truth.json`: `15`구간 정답 타임스탬프 JSON (세트 B)
+- `output/setB/prediction.json`: 실제 실행 결과 `13`구간 JSON (세트 B)
+- `output/setB/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록 (세트 B)
 
 ### 미확인 항목
-- 한국어 대사 음원과 대사·배경음악이 동시에 겹치는 실제 드라마 영상에서의 일치율은 이번 테스트셋에 포함하지 않아 **미확인**이다.
+- 한국어 대사 음원과 대사·배경음악이 동시에 겹치는 실제 드라마 영상에서의 일치율은 이번 테스트셋에 포함하지 않아 **미확인**이다. (세트 B는 낭독형 한국어 음성과 음악을 `-12 dB`로 합성한 모의 겹침이며 실제 드라마 영상은 여전히 **미확인**이다.)
+
+---
+
+## 4. 예비 테스트셋 B (한국어 대사 · 겹침 포함)
+
+세트 A의 영어 대사 전용·단일 파일 재사용 한계를 보완하려고 다른 공개 데이터셋 `4`종에서 예비 음원 `72`개(`31.39 MB`)를 내려받아 `prototypes/junghyuk/.cache/backup/`(Git 제외)에 보관했다.
+
+### 예비 음원 출처 (`manifest.json` 총 `72`개)
+
+| 데이터셋 | 범주 | 개수 | 라이선스 |
+| :--- | :--- | :-: | :--- |
+| `Bingsu/zeroth-korean` (`test`) | `korean_speech` (`dialogue`) | `20` | `CC BY 4.0` |
+| `sanchit-gandhi/gtzan` (`train`) | `music` (`bgm`) | `20` | 명시 라이선스 미확인(연구용 공개) |
+| `danavery/urbansound8K` (`train`) | `sfx_urban` (`sfx`) | `16` | `CC BY-NC 3.0` |
+| `agkphysics/AudioSet` (`balanced/test`) | `sfx_audioset` (`sfx`) | `16` | 라벨 `CC BY 4.0` / 음원 저작권은 YouTube 업로더(개인 학습용) |
+
+*(참고: `sfx_urban`은 offset `0~2000` 구간에서 `salience=1`, 길이 `3.9초` 이상 조건을 만족한 `8`개 클래스 `16`개를 확보했다. `car_horn`과 `gun_shot`은 해당 구간에 조건 충족 행이 없어 `air_conditioner`로 대체했다.)*
+
+### 테스트셋 B 구성과 실측 결과 (`output/setB/metrics.json`)
+
+- **구성:** `67.0초` (`16 kHz` 모노 WAV, `4.0초` × `15`구간, `0.5초` 무음 간격) — 한국어 대사(`dialogue`) `5`, 한국어 대사+배경음악 `-12 dB` 겹침(`dialogue`) `2`, 도시 효과음(`sfx`) `4`(`siren`, `dog_bark`, `jackhammer`, `air_conditioner`), 음악(`bgm`) `4`(`classical`, `jazz`, `rock`, `hiphop`).
+
+| 지표 | 측정값 |
+| :--- | :--- |
+| 출력 JSON 구간 수 (`output/setB/prediction.json`) | **`13`개** (`10`개 이상 조건 충족; `#13~#15` 연속 대사가 `1`개 구간으로 병합) |
+| **맞은 개수 / 전체** | **`15 / 15` (`100.0%`)** |
+| 분류별 정답률 | 대사(`dialogue`) `7/7` · 효과음(`sfx`) `4/4` · 음악(`bgm`) `4/4` |
+| **처리 시간 (추론)** | **`0.104초`** (모델 로드 `0.048초`, 합계 **`0.152초`**) |
+
+### 오분류·관찰 메모
+- `3`분류(`dialogue` / `sfx` / `bgm`) 기준 `MISS` 항목: **`0`건**.
+- 다만 세부 라벨(`predictedDetail`)은 `#05 dog_bark` → `Animal`, `#08 jackhammer` → `Sewing machine`, `#11 air_conditioner` → `Vehicle`로 상위 또는 유사 기계음으로 잡혔다. 효과음 세부 자막을 띄울 때는 별도 후처리나 `PANNs`·`LAION-CLAP` 교차 검증이 필요하다.
+- `#13~#15` 연속 대사 구간은 `0.5초` 무음 간격을 사이에 두고 모두 `dialogue`로 분류되어 예측 구간 `1`개로 합쳐졌고, 정답 `3`개와 모두 겹침 일치 처리되었다.
+
+### 예비 음원 다시 받기와 세트 B 재현
+
+```powershell
+cd prototypes/junghyuk
+python fetch_backup_audio.py
+python build_backup_set.py
+python classify_sound.py --audio .cache/test_setB.wav --gt output/setB/ground_truth.json --pred-out output/setB/prediction.json --metrics-out output/setB/metrics.json
+```

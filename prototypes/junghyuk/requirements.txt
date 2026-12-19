@@ -1,2 +1,4 @@
 numpy>=1.26
 onnxruntime>=1.18
+# 예비 음원(flac/mp3) 변환용
+soundfile>=0.12
