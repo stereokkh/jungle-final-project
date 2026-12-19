@@ -1,0 +1,118 @@
+{
+  "matched": 11,
+  "total": 12,
+  "accuracyPct": 91.67,
+  "details": [
+    {
+      "id": 1,
+      "startMs": 0,
+      "endMs": 3000,
+      "expected": "sfx",
+      "expectedDetail": "door_wood_knock",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 2,
+      "startMs": 3400,
+      "endMs": 6400,
+      "expected": "sfx",
+      "expectedDetail": "door_wood_creaks",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 3,
+      "startMs": 6800,
+      "endMs": 9800,
+      "expected": "sfx",
+      "expectedDetail": "glass_breaking",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 4,
+      "startMs": 10200,
+      "endMs": 13200,
+      "expected": "sfx",
+      "expectedDetail": "clock_alarm",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 5,
+      "startMs": 13600,
+      "endMs": 16600,
+      "expected": "sfx",
+      "expectedDetail": "clapping",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 6,
+      "startMs": 17000,
+      "endMs": 20000,
+      "expected": "sfx",
+      "expectedDetail": "laughing",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 7,
+      "startMs": 20400,
+      "endMs": 23400,
+      "expected": "sfx",
+      "expectedDetail": "crying_baby",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 8,
+      "startMs": 23800,
+      "endMs": 26800,
+      "expected": "sfx",
+      "expectedDetail": "footsteps",
+      "predicted": "none",
+      "correct": false
+    },
+    {
+      "id": 9,
+      "startMs": 27200,
+      "endMs": 30200,
+      "expected": "sfx",
+      "expectedDetail": "rain",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 10,
+      "startMs": 30600,
+      "endMs": 33600,
+      "expected": "sfx",
+      "expectedDetail": "thunderstorm",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 11,
+      "startMs": 34000,
+      "endMs": 37000,
+      "expected": "sfx",
+      "expectedDetail": "siren",
+      "predicted": "sfx",
+      "correct": true
+    },
+    {
+      "id": 12,
+      "startMs": 37400,
+      "endMs": 40400,
+      "expected": "sfx",
+      "expectedDetail": "car_horn",
+      "predicted": "sfx",
+      "correct": true
+    }
+  ],
+  "backend": "energy-baseline",
+  "elapsedSec": 0.03,
+  "predictedCount": 13
+}

@@ -1,0 +1,177 @@
+{
+  "systemPrompt": "너는 청각장애인용 자막 연출가다. 입력된 오디오 구간 목록을 보고 각 구간의 id에 대해 허용된 fontKey와 preset 중에서만 골라 JSON 배열로 답하라. 임의의 좌표나 허용 목록 밖의 폰트 이름은 절대 만들지 말라.",
+  "allowedFonts": {
+    "pretendard-regular": "기본 본문 대사",
+    "gmarket-bold": "큰 소리·충격·강한 효과음",
+    "paperlogy-extrabold": "극대 강조·경고",
+    "maruburi-regular": "내레이션·다큐·긴장·불안",
+    "nanumbarunpen-regular": "속마음·멀어지는 소리·감성",
+    "nanumsquareround-regular": "부드러운 예능·친근한 대사",
+    "kkubulim-regular": "코믹·과장된 예능 효과음",
+    "schoolsafety-roundsmile": "어린이·귀여운 말투",
+    "sonpyeonji-regular": "편지 낭독·일기",
+    "schoolsafety-picturediary": "어린이 일기·동화",
+    "d2coding-regular": "기계음·전화 안내·시스템",
+    "galmuri11-regular": "게임·레트로·별풍선 효과음",
+    "schoolsafety-wave": "물결·물소리·몽환",
+    "schoolsafety-brushpen": "사극·무협·거친 외침",
+    "bm-euljiro": "레트로 간판·복고"
+  },
+  "allowedPresets": [
+    "calm-bottom",
+    "shout-pop",
+    "slam-edge",
+    "phone-ring",
+    "shake-short",
+    "fade-gone"
+  ],
+  "responseSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "required": [
+        "id",
+        "text",
+        "fontKey",
+        "preset"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "fontKey": {
+          "type": "string",
+          "enum": [
+            "pretendard-regular",
+            "gmarket-bold",
+            "paperlogy-extrabold",
+            "maruburi-regular",
+            "nanumbarunpen-regular",
+            "nanumsquareround-regular",
+            "kkubulim-regular",
+            "schoolsafety-roundsmile",
+            "sonpyeonji-regular",
+            "schoolsafety-picturediary",
+            "d2coding-regular",
+            "galmuri11-regular",
+            "schoolsafety-wave",
+            "schoolsafety-brushpen",
+            "bm-euljiro"
+          ]
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "calm-bottom",
+            "shout-pop",
+            "slam-edge",
+            "phone-ring",
+            "shake-short",
+            "fade-gone"
+          ]
+        }
+      }
+    }
+  },
+  "inputSegments": [
+    {
+      "id": 1,
+      "startMs": 0,
+      "endMs": 3000,
+      "cueType": "sfx",
+      "detail": "door_wood_knock",
+      "sourceFile": "1-101336-A-30.wav"
+    },
+    {
+      "id": 2,
+      "startMs": 3400,
+      "endMs": 6400,
+      "cueType": "sfx",
+      "detail": "door_wood_creaks",
+      "sourceFile": "1-51805-A-33.wav"
+    },
+    {
+      "id": 3,
+      "startMs": 6800,
+      "endMs": 9800,
+      "cueType": "sfx",
+      "detail": "glass_breaking",
+      "sourceFile": "1-20133-A-39.wav"
+    },
+    {
+      "id": 4,
+      "startMs": 10200,
+      "endMs": 13200,
+      "cueType": "sfx",
+      "detail": "clock_alarm",
+      "sourceFile": "1-13613-A-37.wav"
+    },
+    {
+      "id": 5,
+      "startMs": 13600,
+      "endMs": 16600,
+      "cueType": "sfx",
+      "detail": "clapping",
+      "sourceFile": "1-104089-A-22.wav"
+    },
+    {
+      "id": 6,
+      "startMs": 17000,
+      "endMs": 20000,
+      "cueType": "sfx",
+      "detail": "laughing",
+      "sourceFile": "1-1791-A-26.wav"
+    },
+    {
+      "id": 7,
+      "startMs": 20400,
+      "endMs": 23400,
+      "cueType": "sfx",
+      "detail": "crying_baby",
+      "sourceFile": "1-187207-A-20.wav"
+    },
+    {
+      "id": 8,
+      "startMs": 23800,
+      "endMs": 26800,
+      "cueType": "sfx",
+      "detail": "footsteps",
+      "sourceFile": "1-155858-A-25.wav"
+    },
+    {
+      "id": 9,
+      "startMs": 27200,
+      "endMs": 30200,
+      "cueType": "sfx",
+      "detail": "rain",
+      "sourceFile": "1-17367-A-10.wav"
+    },
+    {
+      "id": 10,
+      "startMs": 30600,
+      "endMs": 33600,
+      "cueType": "sfx",
+      "detail": "thunderstorm",
+      "sourceFile": "1-101296-A-19.wav"
+    },
+    {
+      "id": 11,
+      "startMs": 34000,
+      "endMs": 37000,
+      "cueType": "sfx",
+      "detail": "siren",
+      "sourceFile": "1-31482-A-42.wav"
+    },
+    {
+      "id": 12,
+      "startMs": 37400,
+      "endMs": 40400,
+      "cueType": "sfx",
+      "detail": "car_horn",
+      "sourceFile": "1-17124-A-43.wav"
+    }
+  ]
+}
