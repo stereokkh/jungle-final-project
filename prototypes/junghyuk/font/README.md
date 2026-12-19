@@ -119,6 +119,6 @@ python scripts/download_fonts.py                 # CDN에서 15종 전부 다시
 
 ## 7. 알아 둘 점
 
-- **`agent_style_mapper.py`와 폰트 키가 다르다:** 매퍼의 `ALLOWED_FONTS`는 `pretendard-regular`, `gmarket-bold`, `schoolsafety-wave`, `galmuri11-regular`, `bm-euljiro` 같은 예전 키를 쓴다. 이 중 `pretendard-regular`, `gmarket-bold`, `paperlogy-extrabold`, `maruburi-regular` `4`개만 `resolveAllowedFontKey`에서 제대로 바뀌고, 나머지 `11`개는 `pretendard`로 떨어진다. `bm-euljiro`(을지로체)와 `galmuri11`은 이 폴더에 파일이 없다.
+- **`agent_style_mapper.py`도 같은 `fontKey`를 쓴다:** 매퍼의 `ALLOWED_FONTS`는 `font_registry.json`의 `15`개 키와 같다. 키를 새로 넣거나 바꿀 때는 `font_registry.json`, `font_scale_fitter.js`의 `FONT_TABLE`, `subtitle-fonts.css`, `agent_style_mapper.py` `4`곳을 같이 고쳐야 한다.
 - **대체 폰트 목록이 조금 다르다:** `font_scale_fitter.js`의 `FONT_TABLE.fallback`과 `font_registry.json`의 `fallbackStack`이 일부 폰트에서 다르다. (예: `maruburi`의 `AppleMyungjo`가 JS에는 없음)
 - `subtitle-fonts.css`와 `font_scale_fitter.js` 주석의 `docs/폰트_선별정리.md`, `자막웹_할일정리.html`은 저장소에 없는 로컬 문서다.

@@ -16,21 +16,21 @@ import sys
 from pathlib import Path
 
 ALLOWED_FONTS = {
-    "pretendard-regular": "기본 본문 대사",
-    "gmarket-bold": "큰 소리·충격·강한 효과음",
+    "pretendard": "기본 본문 대사",
+    "gmarket-sans": "큰 소리·충격·강한 효과음",
     "paperlogy-extrabold": "극대 강조·경고",
-    "maruburi-regular": "내레이션·다큐·긴장·불안",
-    "nanumbarunpen-regular": "속마음·멀어지는 소리·감성",
-    "nanumsquareround-regular": "부드러운 예능·친근한 대사",
-    "kkubulim-regular": "코믹·과장된 예능 효과음",
-    "schoolsafety-roundsmile": "어린이·귀여운 말투",
-    "sonpyeonji-regular": "편지 낭독·일기",
-    "schoolsafety-picturediary": "어린이 일기·동화",
-    "d2coding-regular": "기계음·전화 안내·시스템",
-    "galmuri11-regular": "게임·레트로·별풍선 효과음",
-    "schoolsafety-wave": "물결·물소리·몽환",
-    "schoolsafety-brushpen": "사극·무협·거친 외침",
-    "bm-euljiro": "레트로 간판·복고",
+    "maruburi": "내레이션·다큐·긴장·불안",
+    "nanum-barunpen": "속마음·멀어지는 소리·감성",
+    "nanum-square-round": "부드러운 예능·친근한 대사",
+    "bm-kkubulim": "코믹·과장된 예능 효과음",
+    "hakgyo-dunggeunmiso": "어린이·귀여운 말투",
+    "naver-handletter": "편지 낭독·일기",
+    "hakgyo-geurimilgi": "어린이 일기·동화",
+    "d2coding": "기계음·전화 안내·시스템",
+    "galmuri14": "게임·레트로·별풍선 효과음",
+    "hakgyo-mulgyeol": "물결·물소리·몽환",
+    "hakgyo-butpen": "사극·무협·거친 외침",
+    "hs-winter-snow": "추위·얼음·유리 깨짐",
 }
 
 # 모든 프리셋은 광과민성 안전 기준(깜빡임 3 Hz 미만, 흔들림 0.5초·2 Hz 이하, 사라지기 전 1초 정지)을 따른다.
@@ -90,18 +90,18 @@ MOTION_PRESETS = {
 }
 
 SFX_KO_RULES = [
-    ("door", "[문이 쾅 닫힘]", "gmarket-bold", "slam-edge"),
-    ("glass", "[유리가 와장창 깨짐]", "gmarket-bold", "slam-edge"),
-    ("alarm", "[알람이 따르릉 울림]", "d2coding-regular", "phone-ring"),
-    ("telephone", "[전화벨이 따르릉 울림]", "d2coding-regular", "phone-ring"),
+    ("door", "[문이 쾅 닫힘]", "gmarket-sans", "slam-edge"),
+    ("glass", "[유리가 와장창 깨짐]", "gmarket-sans", "slam-edge"),
+    ("alarm", "[알람이 따르릉 울림]", "d2coding", "phone-ring"),
+    ("telephone", "[전화벨이 따르릉 울림]", "d2coding", "phone-ring"),
     ("siren", "[사이렌이 크게 울림]", "paperlogy-extrabold", "shake-short"),
-    ("horn", "[자동차 경적 빵!]", "gmarket-bold", "shout-pop"),
+    ("horn", "[자동차 경적 빵!]", "gmarket-sans", "shout-pop"),
     ("thunder", "[천둥이 쿵 울림]", "paperlogy-extrabold", "shout-pop"),
-    ("rain", "[빗소리가 내림]", "schoolsafety-wave", "calm-bottom"),
-    ("clap", "[박수 소리]", "nanumsquareround-regular", "shout-pop"),
-    ("laugh", "[웃음소리]", "kkubulim-regular", "shout-pop"),
-    ("crying", "[아기 울음소리]", "nanumbarunpen-regular", "shake-short"),
-    ("footstep", "[발소리]", "maruburi-regular", "calm-bottom"),
+    ("rain", "[빗소리가 내림]", "hakgyo-mulgyeol", "calm-bottom"),
+    ("clap", "[박수 소리]", "nanum-square-round", "shout-pop"),
+    ("laugh", "[웃음소리]", "bm-kkubulim", "shout-pop"),
+    ("crying", "[아기 울음소리]", "nanum-barunpen", "shake-short"),
+    ("footstep", "[발소리]", "maruburi", "calm-bottom"),
 ]
 
 
@@ -112,7 +112,7 @@ def decide_by_rule(seg: dict) -> dict:
         return {
             "id": seg["id"],
             "text": seg.get("text") or f"대사 ({seg.get('detail', '')})",
-            "fontKey": "pretendard-regular",
+            "fontKey": "pretendard",
             "preset": "calm-bottom",
             "color": "#F2F2F2",
         }
@@ -120,7 +120,7 @@ def decide_by_rule(seg: dict) -> dict:
         return {
             "id": seg["id"],
             "text": f"[♬ 배경음악: {seg.get('detail', '음악')}]",
-            "fontKey": "maruburi-regular",
+            "fontKey": "maruburi",
             "preset": "calm-bottom",
             "color": "#88CCEE",
         }
@@ -136,7 +136,7 @@ def decide_by_rule(seg: dict) -> dict:
     return {
         "id": seg["id"],
         "text": f"[효과음: {seg.get('detail', '소리')}]",
-        "fontKey": "gmarket-bold",
+        "fontKey": "gmarket-sans",
         "preset": "shout-pop",
         "color": "#FFEE32",
     }
@@ -150,9 +150,9 @@ def compile_subtitles(segments: list[dict], choices: dict[int, dict]) -> dict:
         end_ms = max(start_ms + 1000, int(seg["endMs"]))  # 최소 1초 읽기 유지 강제
         ch = choices.get(sid) or decide_by_rule(seg)
 
-        font_key = ch.get("fontKey", "pretendard-regular")
+        font_key = ch.get("fontKey", "pretendard")
         if font_key not in ALLOWED_FONTS:
-            font_key = "pretendard-regular"
+            font_key = "pretendard"
         preset_name = ch.get("preset", "calm-bottom")
         if preset_name not in MOTION_PRESETS:
             preset_name = "calm-bottom"
@@ -191,7 +191,7 @@ def compile_subtitles(segments: list[dict], choices: dict[int, dict]) -> dict:
         "credit": "개인 학습 시제품 출력본 (ESC-50 등 공개 데이터 기반)",
         "styles": {
             "default": {
-                "fontKey": "pretendard-regular",
+                "fontKey": "pretendard",
                 "fontScale": 0.045,
                 "lineHeight": 1.45,
                 "color": "#F2F2F2",

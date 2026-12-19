@@ -157,4 +157,4 @@ python agent_style_mapper.py --in output/prediction.json --mode compile-agent --
 
 - `--out`을 안 주면 실행한 폴더 아래 `sample_output/subtitles.json`에 저장된다. 파일 맨 위 주석의 `scripts/agent_style_mapper.py`, `sample_output/` 경로는 예전 위치다.
 - 2026-12-19 세트 A `prediction.json`으로 `rule`·`export-prompt` 모드 실행 확인: 자막 `17`개 생성.
-- **미해결:** 매퍼의 폰트 키(`pretendard-regular`, `gmarket-bold`, `schoolsafety-wave` 등)가 `font/font_registry.json`의 `fontKey`(`pretendard`, `gmarket-sans`, `hakgyo-mulgyeol` 등)와 다르다. 프론트에서 `font_scale_fitter.js`로 그대로 받으면 `15`개 중 `11`개가 `pretendard`로 바뀐다. 키를 레지스트리 기준으로 맞추는 작업이 남아 있다. (자세한 내용: [font/README.md](font/README.md) 7장)
+- 폰트 키는 `font/font_registry.json`의 `fontKey` `15`개와 같다. (2026-12-19 예전 키 `pretendard-regular`, `gmarket-bold`, `schoolsafety-wave` 등을 레지스트리 키로 바꿈. 파일이 없던 `bm-euljiro`는 빼고 `hs-winter-snow`를 넣음)
