@@ -2,3 +2,30 @@ numpy>=1.26
 onnxruntime>=1.18
 # 예비 음원(flac/mp3) 변환용
 soundfile>=0.12
+
+# 필요한 백엔드 줄만 주석(#)을 풀어 설치하세요.
+# agent_style_mapper.py는 Python 표준 라이브러리만 사용합니다.
+# 아래 선택 백엔드 중 사용할 것만 주석 해제하세요.
+
+# --- 1) YAMNet (가볍고 CPU 가능, AudioSet 521종) ---
+# tensorflow>=2.15
+# tensorflow-hub>=0.16
+# numpy
+
+# --- 2) PANNs SoundEventDetection (AudioSet 527종 프레임 시점 탐지) ---
+# torch
+# librosa
+# panns-inference
+
+# --- 3) inaSpeechSegmenter (대사·음악·소음 3분류 구간 분할) ---
+# inaSpeechSegmenter
+
+# --- 4) LAION-CLAP (제로샷 텍스트 후보 기반 효과음 분류) ---
+# torch
+# transformers
+# librosa
+
+# --- 5) SenseVoice (한국어 STT + 감정 + BGM/웃음/박수 동시 출력) ---
+# torch
+# torchaudio
+# funasr
