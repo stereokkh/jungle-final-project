@@ -89,6 +89,7 @@ python classify_sound.py
 - `output/setB/prediction.json`: 실제 실행 결과 `13`구간 JSON (세트 B)
 - `output/setB/metrics.json`: 실측 `맞은 개수/전체`, 분류별 결과, 처리 시간 기록 (세트 B)
 - `font/`: 자막용 웹폰트 `15`종, CSS, 허용 목록·크기 보정 JS, 폰트 다시 받기 스크립트 (자세한 내용: [font/README.md](font/README.md))
+- `docs/`: 자막웹 기술 정리(자막 JSON·화면 구조·API)와 규제 정리(저작권·안전·AI 표시) 문서
 - `.cache/` (Git 제외, 실행 시 생성): 테스트 WAV, 원본 음원(`raw_samples/`), 예비 음원(`backup/`), YAMNet 모델(`yamnet/`)
 
 ### 미확인 항목
