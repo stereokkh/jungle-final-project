@@ -1,8 +1,17 @@
 {
   "schemaVersion": 1,
   "project": "MiMake",
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-21",
   "defaultFontKey": "pretendard",
+  "userBaseFontSlots": [
+    { "label": "고딕", "fontKey": "pretendard" },
+    { "label": "명조", "fontKey": "maruburi" },
+    { "label": "둥근 글꼴", "fontKey": "nanum-square-round" },
+    { "label": "카툰·예능", "fontKey": "hakgyo-dunggeunmiso", "accentFontKey": "bm-kkubulim" }
+  ],
+  "autoContextFonts": {
+    "phoneOrMachine": "d2coding"
+  },
   "totalFonts": 15,
   "totalSizeBytes": 14664196,
   "totalSizeMB": 13.98,
@@ -12,13 +21,48 @@
       "allowedTiers": [
         1
       ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": null,
       "forcedFontKey": null
+    },
+    "cartoon": {
+      "label": "카툰·예능형",
+      "allowedTiers": [
+        1,
+        2,
+        3
+      ],
+      "baseFontKey": "hakgyo-dunggeunmiso",
+      "accentFontKey": "bm-kkubulim",
+      "forcedFontKey": null
+    },
+    "motion": {
+      "label": "생동감 모션형",
+      "allowedTiers": [
+        1,
+        2,
+        3
+      ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": "gmarket-sans",
+      "forcedFontKey": null
+    },
+    "high-contrast": {
+      "label": "고대비 큰 글씨형",
+      "allowedTiers": [
+        1
+      ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": null,
+      "forcedFontKey": "pretendard"
     },
     "large": {
       "label": "큰 글씨형",
       "allowedTiers": [
         1
       ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": null,
       "forcedFontKey": "pretendard"
     },
     "speaker": {
@@ -26,6 +70,8 @@
       "allowedTiers": [
         1
       ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": null,
       "forcedFontKey": null
     },
     "sfx": {
@@ -35,6 +81,8 @@
         2,
         3
       ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": "gmarket-sans",
       "forcedFontKey": null
     },
     "visual": {
@@ -42,6 +90,8 @@
       "allowedTiers": [
         1
       ],
+      "baseFontKey": "pretendard",
+      "accentFontKey": null,
       "forcedFontKey": "pretendard"
     }
   },

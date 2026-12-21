@@ -44,9 +44,11 @@
     '명조': 'maruburi',
     'nanum-round': 'nanum-square-round',
     'nanumsquareround': 'nanum-square-round',
+    'roundb': 'nanum-square-round',
     '둥근 글꼴': 'nanum-square-round',
     'd2-coding': 'd2coding',
     'nanum-gothic-coding': 'd2coding',
+    'coder': 'd2coding',
     '고정폭': 'd2coding',
     'gmarket-bold': 'gmarket-sans',
     'gmarket-medium': 'gmarket-sans',
@@ -62,6 +64,8 @@
     'tthakgyoansimmulgyeolb': 'hakgyo-mulgyeol',
     'dunggeunmiso': 'hakgyo-dunggeunmiso',
     'hakgyoansimdunggeunmiso': 'hakgyo-dunggeunmiso',
+    'cartoonb': 'hakgyo-dunggeunmiso',
+    '카툰·예능': 'hakgyo-dunggeunmiso',
     'handletter': 'naver-handletter',
     'sonpyeonji': 'naver-handletter',
     'nanumsonpyeonjice': 'naver-handletter',
@@ -69,6 +73,7 @@
     'hakgyoansimbutpenb': 'hakgyo-butpen',
     'kkubulim': 'bm-kkubulim',
     'bmkkubulim': 'bm-kkubulim',
+    'comicb': 'bm-kkubulim',
     'galmuri': 'galmuri14',
     'winter-snow': 'hs-winter-snow',
     'hsgyeoulnoonkott20': 'hs-winter-snow',
@@ -76,13 +81,108 @@
     'hakgyoansimgeurimilgi': 'hakgyo-geurimilgi'
   };
 
+  // 사용자 선택 글꼴 4칸 (고정폭 d2coding은 전화·기계 목소리 자동 효과로 전환)
+  var USER_BASE_FONT_SLOTS = [
+    { label: '고딕', fontKey: 'pretendard' },
+    { label: '명조', fontKey: 'maruburi' },
+    { label: '둥근 글꼴', fontKey: 'nanum-square-round' },
+    { label: '카툰·예능', fontKey: 'hakgyo-dunggeunmiso', accentFontKey: 'bm-kkubulim' }
+  ];
+
   var STYLE_MODES = {
-    'default': { allowedTiers: [1], forcedFontKey: null },
-    'large': { allowedTiers: [1], forcedFontKey: 'pretendard' },
-    'speaker': { allowedTiers: [1], forcedFontKey: null },
-    'sfx': { allowedTiers: [1, 2, 3], forcedFontKey: null },
-    'visual': { allowedTiers: [1], forcedFontKey: 'pretendard' }
+    'default': {
+      label: '기본형',
+      allowedTiers: [1],
+      baseFontKey: 'pretendard',
+      accentFontKey: null,
+      forcedFontKey: null,
+      scaleMultiplier: 1.0,
+      bgOpacity: 0.75,
+      thickStroke: false,
+      motionEnabled: false
+    },
+    'cartoon': {
+      label: '카툰·예능형',
+      allowedTiers: [1, 2, 3],
+      baseFontKey: 'hakgyo-dunggeunmiso',
+      accentFontKey: 'bm-kkubulim',
+      forcedFontKey: null,
+      scaleMultiplier: 1.2,
+      bgOpacity: 0.0,
+      thickStroke: true,
+      motionEnabled: false
+    },
+    'motion': {
+      label: '생동감 모션형',
+      allowedTiers: [1, 2, 3],
+      baseFontKey: 'pretendard',
+      accentFontKey: 'gmarket-sans',
+      forcedFontKey: null,
+      scaleMultiplier: 1.0,
+      bgOpacity: 0.75,
+      thickStroke: false,
+      motionEnabled: true
+    },
+    'high-contrast': {
+      label: '고대비 큰 글씨형',
+      allowedTiers: [1],
+      baseFontKey: 'pretendard',
+      accentFontKey: null,
+      forcedFontKey: 'pretendard',
+      scaleMultiplier: 1.4,
+      bgOpacity: 1.0,
+      thickStroke: false,
+      motionEnabled: false
+    },
+    'large': {
+      label: '큰 글씨형',
+      allowedTiers: [1],
+      baseFontKey: 'pretendard',
+      accentFontKey: null,
+      forcedFontKey: 'pretendard',
+      scaleMultiplier: 1.4,
+      bgOpacity: 1.0,
+      thickStroke: false,
+      motionEnabled: false
+    },
+    'speaker': {
+      label: '화자 구분형',
+      allowedTiers: [1],
+      baseFontKey: 'pretendard',
+      accentFontKey: null,
+      forcedFontKey: null,
+      scaleMultiplier: 1.0,
+      bgOpacity: 0.8,
+      thickStroke: false,
+      motionEnabled: false
+    },
+    'sfx': {
+      label: '효과음 강조형',
+      allowedTiers: [1, 2, 3],
+      baseFontKey: 'pretendard',
+      accentFontKey: 'gmarket-sans',
+      forcedFontKey: null,
+      scaleMultiplier: 1.0,
+      bgOpacity: 0.75,
+      thickStroke: false,
+      motionEnabled: true
+    },
+    'visual': {
+      label: '시각장애인 해설 모드',
+      allowedTiers: [1],
+      baseFontKey: 'pretendard',
+      accentFontKey: null,
+      forcedFontKey: 'pretendard',
+      scaleMultiplier: 1.0,
+      bgOpacity: 0.75,
+      thickStroke: false,
+      motionEnabled: false
+    }
   };
+
+  function getPresetConfig(presetKey) {
+    return STYLE_MODES[presetKey] || STYLE_MODES.default;
+  }
 
   function resolveAllowedFontKey(inputKey, options) {
     var opts = options || {};
@@ -257,9 +357,11 @@
   return {
     DEFAULT_FONT_KEY: DEFAULT_FONT_KEY,
     ALLOWED_FONT_KEYS: Object.keys(FONT_TABLE),
+    USER_BASE_FONT_SLOTS: USER_BASE_FONT_SLOTS,
     FONT_TABLE: FONT_TABLE,
     ALIAS_MAP: ALIAS_MAP,
     STYLE_MODES: STYLE_MODES,
+    getPresetConfig: getPresetConfig,
     resolveAllowedFontKey: resolveAllowedFontKey,
     buildFontStack: buildFontStack,
     extractUsedFonts: extractUsedFonts,
