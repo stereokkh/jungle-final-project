@@ -18,6 +18,8 @@
 | `channel` | `{id, handle, name}` | 아니요 | 올린 채널 |
 | `category` | 글자 | 아니요 | 분류 1개. 이름은 확정 필요 (아래 "분류") |
 | `tags` | 글자 목록 | 아니요 | 검색에 쓰는 말: 출연자, 인물, 주제. 없으면 `[]` |
+| `series_title` | 글자 | 예 | 시리즈 이름. 시리즈가 아니면 `null` |
+| `episode` | 정수 | 예 | 회차. 시리즈가 아니면 `null` |
 | `status` | 아래 표 | 아니요 | 영상의 상태 |
 | `tracks` | `{description, captions}` | 아니요 | 음성 해설과 자막을 만드는 작업의 상태. 아래 표 |
 | `view_count` | 정수 | 아니요 | 조회수. 처음에는 `0` |
@@ -94,6 +96,8 @@
   "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소" },
   "category": "요리",
   "tags": ["집밥", "초보"],
+  "series_title": null,
+  "episode": null,
   "status": "published",
   "tracks": { "description": "done", "captions": "done" },
   "view_count": 120,
@@ -122,6 +126,8 @@
   "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소" },
   "category": "요리",
   "tags": ["집밥", "초보"],
+  "series_title": null,
+  "episode": null,
   "status": "processing",
   "tracks": { "description": "processing", "captions": "done" },
   "view_count": 0,
@@ -150,6 +156,8 @@
   "channel": { "id": 2, "handle": "@koreanfilm", "name": "한국고전영화 Korean Classic Film" },
   "category": "드라마",
   "tags": ["이강천", "노경희", "이예춘"],
+  "series_title": null,
+  "episode": null,
   "status": "published",
   "tracks": { "description": "done", "captions": "done" },
   "view_count": 0,
@@ -192,11 +200,11 @@
 | 업로드일 | `created_at`, `published_at` | 올린 때와 공개한 때가 다르다 |
 | 장르 태그 | `category` 1개 | 화면에서 분류를 하나만 고른다 |
 | 등장인물·출연 태그 | `tags` | 요리 영상처럼 출연자가 없는 영상도 있다 |
-| 시리즈명·회차 | 뺌 | 지금 가진 영상 중 회차가 있는 시리즈는 정보만 있는 「대장금」뿐이다 |
+| 시리즈명·회차 | `series_title`, `episode` | "○○ 21회 틀어줘"를 계속 지원한다. 시리즈가 아니면 둘 다 `null`이다 |
 
 ## 승인 전에 확인할 것
 
-- [ ] 음성·검색 담당: `tags`로 검색이 되는가? "○○ 21회 틀어줘"를 계속 지원하면 `series_title`, `episode`를 더해야 한다.
+- [x] 음성·검색 담당: `tags`로 검색이 된다. "○○ 21회 틀어줘"를 계속 지원하므로 `series_title`, `episode`를 더했다.
 - [ ] PM: 분류 이름을 무엇으로 정하는가?
 - [ ] PM: 시청 화면 어디에 `credit`을 보여 주는가? 와이어프레임에는 자리가 없는지 확인이 필요하다.
 - [ ] AI 해설·소리 시각화 담당: 소리가 없는 영상은 자막 작업을 만들지 않는 것에 동의하는가?
