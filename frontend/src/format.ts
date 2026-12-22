@@ -1,5 +1,3 @@
-import type { VideoTracks } from './types';
-
 // I1(영상 정보)의 숫자와 시각을 화면 글자로 바꾼다. 값이 없으면(공개 전 null) 빈 글자를 돌려준다.
 
 const MIN = 60000;
@@ -38,6 +36,3 @@ export const durationText = (ms: number | null | undefined) => {
   const m = Math.floor(s / 60) % 60;
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
-
-/** 음성 해설(description)·자막(captions)은 만들기가 끝났을 때(done)만 "있음"이다 */
-export const hasTrack = (video: { tracks?: VideoTracks }, kind: keyof VideoTracks) => video.tracks?.[kind] === 'done';
