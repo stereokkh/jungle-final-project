@@ -1,6 +1,6 @@
 # main에 합쳐지면 AWS로 배포해요.
 # AWS 접속은 키를 저장하지 않고 OIDC(임시 자격 증명)로 해요. 설정 방법: docs/AWS_SETUP.md
-# 레포 변수 AWS_ROLE_ARN 이 아직 없으면 이 작업은 건너뛰어요(실패하지 않음).
+# 저장소와 실행 기록이 공개라서, 계정 ID가 들어 있는 역할 ARN은 변수가 아니라 비밀값으로 둬요.
 name: AWS 배포
 
 on:
@@ -16,24 +16,38 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  SITE_URL: https://d37m1dgm6lpvrj.cloudfront.net
+  # API를 부를 수 있는 화면 주소. 도메인을 달면 쉼표 뒤에 새 주소를 더해요.
+  ALLOWED_ORIGINS: https://d37m1dgm6lpvrj.cloudfront.net
+  WEB_BUCKET: audivia-web-77005b59
+
 jobs:
   deploy:
-    if: ${{ vars.AWS_ROLE_ARN != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: production   # main 브랜치에서만 쓸 수 있는 환경
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: AWS 로그인 (OIDC)
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
-
-      - name: AWS 연결 확인
-        run: aws sts get-caller-identity
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
 
       - name: 배포
+        run: bash infra/deploy.sh
+        env:
+          TAG: ${{ github.sha }}
+
+      - name: 배포 주소 확인
         run: |
-          echo "TODO(인프라): 실제 배포 명령을 여기에 넣어요."
-          echo "예) docker build → ECR push → ECS 서비스 업데이트"
+          curl -fsS --retry 5 --retry-all-errors "$SITE_URL/api/v1/health"
+          curl -fsS --retry 5 --retry-all-errors -o /dev/null "$SITE_URL/"
