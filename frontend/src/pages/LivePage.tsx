@@ -3,9 +3,9 @@ import { useAppState } from '../AppState';
 import { useCaptionBelow } from '../components/CaptionLayer';
 import CaptionLine from '../components/CaptionLine';
 import ContextSummaryCard from '../components/ContextSummaryCard';
-import DescriptionCard from '../components/DescriptionCard';
 import HintInput from '../components/HintInput';
-import { liveCues, liveScene, liveSummary } from '../data/sampleTrack';
+import { liveCues, liveSummary } from '../data/sampleTrack';
+import { speak } from '../speak';
 import type { LiveCue, LiveSpeechCue } from '../types';
 
 const isDialogue = (c: LiveCue): c is LiveSpeechCue => c.cueType === 'dialogue';
@@ -13,24 +13,67 @@ const isSound = (c: LiveCue): c is LiveSpeechCue => c.cueType === 'sfx' || c.cue
 
 const SUMMARY_MS = 12000; // 들어온 뒤 AI 요약이 보이는 시간. 두 줄을 읽고 남는 길이로 잡은 제안값
 
-/** 5. 라이브 (13쪽 웹 · 31쪽 모바일). 실시간 자막은 5초마다 다음 줄로 바뀐다(가짜). */
+/** 5. 라이브 (13쪽 웹 · 31쪽 모바일). 실시간 자막은 5초마다 다음 줄로 바뀐다(가짜).
+ *  시각 지원: 들어오면 방송을 멈추고 AI 요약을 목소리로 들려준 뒤 멈춘 곳부터 잇는다. → 키를 누르면 실시간으로 간다. */
 export default function LivePage({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { hearing, visual, announce } = useAppState();
-  const [i, setI] = useState(0);
+  // 방송 시계(초). 요약을 듣는 동안은 pos가 멈추고 lag(실시간보다 늦은 시간)가 는다
+  const [{ pos, lag }, setClock] = useState({ pos: 0, lag: 0 });
+  const [reading, setReading] = useState(false);
+  const i = Math.floor(pos / 5);
   const playerRef = useRef<HTMLDivElement>(null);
   const captionBelow = useCaptionBelow(playerRef);
   const [ccOn, setCcOn] = useState(hearing);
 
-  // 중간에 들어온 사람에게 방금 오간 대화를 한 번 알려 주고 사라진다. 낭독기에는 알림 문장으로 보낸다
-  const [summaryOn, setSummaryOn] = useState(true);
-  const announceRef = useRef(announce);
+  const stopRef = useRef(() => {});
+  const summaryButton = useRef<HTMLButtonElement>(null);
+  const readSummary = (guide = '') => {
+    const text = `AI 요약. ${liveSummary.text}`;
+    stopRef.current();
+    setReading(true);
+    stopRef.current = speak(text + guide, (ok) => {
+      setReading(false);
+      if (!ok) announce(text); // 목소리를 못 내면 낭독기에 글로 넘긴다
+    });
+  };
+  /** 읽던 것을 그만두고 지금 방송으로 간다.
+   *  [백엔드 연결] 진짜 방송이 붙으면 영상도 가장 최근 위치로 옮긴다. 읽는 동안의 멈춤도 영상에 함께 걸 자리 */
+  const goLive = () => {
+    stopRef.current();
+    setReading(false);
+    setClock((c) => ({ pos: c.pos + c.lag, lag: 0 }));
+    announce('실시간');
+  };
+  const behind = reading || lag > 0;
+
+  // 중간에 들어온 사람에게 방금 오간 대화를 한 번 알려 준다.
+  // 시각 지원이면 목소리로 읽고, 아니면 카드를 잠깐 보여 주며 낭독기에 알림 문장으로 보낸다
+  const [summaryOn, setSummaryOn] = useState(!visual);
+  const enter = useRef(() => {
+    if (visual) readSummary(' 오른쪽 화살표를 누르면 실시간으로 갑니다.');
+    else announce(`AI 요약. ${liveSummary.text}`);
+  });
   useEffect(() => {
-    announceRef.current(`AI 요약. ${liveSummary.text}`);
+    enter.current();
     const id = setTimeout(() => setSummaryOn(false), SUMMARY_MS);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      stopRef.current(); // 다른 화면으로 나가면 읽기를 멈춘다
+    };
   }, []);
 
-  const [adOn, setAdOn] = useState(visual);
+  useEffect(() => {
+    if (!behind) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.key !== 'ArrowRight' || document.querySelector('[role=dialog]') || target?.closest('input,select,textarea')) return;
+      e.preventDefault();
+      goLive();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const [draft, setDraft] = useState('');
   const [myChat, setMyChat] = useState<string[]>([]);
   const [readAloud, setReadAloud] = useState(visual); // 시각 지원이면 처음부터 켬(5-1)
@@ -43,12 +86,11 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
     announce('채팅을 보냈습니다.');
   };
   useEffect(() => setCcOn(hearing), [hearing]);
-  useEffect(() => setAdOn(visual), [visual]);
   useEffect(() => {
-    // [AI 연결] 가짜 5초 돌리기. 실제로는 실시간 자막·장면 해설을 서버에서 받아 바꾼다(sampleTrack.ts의 liveCues 참고).
-    const id = setInterval(() => setI((n) => n + 1), 5000);
+    // [AI 연결] 가짜 5초 돌리기. 실제로는 실시간 자막을 서버에서 받아 바꾼다(sampleTrack.ts의 liveCues 참고).
+    const id = setInterval(() => setClock((c) => (reading ? { ...c, lag: c.lag + 1 } : { ...c, pos: c.pos + 1 })), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [reading]);
 
   // 지금 대사 1줄 + 가장 최근 소리 1줄
   const recent = Array.from({ length: liveCues.length }, (_, k) => liveCues[(i - k + liveCues.length * 10) % liveCues.length]);
@@ -67,13 +109,6 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
       {!pausing && dialogue && <CaptionLine cue={dialogue} showSpeaker={hearing} />}
     </div>
   );
-  const description = adOn && (
-    <DescriptionCard
-      title="장면 해설 · 실시간"
-      line={{ text: liveScene, long: `${liveScene} 방송 32분째, 두 번째 요리를 준비하고 있습니다.` }}
-      onOff={() => setAdOn(false)}
-    />
-  );
 
   return (
     <div className="live">
@@ -88,26 +123,34 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
               <strong>새 후원이 도착했습니다</strong>
             </div>
           )}
-          {/* 왼쪽 위 카드 자리: 장면 해설 + AI 요약을 세로로 쌓는다 */}
+          {/* 왼쪽 위 카드 자리: AI 요약 */}
           <div className="top-left-stack live-stack">
-            {!ccOn && description}
-            {summaryOn && <ContextSummaryCard {...liveSummary} />}
+            {(summaryOn || reading) && <ContextSummaryCard {...liveSummary} />}
           </div>
           {!captionBelow && captions}
           <div className="bar-wrap">
             <div className="control-bar row between">
-              <span>● 실시간</span>
+              <div className="row">
+                <span>{reading ? '방송 멈춤' : lag > 0 ? `${lag}초 늦음` : '● 실시간'}</span>
+                {behind && (
+                  <button
+                    type="button"
+                    className="go-live"
+                    onClick={() => {
+                      goLive();
+                      summaryButton.current?.focus(); // 이 버튼은 사라지므로 초점을 옆 버튼으로 옮긴다
+                    }}
+                  >
+                    실시간으로<span aria-hidden="true"> →</span>
+                  </button>
+                )}
+              </div>
               <div className="row">
                 <button className={`icon cc ${ccOn ? 'on' : ''}`} aria-pressed={ccOn} aria-label="자막" onClick={() => setCcOn((v) => !v)}>
                   CC
                 </button>
-                <button
-                  className={`icon cc ${adOn ? 'on' : ''}`}
-                  aria-pressed={adOn}
-                  aria-label="장면 해설"
-                  onClick={() => setAdOn((v) => !v)}
-                >
-                  AD
+                <button ref={summaryButton} type="button" className="go-live" onClick={() => readSummary()}>
+                  AI 요약 듣기
                 </button>
                 <button className="icon" aria-label="자막 설정" onClick={onOpenSettings}>
                   ⚙
@@ -118,8 +161,6 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
         </div>
 
         {captionBelow && captions && <div className="caption-below">{captions}</div>}
-        {/* 자막도 켜져 있으면 영상 아래에 둔다(시청 화면과 같은 규칙) */}
-        {ccOn && description && <div className="ad-below">{description}</div>}
 
         <h1 className="video-title">집밥연구소 라이브</h1>
         <p className="muted live-subtitle">1,024명 시청 중 · 32분 전 시작 · 실시간 자막</p>

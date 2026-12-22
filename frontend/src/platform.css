@@ -2114,3 +2114,33 @@ button.next-video:hover .recommendation-copy h3 {
 .studio-defaults {
   margin-top: 18px;
 }
+
+/* 라이브 재생 막대의 글자 버튼: AI 요약 듣기, 실시간으로 */
+.live .go-live {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, .6);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.live .go-live:hover {
+  background: rgba(255, 255, 255, .18);
+}
+@media (max-width: 680px) {
+  /* 요약 카드와 겹치지 않게 재생 막대를 한 줄로 둔다 */
+  .live .control-bar,
+  .live .control-bar .row {
+    flex-wrap: nowrap;
+    gap: 4px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .live .go-live {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
