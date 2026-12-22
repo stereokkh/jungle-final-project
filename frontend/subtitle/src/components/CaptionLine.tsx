@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { COLORS, EDGE_COLORS, useAppState, type CaptionSettings, type EdgeKind, type FontKind } from '../AppState';
 import type { LineCue } from '../types';
 
@@ -36,9 +37,11 @@ const EDGE: Record<Exclude<EdgeKind, 'none'>, { tint: (color: string) => string[
 export default function CaptionLine({ cue, showSpeaker = true, settings }: { cue: LineCue; showSpeaker?: boolean; settings?: CaptionSettings }) {
   const { caption } = useAppState();
   const s = settings || caption;
-  const color = COLORS.find((c) => c.key === s.color)?.css ?? '#fff';
+  const picked = COLORS.find((c) => c.key === s.color);
+  const color = picked?.css ?? '#fff';
   const { tag, body } = formatCue(cue);
   const isSound = cue.cueType !== 'dialogue';
+  const lightBox = !isSound && !!picked?.lightBox; // 소리 자막은 늘 하늘색이라 검은 바탕 그대로 둔다
   const edge = s.edge === 'none' ? undefined : EDGE[s.edge];
   const edgeColor = (EDGE_COLORS.find((c) => c.key === s.edgeColor) ?? EDGE_COLORS[0]).css;
 
@@ -49,9 +52,10 @@ export default function CaptionLine({ cue, showSpeaker = true, settings }: { cue
     fontSize: `max(12px, calc(var(--caption-base) * ${(s.fontScale / 100) * (isSound ? 0.85 : 1)}))`,
     fontFamily: FONT[s.font] ?? FONT.gothic, // 예전에 저장된 'mono' 같은 값은 고딕으로
     color: isSound ? '#8fd3ff' : color, // 소리 자막은 하늘색으로 구분(74·75쪽)
-    background: `rgba(0,0,0,${s.boxOpacity / 100})`,
+    background: `rgba(${lightBox ? '255,255,255' : '0,0,0'},${s.boxOpacity / 100})`,
+    '--speaker': lightBox ? '#0b4f9e' : '#8fd3ff',
     boxShadow: s.boxOpacity === 0 ? 'none' : undefined, // 바탕을 없애면 상자 그림자도 없앤다
-  };
+  } as CSSProperties; // '--speaker' 같은 CSS 변수는 React 타입에 없다
   // React는 문자열을 textContent처럼 넣으므로 꺾쇠·따옴표가 깨지지 않는다
   const words = (
     <>
@@ -67,9 +71,9 @@ export default function CaptionLine({ cue, showSpeaker = true, settings }: { cue
       {/* 같은 글을 세 층으로 겹친다: 검은 선 → 파스텔 테두리 → 글자.
           테두리만 옅게 하려고 층을 나눴다(그림자 색마다 투명하게 하면 겹친 곳이 진해진다). 낭독기는 글자 층만 읽는다 */}
       <div className="caption-stack" style={{ opacity: s.textOpacity / 100 }}>
-        {/* 자막 바탕이 옅으면 밝은 장면에서 파스텔만으로는 글자가 안 읽혀서 검은 선을 두른다 */}
+        {/* 자막 바탕이 옅으면 밝은 장면에서 파스텔만으로는 글자가 안 읽혀서 바탕과 같은 색(검정 또는 흰색) 선을 두른다 */}
         {edge && s.boxOpacity < 100 && (
-          <span className="caption-edge" aria-hidden="true" style={{ textShadow: edge.rim('#111').join(',') }}>
+          <span className="caption-edge" aria-hidden="true" style={{ textShadow: edge.rim(lightBox ? '#fff' : '#111').join(',') }}>
             {words}
           </span>
         )}

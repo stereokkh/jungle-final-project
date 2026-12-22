@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAppState } from '../AppState';
+import type { AutoAi } from '../types';
 import Dialog from './Dialog';
 
 const STEPS = ['파일 선택', '세부 정보', 'AI 해설·자막', '공개 설정'];
@@ -7,18 +8,19 @@ const STEPS = ['파일 선택', '세부 정보', 'AI 해설·자막', '공개 �
 /** 영상 올리기(6-1). 파일 고르기 → 세부 정보 → (검수하면) 검수 화면 / (안 하면) 공개 설정. */
 interface Props {
   onClose: () => void;
-  onGoReview: () => void;
-  onPublish: () => void;
+  onGoReview: (auto: AutoAi) => void;
+  onPublish: (auto: AutoAi) => void;
 }
 
 export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) {
-  const { announce } = useAppState();
+  const { announce, library } = useAppState();
   const [step, setStep] = useState(0);
   const [file, setFile] = useState<{ name: string; length: string } | null>(null);
   const [title, setTitle] = useState('요리 초보도 30분이면 끝나는 저녁 3가지');
   const [desc, setDesc] = useState('재료 손질부터 마무리까지 한 번에 따라 하는 저녁 세 가지입니다.');
-  const [autoAi, setAutoAi] = useState(true);
-  const [review, setReview] = useState(true);
+  const [auto, setAuto] = useState<AutoAi>({ captions: library.upload.captions, description: library.upload.description });
+  const autoAi = auto.captions || auto.description;
+  const [review, setReview] = useState(library.upload.review);
   const [ai, setAi] = useState({ dialogue: 0, sound: 0, ad: 0 });
 
   // [AI 연결] 업로드 후 AI 대사·소리 자막·음성 해설 만들기 진행률. 지금은 가짜로 올라간다.
@@ -82,17 +84,24 @@ export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) 
               </label>
               <h3 className="section-label">접근성</h3>
               <label className="check-row">
-                <input type="checkbox" checked={autoAi} onChange={(e) => setAutoAi(e.target.checked)} />
+                <input type="checkbox" checked={auto.captions} onChange={(e) => setAuto({ ...auto, captions: e.target.checked })} />
                 <span>
-                  <strong>AI가 해설·자막을 자동으로 만듭니다</strong>
-                  <span className="muted small">올린 영상마다 대사 자막, 소리 자막(효과음·음악), 음성 해설(짧게·자세히)을 만듭니다.</span>
+                  <strong>자막 자동 생성</strong>
+                  <span className="muted small">{auto.captions ? 'AI가 대사 자막과 소리 자막(효과음·음악)을 만들고, 영상 제목에 “AI 자막”을 표시합니다.' : 'AI 자막을 만들지 않습니다. 영상에 원래 있던 자막은 그대로 보입니다. 제목에 “AI 자막 없음”을 표시하고, 청각 지원을 켠 사람의 목록에는 나오지 않습니다.'}</span>
+                </span>
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={auto.description} onChange={(e) => setAuto({ ...auto, description: e.target.checked })} />
+                <span>
+                  <strong>음성 해설 자동 생성</strong>
+                  <span className="muted small">{auto.description ? 'AI가 음성 해설(짧게·자세히)을 만듭니다.' : 'AI 해설을 만들지 않습니다. 제목에 “AI 해설 없음”을 표시하고, 시각 지원을 켠 사람의 목록에는 나오지 않습니다.'}</span>
                 </span>
               </label>
               <label className="check-row">
                 <input type="checkbox" checked={review} disabled={!autoAi} onChange={(e) => setReview(e.target.checked)} />
                 <span>
                   <strong>게시 전에 내가 검수하기</strong>
-                  <span className="muted small">AI가 자신 없는 곳을 먼저 보여 줍니다. 끄면 AI가 만든 해설·자막이 바로 공개됩니다.</span>
+                  <span className="muted small">AI가 자신 없는 곳을 먼저 보여 줍니다. 끄면 AI가 만든 것이 바로 공개됩니다.</span>
                 </span>
               </label>
               <p className="muted small">해설·자막 언어: 한국어</p>
@@ -107,9 +116,9 @@ export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) 
                 <strong>업로드 완료 100%</strong>
                 {autoAi ? (
                   <ul>
-                    <li>AI 대사 자막 만드는 중 · {ai.dialogue}%</li>
-                    <li>AI 소리 자막 만드는 중 · {ai.sound}%</li>
-                    <li>AI 음성 해설 만드는 중 · {ai.ad}%</li>
+                    {auto.captions && <li>AI 대사 자막 만드는 중 · {ai.dialogue}%</li>}
+                    {auto.captions && <li>AI 소리 자막 만드는 중 · {ai.sound}%</li>}
+                    {auto.description && <li>AI 음성 해설 만드는 중 · {ai.ad}%</li>}
                   </ul>
                 ) : (
                   <p className="muted small">AI 해설·자막을 만들지 않습니다.</p>
@@ -135,6 +144,7 @@ export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) 
       <footer className="dialog-foot">
         {step === 1 && (
           <>
+            {/* [백엔드 연결] 임시 저장: 제목·설명·접근성 설정을 서버에 저장하는 요청. 지금은 알림 문장만 나온다. 저장에 성공했을 때만 알려야 한다 */}
             <button type="button" className="btn ghost" onClick={() => announce('임시 저장했습니다.')}>
               임시 저장
             </button>
@@ -142,9 +152,9 @@ export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) 
               type="button"
               className="btn primary"
               disabled={!title.trim()}
-              onClick={() => (autoAi && review ? onGoReview() : go(3))}
+              onClick={() => (autoAi && review ? onGoReview(auto) : go(3))}
             >
-              {autoAi && review ? '다음: AI 해설·자막 검수' : '다음: 공개 설정'}
+              {autoAi && review ? '다음: AI 검수' : '다음: 공개 설정'}
             </button>
           </>
         )}
@@ -153,7 +163,7 @@ export default function UploadDialog({ onClose, onGoReview, onPublish }: Props) 
             <button type="button" className="btn ghost" onClick={() => go(1)}>
               이전
             </button>
-            <button type="button" className="btn primary" onClick={onPublish}>
+            <button type="button" className="btn primary" onClick={() => onPublish(auto)}>
               게시
             </button>
           </>

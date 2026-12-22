@@ -1,17 +1,18 @@
 import StudioNav from '../components/StudioNav';
-import { useState } from 'react';
-import { useAppState, type Mode } from '../AppState';
+import { useEffect, useState } from 'react';
+import { useAppState } from '../AppState';
 import CaptionLine from '../components/CaptionLine';
 import { fmt } from '../components/ControlBar';
 import { reviewItems, VIDEO_LENGTH_MS } from '../data/sampleTrack';
-import type { LineCue, NavTarget, ReviewItem, ReviewKind } from '../types';
+import type { AutoAi, LineCue, NavTarget, ReviewItem, ReviewKind } from '../types';
 
 interface ReviewState {
   status: 'pending' | 'editing' | 'approved' | 'fixed';
   text: string;
 }
 
-const VIEWERS: [Mode, string][] = [
+type Viewer = 'basic' | 'visual' | 'hearing'; // 미리보기로 볼 시청자
+const VIEWERS: [Viewer, string][] = [
   ['basic', '기본 시청자'],
   ['visual', '시각 지원 시청자'],
   ['hearing', '청각 지원 시청자'],
@@ -74,21 +75,25 @@ function ReviewRow({ item, state, onChange }: { item: ReviewItem; state: ReviewS
 }
 
 /** 6-2 AI 해설·자막 검수 (17쪽). 승인한 내용만 시청자에게 공개된다. */
-export default function StudioReviewPage({ onNav = () => {}, onPublished = () => {} }: { onNav?: (to: NavTarget) => void; onPublished?: () => void }) {
+export default function StudioReviewPage({ made, onNav = () => {}, onPublished = () => {} }: { made: AutoAi; onNav?: (to: NavTarget) => void; onPublished?: () => void }) {
   const { announce } = useAppState();
   const [states, setStates] = useState<Record<string, ReviewState>>(() => Object.fromEntries(reviewItems.map((r) => [r.id, { status: 'pending', text: r.text }])));
   const [tab, setTab] = useState('need');
-  const [viewer, setViewer] = useState<Mode>('basic');
+  const [viewer, setViewer] = useState<Viewer>('basic');
   const [published, setPublished] = useState(false);
 
-  const need = reviewItems.filter((r) => r.confidence < LOW);
+  // 올릴 때 끈 것은 AI가 만들지 않았으므로 검수할 줄도 없다
+  const isMade = (kind: ReviewKind) => (kind === 'describe' ? made.description : made.captions);
+  const items = reviewItems.filter((r) => isMade(r.kind));
+  const need = items.filter((r) => r.confidence < LOW);
   const needLeft = need.filter((r) => !['approved', 'fixed'].includes(states[r.id].status)).length;
-  const tabs = [
-    { k: 'need', t: '확인 필요', n: needLeft, list: need },
-    { k: 'describe', t: '음성 해설', n: 46, list: reviewItems.filter((r) => r.kind === 'describe') },
-    { k: 'dialogue', t: '대사 자막', n: 512, list: reviewItems.filter((r) => r.kind === 'dialogue') },
-    { k: 'sfx', t: '소리 자막', n: 38, list: reviewItems.filter((r) => r.kind === 'sfx' || r.kind === 'bgm') },
+  const kinds: { k: ReviewKind; t: string; n: number; list: ReviewItem[] }[] = [
+    { k: 'describe', t: '음성 해설', n: 46, list: items.filter((r) => r.kind === 'describe') },
+    { k: 'dialogue', t: '대사 자막', n: 512, list: items.filter((r) => r.kind === 'dialogue') },
+    { k: 'sfx', t: '소리 자막', n: 38, list: items.filter((r) => r.kind === 'sfx' || r.kind === 'bgm') },
   ];
+  const madeKinds = kinds.filter((x) => isMade(x.k));
+  const tabs = [{ k: 'need', t: '확인 필요', n: needLeft, list: need }, ...madeKinds];
   const list = tabs.find((x) => x.k === tab)?.list ?? need;
 
   // [AI 연결] 승인·고쳐서 승인·되돌리기를 서버에 저장해야 한다(경로 미정). 고친 글은 AI 재학습 자료로 쓸 수도 있음(미정).
@@ -97,6 +102,17 @@ export default function StudioReviewPage({ onNav = () => {}, onPublished = () =>
     if (patch.status === 'approved') announce('승인했습니다.');
     if (patch.status === 'fixed') announce('고쳐서 승인했습니다.');
   };
+
+  // 해설 미리 듣기: 고친 글까지 반영해 해설 줄을 차례로 보여 준다
+  // [AI 연결] 해설 목소리(음성 파일)를 받으면 줄마다 4초 기다리는 대신 그 소리를 틀고, 끝나면 다음 줄로 넘긴다
+  const describes = items.filter((r) => r.kind === 'describe');
+  const [playAt, setPlayAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (playAt === null) return;
+    const id = setTimeout(() => setPlayAt(playAt + 1 < describes.length ? playAt + 1 : null), 4000);
+    return () => clearTimeout(id);
+  }, [playAt, describes.length]);
+  const playing = playAt === null ? undefined : describes[playAt];
 
   const previewCue: LineCue = { id: 'pv', cueType: 'dialogue', speaker: '진행자', text: '이제 불을 중불로 줄여 주세요.' };
   const previewSound: LineCue = { id: 'ps', cueType: 'sfx', text: states.r2.text.replace(/^\[효과음\]\s*/, '') };
@@ -109,7 +125,7 @@ export default function StudioReviewPage({ onNav = () => {}, onPublished = () =>
         <div className="row between">
           <div>
             <h1>요리 초보도 30분이면 끝나는 저녁 3가지</h1>
-            <p className="muted">AI가 만든 음성 해설 46개, 대사 자막 512개, 소리 자막 38개 · 확인 필요 {needLeft}곳</p>
+            <p className="muted">AI가 만든 {madeKinds.map((x) => `${x.t} ${x.n}개`).join(', ')} · 확인 필요 {needLeft}곳</p>
           </div>
           <button
             className="btn primary"
@@ -119,7 +135,7 @@ export default function StudioReviewPage({ onNav = () => {}, onPublished = () =>
               // [AI 연결] 게시 = 트랙을 reviewed: true로 바꿔 시청자에게 공개. 서버 요청 필요(경로 미정).
               setPublished(true);
               onPublished(); // 대시보드로 가서 게시 완료 알림(6-3)을 띄운다
-              announce('게시했습니다. 해설·자막이 함께 공개됩니다.');
+              announce('게시했습니다.');
             }}
           >
             {published ? <><span aria-hidden="true">✓ </span>게시됨</> : '검수 마치고 게시'}
@@ -138,31 +154,42 @@ export default function StudioReviewPage({ onNav = () => {}, onPublished = () =>
                 ))}
               </div>
               <span className="video-placeholder review-frame" aria-label="미리보기" />
-              {viewer === 'hearing' && (
+              {viewer === 'hearing' && made.captions && (
                 <div className="caption-layer">
                   <CaptionLine cue={previewSound} />
                   <CaptionLine cue={previewCue} />
                 </div>
               )}
+              <div className="review-describe" role="status">
+                {playing && (
+                  <p>
+                    <span aria-hidden="true">{fmt(playing.timeMs)} </span>
+                    {states[playing.id].text}
+                  </p>
+                )}
+              </div>
               <p className="viewer-note">
                 {viewer === 'basic' && '기본 시청자: 자막·해설이 꺼진 상태로 시작합니다. 시청자가 [자막]·[해설] 버튼으로 켤 수 있습니다.'}
                 {viewer === 'visual' && '시각 지원 시청자: 음성 해설 · 짧게 · 해설 볼륨 80% (자막 범위 밖 · 자리만)'}
                 {viewer === 'hearing' && '청각 지원 시청자: 대사 자막 + 소리 자막, 말하는 사람 표시. 고친 소리 자막이 바로 보입니다.'}
               </p>
             </div>
-            <button className="btn ghost" aria-label="미리듣기">
-              <span aria-hidden="true">▶ </span>해설과 함께 미리 듣기
-            </button>
+            {made.description && (
+              <button type="button" className="btn ghost" aria-label={playing ? '멈추기' : '미리듣기'} onClick={() => setPlayAt(playing ? null : 0)}>
+                <span aria-hidden="true">{playing ? '■ ' : '▶ '}</span>
+                {playing ? '멈추기' : '해설과 함께 미리 듣기'}
+              </button>
+            )}
 
             <div className="timeline" aria-label="자막 타임라인">
-              {TRACKS.map((k) => (
+              {TRACKS.filter(isMade).map((k) => (
                 <div className="track" key={k}>
                   <span>{KIND[k]}</span>
                   <div className="lane">
                     {Array.from({ length: 9 }, (_, n) => (
                       <i key={n} className={k} style={{ left: `${4 + n * 10.5}%` }} />
                     ))}
-                    {reviewItems
+                    {items
                       .filter((r) => (k === 'sfx' ? r.kind === 'sfx' || r.kind === 'bgm' : r.kind === k) && r.confidence < LOW)
                       .map((r) => (
                         <b key={r.id} title={`${fmt(r.timeMs)} 확인 필요`} style={{ left: `${(r.timeMs / VIDEO_LENGTH_MS) * 100}%` }} />

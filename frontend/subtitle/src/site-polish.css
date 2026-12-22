@@ -619,16 +619,6 @@ select:focus-visible {
   margin: 0;
 }
 
-.description-more {
-  margin-top: 7px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--blue-dark);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .comments-section {
   padding-top: 8px;
 }
@@ -1292,7 +1282,7 @@ select:focus-visible {
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important; /* 0.01ms로 두면 글자 크기까지 전환이 걸려, 바꾼 직후에 잰 자막 높이가 옛 값으로 나온다 */
   }
 
   .player.flash {

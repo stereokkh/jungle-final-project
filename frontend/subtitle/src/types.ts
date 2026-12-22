@@ -50,7 +50,19 @@ export type Video = Pick<VideoMetadata, 'video_id' | 'title' | 'channel'> &
     viewers?: string;
     tone?: string;
     label?: string;
+    ai_captions?: boolean; // 자막을 AI가 만들었는지. 제목 앞 "AI 자막" 태그에 쓴다. "AI 자막 없음"·"AI 해설 없음"은 tracks를 본다
   };
+
+/** 영상 올리기 창이 처음에 켜 둘 것. 스튜디오 설정에서 바꾼다 */
+export interface UploadDefaults extends AutoAi {
+  review: boolean; // 게시 전에 내가 검수하기
+}
+
+/** 영상을 올릴 때 AI가 무엇을 만들지 */
+export interface AutoAi {
+  captions: boolean;
+  description: boolean;
+}
 
 // ── I3 소리 자막 (docs/interfaces/sound-caption.md) ─────────────────
 
@@ -135,11 +147,9 @@ export interface LiveSpeechCue {
   text: string;
 }
 
-/** 쉬는 문맥: 대사가 멈춘 구간과 그때의 요약 */
+/** 대사가 멈춘 구간 */
 export interface LivePauseCue {
   cueType: 'pause';
-  summary: string;
-  when: string;
 }
 
 export type LiveCue = LiveSpeechCue | LivePauseCue;
@@ -157,13 +167,14 @@ export interface ReviewItem {
 
 // ── 화면 ─────────────────────────────────────────────────────────
 
-export type Page = 'home' | 'search' | 'channel' | 'watch' | 'live' | 'studio-dash' | 'studio-review' | 'studio-live';
+export type Page = 'home' | 'subs' | 'saved' | 'history' | 'settings' | 'search' | 'channel' | 'watch' | 'live' | 'studio-dash' | 'studio-content' | 'studio-review' | 'studio-live' | 'studio-income' | 'studio-stats' | 'studio-settings';
 
 /** 메뉴가 갈 수 있는 곳. 'access'는 화면이 아니라 접근성 설정 창을 연다 */
 export type NavTarget = Page | 'access';
 
 export interface NotificationItem {
   id: string;
+  video_id?: string; // 누르면 열 영상. 라이브는 라이브 화면으로 간다
   channel: string;
   text: string;
   time: string;

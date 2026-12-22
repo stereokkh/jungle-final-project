@@ -44,7 +44,7 @@ export const liveScene = '방송인이 칠판에 오늘 만들 요리 세 가지
 
 // 라이브 실시간 자막 (5초마다 하나씩 돌린다)
 // [AI 연결] 라이브 실시간 자막: 음성 인식(STT) + 소리 분류 결과를 실시간으로 받는다.
-//   쉬는 문맥(pause)과 그때의 최근 문맥 요약도 AI가 실시간으로 보내 준다(받을 값 제안: { summary, when }. summary는 방송 전체가 아니라 직전 대화 몇 마디만). 형식 미정.
+//   대사가 멈춘 구간(pause)도 함께 받는다. 형식 미정.
 // 받는 방식 미정. "자막 지연 약 3초" 값도 서버가 알려 줘야 함.
 export const liveCues: LiveCue[] = [
   { cueType: 'dialogue', speaker: '진행자', text: '오늘은 질문을 먼저 받겠습니다' },
@@ -52,9 +52,12 @@ export const liveCues: LiveCue[] = [
   { cueType: 'dialogue', speaker: '진행자', text: '네, 시청자3님 질문 받을게요' },
   { cueType: 'bgm', speaker: null, text: '잔잔한 배경 음악' },
   { cueType: 'dialogue', speaker: '진행자', text: '두 번째 요리는 배추 절이기예요' },
-  // 쉬는 문맥: 대사가 멈춘 구간. 이때 대사 자막 대신 AI 최근 대화 요약(직전 몇 마디만)을 띄운다.
-  { cueType: 'pause', summary: '진행자가 시청자3님 질문을 받고, 두 번째 요리로 배추 절이기를 한다고 했습니다.', when: '방금 1분' },
+  // 대사가 멈춘 구간. 이때는 대사 자막을 내린다
+  { cueType: 'pause' },
 ];
+
+// 라이브에 들어온 순간 한 번 받는 최근 대화 요약(가짜). 방송 전체가 아니라 직전 대화 몇 마디만 담는다. 받을 값 제안: { text, when }. 형식 미정.
+export const liveSummary = { text: '진행자가 시청자3님 질문을 받고, 두 번째 요리로 배추 절이기를 한다고 했습니다.', when: '방금 1분' };
 
 // 스튜디오 검수 줄. confidence가 낮은 줄이 "확인 필요"로 먼저 나온다.
 // [AI 연결] 검수 줄: AI가 만든 해설·자막과 그 확신값(confidence), 확신이 낮은 이유(reason).

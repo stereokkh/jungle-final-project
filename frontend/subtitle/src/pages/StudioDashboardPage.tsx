@@ -1,3 +1,5 @@
+import Marks, { useMarks } from '../components/AiMark';
+import Meter from '../components/Meter';
 import StudioNav from '../components/StudioNav';
 import { CHANNEL, STUDIO } from '../data/catalog';
 import type { NavTarget } from '../types';
@@ -12,6 +14,7 @@ interface Props {
 /** 크리에이터 스튜디오 대시보드(6). published면 아래쪽에 게시 완료 알림(6-3)을 띄운다. */
 export default function StudioDashboardPage({ onNav, onUpload, published, reviewCount }: Props) {
   const w = STUDIO.reviewWaiting;
+  const marksOf = useMarks();
   return (
     <div className="studio">
       <StudioNav current="studio-dash" onNav={onNav} reviewCount={reviewCount} />
@@ -50,7 +53,7 @@ export default function StudioDashboardPage({ onNav, onUpload, published, review
             <h2 id="dash-access">채널 접근성</h2>
             <Meter label="음성 해설 제공 영상" value={CHANNEL.adRate} />
             <Meter label="자막 제공 영상(소리 자막 포함)" value={CHANNEL.ccRate} />
-            <p className="muted small">{STUDIO.usage}</p>
+            <p className="muted small">해설 듣기를 켠 시청 비율 {STUDIO.usage.adOn}% · 자막 켠 시청 비율 {STUDIO.usage.ccOn}%</p>
           </article>
 
           <article className="dash-card" aria-labelledby="dash-recent">
@@ -60,7 +63,10 @@ export default function StudioDashboardPage({ onNav, onUpload, published, review
                 <li key={v.title}>
                   <span className={`thumb mini tone-${v.tone}`} aria-hidden="true" />
                   <span>
-                    <strong>{v.title}</strong>
+                    <strong>
+                      <Marks marks={marksOf(v)} />
+                      {v.title}
+                    </strong>
                     <span className="muted small">{v.meta}</span>
                   </span>
                 </li>
@@ -82,7 +88,7 @@ export default function StudioDashboardPage({ onNav, onUpload, published, review
                 </li>
               ))}
             </ul>
-            <button type="button" className="btn ghost" disabled>
+            <button type="button" className="btn ghost" onClick={() => onNav('studio-income')}>
               후원 내역 보기
             </button>
           </article>
@@ -90,27 +96,13 @@ export default function StudioDashboardPage({ onNav, onUpload, published, review
 
         {published && (
           <div className="publish-toast" role="status">
-            <span>게시했습니다. 검수한 음성 해설과 자막이 영상과 함께 공개됩니다.</span>
+            <span>게시했습니다.</span>
             <button type="button" className="btn primary" onClick={() => onNav('watch')}>
               시청 화면에서 보기
             </button>
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function Meter({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="meter">
-      <span>{label}</span>
-      <span className="meter-row">
-        <span className="meter-track" role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${value}%` }} />
-        </span>
-        <b>{value}%</b>
-      </span>
     </div>
   );
 }

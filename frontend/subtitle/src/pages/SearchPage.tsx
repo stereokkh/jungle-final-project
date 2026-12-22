@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSupportFilter } from '../components/SupportFilter';
 import VideoCard from '../components/VideoCard';
 import { SEARCH_RESULTS } from '../data/catalog';
 import { hasTrack } from '../format';
@@ -11,9 +12,11 @@ const OPTIONS = ['음성 해설 제공', '자막 제공', '라이브'];
 export default function SearchPage({ query, byVoice, onOpenVideo }: { query: string; byVoice: boolean; onOpenVideo: (video: Video) => void }) {
   const [on, setOn] = useState<string[]>([]);
   // [백엔드 연결] 검색어(query)와 조건(on)을 서버에 보내 결과를 받는 자리. 지금은 고정 결과를 거르기만 한다.
-  const list = SEARCH_RESULTS.filter(
+  const found = SEARCH_RESULTS.filter(
     (v) => (!on.includes('음성 해설 제공') || hasTrack(v, 'description')) && (!on.includes('자막 제공') || hasTrack(v, 'captions')) && (!on.includes('라이브') || v.live),
   );
+  const { show, note } = useSupportFilter();
+  const list = found.filter(show);
   const toggle = (k: string) => setOn((xs) => (xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k]));
 
   return (
@@ -43,6 +46,7 @@ export default function SearchPage({ query, byVoice, onOpenVideo }: { query: str
           <VideoCard key={v.video_id} video={v} layout="list" onOpen={onOpenVideo} />
         ))}
       </div>
+      {note(found)}
     </section>
   );
 }

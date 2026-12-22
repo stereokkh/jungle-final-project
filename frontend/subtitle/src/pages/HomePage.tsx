@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useAppState } from '../AppState';
+import { useUploaded } from '../components/AiMark';
+import { useSupportFilter } from '../components/SupportFilter';
 import VideoCard from '../components/VideoCard';
 import { FILTERS, VIDEOS, matchFilter } from '../data/catalog';
 import type { Video } from '../types';
@@ -10,7 +12,10 @@ const NAMES: Record<string, string | undefined> = { '음성 해설 제공': '해
 export default function HomePage({ onOpenVideo }: { onOpenVideo: (video: Video) => void }) {
   const { announce } = useAppState();
   const [filter, setFilter] = useState('all');
-  const list = VIDEOS.filter((v) => matchFilter(v, filter));
+  const videos = VIDEOS.map(useUploaded()); // 자막 없이 올린 영상은 "자막 제공"에서 빠진다
+  const { show, note } = useSupportFilter();
+  const picked = videos.filter((v) => matchFilter(v, filter));
+  const list = picked.filter(show);
 
   return (
     <section className="home" aria-label="홈">
@@ -27,7 +32,7 @@ export default function HomePage({ onOpenVideo }: { onOpenVideo: (video: Video) 
             aria-pressed={filter === f.key}
             onClick={() => {
               setFilter(f.key);
-              const n = VIDEOS.filter((v) => matchFilter(v, f.key)).length;
+              const n = videos.filter((v) => matchFilter(v, f.key) && show(v)).length;
               announce(`${n}개`);
             }}
           >
@@ -41,7 +46,8 @@ export default function HomePage({ onOpenVideo }: { onOpenVideo: (video: Video) 
           <VideoCard key={v.video_id} video={v} onOpen={onOpenVideo} />
         ))}
       </div>
-      {list.length === 0 && <p className="muted empty">이 조건에 맞는 영상이 아직 없습니다.</p>}
+      {note(picked)}
+      {picked.length === 0 && <p className="muted empty">이 조건에 맞는 영상이 아직 없습니다.</p>}
     </section>
   );
 }

@@ -1,26 +1,40 @@
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useAppState } from '../AppState';
+import { useCaptionBelow } from '../components/CaptionLayer';
 import CaptionLine from '../components/CaptionLine';
 import ContextSummaryCard from '../components/ContextSummaryCard';
 import DescriptionCard from '../components/DescriptionCard';
 import HintInput from '../components/HintInput';
-import { liveCues, liveScene } from '../data/sampleTrack';
+import { liveCues, liveScene, liveSummary } from '../data/sampleTrack';
 import type { LiveCue, LiveSpeechCue } from '../types';
 
 const isDialogue = (c: LiveCue): c is LiveSpeechCue => c.cueType === 'dialogue';
 const isSound = (c: LiveCue): c is LiveSpeechCue => c.cueType === 'sfx' || c.cueType === 'bgm';
 
+const SUMMARY_MS = 12000; // 들어온 뒤 AI 요약이 보이는 시간. 두 줄을 읽고 남는 길이로 잡은 제안값
+
 /** 5. 라이브 (13쪽 웹 · 31쪽 모바일). 실시간 자막은 5초마다 다음 줄로 바뀐다(가짜). */
 export default function LivePage({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { hearing, mode, announce } = useAppState();
+  const { hearing, visual, announce } = useAppState();
   const [i, setI] = useState(0);
+  const playerRef = useRef<HTMLDivElement>(null);
+  const captionBelow = useCaptionBelow(playerRef);
   const [ccOn, setCcOn] = useState(hearing);
 
-  const [adOn, setAdOn] = useState(mode === 'visual');
+  // 중간에 들어온 사람에게 방금 오간 대화를 한 번 알려 주고 사라진다. 낭독기에는 알림 문장으로 보낸다
+  const [summaryOn, setSummaryOn] = useState(true);
+  const announceRef = useRef(announce);
+  useEffect(() => {
+    announceRef.current(`AI 요약. ${liveSummary.text}`);
+    const id = setTimeout(() => setSummaryOn(false), SUMMARY_MS);
+    return () => clearTimeout(id);
+  }, []);
+
+  const [adOn, setAdOn] = useState(visual);
   const [draft, setDraft] = useState('');
   const [myChat, setMyChat] = useState<string[]>([]);
-  const [readAloud, setReadAloud] = useState(mode === 'visual'); // 시각 지원이면 처음부터 켬(5-1)
-  useEffect(() => setReadAloud(mode === 'visual'), [mode]);
+  const [readAloud, setReadAloud] = useState(visual); // 시각 지원이면 처음부터 켬(5-1)
+  useEffect(() => setReadAloud(visual), [visual]);
   const sendChat = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!draft.trim()) return;
@@ -29,7 +43,7 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
     announce('채팅을 보냈습니다.');
   };
   useEffect(() => setCcOn(hearing), [hearing]);
-  useEffect(() => setAdOn(mode === 'visual'), [mode]);
+  useEffect(() => setAdOn(visual), [visual]);
   useEffect(() => {
     // [AI 연결] 가짜 5초 돌리기. 실제로는 실시간 자막·장면 해설을 서버에서 받아 바꾼다(sampleTrack.ts의 liveCues 참고).
     const id = setInterval(() => setI((n) => n + 1), 5000);
@@ -42,15 +56,29 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
   const dialogue = lastDialogue && { ...lastDialogue, id: 'ld' };
   const lastSound = recent.find(isSound);
   const sound = lastSound && { ...lastSound, id: 'ls' };
-  // 쉬는 문맥이면 대사 자막을 내리고 AI 요약을 띄운다 (청각 지원일 때만: 대사를 놓친 사람에게 흐름을 다시 잡아 주려고)
+  // 대사가 멈춘 구간이면 대사 자막을 내린다
   const now = liveCues[i % liveCues.length];
   const pausing = now.cueType === 'pause';
   const donationFlash = hearing && liveCues[i % liveCues.length].cueType === 'sfx';
 
+  const captions = ccOn && (
+    <div className="caption-layer">
+      {hearing && sound && <CaptionLine cue={sound} />}
+      {!pausing && dialogue && <CaptionLine cue={dialogue} showSpeaker={hearing} />}
+    </div>
+  );
+  const description = adOn && (
+    <DescriptionCard
+      title="장면 해설 · 실시간"
+      line={{ text: liveScene, long: `${liveScene} 방송 32분째, 두 번째 요리를 준비하고 있습니다.` }}
+      onOff={() => setAdOn(false)}
+    />
+  );
+
   return (
     <div className="live">
       <div className="live-main">
-        <div className={`player live-player ${donationFlash ? 'flash' : ''}`}>
+        <div ref={playerRef} className={`player live-player ${donationFlash ? 'flash' : ''}`}>
           <span className="live-badge">LIVE</span>
           <span className="viewers">1,024명 시청 중</span>
           <span className="video-placeholder" aria-hidden="true" />
@@ -62,22 +90,10 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
           )}
           {/* 왼쪽 위 카드 자리: 장면 해설 + AI 요약을 세로로 쌓는다 */}
           <div className="top-left-stack live-stack">
-            {adOn && (
-              <DescriptionCard
-                title="장면 해설 · 실시간"
-                line={{ text: liveScene, long: `${liveScene} 방송 32분째, 두 번째 요리를 준비하고 있습니다.` }}
-                onOff={() => setAdOn(false)}
-              />
-            )}
-            {/* 요약 자리는 늘 보이고, 쉬는 문맥에만 글이 채워진다 */}
-            <ContextSummaryCard text={pausing ? now.summary : null} when={pausing ? now.when : undefined} />
+            {!ccOn && description}
+            {summaryOn && <ContextSummaryCard {...liveSummary} />}
           </div>
-          {ccOn && (
-            <div className="caption-layer">
-              {hearing && sound && <CaptionLine cue={sound} />}
-              {!pausing && dialogue && <CaptionLine cue={dialogue} showSpeaker={hearing} />}
-            </div>
-          )}
+          {!captionBelow && captions}
           <div className="bar-wrap">
             <div className="control-bar row between">
               <span>● 실시간</span>
@@ -100,6 +116,10 @@ export default function LivePage({ onOpenSettings }: { onOpenSettings: () => voi
             </div>
           </div>
         </div>
+
+        {captionBelow && captions && <div className="caption-below">{captions}</div>}
+        {/* 자막도 켜져 있으면 영상 아래에 둔다(시청 화면과 같은 규칙) */}
+        {ccOn && description && <div className="ad-below">{description}</div>}
 
         <h1 className="video-title">집밥연구소 라이브</h1>
         <p className="muted live-subtitle">1,024명 시청 중 · 32분 전 시작 · 실시간 자막</p>

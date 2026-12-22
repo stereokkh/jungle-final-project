@@ -339,6 +339,12 @@
   text-align: center;
 }
 
+/* 켠 지원에 맞지 않아 숨긴 영상 수와 "모두 보기" */
+.support-note {
+  margin: 28px 0 0;
+  text-align: center;
+}
+
 /* ── 검색 결과 ── */
 .search-summary {
   margin: 0 0 18px;
@@ -351,6 +357,71 @@
   flex-direction: column;
   gap: 22px;
   max-width: 1000px;
+}
+
+/* ── 구독·보관함·시청 기록·설정 ── */
+.list-title {
+  margin: 0 0 16px;
+  color: var(--ink);
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 1100px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+.saved-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.settings-page {
+  max-width: 760px;
+}
+.settings-page h2 {
+  margin: 28px 0 8px;
+  font-size: 17px;
+}
+.settings-page .switch-row {
+  flex-wrap: wrap;
+}
+.key-list {
+  margin: 0;
+}
+.key-list div {
+  display: flex;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.key-list dt {
+  flex: 0 0 130px;
+  font-weight: 700;
+}
+.key-list dd {
+  margin: 0;
+}
+@media (max-width: 680px) {
+  .saved-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .saved-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
 }
 
 /* ── 음성 검색 창 ── */
@@ -786,6 +857,7 @@
   background: #f1f4f9;
 }
 .check-row input {
+  flex: none;
   width: 18px;
   height: 18px;
   margin-top: 2px;
@@ -1031,6 +1103,28 @@ body {
   letter-spacing: -0.02em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* 제목 앞 "AI 자막" 표시. 제목이 두 줄에서 잘려도 이 표시는 남는다 */
+span.ai-mark.ai-mark {
+  display: inline-block;
+  margin: 0 2px 0 0;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.5;
+  vertical-align: 0.12em;
+  white-space: nowrap;
+}
+
+/* 자막·해설이 준비되지 않은 영상. "AI 자막"과 색만이 아니라 점선 테두리로도 구분한다 */
+span.ai-mark.ai-mark.missing {
+  border-style: dashed;
+  color: var(--ink);
 }
 
 /* 아바타: 채널 첫 글자 */
@@ -1552,7 +1646,7 @@ button.next-video:hover .recommendation-copy h3 {
 /* 휴대폰 폭 */
 @media (max-width: 680px) {
   :root {
-    --caption-base: 15px; /* 자막 설정의 글자 크기(100~160%)는 이 값에 곱해진다 */
+    --caption-base: 15px; /* 자막 설정의 글자 크기(50~200%)는 이 값에 곱해진다 */
   }
   /* 상단 바 2줄: 메뉴·로고·검색 / 지원 모드·나머지 버튼. 읽는 순서와 보이는 순서가 같다 */
   .app-header {
@@ -1632,13 +1726,12 @@ button.next-video:hover .recommendation-copy h3 {
     margin-left: 0;
   }
   .player-stage .caption-layer {
-    bottom: 86px;
+    bottom: 98px;
     gap: 4px;
   }
 
   /* 영상 위 카드: 자막과 겹치지 않게 제목 한 줄만 보인다. 내용은 낭독기에 그대로 남는다 */
-  .sound-alert p,
-  .summary-card.waiting p {
+  .sound-alert p {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1913,4 +2006,100 @@ button.next-video:hover .recommendation-copy h3 {
       max-height: calc(100% - 108px); /* 위 16px + 아래 버튼 줄 92px */
     }
   }
+}
+
+/* 자막과 음성 해설을 함께 켰을 때: 해설 카드가 영상 아래로 내려온다 */
+.ad-below {
+  margin-top: 12px;
+}
+.ad-below .ad-card {
+  background: #fff;
+  border: 1px solid #d9dfe8;
+  border-left: 5px solid #0e7490;
+}
+:root[data-theme='dark'] .ad-below .ad-card {
+  background: #1b2028;
+  border-color: #3a4250;
+  border-left-color: #22b8cf;
+}
+:root[data-theme='dark'] .ad-below .ad-card p {
+  color: #f1f3f5;
+}
+
+/* 큰 자막이 영상 안에 다 들어가지 않을 때: 자막이 영상 바로 아래로 내려온다 */
+.caption-below {
+  min-height: calc(var(--caption-base) * 5.6); /* 200% 두 줄. 자막이 바뀔 때 아래 글이 덜 움직이게 */
+  margin-top: 12px;
+}
+.caption-below .caption-layer {
+  position: static;
+  padding: 0;
+}
+.caption-below .caption-line {
+  max-width: 100%;
+}
+
+/* 글자가 커지면 미리보기 칸도 같이 늘어난다 */
+.caption-settings .preview-box,
+.caption-side .preview-box {
+  height: auto;
+  min-height: 118px;
+  padding: 34px 8px 14px;
+}
+.preview-box .caption-layer {
+  padding: 0;
+}
+.preview-box .caption-line {
+  max-width: 100%;
+  padding: 5px 8px;
+  line-height: 1.25;
+}
+
+/* 음량: 막대는 마우스를 올리거나 초점이 갈 때만 펼쳐서 버튼 줄이 길어지지 않게 한다 */
+.volume {
+  display: inline-flex;
+  align-items: center;
+}
+.volume input {
+  width: 0;
+  margin: 0;
+  opacity: 0;
+  accent-color: #4e7df0;
+  cursor: pointer;
+}
+.volume:hover input,
+.volume:focus-within input {
+  width: 72px;
+  margin-right: 6px;
+  opacity: 1;
+}
+
+/* 전체 화면: 대본 창까지 함께 커지도록 플레이어 칸 전체를 키운다 */
+.watch-main .player-stage:fullscreen {
+  background: #000;
+}
+.watch-main .player-stage:fullscreen .player {
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+/* 검수 화면의 해설 미리 듣기 글 */
+.review-describe p {
+  position: absolute;
+  top: 40%;
+  left: 24px;
+  right: 24px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  text-align: center;
+}
+
+/* 스튜디오 콘텐츠·설정 */
+.studio-list,
+.studio-defaults {
+  margin-top: 18px;
 }

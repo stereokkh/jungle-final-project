@@ -10,6 +10,11 @@ export const spoken = (ms: number) => {
   return m ? `${m}분 ${s % 60}초` : `${s}초`;
 };
 
+export interface Volume {
+  level: number; // 0~100
+  muted: boolean;
+}
+
 interface Props {
   playing: boolean;
   onTogglePlay: () => void;
@@ -26,14 +31,21 @@ interface Props {
   onToggleAD: () => void;
   layoutOpen: boolean;
   onToggleLayout?: () => void;
+  onPrev?: () => void; // 없으면 버튼을 막는다(앞서 본 영상이 없을 때)
+  onNext?: () => void;
+  volume: Volume;
+  onVolume: (v: Volume) => void;
+  full: boolean;
+  onToggleFull: () => void;
 }
 
 /** 컨트롤 바 (121쪽). 켜짐은 아이콘 아래 밑줄로 표시. 낭독기는 aria-label로 이름을 읽는다. */
 export default function ControlBar({
   playing, onTogglePlay, nowMs, lengthMs, onSeek,
   ccOn, onToggleCC, transcriptOn, onToggleTranscript, onOpenSettings, settingsOpen, adOn, onToggleAD,
-  layoutOpen, onToggleLayout,
+  layoutOpen, onToggleLayout, onPrev, onNext, volume, onVolume, full, onToggleFull,
 }: Props) {
+  const silent = volume.muted || volume.level === 0;
   return (
     <div className="control-bar">
       <input
@@ -53,9 +65,29 @@ export default function ControlBar({
           <button className="icon" aria-label={playing ? '일시정지' : '재생'} onClick={onTogglePlay}>
             {playing ? '❚❚' : '▶'}
           </button>
-          <button className="icon" aria-label="이전 영상">⏮</button>
-          <button className="icon" aria-label="다음 영상">⏭</button>
-          <button className="icon" aria-label="음량">🔊</button>
+          <button className="icon" aria-label="이전 영상" data-tip="이전 영상" disabled={!onPrev} onClick={onPrev}>⏮</button>
+          <button className="icon" aria-label="다음 영상" data-tip="다음 영상" disabled={!onNext} onClick={onNext}>⏭</button>
+          <span className="volume">
+            {/* 0까지 내린 뒤 누르면 소리가 안 나오므로 50으로 올린다 */}
+            <button
+              className="icon"
+              aria-label="음소거"
+              data-tip="음소거"
+              aria-pressed={silent}
+              onClick={() => onVolume(silent ? { level: volume.level || 50, muted: false } : { ...volume, muted: true })}
+            >
+              {silent ? '🔇' : '🔊'}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={silent ? 0 : volume.level}
+              aria-label="음량"
+              onChange={(e) => onVolume({ level: Number(e.target.value), muted: false })}
+            />
+          </span>
           <span className="time">
             {fmt(nowMs)} / {fmt(lengthMs)}
           </span>
@@ -95,7 +127,7 @@ export default function ControlBar({
           >
             ⚙
           </button>
-          <button className="icon" aria-label="전체 화면" data-tip="전체 화면">⛶</button>
+          <button className={`icon ${full ? 'on' : ''}`} aria-label="전체 화면" data-tip="전체 화면" aria-pressed={full} onClick={onToggleFull}>⛶</button>
         </div>
       </div>
     </div>

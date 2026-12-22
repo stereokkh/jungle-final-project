@@ -127,7 +127,7 @@ export function CaptionSettingsForm() {
       <Slider
         label="글자 크기"
         min={50}
-        max={160}
+        max={200}
         value={caption.fontScale}
         ends={['작게', '크게']}
         onChange={(v) => updateCaption({ fontScale: v })}

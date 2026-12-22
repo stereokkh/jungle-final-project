@@ -1,9 +1,9 @@
-import { useAppState, type Mode, type Theme } from '../AppState';
+import { useAppState, type Support, type Theme } from '../AppState';
 import Dialog from './Dialog';
 
-// 스위치 두 개는 같은 값(mode) 하나를 본다. 그래서 하나를 켜면 다른 하나는 꺼진다(상단 바 지원 버튼·라이브 버튼과 같은 규칙).
+// 두 스위치는 서로 영향을 주지 않는다. 상단 바 지원 버튼과 같은 값을 본다.
 interface Row {
-  key: Mode;
+  key: keyof Support;
   title: string;
   desc: string;
 }
@@ -28,12 +28,8 @@ const THEMES: { k: Theme; t: string }[] = [
 
 /** 접근성 빠른 설정 패널(3쪽): 시각 지원·청각 지원 스위치 + 자막 설정 열기 */
 export default function QuickSettings({ onClose, onOpenCaptionSettings }: { onClose: () => void; onOpenCaptionSettings: () => void }) {
-  const { mode, setMode, theme, setTheme } = useAppState();
-
-  const toggle = (row: Row) => {
-    const on = mode === row.key;
-    setMode(on ? 'basic' : row.key);
-  };
+  const { visual, hearing, setSupport, theme, setTheme } = useAppState();
+  const support: Support = { visual, hearing };
 
   return (
     <Dialog
@@ -44,7 +40,7 @@ export default function QuickSettings({ onClose, onOpenCaptionSettings }: { onCl
       firstFocusSelector="[role=switch]"
     >
       {ROWS.map((row) => {
-        const on = mode === row.key;
+        const on = support[row.key];
         return (
           <div className="switch-row" key={row.key}>
             <div>
@@ -56,7 +52,7 @@ export default function QuickSettings({ onClose, onOpenCaptionSettings }: { onCl
               aria-checked={on}
               aria-label={row.title} // 켜짐·꺼짐은 스위치가 스스로 읽는다
               className={`switch ${on ? 'on' : ''}`}
-              onClick={() => toggle(row)}
+              onClick={() => setSupport({ [row.key]: !on })}
             >
               {on ? '켜짐 · 바로 적용' : '꺼짐'}
             </button>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppState } from '../AppState';
 import VideoCard from '../components/VideoCard';
 import { CHANNEL } from '../data/catalog';
 import type { Video } from '../types';
@@ -8,8 +9,10 @@ const TABS = ['홈', '동영상', '라이브', '재생목록', '정보'];
 /** 채널(4). 오른쪽 "이 채널의 접근성" 상자가 이 서비스만의 칸이다. */
 export default function ChannelPage({ onOpenVideo }: { onOpenVideo: (video: Video) => void }) {
   const [tab, setTab] = useState('동영상');
-  const [subscribed, setSubscribed] = useState(false);
+  const { library, toggleIn } = useAppState();
   const c = CHANNEL;
+  const subscribed = library.subs.includes(c.id);
+  // 내 채널이라 지원 모드로 거르지 않는다. 거르면 올린 사람이 자기 영상을 못 찾는다
   const list = tab === '라이브' ? c.videos.filter((v) => v.live) : c.videos;
 
   return (
@@ -32,7 +35,7 @@ export default function ChannelPage({ onOpenVideo }: { onOpenVideo: (video: Vide
             className={`subscribe ${subscribed ? 'done' : ''}`}
             aria-pressed={subscribed}
             aria-label="구독"
-            onClick={() => setSubscribed((s) => !s)}
+            onClick={() => toggleIn('subs', c.id)}
           >
             {subscribed ? '구독 중' : '구독'}
           </button>

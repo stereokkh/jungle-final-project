@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAppState, type Mode } from './AppState';
+import { useAppState } from './AppState';
 import CaptionSettingsPanel from './components/CaptionSettingsPanel';
 import FocusOrderGuard from './components/FocusOrderGuard';
 import NotificationMenu from './components/NotificationMenu';
@@ -13,38 +13,40 @@ import SearchPage from './pages/SearchPage';
 import StudioDashboardPage from './pages/StudioDashboardPage';
 import StudioLivePage from './pages/StudioLivePage';
 import HintInput from './components/HintInput';
+import { HistoryPage, SavedPage, SubscriptionsPage } from './pages/LibraryPages';
+import SettingsPage from './pages/SettingsPage';
+import { StudioContentPage, StudioIncomePage, StudioSettingsPage, StudioStatsPage } from './pages/StudioPages';
 import StudioReviewPage from './pages/StudioReviewPage';
 import WatchPage from './pages/WatchPage';
-import { STUDIO } from './data/catalog';
-import type { NavTarget, Page, Video } from './types';
+import { findVideo, STUDIO, VIDEOS } from './data/catalog';
+import type { AutoAi, NavTarget, Page, Video } from './types';
 
 // 지원 상태 3개: 실제 서비스에서는 접근성 빠른 설정 패널로 바꾸지만, 시연을 위해 상단 바에 둔다
-const MODES: { k: Mode; t: string }[] = [
-  { k: 'basic', t: '기본' },
-  { k: 'visual', t: '시각 지원' },
-  { k: 'hearing', t: '청각 지원' },
-];
 
 // name은 화면 글자보다 짧게 읽힐 이름(없으면 화면 글자 그대로).
 type SideLabel = { sep?: undefined; t: string; name?: string; icon: string; sub?: boolean };
-type SideItem = { sep: true } | (SideLabel & { page: NavTarget }) | (SideLabel & { page: null });
-// 왼쪽 메뉴. page가 없는 칸은 아직 화면이 없어서 "준비 중"으로 둔다.
+type SideItem = { sep: true } | (SideLabel & { page: NavTarget });
+// 왼쪽 메뉴
 const SIDE: SideItem[] = [
   { page: 'home', t: '홈', icon: '⌂' },
-  { page: null, t: '구독', icon: '▤' },
+  { page: 'subs', t: '구독', icon: '▤' },
   { page: 'live', t: '라이브', icon: '◉' },
-  { page: null, t: '보관함', icon: '▣' },
-  { page: null, t: '시청 기록', name: '기록', icon: '↺' },
+  { page: 'saved', t: '보관함', icon: '▣' },
+  { page: 'history', t: '시청 기록', name: '기록', icon: '↺' },
   { sep: true },
   { page: 'studio-dash', t: '크리에이터 스튜디오', name: '스튜디오', icon: '✎' },
   { page: 'access', t: '접근성 설정', name: '접근성', icon: '♿' },
-  { page: null, t: '설정', icon: '⚙' },
+  { page: 'settings', t: '설정', icon: '⚙' },
 ];
 
-const STUDIO_PAGES: NavTarget[] = ['studio-dash', 'studio-review', 'studio-live'];
+const STUDIO_PAGES: NavTarget[] = ['studio-dash', 'studio-content', 'studio-review', 'studio-live', 'studio-income', 'studio-stats', 'studio-settings'];
 // 화면이 바뀔 때 낭독기가 먼저 읽어 줄 화면 이름
 const PAGE_NAMES: Record<Page, string> = {
   home: '홈',
+  subs: '구독',
+  saved: '보관함',
+  history: '기록',
+  settings: '설정',
   search: '검색',
   channel: '채널',
   watch: '영상',
@@ -52,11 +54,16 @@ const PAGE_NAMES: Record<Page, string> = {
   'studio-dash': '대시보드',
   'studio-review': '검수',
   'studio-live': '방송',
+  'studio-content': '콘텐츠',
+  'studio-income': '후원',
+  'studio-stats': '분석',
+  'studio-settings': '스튜디오 설정',
 };
 
 export default function App() {
-  const { mode, setMode, announce } = useAppState();
+  const { visual, hearing, setSupport, announce, setUploadedAuto } = useAppState();
   const [page, setPage] = useState<Page>('home');
+  const [video, setVideo] = useState<Video>(VIDEOS[0]); // 시청 화면에서 보고 있는 영상
   const pageStartRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
   useEffect(() => {
@@ -65,12 +72,13 @@ export default function App() {
       return;
     }
     pageStartRef.current?.focus({ preventScroll: true });
-  }, [page]);
+  }, [page, video]);
   const [panel, setPanel] = useState<'quick' | 'caption' | 'upload' | 'voice' | null>(null); // null | 'quick' | 'caption' | 'upload' | 'voice'
   const [navOpen, setNavOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState({ q: '바다 소리', voice: false });
   const [published, setPublished] = useState(false);
+  const [made, setMade] = useState<AutoAi>({ captions: true, description: true }); // 올릴 때 고른 자동 생성
   const [reviewCount, setReviewCount] = useState(STUDIO.reviewWaiting.need);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -78,11 +86,15 @@ export default function App() {
   const wide = page === 'watch' || page === 'live'; // 영상 화면은 메뉴를 접고 시작
 
   // 화면 바꾸기. fromHistory=true는 브라우저 뒤로/앞으로 버튼에서 온 경우라 기록을 다시 쌓지 않는다.
-  const go = (next: NavTarget, fromHistory = false) => {
+  const go = (next: NavTarget, fromHistory = false, nextVideo = video) => {
     if (next === 'access') return setPanel('quick');
     if (STUDIO_PAGES.includes(next) !== inStudio) setQuery(''); // 시청↔스튜디오를 오가면 검색칸을 비운다
-    if (!fromHistory && next !== page) window.history.pushState({ page: next }, '');
+    if (!fromHistory && (next !== page || nextVideo !== video)) {
+      // from: 영상에서 바로 다른 영상으로 갔을 때만 남긴다. 플레이어의 "이전 영상"이 이 값을 본다
+      window.history.pushState({ page: next, video: nextVideo.video_id, from: page === 'watch' && next === 'watch' ? video.video_id : undefined }, '');
+    }
     setPage(next);
+    setVideo(nextVideo);
     if (next === 'watch' || next === 'live') setNavOpen(false);
     window.scrollTo(0, 0);
   };
@@ -94,14 +106,14 @@ export default function App() {
   useEffect(() => {
     // 매 렌더마다 다시 붙인다: go가 지금 화면(inStudio)을 보고 동작하므로 최신 go를 써야 함
     const onPop = (e: PopStateEvent) => {
-      const state: { page?: Page } | null = e.state;
+      const state: { page?: Page; video?: string } | null = e.state;
       setPanel(null);
-      go(state?.page || 'home', true);
+      go(state?.page || 'home', true, findVideo(state?.video));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   });
-  const openVideo = (v: Video) => go(v.live ? 'live' : 'watch');
+  const openVideo = (v: Video) => (v.live ? go('live') : go('watch', false, v));
   const runSearch = (q: string, voice = false) => {
     if (!q.trim()) return;
     setSearch({ q: q.trim(), voice });
@@ -157,34 +169,17 @@ export default function App() {
         </form>
 
         <div className="header-actions">
-          {/* 셋 중 하나만 고르는 칸이라 라디오로 둔다. 묶음 이름("지원 모드, 라디오 그룹")은 길게 읽혀서 뺐다: Tab은 묶음에 한 번만 멈추고, ←→로 고른다.
-              (예전에는 "전환 버튼, 눌리지 않음"이 세 번 읽혀서 길었다)
-              바꿀 때 알림 문장은 따로 보내지 않는다: 라디오가 이름과 "선택됨"을 스스로 읽어서 두 번 들린다 */}
+          {/* 시각·청각은 함께 켤 수 있어서 확인란으로 둔다. "기본"은 둘 다 끈 상태다(누르면 둘 다 꺼진다).
+              바꿀 때 알림 문장은 따로 보내지 않는다: 확인란이 이름과 "선택됨"을 스스로 읽어서 두 번 들린다 */}
           <div className="row mode-switch">
-            {MODES.map((m, k) => (
-              <button
-                key={m.k}
-                type="button"
-                role="radio"
-                className={`pill ${mode === m.k ? 'on' : ''}`}
-                aria-checked={mode === m.k}
-                tabIndex={mode === m.k ? 0 : -1}
-                onClick={() => {
-                  setMode(m.k);
-                }}
-                onKeyDown={(e) => {
-                  const steps: Record<string, number | undefined> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-                  const d = steps[e.key];
-                  if (!d) return;
-                  e.preventDefault();
-                  const next = MODES[(k + d + MODES.length) % MODES.length];
-                  setMode(next.k);
-                  const button = e.currentTarget.parentElement?.children[MODES.indexOf(next)];
-                  if (button instanceof HTMLElement) button.focus();
-                }}
-              >
-                {mode === m.k && <span aria-hidden="true">✓ </span>}
-                {m.t}
+            {[
+              { t: '기본', on: !visual && !hearing, press: () => setSupport({ visual: false, hearing: false }) },
+              { t: '시각 지원', on: visual, press: () => setSupport({ visual: !visual }) },
+              { t: '청각 지원', on: hearing, press: () => setSupport({ hearing: !hearing }) },
+            ].map((b) => (
+              <button key={b.t} type="button" role="checkbox" className={`pill ${b.on ? 'on' : ''}`} aria-checked={b.on} onClick={b.press}>
+                {b.on && <span aria-hidden="true">✓ </span>}
+                {b.t}
               </button>
             ))}
           </div>
@@ -194,7 +189,7 @@ export default function App() {
           <button className={`btn ${inStudio ? 'primary' : 'ghost'} make-button`} type="button" onClick={() => setPanel('upload')} aria-haspopup="dialog">
             <span aria-hidden="true">+ </span>만들기
           </button>
-          <NotificationMenu onOpenItem={(n) => go(n.live ? 'live' : 'watch')} />
+          <NotificationMenu onOpenItem={(n) => go(n.live ? 'live' : 'watch', false, findVideo(n.video_id))} />
           <button type="button" className="me-avatar" aria-label="내 채널" onClick={() => go('channel')}>
             {inStudio ? '집' : '나'}
           </button>
@@ -207,7 +202,7 @@ export default function App() {
             {SIDE.map((s, k) =>
               s.sep ? (
                 <hr key={k} />
-              ) : s.page ? (
+              ) : (
                 <button
                   key={s.t}
                   type="button"
@@ -219,11 +214,6 @@ export default function App() {
                   <span aria-hidden="true">{s.icon}</span>
                   {s.t}
                 </button>
-              ) : (
-                <button key={s.t} type="button" className="soon" aria-label={s.name} aria-disabled="true">
-                  <span aria-hidden="true">{s.icon}</span>
-                  {s.t}
-                </button>
               ),
             )}
           </nav>
@@ -231,13 +221,17 @@ export default function App() {
 
         <main className="site-main" ref={mainRef} tabIndex={-1}>
           {page === 'home' && <HomePage onOpenVideo={openVideo} />}
+          {page === 'subs' && <SubscriptionsPage onOpenVideo={openVideo} />}
+          {page === 'saved' && <SavedPage onOpenVideo={openVideo} />}
+          {page === 'history' && <HistoryPage onOpenVideo={openVideo} />}
+          {page === 'settings' && <SettingsPage onOpenAccess={() => setPanel('quick')} onOpenCaption={() => setPanel('caption')} />}
           {page === 'search' && <SearchPage key={search.q} query={search.q} byVoice={search.voice} onOpenVideo={openVideo} />}
           {page === 'channel' && <ChannelPage onOpenVideo={openVideo} />}
-          {page === 'watch' && <WatchPage onOpenSettings={() => setPanel('caption')} />}
+          {page === 'watch' && <WatchPage key={video.video_id} video={video} onOpenVideo={openVideo} onOpenSettings={() => setPanel('caption')} />}
           {page === 'live' && <LivePage onOpenSettings={() => setPanel('caption')} />}
           {page === 'studio-dash' && (
             <StudioDashboardPage
-              onNav={go}
+              onNav={(to) => (to === 'watch' ? openVideo(VIDEOS[0]) : go(to))} // 방금 올린 영상(가짜)은 첫 영상이다
               onUpload={() => setPanel('upload')}
               published={published}
               reviewCount={reviewCount}
@@ -245,15 +239,23 @@ export default function App() {
           )}
           {page === 'studio-review' && (
             <StudioReviewPage
-              onNav={go}
+              made={made}
+              onNav={(to) => go(to)}
               onPublished={() => {
                 setReviewCount(0);
+                setUploadedAuto(made);
                 setPublished(true);
                 go('studio-dash');
               }}
             />
           )}
-          {page === 'studio-live' && <StudioLivePage onNav={go} reviewCount={reviewCount} />}
+          {page === 'studio-content' && (
+            <StudioContentPage onNav={(to) => go(to)} reviewCount={reviewCount} onUpload={() => setPanel('upload')} onOpenVideo={openVideo} />
+          )}
+          {page === 'studio-income' && <StudioIncomePage onNav={(to) => go(to)} reviewCount={reviewCount} />}
+          {page === 'studio-stats' && <StudioStatsPage onNav={(to) => go(to)} reviewCount={reviewCount} />}
+          {page === 'studio-settings' && <StudioSettingsPage onNav={(to) => go(to)} reviewCount={reviewCount} />}
+          {page === 'studio-live' && <StudioLivePage onNav={(to) => go(to)} reviewCount={reviewCount} />}
         </main>
       </div>
 
@@ -263,11 +265,13 @@ export default function App() {
       {panel === 'upload' && (
         <UploadDialog
           onClose={() => setPanel(null)}
-          onGoReview={() => {
+          onGoReview={(auto) => {
+            setMade(auto);
             setPanel(null);
             go('studio-review');
           }}
-          onPublish={() => {
+          onPublish={(auto) => {
+            setUploadedAuto(auto);
             setPanel(null);
             setPublished(true);
             go('studio-dash');
