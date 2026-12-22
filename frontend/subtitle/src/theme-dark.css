@@ -1,0 +1,205 @@
+/* 다크 모드. <html data-theme="dark">일 때만 켜진다(AppState가 붙임).
+   다른 CSS 파일은 건드리지 않고, 밝은 색을 직접 쓴 규칙만 여기서 덮어쓴다. main.jsx에서 맨 마지막에 불러온다. */
+:root[data-theme='dark'] {
+  color-scheme: dark; /* 스크롤바·입력칸 기본 모양도 어둡게 */
+  --ink: #e8ebf1;
+  --muted: #9aa3b2;
+  --line: #2c323d;
+  --bg: #0f1115;
+  --surface: #171a20;
+  --soft-blue: #1c2740;
+  --blue: #4f86f7;
+  --blue-dark: #8fb1ff;
+  --raised: #20242c; /* 칩·보조 버튼 바탕 */
+  --hover: #262b34;
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* 판(표면) */
+:root[data-theme='dark'] :is(.site-header, .app-header) {
+  background: rgba(15, 17, 21, 0.96);
+  border-bottom-color: var(--line);
+  box-shadow: none;
+}
+:root[data-theme='dark'] :is(.side-nav, .dialog, .layout-menu, .next-up, .chat, .studio-nav, .studio-main > .row.between, .review-row, .dash-card, .channel-access, .live-stats, .studio-chat, .video-description, .preview-player, .timeline) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-theme='dark'] :is(.card, .badges, .check-row, .upload-progress, .caption-info-card, .drop-zone) {
+  background: var(--raised);
+}
+:root[data-theme='dark'] .dash-card.attention {
+  background: linear-gradient(180deg, #1a2336, var(--surface));
+  border-color: #2e4372;
+}
+:root[data-theme='dark'] .review-row.done {
+  background: #16261b;
+}
+:root[data-theme='dark'] .lane,
+:root[data-theme='dark'] .viewer-note {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* 버튼·칩·입력칸 */
+:root[data-theme='dark'] :is(.btn, .btn.ghost, .chip, .video-action, .mic-button, .stepper li, .subscribe-button.subscribed, .subscribe.done) {
+  background: var(--raised);
+  color: var(--ink);
+}
+:root[data-theme='dark'] .btn.primary {
+  background: var(--blue);
+  color: #fff;
+}
+:root[data-theme='dark'] .btn.outline,
+:root[data-theme='dark'] .access-action {
+  background: transparent;
+  border-color: #3b5aa0;
+  color: var(--blue-dark);
+}
+:root[data-theme='dark'] :is(.pill, .switch) {
+  background: transparent;
+  border-color: #4a5260;
+  color: var(--ink);
+}
+:root[data-theme='dark'] .pill.on {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+:root[data-theme='dark'] :is(.chip.on, .subscribe, .subscribe-button) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #111;
+}
+:root[data-theme='dark'] :is(.chip:hover:not(:disabled), .icon-button:hover, .side-nav button:hover, .studio-nav button:hover, .transcript button:hover) {
+  background: var(--hover);
+}
+:root[data-theme='dark'] :is(.side-nav button.on, .studio-nav button.on, .transcript button.now, .video-action.selected, .stepper li.on) {
+  background: var(--soft-blue);
+  color: var(--blue-dark);
+}
+:root[data-theme='dark'] :is(.side-nav button, .studio-nav button, .channel-tabs button, .icon-button) {
+  color: var(--ink);
+}
+:root[data-theme='dark'] :is(.side-nav button.soon, .studio-nav button.soon) {
+  color: #5f6775;
+}
+:root[data-theme='dark'] :is(input, textarea, select) {
+  background: var(--raised);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-theme='dark'] .search-box input {
+  background: var(--bg);
+}
+
+/* 글자 */
+:root[data-theme='dark'] :is(.card-copy strong, .video-title, .recommendation-copy h3, .channel-info h1, .search-summary, .studio-main h1, .comment-body p) {
+  color: var(--ink);
+}
+:root[data-theme='dark'] .channel-tabs button.on {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+/* 아바타·표시 */
+:root[data-theme='dark'] :is(.card-avatar, .channel-big-avatar, .studio-nav .avatar, .channel-avatar, .comment-avatar) {
+  background: #22314f;
+  color: var(--blue-dark);
+}
+:root[data-theme='dark'] :is(.video-tags span, .caption-info-badge) {
+  background: #1c2740;
+  color: var(--blue-dark);
+}
+:root[data-theme='dark'] .meter-track {
+  background: #2a2f39;
+}
+:root[data-theme='dark'] .last-ad {
+  background: #14223a;
+  border-color: #2e4372;
+}
+:root[data-theme='dark'] :is(.chat .donate, .studio-chat li.donate) {
+  background: #3a3112;
+  color: #ffd76a;
+}
+:root[data-theme='dark'] .publish-toast {
+  background: #13281c;
+  border-color: #2d6b45;
+  color: var(--ink);
+}
+:root[data-theme='dark'] .channel-banner {
+  background: linear-gradient(120deg, #3a2b1f 0%, #4b3624 45%, #22322a 100%);
+}
+:root[data-theme='dark'] .channel-banner strong {
+  color: #f3e3d0;
+}
+:root[data-theme='dark'] .thumb {
+  filter: brightness(0.86);
+}
+:root[data-theme='dark'] .side-nav hr {
+  border-top-color: var(--line);
+}
+
+/* 영상 위 카드(장면 해설·중요한 소리)는 영상 위에 떠서 밝기 대비가 정해져 있으므로 어두운 판으로만 바꾼다 */
+:root[data-theme='dark'] :is(.top-left-stack .ad-card, .top-left-stack .alert-card, .sound-alert) {
+  background: rgba(23, 26, 32, 0.7); /* 밝은 모드와 같은 70% (뒤 영상이 비치게) */
+  color: var(--ink);
+}
+
+/* 알림창 */
+:root[data-theme='dark'] .notif-panel {
+  background: #1d2027;
+  border-color: var(--line);
+}
+:root[data-theme='dark'] .notif-item:hover {
+  background: var(--hover);
+}
+:root[data-theme='dark'] :is(.sound-alert p, .top-left-stack .alert-card p, .top-left-stack .ad-card p) {
+  color: #c9d0dc;
+}
+
+/* 대본 창: 다크에서도 바탕 70% */
+:root[data-theme='dark'] .transcript {
+  background: rgba(23, 26, 32, 0.7);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-theme='dark'] .transcript button.now {
+  background: rgba(28, 39, 64, 0.8);
+}
+
+/* 글자 대비 보정(2026-12-22): 어두운 바탕에 어두운 글자로 남아 있던 곳. 기준은 글자와 바탕의 밝기 비율 4.5 이상 */
+:root[data-theme='dark'] :is(.transcript .drag-handle, .transcript button:not(.now, .read-toggle), .comment-byline strong, .chat li:not([class]), .studio-chat li > span) {
+  color: var(--ink);
+}
+:root[data-theme='dark'] :is(.transcript .t, .description-meta, .description-meta span) {
+  color: #aeb7c6;
+}
+:root[data-theme='dark'] .notif-avatar {
+  color: var(--blue-dark);
+}
+:root[data-theme='dark'] .ad-card strong {
+  color: #5cc8de;
+}
+:root[data-theme='dark'] .review-row .low {
+  color: #1e40af;
+}
+/* 파란 바탕 + 흰 글자는 한 단계 진한 파랑으로 (밝은 파랑이면 비율 3.5) */
+:root[data-theme='dark'] :is(.btn.primary, .pill.on, .me-avatar, .count, .creator-label, .skip-links button, .kind.sfx, .kind.dialogue) {
+  background-color: #2563eb;
+}
+:root[data-theme='dark'] .swatch.on {
+  color: #2563eb;
+}
+:root[data-theme='dark'] .notif-item .notif-avatar {
+  background: #22325a;
+}
+:root[data-theme='dark'] :is(.transcript, .chat) li {
+  border-color: var(--line);
+}

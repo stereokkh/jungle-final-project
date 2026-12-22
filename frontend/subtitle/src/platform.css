@@ -1,0 +1,1916 @@
+/* 홈·검색·채널·스튜디오(Figma v0.7 데스크톱 화면) 스타일.
+   다른 작업자가 고치는 styles.css·site-polish.css와 겹치지 않게 새 파일로 둔다. main.jsx에서 마지막에 불러온다. */
+
+/* ── 첫 Tab 바로가기(1-1): 초점이 올 때만 화면 위쪽 파란 띠로 보인다 ── */
+.skip-links button {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  transform: translateY(-110%);
+  padding: 14px 24px;
+  border: 0;
+  background: var(--blue);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+}
+.skip-links button:focus-visible {
+  transform: none;
+  outline: 3px solid #f59e0b;
+  outline-offset: -6px;
+}
+
+/* ── 상단 바 ── */
+.app-header {
+  gap: 16px;
+  padding: 10px 24px;
+  min-height: 64px;
+}
+.menu-button,
+.icon-button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 20px;
+}
+.menu-button:hover,
+.icon-button:hover {
+  background: #f1f3f6;
+}
+.icon-button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.7;
+}
+.logo-sub {
+  font-size: 0.85em;
+}
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 360px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 15px;
+}
+.mic-button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: #eef0f3;
+}
+.mic-button svg,
+.mic-circle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.header-actions .pill {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.make-button {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.me-avatar {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: #8b94a3;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ── 몸통: 왼쪽 메뉴 + 본문 ── */
+.app-body.with-side {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+.side-nav {
+  position: sticky;
+  top: 64px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  background: #fff;
+}
+.side-nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #2a3140;
+  font-size: 14px;
+  text-align: left;
+}
+.side-nav button span[aria-hidden] {
+  width: 18px;
+  text-align: center;
+}
+.side-nav button:hover {
+  background: #f1f3f6;
+}
+.side-nav button.on {
+  background: #eef3ff;
+  color: var(--blue);
+  font-weight: 700;
+}
+.side-nav button.sub {
+  padding-left: 30px;
+  font-size: 13px;
+}
+.side-nav button.soon {
+  color: #8b94a3;
+  cursor: default;
+}
+.side-nav hr {
+  width: 100%;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.site-main:focus {
+  outline: none;
+}
+
+/* ── 필터 칩 ── */
+.home,
+.search-page,
+.channel-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 28px 56px;
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.chip {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #eef0f3;
+  font-size: 14px;
+}
+.chip.on {
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+}
+.chip:disabled {
+  color: #8b94a3;
+  cursor: default;
+}
+
+/* ── 영상 카드 ── */
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 28px 20px;
+}
+.video-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.video-card:hover .thumb {
+  filter: brightness(0.96);
+}
+.video-card.list {
+  display: grid;
+  grid-template-columns: minmax(240px, 360px) minmax(0, 1fr);
+  gap: 18px;
+}
+.thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #e5e8ee;
+}
+.thumb.mini {
+  width: 96px;
+  flex: 0 0 96px;
+  border-radius: 8px;
+}
+.thumb.tone-warm { background: linear-gradient(135deg, #f3e3d3, #e7c9a8); }
+.thumb.tone-sea { background: linear-gradient(160deg, #cfe6ef, #93bfd0 60%, #e6dfc6 61%); }
+.thumb.tone-wood { background: linear-gradient(135deg, #eadfd2, #cdb89f); }
+.thumb.tone-mint { background: linear-gradient(135deg, #dff0ea, #b9dccf); }
+.thumb.tone-peach { background: linear-gradient(135deg, #f6e5da, #e8c6b4); }
+.thumb.tone-night { background: linear-gradient(135deg, #3b4256, #20263a); }
+.thumb.tone-sky { background: linear-gradient(135deg, #e3e9f6, #c2cee9); }
+.thumb.tone-forest { background: linear-gradient(135deg, #dbe6d5, #a9bfa5); }
+.thumb-label {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  color: rgba(17, 17, 17, 0.55);
+  font-size: 12px;
+}
+.tone-night .thumb-label {
+  color: rgba(255, 255, 255, 0.7);
+}
+.thumb-time,
+.thumb-live {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(17, 17, 17, 0.82);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.thumb-live {
+  right: auto;
+  left: 8px;
+}
+.thumb-live b {
+  margin-right: 4px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #dc2626;
+}
+.card-body {
+  display: flex;
+  gap: 10px;
+}
+.card-avatar {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: #9aa1ad;
+}
+.card-avatar.small {
+  display: inline-block;
+  flex-basis: 22px;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.card-copy strong {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.video-card.list .card-copy strong {
+  font-size: 18px;
+}
+.card-channel,
+.card-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+.card-desc {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.card-access {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.card-access i {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #eef3ff;
+  color: var(--blue);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.empty {
+  padding: 40px 0;
+  text-align: center;
+}
+
+/* ── 검색 결과 ── */
+.search-summary {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 1000px;
+}
+
+/* ── 음성 검색 창 ── */
+.voice-dialog {
+  width: min(460px, 92vw);
+}
+.voice-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.mic-circle {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  animation: mic-pulse 1.6s ease-in-out infinite;
+}
+.mic-circle svg {
+  width: 44px;
+  height: 44px;
+}
+@keyframes mic-pulse {
+  50% { box-shadow: 0 0 0 14px rgba(26, 86, 219, 0.15); }
+}
+.voice-title {
+  margin: 8px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.voice-heard {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--blue);
+  font-size: 17px;
+  font-weight: 700;
+}
+.voice-actions {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+/* ── 채널 ── */
+.channel-banner {
+  display: block;
+  height: 150px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #e5e8ee;
+  color: var(--muted);
+  font-size: 12px;
+}
+.channel-head {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) minmax(240px, 360px);
+  align-items: start;
+  gap: 20px;
+  margin: 20px 0;
+}
+.channel-big-avatar {
+  width: 120px;
+  height: 120px;
+  border-radius: 999px;
+  background: #9aa1ad;
+}
+.channel-info h1 {
+  margin: 4px 0;
+  font-size: 30px;
+}
+.channel-info p {
+  margin: 4px 0;
+}
+.subscribe {
+  margin-top: 8px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+}
+.subscribe.done {
+  background: #eef0f3;
+  color: #111;
+}
+.channel-access {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f1f4f9;
+}
+.channel-access strong {
+  color: var(--blue);
+}
+.channel-access p {
+  margin: 6px 0 0;
+}
+.channel-tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.channel-tabs button {
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+}
+.channel-tabs button.on {
+  border-bottom-color: #111;
+  color: #111;
+  font-weight: 700;
+}
+
+/* ── 스튜디오 메뉴(버튼으로 바꾼 것) ── */
+.studio {
+  display: grid;
+}
+.studio-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.studio-nav > strong {
+  margin: 8px 0 12px;
+  text-align: center;
+}
+.studio-nav .avatar {
+  align-self: center;
+  border-radius: 999px;
+}
+.studio-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #566173;
+  font-size: 14px;
+  text-align: left;
+}
+.studio-nav button:hover {
+  background: #f5f7fb;
+}
+.studio-nav button.on {
+  background: #eef3ff;
+  color: var(--blue);
+  font-weight: 700;
+}
+.studio-nav button.soon {
+  color: #a0a7b3;
+  cursor: default;
+}
+.studio-nav button.back {
+  margin-top: 18px;
+}
+.studio-nav .count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ── 대시보드 ── */
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.dash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.dash-card h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.dash-card.attention {
+  border-color: #86d6a8;
+}
+.dash-card.attention h2 {
+  color: var(--blue);
+}
+.dash-card .btn {
+  align-self: flex-start;
+}
+.meter span:first-child {
+  font-size: 14px;
+}
+.meter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.meter-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: #e5e8ee;
+  overflow: hidden;
+}
+.meter-track span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+.dash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dash-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dash-list li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.thumb.mini {
+  aspect-ratio: 16 / 9;
+}
+.publish-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 5; /* 대화 상자 배경(z-index 10)보다 아래 */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transform: translateX(-50%);
+  padding: 12px 14px 12px 20px;
+  border: 1px solid #86d6a8;
+  border-radius: 12px;
+  background: #ecfbf2;
+  box-shadow: 0 8px 24px rgba(26, 38, 62, 0.12);
+}
+.toast-close {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+}
+
+/* ── 방송 관리 ── */
+.studio-live h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-chip {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+}
+.btn.danger {
+  background: #dc2626;
+  color: #fff;
+}
+.studio-live-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+.send-screen {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #000;
+  color: #c9ced8;
+}
+.live-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f1f4f9;
+}
+.live-stats dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.live-stats dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.last-ad {
+  padding: 12px 16px;
+  border: 1px solid #93c5fd;
+  border-radius: 12px;
+  background: #eaf3ff;
+}
+.last-ad strong {
+  color: var(--blue);
+  font-size: 12px;
+}
+.last-ad p {
+  margin: 4px 0 0;
+}
+.studio-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 460px;
+}
+.studio-chat ul {
+  flex: 1;
+}
+.studio-chat li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.studio-chat li.donate {
+  background: #fff6d8;
+  color: var(--blue);
+}
+.studio-chat li.host span:last-child {
+  font-weight: 700;
+}
+.studio-chat form input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── 영상 올리기 ── */
+.upload-dialog {
+  width: min(880px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.stepper li {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #eef0f3;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stepper li.on {
+  background: #dfe8fb;
+  color: var(--blue);
+  font-weight: 700;
+}
+.stepper li.done {
+  color: var(--blue);
+}
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 48px 20px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  text-align: center;
+}
+.upload-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr);
+  gap: 18px;
+}
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.upload-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.upload-form input:not([type]),
+.upload-form textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+.section-label {
+  margin: 6px 0 0;
+  color: var(--blue);
+  font-size: 15px;
+}
+.check-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f1f4f9;
+}
+.check-row input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.check-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.upload-preview {
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 9;
+  padding: 10px;
+  border-radius: 10px;
+  background: #e5e8ee;
+}
+.upload-progress {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f1f4f9;
+  font-size: 13px;
+}
+.upload-progress ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.8;
+}
+.visibility {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+}
+.dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* ── 좁은 화면 ── */
+/* 지원 상태 3개는 시연용 핵심이라 좁아져도 숨기지 않는다. 대신 알림·검색칸을 먼저 줄인다 */
+@media (max-width: 1280px) {
+  .app-header {
+    gap: 10px;
+    padding: 10px 16px;
+  }
+  .icon-button {
+    display: none;
+  }
+  .search-box {
+    flex-basis: 200px;
+  }
+  .header-actions {
+    gap: 6px;
+  }
+  .header-actions .pill {
+    padding: 5px 9px;
+  }
+}
+@media (max-width: 1060px) {
+  .search-box input {
+    display: none;
+  }
+  .search-box {
+    flex: 0 0 auto;
+    margin: 0 0 0 auto;
+  }
+}
+@media (max-width: 900px) {
+  .app-body.with-side {
+    grid-template-columns: 1fr;
+  }
+  .side-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-nav hr {
+    display: none;
+  }
+  .video-card.list,
+  .channel-head,
+  .dash-grid,
+  .studio-live-grid,
+  .upload-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic-circle {
+    animation: none;
+  }
+  .skip-links button {
+    transition: none;
+  }
+}
+
+/* ── 라이브 시청 채팅 아래: 후원하기 + 낭독기 읽기 스위치(5-1·5-2) ── */
+.chat form.row input {
+  flex: 1;
+  min-width: 0;
+}
+.live-chat-foot {
+  margin-top: 12px;
+}
+.read-aloud {
+  gap: 8px;
+}
+.mini-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: #b9c0cc;
+}
+.mini-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  background: #fff;
+  transition: left 140ms ease;
+}
+.mini-switch.on {
+  background: var(--blue);
+}
+.mini-switch.on span {
+  left: 21px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-switch span {
+    transition: none;
+  }
+}
+
+/* 라이브 왼쪽 위 카드 묶음이 아래 컨트롤 바(● 실시간, CC, AD)를 덮지 않게 높이를 묶고 넘치면 안에서 스크롤 */
+.live .live-stack {
+  bottom: 64px;
+  overflow-y: auto;
+}
+
+/* ════ 실제 사이트 모양 (2026-12-22): 시청 페이지의 추천 영상·채널 모양에 맞춘다 ════ */
+.app-header {
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid var(--line);
+}
+body {
+  background: var(--bg);
+}
+.side-nav {
+  background: var(--surface);
+  border-right-color: var(--line);
+}
+
+/* 썸네일: 그라데이션 + 둥근 빛 모양 2개 + 왼쪽 아래 장면 이름표 */
+.thumb {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(23, 27, 36, 0.06);
+}
+.thumb::before,
+.thumb::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  border-radius: 50%;
+}
+.thumb::before {
+  width: 70%;
+  height: 130%;
+  top: 14%;
+  left: 15%;
+  background: rgba(255, 255, 255, 0.3);
+  transform: rotate(-22deg);
+}
+.thumb::after {
+  right: -13%;
+  bottom: -36%;
+  width: 75%;
+  height: 88%;
+  background: rgba(36, 89, 232, 0.12);
+}
+.thumb.tone-night::before {
+  background: rgba(255, 255, 255, 0.08);
+}
+.thumb-label {
+  top: auto;
+  bottom: 9px;
+  left: 9px;
+  z-index: 1;
+  max-width: calc(100% - 70px);
+  overflow: hidden;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #283447;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tone-night .thumb-label {
+  color: #283447;
+}
+.thumb-time,
+.thumb-live {
+  z-index: 1;
+  font-variant-numeric: tabular-nums;
+}
+.thumb-live {
+  top: 9px;
+  bottom: auto;
+  left: 9px;
+}
+.video-card {
+  transition: transform 140ms ease;
+}
+.video-card:hover {
+  transform: translateY(-2px);
+}
+.video-card:hover .thumb {
+  box-shadow: 0 8px 22px rgba(32, 44, 67, 0.14);
+  filter: none;
+}
+.card-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* 아바타: 채널 첫 글자 */
+.card-avatar,
+.channel-big-avatar,
+.studio-nav .avatar,
+.me-avatar {
+  display: grid;
+  place-items: center;
+  background: #e8efff;
+  color: var(--blue-dark);
+  font-weight: 800;
+}
+.card-avatar {
+  font-size: 14px;
+}
+.card-avatar.small {
+  display: inline-grid;
+  font-size: 11px;
+}
+.me-avatar {
+  background: var(--blue);
+  color: #fff;
+}
+
+/* 필터 칩 */
+.chip {
+  border: 1px solid transparent;
+  background: #f0f2f6;
+  color: #303a4a;
+  font-weight: 600;
+}
+.chip:hover:not(:disabled) {
+  background: #e6eaf1;
+}
+.chip.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* 검색 결과 */
+.search-summary {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.search-summary span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* 채널 */
+.channel-banner {
+  position: relative;
+  overflow: hidden;
+  height: 180px;
+  padding: 0;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #f4e3d0 0%, #e9c9a6 45%, #d9e6dc 100%);
+}
+.channel-banner::before,
+.channel-banner::after {
+  position: absolute;
+  content: '';
+  border-radius: 50%;
+}
+.channel-banner::before {
+  width: 420px;
+  height: 420px;
+  top: -180px;
+  right: 8%;
+  background: rgba(255, 255, 255, 0.35);
+}
+.channel-banner::after {
+  width: 300px;
+  height: 300px;
+  bottom: -190px;
+  left: 12%;
+  background: rgba(36, 89, 232, 0.1);
+}
+.channel-banner strong {
+  position: absolute;
+  left: 28px;
+  bottom: 22px;
+  z-index: 1;
+  color: #3b2a1a;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.channel-big-avatar {
+  font-size: 44px;
+  box-shadow: 0 0 0 5px var(--surface);
+}
+.channel-info h1 {
+  color: var(--ink);
+  letter-spacing: -0.03em;
+}
+.subscribe {
+  background: var(--ink);
+}
+.channel-access {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.channel-tabs button.on {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+/* 스튜디오 카드 */
+.dash-card {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(32, 44, 67, 0.04);
+}
+.dash-card .muted.small {
+  line-height: 1.5;
+}
+.dash-card.attention {
+  border-color: #c8d6ff;
+  background: linear-gradient(180deg, #f5f8ff, var(--surface));
+}
+.dash-big {
+  margin: 0;
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.dash-list .thumb.mini::before,
+.dash-list .thumb.mini::after {
+  display: none;
+}
+
+/* 송출 화면: 검은 상자 대신 방송 중 장면처럼 */
+.send-screen {
+  position: relative;
+  overflow: hidden;
+  place-items: end start;
+  padding: 16px;
+  background: radial-gradient(ellipse at 30% 40%, #5a4a3a 0%, #2a2320 55%, #121212 100%);
+  color: #fff;
+}
+.send-screen .on-air {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  font-weight: 700;
+}
+.send-screen .on-air i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+}
+.send-screen.off {
+  place-items: center;
+  background: #1b1d22;
+  color: #c9ced8;
+}
+.live-stats {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.studio-chat {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+/* 영상 올리기 미리보기 */
+.upload-preview {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f3e3d3, #e7c9a8);
+}
+.upload-preview span {
+  position: relative;
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #283447;
+}
+.drop-zone {
+  background: #fafbfd;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-card,
+  .video-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
+/* 검수 미리보기: 글자 대신 영상 장면처럼 */
+.review-frame {
+  background: radial-gradient(ellipse at 35% 45%, #e9c9a6 0%, #b98b5e 55%, #4a3726 100%) !important;
+}
+
+/* ── 알림 메뉴 (유튜브식, 2026-12-22) ── */
+.notif-wrap {
+  position: relative;
+  flex: none;
+}
+.notif-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.notif-button:hover,
+.notif-button[aria-expanded='true'] {
+  background: rgba(127, 137, 153, 0.16);
+}
+.notif-count {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--surface, #fff);
+  border-radius: 999px;
+  background: #cc0000;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 8; /* 대화 상자 배경(10)보다 아래 */
+  width: min(440px, 92vw);
+  max-height: min(560px, 75vh);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+.notif-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: inherit;
+}
+.notif-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.notif-read-all {
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font-weight: 600;
+  cursor: pointer;
+}
+.notif-read-all:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.notif-panel ul {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.notif-item {
+  display: grid;
+  grid-template-columns: 8px 40px 1fr 86px;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px 10px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.notif-item:hover {
+  background: #f2f4f8;
+}
+.notif-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 17px;
+  border-radius: 50%;
+}
+.notif-item.unread .notif-dot {
+  background: var(--blue);
+}
+.notif-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #e8efff;
+  color: var(--blue-dark, #1e40af);
+  font-weight: 700;
+}
+.notif-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.notif-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.notif-item:not(.unread) .notif-text {
+  color: var(--muted);
+}
+.notif-time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.notif-thumb {
+  position: relative;
+  width: 86px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.notif-thumb b {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+}
+
+/* 화면 테마 줄 */
+.theme-row .row {
+  gap: 6px;
+}
+
+/* 영상 위에 뜨는 대본 창·중요한 소리 카드: 바탕 70% (뒤 영상이 비쳐 보이게, 2026-12-22).
+   흐림(blur)도 끈다. 흐리면 투명해도 뒤가 안 보이기 때문. */
+.transcript,
+.sound-alert,
+.top-left-stack .alert-card {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: none;
+}
+.transcript button.now {
+  background: rgba(238, 243, 255, 0.75);
+}
+
+/* 대본 창을 열어도 자막은 영상 가운데에 그대로 둔다 (2026-12-22).
+   예전에는 대본 창 폭(360px)만큼 자막 칸을 줄여서 자막이 옆으로 밀렸다.
+   자막 칸이 대본 창보다 위(z-index 3 > 2)라서 겹쳐도 자막이 보인다. */
+.transcript-right .caption-layer,
+.transcript-left .caption-layer {
+  left: 0;
+  right: 0;
+}
+
+/* 시청 화면 Tab 순서: 설명란 → 다음 영상 → 댓글 (2026-12-22).
+   댓글 구역이 HTML에서 다음 영상 뒤로 옮겨졌으므로, 화면에서는 격자 칸으로 다시 왼쪽 열 아래에 놓는다. */
+.watch-layout {
+  grid-template-areas:
+    'main side'
+    'comments side';
+}
+.watch-layout > .watch-main {
+  grid-area: main;
+}
+.watch-layout > .watch-side {
+  grid-area: side;
+  align-self: start;
+  position: sticky;
+  top: 96px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.watch-side.settings-open {
+  position: static; /* 설정을 열면 화면보다 길어지므로 붙여 두지 않고 함께 스크롤한다 */
+}
+.watch-side > .next-up {
+  position: static;
+}
+.watch-layout > .comments-section {
+  grid-area: comments;
+  min-width: 0;
+  margin: -2px 26px 0; /* 설명란과 같은 왼쪽 선(.watch-main 안 칸들의 24px + 2px)에 맞춤 */
+}
+@media (max-width: 900px) {
+  .watch-layout {
+    grid-template-areas:
+      'main'
+      'side'
+      'comments';
+  }
+}
+
+/* 다음 영상: 버튼이 되었으므로 버튼 기본 모양을 지운다 */
+button.next-video {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.next-video:hover .recommendation-copy h3 {
+  color: var(--blue);
+}
+.comment:focus-visible {
+  outline: 3px solid #f5a623;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+/* "← 시청 화면으로": 화살표를 낭독기에서 숨기려고 span으로 나눴더니 양 끝으로 벌어져서, 이 버튼만 왼쪽부터 붙여 둔다 */
+.studio-nav button.back {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+/* 대본 창: 재생 시각 줄 오른쪽에 "읽어 주기" 켬/끔 버튼 */
+.transcript-hint-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.transcript-hint-row .transcript-hint { margin-bottom: 0; }
+.transcript .read-toggle {
+  width: auto; /* 대본 줄 버튼의 width:100%를 받지 않게 */
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid #c3cad6;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b5563;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.transcript .read-toggle.on { background: #1a56db; border-color: #1a56db; color: #fff; }
+.transcript .read-toggle:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+:root[data-theme='dark'] .transcript .read-toggle:not(.on) { border-color: #4b5563; color: #cbd5e1; }
+
+/* 대화 상자가 상단 바(20)에 가려 닫기 버튼이 안 보이지 않게 위로 올리고, 좁은 화면에서도 가운데에 둔다 */
+.dialog-backdrop {
+  z-index: 60;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dialog-backdrop > .dialog {
+  max-width: 100%;
+}
+.dialog-head .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 좁은 화면: 메뉴를 세로로 쌓지 않고 옆으로 미는 한 줄로 둔다 */
+@media (max-width: 900px) {
+  /* 메뉴가 길어도 칸이 화면보다 넓어지지 않게 한다(1fr은 내용 폭만큼 늘어난다) */
+  .app-body,
+  .app-body.with-side,
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-nav,
+  .studio-nav {
+    top: auto;
+    position: relative; /* 숨긴 "(준비 중)" 글자가 메뉴 밖으로 나가 페이지를 넓히지 않게 */
+    min-width: 0;
+  }
+  .side-nav,
+  .studio-nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow-x: auto;
+    padding: 8px;
+  }
+  .side-nav button,
+  .studio-nav button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .studio-nav .avatar,
+  .studio-nav > strong {
+    display: none;
+  }
+}
+
+/* 휴대폰 폭 */
+@media (max-width: 680px) {
+  :root {
+    --caption-base: 15px; /* 자막 설정의 글자 크기(100~160%)는 이 값에 곱해진다 */
+  }
+  /* 상단 바 2줄: 메뉴·로고·검색 / 지원 모드·나머지 버튼. 읽는 순서와 보이는 순서가 같다 */
+  .app-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .brand-button {
+    flex: none;
+  }
+  .search-box {
+    flex: 1 1 120px;
+    min-width: 0;
+    margin: 0;
+  }
+  .search-box input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .mic-button {
+    flex: none;
+  }
+  .logo-sub {
+    display: none;
+  }
+  .header-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .mode-switch {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-right: auto;
+  }
+  .header-actions .pill {
+    padding: 5px 7px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .access-action {
+    padding: 0 8px;
+  }
+  /* 글자는 이름으로 남기고 +만 보인다 */
+  .make-button {
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+    font-size: 0;
+  }
+  .make-button span {
+    font-size: 20px;
+  }
+  .notif-wrap {
+    position: static;
+  }
+  .notif-button {
+    width: 34px;
+  }
+  .me-avatar {
+    flex: none;
+    width: 32px;
+    height: 32px;
+  }
+  .notif-panel {
+    top: 100%;
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+
+  /* 영상을 화면 폭에 맞추고, 자막은 재생바 위에 둔다 */
+  .watch-main .player-stage {
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .player-stage .caption-layer {
+    bottom: 86px;
+    gap: 4px;
+  }
+
+  /* 영상 위 카드: 자막과 겹치지 않게 제목 한 줄만 보인다. 내용은 낭독기에 그대로 남는다 */
+  .sound-alert p,
+  .summary-card.waiting p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .live .live-stack {
+    top: 44px;
+  }
+  .summary-card,
+  .ad-card {
+    padding: 5px 10px;
+  }
+  .top-left-stack:has(.ad-card) {
+    width: calc(100% - 16px);
+    max-height: calc(100% - 112px);
+    overflow-y: auto;
+  }
+  .ad-card p,
+  .summary-card p {
+    margin: 2px 0 4px;
+    font-size: 13px;
+  }
+
+  .publish-toast {
+    right: 12px;
+    left: 12px;
+    transform: none;
+    flex-wrap: wrap;
+  }
+  .publish-toast span {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 900px) {
+  .logo-sub {
+    display: none; /* 좁은 화면에서 상단 바가 넘치지 않게 "스튜디오" 글자를 뺀다 */
+  }
+}
+
+/* 자막 글자 테두리: 같은 글을 한 칸에 겹친다(검은 선 → 파스텔 → 글자) */
+.caption-stack {
+  display: grid;
+  isolation: isolate;
+}
+.caption-stack > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.caption-stack > .caption-edge,
+.caption-stack > .caption-edge .speaker {
+  color: transparent;
+}
+.caption-stack > .caption-words {
+  position: relative;
+  z-index: 1; /* 투명도를 준 테두리 층이 글자 위로 올라오지 않게 */
+}
+
+/* 자막 설정: 퍼센트 슬라이딩바 */
+.slider {
+  display: block;
+  margin-top: 16px;
+}
+.slider-head,
+.slider-ends {
+  display: flex;
+  justify-content: space-between;
+}
+.slider-head {
+  font-weight: 700;
+}
+.slider input {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.slider-ends {
+  color: var(--muted);
+  font-size: 13px;
+}
+/* 아래쪽 슬라이딩바를 움직일 때도 미리보기가 보이게 위에 붙여 둔다 */
+.caption-settings .preview-box {
+  position: sticky;
+  top: -8px;
+  z-index: 2;
+}
+.dialog.caption-settings {
+  scroll-padding-top: 170px; /* Tab으로 옮긴 칸이 붙어 있는 미리보기 뒤에 숨지 않게 */
+}
+
+/* 시청 화면 오른쪽: 접는 자막 설정 칸 */
+.caption-side {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(32, 44, 67, 0.05);
+  overflow: hidden;
+}
+.caption-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 15px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 750;
+}
+.caption-side-head:hover {
+  color: var(--blue);
+}
+.caption-side-arrow {
+  transition: transform 0.25s ease;
+}
+.caption-side.open .caption-side-arrow {
+  transform: rotate(180deg);
+}
+/* 높이를 0 ↔ 내용 높이로 미끄러지게 한다 */
+.caption-side-slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+.caption-side.open .caption-side-slide {
+  grid-template-rows: 1fr;
+}
+.caption-side-body {
+  min-height: 0;
+  overflow: hidden;
+}
+/* 길어서 안에서 스크롤한다. 영상과 다음 영상이 화면에서 멀어지지 않게 */
+.caption-side-scroll {
+  max-height: min(520px, 60vh);
+  padding: 0 14px 16px;
+  overflow-y: auto;
+  scroll-padding-top: 130px;
+}
+.caption-side .preview-box {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 118px;
+  overflow: hidden;
+  --caption-base: 18px; /* 칸이 좁아서 미리보기만 작게 */
+}
+.caption-side .swatch {
+  width: 36px;
+  height: 36px;
+}
+@media (max-width: 900px) {
+  .caption-side {
+    display: none; /* 좁은 화면에서는 ⚙ 버튼이 창을 연다 */
+  }
+  .watch-layout > .watch-side {
+    position: static;
+  }
+}
+
+/* 안내 글자 입력칸(HintInput): 안내 글자를 입력칸 위에 겹친다 */
+.hint-input {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+}
+.hint-input > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.hint-input > input {
+  width: 100%;
+}
+.hint-text {
+  padding-left: 9px;
+  color: var(--muted);
+  font-size: 16px;
+  pointer-events: none; /* 눌러도 입력칸이 눌리게 */
+}
+.search-box .hint-text {
+  padding-left: 19px;
+  font-size: 15px;
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  .search-box .hint-input {
+    display: none; /* 이 폭에서는 검색칸을 숨기고 마이크만 둔다 */
+  }
+}
+
+/* 플레이어 버튼 말풍선: 마우스를 올리거나 Tab으로 오면 버튼 위에 이름이 뜬다 */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:is(:hover, :focus-visible)::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 5;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #fff;
+  color: #16181d;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+[data-tip='전체 화면']::after {
+  right: 0;
+  left: auto !important; /* 맨 오른쪽 버튼이라 가운데에 두면 플레이어 밖으로 잘릴 수 있다 */
+  transform: none !important;
+}
+/* 못 누르는 버튼은 아이콘만 흐리게 한다(버튼 전체를 흐리게 하면 말풍선도 같이 흐려진다) */
+.icon[data-tip]:disabled {
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* 대본 위치 메뉴: 대본 옆으로 옮긴 ▭ 버튼 바로 위에 뜨게 한다 */
+.layout-menu {
+  right: 136px;
+}
+.layout-toggle.on::after {
+  display: none; /* 메뉴가 열려 있으면 말풍선은 겹치므로 숨긴다 */
+}
+@media (max-width: 600px) {
+  .layout-menu {
+    right: 10px;
+    bottom: 10px; /* 플레이어가 낮아서 위로 띄우면 메뉴 윗부분이 잘린다 */
+  }
+}
+
+/* 좁은 PC 창: 버튼 줄이 두 줄로 접히면 자막·대본 창이 재생 버튼을 가린다.
+   화면 폭이 아니라 플레이어 폭을 기준으로, 버튼은 한 줄로 모으고 자막·대본 창은 버튼 줄 위까지만 온다 */
+.player-stage, /* 대본 창은 플레이어 밖, 이 칸 안에 있어서 여기에도 기준이 필요하다 */
+.watch-main .player {
+  container-type: inline-size;
+}
+.watch-main .player.with-transcript {
+  container-type: size;
+}
+@media (min-width: 681px) {
+  @container (max-width: 700px) {
+    .bar-wrap {
+      padding: 16px 10px 8px;
+    }
+    .control-bar .row {
+      flex-wrap: nowrap;
+      gap: 2px;
+    }
+    .control-bar .icon {
+      min-width: 32px;
+      padding: 4px;
+    }
+    .control-bar .time {
+      margin-left: 4px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .caption-layer {
+      bottom: 92px;
+    }
+    .transcript {
+      min-height: 160px;
+      max-height: calc(100% - 108px); /* 위 16px + 아래 버튼 줄 92px */
+    }
+  }
+}
