@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import VideoCard from '../components/VideoCard';
 import { SEARCH_RESULTS } from '../data/catalog';
+import { hasTrack } from '../format';
 
 const NAMES = { '음성 해설 제공': '해설', '자막 제공': '자막' }; // 낭독기용 짧은 이름
 const OPTIONS = ['음성 해설 제공', '자막 제공', '라이브'];
@@ -10,7 +11,7 @@ export default function SearchPage({ query, byVoice, onOpenVideo }) {
   const [on, setOn] = useState([]);
   // [백엔드 연결] 검색어(query)와 조건(on)을 서버에 보내 결과를 받는 자리. 지금은 고정 결과를 거르기만 한다.
   const list = SEARCH_RESULTS.filter(
-    (v) => (!on.includes('음성 해설 제공') || v.ad) && (!on.includes('자막 제공') || v.cc) && (!on.includes('라이브') || v.live),
+    (v) => (!on.includes('음성 해설 제공') || hasTrack(v, 'description')) && (!on.includes('자막 제공') || hasTrack(v, 'captions')) && (!on.includes('라이브') || v.live),
   );
   const toggle = (k) => setOn((xs) => (xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k]));
 
@@ -38,7 +39,7 @@ export default function SearchPage({ query, byVoice, onOpenVideo }) {
       </h1>
       <div className="result-list">
         {list.map((v) => (
-          <VideoCard key={v.id} video={v} layout="list" onOpen={onOpenVideo} />
+          <VideoCard key={v.video_id} video={v} layout="list" onOpen={onOpenVideo} />
         ))}
       </div>
     </section>

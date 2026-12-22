@@ -1,23 +1,30 @@
 // 홈·검색·채널·스튜디오 화면이 쓰는 가짜 목록.
 // [백엔드 연결] 아래 배열은 전부 서버 응답으로 바뀔 자리다. 모양(필드 이름)만 맞추면 화면은 그대로 쓴다.
 
-/** 영상 카드 하나: ad = 음성 해설 제공, cc = 자막 제공, live = 라이브 중 */
+import { hasTrack } from '../format';
+
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString(); // 언제 열어도 "3일 전"으로 보이게 하는 가짜 공개 시각
+const channelOf = (id, name) => ({ id, handle: `@${name.replaceAll(' ', '')}`, name });
+
+/** 영상 하나. 이름은 I1(docs/interfaces/video-metadata.md)을 따르고, 화면이 쓰는 필드만 넣었다.
+ *  tracks: description = 음성 해설, captions = 자막. 'done'이면 있음.
+ *  I1에 없는 것: live·viewers(라이브 정보, I5에서 정함), tone·label(썸네일 그림이 오기 전까지 쓰는 색과 글자) */
 export const VIDEOS = [
-  { id: 'v1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', channel: '집밥연구소', views: '조회수 12만회', age: '3일 전', duration: '12:34', ad: true, cc: true, tone: 'warm', topic: '요리', label: '저녁 3가지', desc: '양파 볶기부터 마무리 간까지, 퇴근 후 30분 안에 끝나는 저녁 세 가지를 만듭니다.' },
-  { id: 'v2', title: '제주 동쪽 해안 하루 걷기', channel: '느린여행', views: '조회수 3.4만회', age: '1주 전', duration: '18:02', ad: true, cc: true, tone: 'sea', topic: '여행', label: '성산 해안길', desc: '성산일출봉에서 출발해 해안 도로를 따라 걷는 하루. 파도 소리를 그대로 담았습니다.' },
-  { id: 'l1', title: '지금 라이브: 함께 만드는 김장', channel: '집밥연구소', viewers: '1,024명 시청 중', live: true, ad: true, cc: true, tone: 'warm', topic: '요리', label: '김장 라이브' },
-  { id: 'v3', title: '처음 배우는 기타 코드 5개', channel: '소리공방', views: '조회수 8.1만회', age: '2주 전', duration: '9:47', ad: false, cc: true, tone: 'wood', topic: '음악', label: '기타 코드', desc: 'C, G, Am, F, Em 다섯 코드만으로 노래 한 곡을 끝까지 쳐 봅니다.' },
-  { id: 'v4', title: '수어로 배우는 생활 표현 10가지', channel: '손말 채널', views: '조회수 2.2만회', age: '5일 전', duration: '11:20', ad: true, cc: true, tone: 'mint', topic: '교육', label: '생활 수어', desc: '인사, 감사, 길 묻기 등 매일 쓰는 표현 열 가지를 천천히 따라 합니다.' },
-  { id: 'v5', title: '고양이와 함께하는 아침 루틴', channel: '냥이네', views: '조회수 45만회', age: '1개월 전', duration: '8:20', ad: true, cc: false, tone: 'peach', topic: '일상', label: '냥이 아침' },
-  { id: 'l2', title: '지금 라이브: 퇴근길 질문 받기', channel: '개발하는 하루', viewers: '312명 시청 중', live: true, ad: false, cc: true, tone: 'night', topic: '게임', label: '퇴근길 Q&A' },
-  { id: 'v6', title: '20분 전신 스트레칭', channel: '몸튼튼', views: '조회수 19만회', age: '4일 전', duration: '20:04', ad: true, cc: true, tone: 'mint', topic: '운동', label: '전신 스트레칭' },
-  { id: 'v7', title: '서울 야경 명소 5곳', channel: '느린여행', views: '조회수 6.7만회', age: '2일 전', duration: '15:10', ad: true, cc: true, tone: 'night', topic: '여행', label: '서울 야경' },
-  { id: 'v8', title: '초등 과학 실험: 화산 만들기', channel: '실험실', views: '조회수 3만회', age: '3주 전', duration: '8:20', ad: false, cc: true, tone: 'sky', topic: '교육', label: '화산 실험' },
-  { id: 'v9', title: '피아노 연주 모음 1시간', channel: '소리공방', views: '조회수 102만회', age: '6개월 전', duration: '1:00:12', ad: false, cc: true, tone: 'wood', topic: '음악', label: '피아노 1시간' },
-  { id: 'v10', title: '겨울 캠핑 장비 고르기', channel: '바깥생활', views: '조회수 4.5만회', age: '1주 전', duration: '14:22', ad: true, cc: true, tone: 'forest', topic: '여행', label: '캠핑 장비' },
+  { video_id: 'v1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', channel: channelOf(1, '집밥연구소'), view_count: 120000, published_at: daysAgo(3), duration_ms: 754000, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '요리', label: '저녁 3가지', description: '양파 볶기부터 마무리 간까지, 퇴근 후 30분 안에 끝나는 저녁 세 가지를 만듭니다.' },
+  { video_id: 'v2', title: '제주 동쪽 해안 하루 걷기', channel: channelOf(2, '느린여행'), view_count: 34000, published_at: daysAgo(7), duration_ms: 1082000, tracks: { description: 'done', captions: 'done' }, tone: 'sea', category: '여행', label: '성산 해안길', description: '성산일출봉에서 출발해 해안 도로를 따라 걷는 하루. 파도 소리를 그대로 담았습니다.' },
+  { video_id: 'l1', title: '지금 라이브: 함께 만드는 김장', channel: channelOf(1, '집밥연구소'), viewers: '1,024명 시청 중', live: true, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '요리', label: '김장 라이브' },
+  { video_id: 'v3', title: '처음 배우는 기타 코드 5개', channel: channelOf(3, '소리공방'), view_count: 81000, published_at: daysAgo(14), duration_ms: 587000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '음악', label: '기타 코드', description: 'C, G, Am, F, Em 다섯 코드만으로 노래 한 곡을 끝까지 쳐 봅니다.' },
+  { video_id: 'v4', title: '수어로 배우는 생활 표현 10가지', channel: channelOf(4, '손말 채널'), view_count: 22000, published_at: daysAgo(5), duration_ms: 680000, tracks: { description: 'done', captions: 'done' }, tone: 'mint', category: '교육', label: '생활 수어', description: '인사, 감사, 길 묻기 등 매일 쓰는 표현 열 가지를 천천히 따라 합니다.' },
+  { video_id: 'v5', title: '고양이와 함께하는 아침 루틴', channel: channelOf(5, '냥이네'), view_count: 450000, published_at: daysAgo(30), duration_ms: 500000, tracks: { description: 'done', captions: null }, tone: 'peach', category: '일상', label: '냥이 아침' },
+  { video_id: 'l2', title: '지금 라이브: 퇴근길 질문 받기', channel: channelOf(6, '개발하는 하루'), viewers: '312명 시청 중', live: true, tracks: { description: null, captions: 'done' }, tone: 'night', category: '게임', label: '퇴근길 Q&A' },
+  { video_id: 'v6', title: '20분 전신 스트레칭', channel: channelOf(7, '몸튼튼'), view_count: 190000, published_at: daysAgo(4), duration_ms: 1204000, tracks: { description: 'done', captions: 'done' }, tone: 'mint', category: '운동', label: '전신 스트레칭' },
+  { video_id: 'v7', title: '서울 야경 명소 5곳', channel: channelOf(2, '느린여행'), view_count: 67000, published_at: daysAgo(2), duration_ms: 910000, tracks: { description: 'done', captions: 'done' }, tone: 'night', category: '여행', label: '서울 야경' },
+  { video_id: 'v8', title: '초등 과학 실험: 화산 만들기', channel: channelOf(8, '실험실'), view_count: 30000, published_at: daysAgo(21), duration_ms: 500000, tracks: { description: null, captions: 'done' }, tone: 'sky', category: '교육', label: '화산 실험' },
+  { video_id: 'v9', title: '피아노 연주 모음 1시간', channel: channelOf(3, '소리공방'), view_count: 1020000, published_at: daysAgo(180), duration_ms: 3612000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '음악', label: '피아노 1시간' },
+  { video_id: 'v10', title: '겨울 캠핑 장비 고르기', channel: channelOf(9, '바깥생활'), view_count: 45000, published_at: daysAgo(7), duration_ms: 862000, tracks: { description: 'done', captions: 'done' }, tone: 'forest', category: '여행', label: '캠핑 장비' },
 ];
 
-/** 홈 위쪽 필터 칩. key가 'ad'·'cc'·'live'면 접근성 조건, 나머지는 주제 */
+/** 홈 위쪽 필터 칩. key가 'ad'·'cc'·'live'면 접근성 조건, 나머지는 분류(category) */
 export const FILTERS = [
   { key: 'all', label: '전체' },
   { key: 'ad', label: '음성 해설 제공' },
@@ -31,18 +38,19 @@ export const FILTERS = [
 ];
 
 export const matchFilter = (v, key) =>
-  key === 'all' ? true : key === 'ad' ? v.ad : key === 'cc' ? v.cc : key === 'live' ? v.live : v.topic === key;
+  key === 'all' ? true : key === 'ad' ? hasTrack(v, 'description') : key === 'cc' ? hasTrack(v, 'captions') : key === 'live' ? v.live : v.category === key;
 
 /** 검색 결과(2-1). [백엔드 연결] 검색어로 서버에 묻는 자리. 지금은 "바다 소리" 고정 결과. */
 export const SEARCH_RESULTS = [
-  { id: 's1', title: '바다의 소리 — 파도와 갈매기 1시간', channel: '자연소리', views: '조회수 34만회', age: '1년 전', duration: '1:00:00', ad: true, cc: true, tone: 'sea', label: '파도 소리', desc: '바위에 부딪히는 파도와 갈매기 소리를 한 시간 동안 녹음했습니다. 공부·수면용.' },
-  { id: 's2', title: '숲의 하루: 새소리와 바람', channel: '자연소리', views: '조회수 12만회', age: '8개월 전', duration: '25:10', ad: true, cc: true, tone: 'forest', label: '숲의 아침', desc: '이른 아침 숲에서 들리는 새소리와 바람 소리를 담았습니다.' },
-  { id: 's3', title: '바닷가 마을 여행 브이로그', channel: '느린여행', views: '조회수 5.6만회', age: '2주 전', duration: '14:22', ad: true, cc: true, tone: 'sky', label: '바닷가 마을', desc: '작은 항구 마을의 시장, 골목, 방파제를 걸으며 찍은 브이로그입니다.' },
-  { id: 's4', title: '파도 소리 들으며 공부하기 (라이브)', channel: '공부방', viewers: '312명 시청 중', live: true, ad: false, cc: true, tone: 'night', label: '파도 라이브', desc: '파도 소리를 틀어 두고 함께 공부해요. 50분 공부, 10분 휴식.' },
+  { video_id: 's1', title: '바다의 소리 — 파도와 갈매기 1시간', channel: channelOf(10, '자연소리'), view_count: 340000, published_at: daysAgo(365), duration_ms: 3600000, tracks: { description: 'done', captions: 'done' }, tone: 'sea', label: '파도 소리', description: '바위에 부딪히는 파도와 갈매기 소리를 한 시간 동안 녹음했습니다. 공부·수면용.' },
+  { video_id: 's2', title: '숲의 하루: 새소리와 바람', channel: channelOf(10, '자연소리'), view_count: 120000, published_at: daysAgo(240), duration_ms: 1510000, tracks: { description: 'done', captions: 'done' }, tone: 'forest', label: '숲의 아침', description: '이른 아침 숲에서 들리는 새소리와 바람 소리를 담았습니다.' },
+  { video_id: 's3', title: '바닷가 마을 여행 브이로그', channel: channelOf(2, '느린여행'), view_count: 56000, published_at: daysAgo(14), duration_ms: 862000, tracks: { description: 'done', captions: 'done' }, tone: 'sky', label: '바닷가 마을', description: '작은 항구 마을의 시장, 골목, 방파제를 걸으며 찍은 브이로그입니다.' },
+  { video_id: 's4', title: '파도 소리 들으며 공부하기 (라이브)', channel: channelOf(11, '공부방'), viewers: '312명 시청 중', live: true, tracks: { description: null, captions: 'done' }, tone: 'night', label: '파도 라이브', description: '파도 소리를 틀어 두고 함께 공부해요. 50분 공부, 10분 휴식.' },
 ];
 
 /** 채널(4) */
 export const CHANNEL = {
+  id: 1,
   name: '집밥연구소',
   handle: '@집밥연구소',
   subscribers: '구독자 2.4만명',
@@ -51,14 +59,14 @@ export const CHANNEL = {
   adRate: 92, // 음성 해설 제공 영상 비율(%)
   ccRate: 100, // 자막(소리 자막 포함) 제공 비율(%)
   videos: [
-    { id: 'c1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', views: '조회수 12만회', age: '3일 전', duration: '12:34', tone: 'warm', label: '저녁 3가지' },
-    { id: 'c2', title: '지금 라이브: 함께 만드는 김장', viewers: '1,024명 시청 중', live: true, tone: 'warm', label: '김장 라이브' },
-    { id: 'c3', title: '5분 반찬 3종', views: '조회수 4만회', age: '1주 전', duration: '5:12', tone: 'peach', label: '반찬 3종' },
-    { id: 'c4', title: '냉장고 정리법', views: '조회수 2만회', age: '2주 전', duration: '7:40', tone: 'mint', label: '냉장고 정리' },
-    { id: 'c5', title: '겨울 국물 요리', views: '조회수 7만회', age: '3주 전', duration: '10:05', tone: 'wood', label: '국물 요리' },
-    { id: 'c6', title: '도시락 싸기', views: '조회수 3만회', age: '1개월 전', duration: '9:30', tone: 'sky', label: '도시락' },
-    { id: 'c7', title: '칼 쓰는 법 기초', views: '조회수 9만회', age: '1개월 전', duration: '6:48', tone: 'forest', label: '칼질 기초' },
-    { id: 'c8', title: '장보기 요령', views: '조회수 1만회', age: '2개월 전', duration: '8:15', tone: 'peach', label: '장보기' },
+    { video_id: 'c1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', channel: channelOf(1, '집밥연구소'), view_count: 120000, published_at: daysAgo(3), duration_ms: 754000, tone: 'warm', label: '저녁 3가지' },
+    { video_id: 'c2', title: '지금 라이브: 함께 만드는 김장', channel: channelOf(1, '집밥연구소'), viewers: '1,024명 시청 중', live: true, tone: 'warm', label: '김장 라이브' },
+    { video_id: 'c3', title: '5분 반찬 3종', channel: channelOf(1, '집밥연구소'), view_count: 40000, published_at: daysAgo(7), duration_ms: 312000, tone: 'peach', label: '반찬 3종' },
+    { video_id: 'c4', title: '냉장고 정리법', channel: channelOf(1, '집밥연구소'), view_count: 20000, published_at: daysAgo(14), duration_ms: 460000, tone: 'mint', label: '냉장고 정리' },
+    { video_id: 'c5', title: '겨울 국물 요리', channel: channelOf(1, '집밥연구소'), view_count: 70000, published_at: daysAgo(21), duration_ms: 605000, tone: 'wood', label: '국물 요리' },
+    { video_id: 'c6', title: '도시락 싸기', channel: channelOf(1, '집밥연구소'), view_count: 30000, published_at: daysAgo(30), duration_ms: 570000, tone: 'sky', label: '도시락' },
+    { video_id: 'c7', title: '칼 쓰는 법 기초', channel: channelOf(1, '집밥연구소'), view_count: 90000, published_at: daysAgo(30), duration_ms: 408000, tone: 'forest', label: '칼질 기초' },
+    { video_id: 'c8', title: '장보기 요령', channel: channelOf(1, '집밥연구소'), view_count: 10000, published_at: daysAgo(60), duration_ms: 495000, tone: 'peach', label: '장보기' },
   ],
 };
 

@@ -8,14 +8,16 @@ import ControlBar from '../components/ControlBar';
 import Transcript from '../components/Transcript';
 import TranscriptLayoutMenu from '../components/TranscriptLayoutMenu';
 import { describeLines, sampleTrack, VIDEO_LENGTH_MS } from '../data/sampleTrack';
+import { durationText, viewText } from '../format';
 
 const HIDE_AFTER_MS = 3000; // 121쪽: 3초 동안 움직이지 않으면 숨김 (3초는 확정 필요)
+// 필드 이름은 catalog.js의 영상과 같다(I1). scene은 썸네일이 오기 전까지 쓰는 그림 이름
 const RELATED_VIDEOS = [
-  { title: '제주 동쪽 해안 하루 걷기', channel: '느린여행', views: '조회수 3만회', duration: '8:20', scene: 'coast', label: '제주 해안 산책' },
-  { title: '20분 전신 스트레칭', channel: '몸튼튼', views: '조회수 3만회', duration: '20:04', scene: 'stretch', label: '아침 스트레칭' },
-  { title: '겨울 캠핑 장비 고르기', channel: '바깥생활', views: '조회수 3만회', duration: '14:22', scene: 'camp', label: '겨울 캠핑' },
-  { title: '고양이와 함께하는 아침 루틴', channel: '냥이네', views: '조회수 3만회', duration: '8:20', scene: 'cat', label: '고양이와 아침' },
-  { title: '초등 과학 실험: 화산 만들기', channel: '실험실', views: '조회수 3만회', duration: '8:20', scene: 'science', label: '화산 실험' },
+  { title: '제주 동쪽 해안 하루 걷기', channel: { name: '느린여행' }, view_count: 30000, duration_ms: 500000, scene: 'coast', label: '제주 해안 산책' },
+  { title: '20분 전신 스트레칭', channel: { name: '몸튼튼' }, view_count: 30000, duration_ms: 1204000, scene: 'stretch', label: '아침 스트레칭' },
+  { title: '겨울 캠핑 장비 고르기', channel: { name: '바깥생활' }, view_count: 30000, duration_ms: 862000, scene: 'camp', label: '겨울 캠핑' },
+  { title: '고양이와 함께하는 아침 루틴', channel: { name: '냥이네' }, view_count: 30000, duration_ms: 500000, scene: 'cat', label: '고양이와 아침' },
+  { title: '초등 과학 실험: 화산 만들기', channel: { name: '실험실' }, view_count: 30000, duration_ms: 500000, scene: 'science', label: '화산 실험' },
 ];
 
 const COMMENTS = [
@@ -259,12 +261,12 @@ export default function WatchPage({ onOpenSettings }) {
                 >
                   <div className={`recommendation-thumb ${video.scene}`} aria-hidden="true">
                     <span className="recommendation-label">{video.label}</span>
-                    <span className="duration-label">{video.duration}</span>
+                    <span className="duration-label">{durationText(video.duration_ms)}</span>
                   </div>
                   <div className="recommendation-copy" aria-hidden="true">
                     <h3>{video.title}</h3>
-                    <p>{video.channel}</p>
-                    <span>{video.views}</span>
+                    <p>{video.channel.name}</p>
+                    <span>{viewText(video.view_count)}</span>
                   </div>
                 </button>
               ))}

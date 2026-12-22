@@ -46,7 +46,7 @@ export default function ChannelPage({ onOpenVideo }) {
       </div>
       <div className="video-grid" role="tabpanel" aria-label={tab}>
         {list.map((v) => (
-          <VideoCard key={v.id} video={{ ...v, channel: c.name }} onOpen={onOpenVideo} />
+          <VideoCard key={v.video_id} video={v} onOpen={onOpenVideo} />
         ))}
       </div>
     </section>

@@ -35,7 +35,7 @@ export default function HomePage({ onOpenVideo }) {
       </div>
       <div className="video-grid">
         {list.map((v) => (
-          <VideoCard key={v.id} video={v} onOpen={onOpenVideo} />
+          <VideoCard key={v.video_id} video={v} onOpen={onOpenVideo} />
         ))}
       </div>
       {list.length === 0 && <p className="muted empty">이 조건에 맞는 영상이 아직 없습니다.</p>}
