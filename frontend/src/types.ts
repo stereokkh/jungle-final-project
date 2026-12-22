@@ -53,7 +53,7 @@ export type Video = Pick<VideoMetadata, 'video_id' | 'title' | 'channel'> &
     viewers?: string;
     tone?: string;
     label?: string;
-    ai_captions?: boolean; // 자막을 AI가 만들었는지. 제목 앞 "AI 자막" 태그에 쓴다. "AI 자막 없음"·"AI 해설 없음"은 tracks를 본다
+    ai_captions?: boolean; // 자막을 AI가 만들었는지. 제목 앞 "AI 자막" 태그에 쓴다. "AI 해설"과 "없음" 태그는 tracks를 본다
   };
 
 /** 영상 올리기 창이 처음에 켜 둘 것. 스튜디오 설정에서 바꾼다 */

@@ -14,7 +14,7 @@ interface Props {
 export default function VideoCard({ video, onOpen, layout = 'grid', showChannel = true }: Props) {
   const v = video;
   const marks = useMarks()(v);
-  // 낭독기는 제목과 태그("AI 자막", "AI 자막 없음", "AI 해설 없음")만 읽는다. 채널·조회수·날짜·길이는 화면에만 보인다. 라이브는 제목에 그 말이 없을 때만 붙인다
+  // 낭독기는 제목과 태그("AI 자막", "AI 해설", 없으면 "없음")만 읽는다. 채널·조회수·날짜·길이는 화면에만 보인다. 라이브는 제목에 그 말이 없을 때만 붙인다
   const label = spokenTitle(v.live && !v.title.includes('라이브') ? `라이브, ${v.title}` : v.title, marks);
 
   const meta = [viewText(v.view_count), agoText(v.published_at)].filter(Boolean).join(' · ');

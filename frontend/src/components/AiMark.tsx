@@ -16,15 +16,16 @@ export const NO_CAPTIONS = 'AI 자막 없음';
 export const NO_DESCRIPTION = 'AI 해설 없음';
 
 /** 영상 제목에 붙는 태그. "AI 자막 없음"은 앱이 만든 자막이 없다는 뜻이다. 영상 화면에 원래 박힌 자막은 있는지 알 수 없다.
- *  tracks가 아예 없는 영상은 정보가 없는 것이라 "없음"을 붙이지 않는다 */
+ *  tracks가 아예 없는 영상은 정보가 없는 것이라 해설 태그와 "없음"을 붙이지 않는다.
+ *  라이브는 장면 해설 대신 AI 요약을 들려주므로 해설 태그를 붙이지 않는다 */
 export function useMarks() {
   const uploaded = useUploaded();
-  return (video: Pick<Video, 'title' | 'tracks' | 'ai_captions'>) => {
-    const { tracks, ai_captions } = uploaded(video);
+  return (video: Pick<Video, 'title' | 'tracks' | 'ai_captions' | 'live'>) => {
+    const { tracks, ai_captions, live } = uploaded(video);
     return [
       ai_captions && 'AI 자막',
       tracks && tracks.captions !== 'done' && NO_CAPTIONS,
-      tracks && tracks.description !== 'done' && NO_DESCRIPTION,
+      tracks && !live && (tracks.description === 'done' ? 'AI 해설' : NO_DESCRIPTION),
     ].filter((m): m is string => Boolean(m));
   };
 }
