@@ -336,6 +336,14 @@ export default function WatchPage({ video, onOpenVideo, onOpenSettings }: Props)
             <section className="video-description" aria-label="영상 설명">
               <p className="description-meta">{viewText(video.view_count)} <span aria-hidden="true">·</span> {agoText(video.published_at)}</p>
               <p>{video.description || '설명이 없습니다.'}</p>
+              {/* 수집한 영상만 출처가 있다. 올린 영상은 credit이 null이다(I1) */}
+              {video.credit && (
+                <p className="video-credit">
+                  출처: {video.license_url ? <a href={video.license_url}>{video.credit}</a> : video.credit}
+                  <br />
+                  AI 해설·자막 추가
+                </p>
+              )}
             </section>
 
           </section>

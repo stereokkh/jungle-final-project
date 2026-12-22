@@ -5,6 +5,9 @@
 /** 해설·자막을 만드는 작업의 상태. 작업을 만들기 전에는 null */
 export type TrackStatus = 'queued' | 'processing' | 'done' | 'failed' | null;
 
+/** 영상 분류. 이 8개 가운데 하나만 쓴다 */
+export type Category = '드라마' | '다큐' | '뉴스' | '교육' | '예능' | '스포츠' | '연예' | '기타';
+
 export interface VideoTracks {
   description: TrackStatus; // 음성 해설
   captions: TrackStatus; // 자막
@@ -22,7 +25,7 @@ export interface VideoMetadata {
   title: string;
   description: string;
   channel: VideoChannel;
-  category: string;
+  category: Category;
   tags: string[];
   series_title: string | null;
   episode: number | null;
@@ -44,7 +47,7 @@ export interface VideoMetadata {
 
 /** 목록 카드가 쓰는 영상. I1에서 화면이 쓰는 필드만 골랐고, 가짜 목록에 없는 값이 있어서 생략할 수 있게 했다 */
 export type Video = Pick<VideoMetadata, 'video_id' | 'title' | 'channel'> &
-  Partial<Pick<VideoMetadata, 'view_count' | 'published_at' | 'duration_ms' | 'tracks' | 'category' | 'description'>> & {
+  Partial<Pick<VideoMetadata, 'view_count' | 'published_at' | 'duration_ms' | 'tracks' | 'category' | 'description' | 'license_url' | 'credit'>> & {
     // I1에 없는 것
     live?: boolean;
     viewers?: string;

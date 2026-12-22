@@ -619,6 +619,11 @@ select:focus-visible {
   margin: 0;
 }
 
+.video-description p.video-credit {
+  margin-top: 10px;
+  overflow-wrap: anywhere; /* 긴 원본 주소가 칸 밖으로 나가지 않게 */
+}
+
 .comments-section {
   padding-top: 8px;
 }

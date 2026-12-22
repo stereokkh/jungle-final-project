@@ -1,8 +1,7 @@
 // 홈·검색·채널·스튜디오 화면이 쓰는 가짜 목록.
 // [백엔드 연결] 아래 배열은 전부 서버 응답으로 바뀔 자리다. 모양(필드 이름)만 맞추면 화면은 그대로 쓴다.
 
-import { hasTrack } from '../format';
-import type { ChatMessage, NotificationItem, Video, VideoChannel } from '../types';
+import type { Category, ChatMessage, NotificationItem, Video, VideoChannel } from '../types';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString(); // 언제 열어도 "3일 전"으로 보이게 하는 가짜 공개 시각
 const channelOf = (id: number, name: string): VideoChannel => ({ id, handle: `@${name.replaceAll(' ', '')}`, name });
@@ -11,35 +10,34 @@ const channelOf = (id: number, name: string): VideoChannel => ({ id, handle: `@$
  *  tracks: description = 음성 해설, captions = 자막. 'done'이면 있음.
  *  I1에 없는 것: live·viewers(라이브 정보, I5에서 정함), tone·label(썸네일 그림이 오기 전까지 쓰는 색과 글자) */
 export const VIDEOS: Video[] = [
-  { video_id: 'v1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', channel: channelOf(1, '집밥연구소'), view_count: 120000, published_at: daysAgo(3), duration_ms: 754000, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '요리', label: '저녁 3가지', description: '양파 볶기부터 마무리 간까지, 퇴근 후 30분 안에 끝나는 저녁 세 가지를 만듭니다.' },
-  { video_id: 'v2', title: '제주 동쪽 해안 하루 걷기', channel: channelOf(2, '느린여행'), view_count: 34000, published_at: daysAgo(7), duration_ms: 1082000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'sea', category: '여행', label: '성산 해안길', description: '성산일출봉에서 출발해 해안 도로를 따라 걷는 하루. 파도 소리를 그대로 담았습니다.' },
-  { video_id: 'l1', title: '지금 라이브: 함께 만드는 김장', channel: channelOf(1, '집밥연구소'), viewers: '1,024명 시청 중', live: true, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '요리', label: '김장 라이브' },
-  { video_id: 'v3', title: '처음 배우는 기타 코드 5개', channel: channelOf(3, '소리공방'), view_count: 81000, published_at: daysAgo(14), duration_ms: 587000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '음악', label: '기타 코드', description: 'C, G, Am, F, Em 다섯 코드만으로 노래 한 곡을 끝까지 쳐 봅니다.' },
+  { video_id: 'v1', title: '요리 초보도 30분이면 끝나는 저녁 3가지', channel: channelOf(1, '집밥연구소'), view_count: 120000, published_at: daysAgo(3), duration_ms: 754000, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '교육', label: '저녁 3가지', description: '양파 볶기부터 마무리 간까지, 퇴근 후 30분 안에 끝나는 저녁 세 가지를 만듭니다.' },
+  { video_id: 'v2', title: '제주 동쪽 해안 하루 걷기', channel: channelOf(2, '느린여행'), view_count: 34000, published_at: daysAgo(7), duration_ms: 1082000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'sea', category: '다큐', label: '성산 해안길', description: '성산일출봉에서 출발해 해안 도로를 따라 걷는 하루. 파도 소리를 그대로 담았습니다.' },
+  { video_id: 'l1', title: '지금 라이브: 함께 만드는 김장', channel: channelOf(1, '집밥연구소'), viewers: '1,024명 시청 중', live: true, tracks: { description: 'done', captions: 'done' }, tone: 'warm', category: '예능', label: '김장 라이브' },
+  { video_id: 'v3', title: '처음 배우는 기타 코드 5개', channel: channelOf(3, '소리공방'), view_count: 81000, published_at: daysAgo(14), duration_ms: 587000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '교육', label: '기타 코드', description: 'C, G, Am, F, Em 다섯 코드만으로 노래 한 곡을 끝까지 쳐 봅니다.' },
   { video_id: 'v4', title: '수어로 배우는 생활 표현 10가지', channel: channelOf(4, '손말 채널'), view_count: 22000, published_at: daysAgo(5), duration_ms: 680000, tracks: { description: 'done', captions: 'done' }, tone: 'mint', category: '교육', label: '생활 수어', description: '인사, 감사, 길 묻기 등 매일 쓰는 표현 열 가지를 천천히 따라 합니다.' },
-  { video_id: 'v5', title: '고양이와 함께하는 아침 루틴', channel: channelOf(5, '냥이네'), view_count: 450000, published_at: daysAgo(30), duration_ms: 500000, tracks: { description: 'done', captions: null }, tone: 'peach', category: '일상', label: '냥이 아침' },
-  { video_id: 'l2', title: '지금 라이브: 퇴근길 질문 받기', channel: channelOf(6, '개발하는 하루'), viewers: '312명 시청 중', live: true, tracks: { description: null, captions: 'done' }, tone: 'night', category: '게임', label: '퇴근길 Q&A' },
-  { video_id: 'v6', title: '20분 전신 스트레칭', channel: channelOf(7, '몸튼튼'), view_count: 190000, published_at: daysAgo(4), duration_ms: 1204000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'mint', category: '운동', label: '전신 스트레칭' },
-  { video_id: 'v7', title: '서울 야경 명소 5곳', channel: channelOf(2, '느린여행'), view_count: 67000, published_at: daysAgo(2), duration_ms: 910000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'night', category: '여행', label: '서울 야경' },
+  { video_id: 'v5', title: '고양이와 함께하는 아침 루틴', channel: channelOf(5, '냥이네'), view_count: 450000, published_at: daysAgo(30), duration_ms: 500000, tracks: { description: 'done', captions: null }, tone: 'peach', category: '기타', label: '냥이 아침' },
+  { video_id: 'l2', title: '지금 라이브: 퇴근길 질문 받기', channel: channelOf(6, '개발하는 하루'), viewers: '312명 시청 중', live: true, tracks: { description: null, captions: 'done' }, tone: 'night', category: '기타', label: '퇴근길 Q&A' },
+  { video_id: 'v6', title: '20분 전신 스트레칭', channel: channelOf(7, '몸튼튼'), view_count: 190000, published_at: daysAgo(4), duration_ms: 1204000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'mint', category: '스포츠', label: '전신 스트레칭' },
+  { video_id: 'v7', title: '서울 야경 명소 5곳', channel: channelOf(2, '느린여행'), view_count: 67000, published_at: daysAgo(2), duration_ms: 910000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'night', category: '다큐', label: '서울 야경' },
   { video_id: 'v8', title: '초등 과학 실험: 화산 만들기', channel: channelOf(8, '실험실'), view_count: 30000, published_at: daysAgo(21), duration_ms: 500000, tracks: { description: null, captions: 'done' }, ai_captions: true, tone: 'sky', category: '교육', label: '화산 실험' },
-  { video_id: 'v9', title: '피아노 연주 모음 1시간', channel: channelOf(3, '소리공방'), view_count: 1020000, published_at: daysAgo(180), duration_ms: 3612000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '음악', label: '피아노 1시간' },
-  { video_id: 'v10', title: '겨울 캠핑 장비 고르기', channel: channelOf(9, '바깥생활'), view_count: 45000, published_at: daysAgo(7), duration_ms: 862000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'forest', category: '여행', label: '캠핑 장비' },
+  { video_id: 'v9', title: '피아노 연주 모음 1시간', channel: channelOf(3, '소리공방'), view_count: 1020000, published_at: daysAgo(180), duration_ms: 3612000, tracks: { description: null, captions: 'done' }, tone: 'wood', category: '연예', label: '피아노 1시간' },
+  { video_id: 'v10', title: '겨울 캠핑 장비 고르기', channel: channelOf(9, '바깥생활'), view_count: 45000, published_at: daysAgo(7), duration_ms: 862000, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'forest', category: '기타', label: '캠핑 장비' },
+  // 수집한 영상. 제목·설명·출처는 I1의 예시 그대로다. 출처가 있는 영상은 설명란에 출처를 보여 준다
+  { video_id: '1rP5pkH9Xdo', title: '피아골(1955) 복원본 -Piagol (Pi-agol) Restoration Ver', channel: { id: 12, handle: '@koreanfilm', name: '한국고전영화 Korean Classic Film' }, view_count: 0, published_at: daysAgo(1), duration_ms: 6505501, tracks: { description: 'done', captions: 'done' }, ai_captions: true, tone: 'night', category: '드라마', label: '피아골', description: '2016년도에 복원한 영화입니다. 감독: 이강천', license_url: null, credit: '피아골(1955) 복원본 -Piagol (Pi-agol) Restoration Ver / 한국고전영화 Korean Classic Film / Public domain / https://www.youtube.com/watch?v=1rP5pkH9Xdo' },
 ];
 
-/** 홈 위쪽 필터 칩. key가 'ad'·'cc'·'live'면 접근성 조건, 나머지는 분류(category) */
+/** 영상 분류. I1(docs/interfaces/video-metadata.md)이 정한 8개 */
+export const CATEGORIES: Category[] = ['드라마', '다큐', '뉴스', '교육', '예능', '스포츠', '연예', '기타'];
+
+/** 홈 위쪽 필터 칩. 켠 지원에 맞는 영상만 남긴 뒤(SupportFilter) 그 안에서 라이브와 분류(category)를 고른다 */
 export const FILTERS = [
   { key: 'all', label: '전체' },
-  { key: 'ad', label: '음성 해설 제공' },
-  { key: 'cc', label: '자막 제공' },
   { key: 'live', label: '라이브' },
-  { key: '요리', label: '요리' },
-  { key: '여행', label: '여행' },
-  { key: '음악', label: '음악' },
-  { key: '게임', label: '게임' },
-  { key: '교육', label: '교육' },
+  ...CATEGORIES.map((c) => ({ key: c, label: c })),
 ];
 
 export const matchFilter = (v: Video, key: string) =>
-  key === 'all' ? true : key === 'ad' ? hasTrack(v, 'description') : key === 'cc' ? hasTrack(v, 'captions') : key === 'live' ? v.live : v.category === key;
+  key === 'all' ? true : key === 'live' ? v.live : v.category === key;
 
 /** 검색 결과(2-1). [백엔드 연결] 검색어로 서버에 묻는 자리. 지금은 "바다 소리" 고정 결과. */
 export const SEARCH_RESULTS: Video[] = [
