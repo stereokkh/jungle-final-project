@@ -26,6 +26,7 @@ export default function HomePage({ onOpenVideo }: { onOpenVideo: (video: Video) 
             key={f.key}
             type="button"
             className={`chip ${filter === f.key ? 'on' : ''}`}
+            data-label={f.label}
             aria-pressed={filter === f.key}
             onClick={() => {
               setFilter(f.key);

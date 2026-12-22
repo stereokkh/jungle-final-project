@@ -77,7 +77,7 @@
   border-color: var(--ink);
   color: #111;
 }
-:root[data-theme='dark'] :is(.chip:hover:not(:disabled), .icon-button:hover, .side-nav button:hover, .studio-nav button:hover, .transcript button:hover) {
+:root[data-theme='dark'] :is(.chip:hover:not(:disabled, .on), .icon-button:hover, .side-nav button:hover, .studio-nav button:hover, .transcript button:hover) {
   background: var(--hover);
 }
 :root[data-theme='dark'] :is(.side-nav button.on, .studio-nav button.on, .transcript button.now, .video-action.selected, .stepper li.on) {

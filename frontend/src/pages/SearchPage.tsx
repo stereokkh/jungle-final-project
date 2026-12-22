@@ -15,7 +15,7 @@ export default function SearchPage({ query, byVoice, onOpenVideo }: { query: str
   return (
     <section className="search-page" aria-label="결과">
       <div className="chip-row" role="group" aria-label="필터">
-        <button type="button" className={`chip ${live ? 'on' : ''}`} aria-pressed={live} onClick={() => setLive(!live)}>
+        <button type="button" className={`chip ${live ? 'on' : ''}`} data-label="라이브" aria-pressed={live} onClick={() => setLive(!live)}>
           {live && <span aria-hidden="true">✓ </span>}
           라이브
         </button>

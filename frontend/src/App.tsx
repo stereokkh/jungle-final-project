@@ -177,7 +177,7 @@ export default function App() {
               { t: '시각 지원', on: visual, press: () => setSupport({ visual: !visual }) },
               { t: '청각 지원', on: hearing, press: () => setSupport({ hearing: !hearing }) },
             ].map((b) => (
-              <button key={b.t} type="button" role="checkbox" className={`pill ${b.on ? 'on' : ''}`} aria-checked={b.on} onClick={b.press}>
+              <button key={b.t} type="button" role="checkbox" className={`pill ${b.on ? 'on' : ''}`} data-label={b.t} aria-checked={b.on} onClick={b.press}>
                 {b.on && <span aria-hidden="true">✓ </span>}
                 {b.t}
               </button>

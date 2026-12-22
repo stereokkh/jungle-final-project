@@ -1150,6 +1150,17 @@ span.ai-mark.ai-mark.missing {
   color: #fff;
 }
 
+/* 켜면 앞에 ✓가 붙는 버튼. ✓가 붙은 너비를 미리 잡아 두어 눌러도 옆 버튼이 밀리지 않는다.
+   보이지 않는 글자라 낭독기는 읽지 않는다 */
+[data-label]::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content: '✓ ' attr(data-label);
+  font-weight: 700;
+}
+
 /* 필터 칩 */
 .chip {
   border: 1px solid transparent;
@@ -1157,7 +1168,7 @@ span.ai-mark.ai-mark.missing {
   color: #303a4a;
   font-weight: 600;
 }
-.chip:hover:not(:disabled) {
+.chip:hover:not(:disabled, .on) {
   background: #e6eaf1;
 }
 .chip.on {
@@ -1685,7 +1696,7 @@ button.next-video:hover .recommendation-copy h3 {
     margin-right: auto;
   }
   .header-actions .pill {
-    padding: 5px 7px;
+    padding: 5px 4px; /* ✓ 자리까지 잡고도 390px에서 한 줄에 들어가는 여백 */
     font-size: 12px;
     white-space: nowrap;
   }

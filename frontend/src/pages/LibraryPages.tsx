@@ -63,12 +63,12 @@ export function SubscriptionsPage({ onOpenVideo }: PageProps) {
       </h1>
       {channels.length > 0 && (
         <div className="chip-row" role="group" aria-label="채널">
-          <button type="button" className={`chip ${current ? '' : 'on'}`} aria-pressed={!current} onClick={() => setPicked(null)}>
+          <button type="button" className={`chip ${current ? '' : 'on'}`} data-label="전체" aria-pressed={!current} onClick={() => setPicked(null)}>
             {!current && <span aria-hidden="true">✓ </span>}
             전체
           </button>
           {channels.map((c) => (
-            <button key={c.id} type="button" className={`chip ${current === c ? 'on' : ''}`} aria-pressed={current === c} onClick={() => setPicked(c.id)}>
+            <button key={c.id} type="button" className={`chip ${current === c ? 'on' : ''}`} data-label={c.name} aria-pressed={current === c} onClick={() => setPicked(c.id)}>
               {current === c && <span aria-hidden="true">✓ </span>}
               {c.name}
             </button>
@@ -115,7 +115,7 @@ export function SavedPage({ onOpenVideo }: PageProps) {
       </h1>
       <div className="chip-row" role="group" aria-label="목록">
         {SHELVES.map((x) => (
-          <button key={x.key} type="button" className={`chip ${shelf === x ? 'on' : ''}`} aria-pressed={shelf === x} onClick={() => setShelf(x)}>
+          <button key={x.key} type="button" className={`chip ${shelf === x ? 'on' : ''}`} data-label={`${x.t} ${library[x.key].length}`} aria-pressed={shelf === x} onClick={() => setShelf(x)}>
             {shelf === x && <span aria-hidden="true">✓ </span>}
             {x.t} {library[x.key].length}
           </button>
