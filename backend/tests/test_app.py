@@ -1,0 +1,27 @@
+from fastapi.testclient import TestClient
+
+from src.config import Settings
+from src.main import app
+
+client = TestClient(app)
+
+
+def allowed_origin(origin: str) -> str | None:
+    res = client.get("/api/v1/health", headers={"Origin": origin})
+    return res.headers.get("access-control-allow-origin")
+
+
+def test_health():
+    res = client.get("/api/v1/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+def test_cors_allows_only_our_origin():
+    assert allowed_origin("http://localhost:5173") == "http://localhost:5173"
+    assert allowed_origin("https://evil.example") is None
+
+
+def test_origins_split_by_comma():
+    s = Settings(allowed_origins="https://a.example, https://b.example")
+    assert s.origins == ["https://a.example", "https://b.example"]

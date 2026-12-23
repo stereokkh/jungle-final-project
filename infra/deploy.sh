@@ -1,0 +1,32 @@
+#!/bin/bash
+# 서버와 화면을 AWS에 올려요. GitHub Actions(deploy.yml)가 실행해요.
+# 필요한 값: TAG(커밋), WEB_BUCKET(화면 버킷), ALLOWED_ORIGINS(허용할 화면 주소, 쉼표로 구분)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
+
+echo "1. 서버 이미지 만들기"
+REPO=$(aws ecr describe-repositories --repository-names audivia-api --query 'repositories[0].repositoryUri' --output text)
+aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
+docker build -q -t "$REPO:$TAG" backend
+docker push -q "$REPO:$TAG"
+
+echo "2. 서버 바꾸기"
+ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
+  --query 'Reservations[0].Instances[0].InstanceId' --output text)
+PARAMS=$(jq -n --rawfile s infra/run-on-server.sh --arg i "$REPO:$TAG" --arg o "$ALLOWED_ORIGINS" \
+  '{commands: (["#!/bin/bash", "export IMAGE=\($i|@sh) ALLOWED_ORIGINS=\($o|@sh)"] + ($s | split("\n")))}')
+CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --comment "deploy $TAG" \
+  --parameters "$PARAMS" --query Command.CommandId --output text)
+OK=1
+aws ssm wait command-executed --command-id "$CMD" --instance-id "$ID" || OK=0
+aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+[ "$OK" = 1 ]
+
+echo "3. 화면 올리기"
+# 주소를 비우면 화면이 자기 주소의 /api로 요청해요. 그래서 도메인이 바뀌어도 화면을 고칠 필요가 없어요.
+(cd frontend && npm ci --no-audit --no-fund && VITE_API_URL= npm run build)
+# assets는 이름에 해시가 붙어서 오래 저장해도 되고, 나머지는 매번 새로 확인해요.
+aws s3 sync frontend/dist/assets "s3://$WEB_BUCKET/assets" --only-show-errors --cache-control "public,max-age=31536000,immutable"
+aws s3 sync frontend/dist "s3://$WEB_BUCKET" --only-show-errors --exclude "assets/*" --delete --cache-control "no-cache"
+echo "배포 완료: $TAG"
