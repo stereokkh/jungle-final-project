@@ -4,6 +4,8 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # 허용할 화면 주소. 여러 개면 쉼표로 구분해요.
     allowed_origins: str = "http://localhost:5173"
+    # PostgreSQL 접속 주소. 비밀번호가 들어 있으니 환경 변수로만 넣어요.
+    database_url: str = ""
 
     @property
     def origins(self) -> list[str]:
