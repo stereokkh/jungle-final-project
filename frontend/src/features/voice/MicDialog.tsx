@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import Modal from '../../a11y/Modal'
 import { stopSpeaking } from '../../a11y/speech'
 import type { VoiceCommand } from '../../app/AppContext'
+import { LIVES } from '../../data/sample'
 import Icon from '../../shared/Icon'
 
 // 음성 인식(#78)은 아직 붙이지 않았다. 말하는 대신 예시를 누르면 알아들었을 때의 동작을 볼 수 있다.
@@ -19,7 +20,7 @@ export default function MicDialog({ commands, onClose }: { commands: VoiceComman
   const everywhere: VoiceCommand[] = [
     { phrase: '김장 영상 찾아 줘', run: () => navigate('/search?q=김장', { state: { read: true } }) },
     ...(pathname === '/settings' ? [] : [{ phrase: '설정 열어 줘', run: () => navigate('/settings') }]),
-    ...(pathname.startsWith('/live/') ? [] : [{ phrase: '김장 라이브 틀어 줘', run: () => navigate('/live/l1') }]),
+    ...(pathname.startsWith('/live/') || LIVES.length === 0 ? [] : [{ phrase: '김장 라이브 틀어 줘', run: () => navigate('/live/l1') }]),
   ]
 
   return (

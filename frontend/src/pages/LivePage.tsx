@@ -10,7 +10,7 @@ import { useIsMobile } from '../app/useIsMobile'
 import { useMember } from '../app/useMember'
 import { viewsOf } from '../data/format'
 import { CHATS, findVideo, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../data/types'
+import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
 import PlayerFrame, { CaptionToggles, PlayerButton } from '../features/player/PlayerFrame'
@@ -111,7 +111,7 @@ function Live({ video }: { video: Video }) {
       <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
       <div className="owner">
         <Avatar name={video.channel.name} />
-        <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
+        <Link to={channelPath(video.channel.name)}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
         <SubscribeButton channel={video.channel.name} />
       </div>
       {support.hearing && (

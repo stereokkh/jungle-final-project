@@ -6,7 +6,8 @@ const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
 
 type FrameProps = {
   label: string
-  status: ReactNode // 영상이 들어갈 자리에 보이는 글
+  screen?: ReactNode // 영상
+  status: ReactNode // 영상 위에 보이는 글
   overlay?: ReactNode // 영상 위의 카드
   captions: ReactNode
   timeline?: ReactNode
@@ -15,7 +16,7 @@ type FrameProps = {
 }
 
 // 시청과 라이브가 함께 쓰는 플레이어의 모양
-export default function PlayerFrame({ label, status, overlay, captions, timeline, controls, options }: FrameProps) {
+export default function PlayerFrame({ label, screen, status, overlay, captions, timeline, controls, options }: FrameProps) {
   const { support } = useSupport()
   const ref = useRef<HTMLElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
@@ -35,7 +36,7 @@ export default function PlayerFrame({ label, status, overlay, captions, timeline
       aria-label={label}
       style={{ '--caption-size': `${size}px` } as CSSProperties}
     >
-      <div className="screen">{status}</div>
+      <div className="screen">{screen}{status}</div>
       {overlay}
       <div className="captions">{captions}</div>
       <div className="player-bar">
