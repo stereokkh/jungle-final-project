@@ -11,8 +11,7 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     play: new Set(), pause: new Set(), seek: new Set(), timeupdate: new Set(), ended: new Set(), change: new Set(),
   }
   let attached: Promise<void> | null = null
-  let detach: (() => void) | null = null
-  let turn = 0 // 떼거나 새로 붙일 때마다 는다. 그 전에 시작한 일의 결과는 버린다
+  let attachment = new AbortController() // 취소하면 붙인 영상을 뗀다
   let wanted = false // 시청자가 재생을 원하는지. 영상이 준비되기 전에 누른 것도 기억한다
   let ready = false // media에 영상이 붙었는지
   let targetMs: number | null = null // 영상 길이를 알기 전에 이동한 곳
@@ -47,11 +46,9 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   }
 
   function release() {
-    turn++
-    detach?.()
-    detach = null
+    ready = false // 떼면서 media가 보내는 이벤트를 넘기도록 먼저 바꾼다
     attached = null
-    ready = false
+    attachment.abort()
   }
   function fail() {
     const { currentMs } = state
@@ -62,16 +59,11 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   }
   function prepare() {
     if (attached) return attached
-    const mine = ++turn
+    attachment = new AbortController()
+    const { signal } = attachment
+    const failOnce = () => { if (!signal.aborted) fail() }
     update({ failed: false, waiting: true })
-    attached = attach(() => { if (mine === turn) fail() }).then(
-      (off) => {
-        if (mine !== turn) return off()
-        detach = off
-        ready = true
-      },
-      () => { if (mine === turn) fail() },
-    )
+    attached = attach(signal, failOnce).then(() => { if (!signal.aborted) ready = true }, failOnce)
     return attached
   }
 

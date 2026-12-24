@@ -8,7 +8,7 @@ import { SampleMedia } from './SampleMedia'
 // 리액트가 만들면 그때마다 영상이 새로 생겨 처음부터 다시 재생된다.
 function create(video: Video) {
   if (video.playback_url === null) {
-    return { player: createPlayer(new SampleMedia(video.duration_ms), async () => () => {}), element: null }
+    return { player: createPlayer(new SampleMedia(video.duration_ms), async () => {}), element: null }
   }
   const element = document.createElement('video')
   element.playsInline = true

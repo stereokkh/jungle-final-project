@@ -46,5 +46,5 @@ export interface Player {
 export type Media = EventTarget &
   Pick<HTMLVideoElement, 'currentTime' | 'duration' | 'paused' | 'readyState' | 'volume' | 'muted' | 'playbackRate' | 'play' | 'pause'>
 
-// 영상 주소를 media에 붙인다. 돌려준 함수를 부르면 뗀다.
-export type Attach = (onError: () => void) => Promise<() => void>
+// 영상 주소를 media에 붙인다. 떼려면 signal을 취소한다. 붙이기 전에 취소되면 media를 건드리지 않는다.
+export type Attach = (signal: AbortSignal, onError: () => void) => Promise<void>

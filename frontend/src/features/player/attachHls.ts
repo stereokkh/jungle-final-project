@@ -1,18 +1,20 @@
 import type { Attach } from './types'
 
 // HLS 주소(.m3u8)를 <video>에 붙인다. Safari는 주소를 바로 읽고, 나머지 브라우저는 hls.js를 쓴다(I5).
-export const attachHls = (video: HTMLVideoElement, url: string): Attach => async (onError) => {
+export const attachHls = (video: HTMLVideoElement, url: string): Attach => async (signal, onError) => {
   if (navigator.vendor.startsWith('Apple')) {
     video.addEventListener('error', onError)
     video.src = url
-    return () => {
+    signal.addEventListener('abort', () => {
       video.removeEventListener('error', onError)
       video.removeAttribute('src')
       video.load()
-    }
+    })
+    return
   }
 
   const { default: Hls } = await import('hls.js/light') // 영상을 볼 때만 받는다
+  if (signal.aborted) return // 받는 사이에 다른 화면으로 갔다
   if (!Hls.isSupported()) throw new Error('이 브라우저는 HLS를 재생하지 못한다')
   const hls = new Hls()
   let recovered = false
@@ -27,5 +29,5 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
   })
   hls.loadSource(url)
   hls.attachMedia(video)
-  return () => hls.destroy()
+  signal.addEventListener('abort', () => hls.destroy())
 }
