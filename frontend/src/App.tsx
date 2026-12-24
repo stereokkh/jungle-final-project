@@ -1,26 +1,41 @@
 import { Route, Routes } from 'react-router'
 import { SupportProvider } from './a11y/support'
 import AppLayout from './app/AppLayout'
-import EmptyPage from './pages/EmptyPage'
+import { ViewerProvider } from './data/ViewerProvider'
+import ChannelPage from './pages/ChannelPage'
 import HomePage from './pages/HomePage'
+import LibraryPage from './pages/LibraryPage'
+import LivePage from './pages/LivePage'
+import LivesPage from './pages/LivesPage'
+import LoginPage from './pages/LoginPage'
+import NotFoundPage from './pages/NotFoundPage'
 import SearchPage from './pages/SearchPage'
+import SettingsPage from './pages/SettingsPage'
+import StartPage from './pages/StartPage'
+import SubscriptionsPage from './pages/SubscriptionsPage'
+import WatchPage from './pages/WatchPage'
 
-// 화면을 만들면 그 줄의 EmptyPage를 새 화면으로 바꾼다.
 export default function App() {
   return (
     <SupportProvider>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<HomePage />} />
-          <Route path="search" element={<SearchPage />} />
-          <Route path="watch/:videoId" element={<EmptyPage title="시청" text="플레이어가 들어갈 자리입니다." />} />
-          <Route path="live" element={<EmptyPage title="라이브" text="라이브 목록이 들어갈 자리입니다." />} />
-          <Route path="subscriptions" element={<EmptyPage title="구독" text="구독한 채널이 들어갈 자리입니다." />} />
-          <Route path="library" element={<EmptyPage title="보관함" text="시청 기록과 저장한 영상이 들어갈 자리입니다." />} />
-          <Route path="settings" element={<EmptyPage title="설정" text="자세한 설정이 들어갈 자리입니다." />} />
-          <Route path="*" element={<EmptyPage title="없는 화면" text="주소가 바뀌었거나 지워졌습니다." />} />
-        </Route>
-      </Routes>
+      <ViewerProvider>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route index element={<HomePage />} />
+            <Route path="start" element={<StartPage />} />
+            <Route path="search" element={<SearchPage />} />
+            <Route path="watch/:videoId" element={<WatchPage />} />
+            <Route path="live" element={<LivesPage />} />
+            <Route path="live/:liveId" element={<LivePage />} />
+            <Route path="subscriptions" element={<SubscriptionsPage />} />
+            <Route path="channel/:name" element={<ChannelPage />} />
+            <Route path="library" element={<LibraryPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="login" element={<LoginPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
+      </ViewerProvider>
     </SupportProvider>
   )
 }

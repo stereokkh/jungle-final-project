@@ -1,0 +1,125 @@
+/* 플레이어: 영상 위에 놓이므로 고대비와 관계없이 늘 어두운 바탕을 쓴다 */
+.player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 15rem;
+  max-height: min(31rem, 62dvh);
+  aspect-ratio: 16 / 9;
+  background: #1e2024;
+  color: #ffffff;
+  overflow: hidden;
+}
+[data-visual='on'] .player { max-height: min(23rem, 50dvh); }
+.theater .player { max-height: 80dvh; }
+.columns .player { border-radius: 0.625rem; }
+.player.hearing { outline: 4px solid #3b7bff; outline-offset: -4px; }
+.player:fullscreen { max-height: none; border-radius: 0; }
+.player :focus-visible { outline-color: #ffd54a; }
+.screen { position: absolute; inset: 0 0 5.375rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; color: #c5cad1; }
+
+.player-card { position: absolute; top: 0.875rem; left: 0.875rem; max-width: 62%; padding: 0.4rem 0.9rem; border-radius: 0.5625rem; background: #ffffff; color: #111418; }
+.player-card b { display: block; color: #123f9f; font-size: 0.875rem; }
+.live-status { position: absolute; top: 0.875rem; right: 0.875rem; display: flex; gap: 0.4375rem; font-size: 0.875rem; font-weight: 700; }
+.live-status span + span { padding: 0 0.5rem; border-radius: 0.3125rem; background: #ffffff; color: #111418; }
+
+.captions {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 1rem 0.5rem;
+  font-size: var(--caption-size);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.captions > span { padding: 0.15em 0.55em; border-radius: 0.3125rem; background: #000000; }
+.captions .speech { color: #ffe14d; }
+.captions .speech b, .captions .sound { color: #7cc4ff; }
+.captions .sound, .captions .question { font-size: 0.8em; }
+.captions .question { background: #ffffff; color: #111418; }
+.captions .question b { color: #123f9f; }
+
+.player-bar { position: relative; padding: 0 0.625rem 0.375rem; background: linear-gradient(transparent, #000000cc 40%); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; }
+.controls-right { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin-left: auto; }
+.player-time { margin: 0 0.375rem; font-size: 0.9375rem; white-space: nowrap; }
+.player-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--target); height: var(--target); border-radius: 0.5rem; }
+.player-button:hover { background: #ffffff26; }
+.player-button[aria-pressed='true']::after { content: ''; position: absolute; right: 0.5rem; bottom: 0.1875rem; left: 0.5rem; height: 3px; border-radius: 2px; background: #ffffff; }
+.letters { padding: 0.0625rem 0.3125rem; border: 2px solid #ffffff; border-radius: 0.3125rem; font-size: 0.75rem; font-weight: 800; line-height: 1.3; }
+.player-toggle { min-height: 2.5rem; padding: 0 0.8rem; border: 2px solid #a8adb4; border-radius: 1.25rem; font-weight: 700; white-space: nowrap; }
+.player-toggle[aria-pressed='true'] { border-color: #ffffff; background: #ffffff; color: #123f9f; }
+
+.timeline { position: relative; display: flex; align-items: center; height: 1.875rem; }
+.timeline input { position: relative; z-index: 1; width: 100%; height: 1.875rem; margin: 0; appearance: none; background: none; cursor: pointer; }
+.timeline input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, #4d88ff var(--played), #8a9099 var(--played)); }
+.timeline input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, #4d88ff var(--played), #8a9099 var(--played)); }
+.timeline input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -5px; border: 3px solid #4d88ff; border-radius: 50%; background: #ffffff; }
+.mark { position: absolute; z-index: 2; top: 0.125rem; display: flex; align-items: center; justify-content: center; width: 0.875rem; height: 1.625rem; margin-left: -0.4375rem; }
+.mark::before { content: ''; width: 4px; height: 1rem; border-radius: 2px; background: #7cc4ff; }
+.mark.important::before { width: 6px; height: 1.625rem; background: #ffd54a; }
+.mark span { position: absolute; bottom: 2rem; display: none; padding: 0.375rem 0.75rem; border-radius: 0.5rem; background: #ffffff; color: #111418; font-size: 0.875rem; white-space: nowrap; }
+.mark span b { display: block; }
+.mark:hover span { display: block; }
+
+/* 영상 아래와 옆 */
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; gap: 1.25rem; }
+.columns h2:first-child { margin-top: 0; }
+.video-title { margin-top: 0.75rem; font-weight: 800; }
+.page > .video-title, .columns > div > .video-title:first-child { margin-top: 0; }
+.owner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; margin: 0.625rem 0; }
+.owner a { display: inline-flex; flex-direction: column; justify-content: center; min-height: var(--target); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.box { margin: 0.625rem 0; padding: 0.7rem 0.875rem; border-radius: 0.625rem; background: var(--soft); }
+.box .button { margin-top: 0.5rem; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; padding: 0.4375rem 1.125rem; border-bottom: 2px solid var(--accent); background: var(--tint); }
+.banner p { margin-right: auto; font-weight: 700; }
+.caption-toggles { margin: 0.625rem 0; }
+.held-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; padding: 0.625rem 0.875rem; border: 2px solid var(--edge); border-radius: 0.75rem; background: var(--notice); }
+.held-notice span { flex: 1 1 60%; }
+.answer { margin-bottom: 0.75rem; padding: 0.75rem 1rem; border: 3px solid var(--accent); border-radius: 0.875rem; }
+.answer b { color: var(--accent); }
+.answer p { margin-bottom: 0.375rem; font-size: 1.125rem; font-weight: 700; }
+.comment { display: flex; gap: 0.6875rem; margin: 0.875rem 0; }
+.next-list a { display: flex; gap: 0.75rem; margin-bottom: 0.75rem; }
+.next-list .thumbnail { flex: none; width: 9.375rem; }
+.next-list b, .next-list small { display: block; line-height: 1.35; }
+
+.panel { padding: 0.75rem; border: 2px solid var(--line); border-radius: 0.75rem; }
+.panel.accent { margin-bottom: 1rem; border-color: var(--accent); }
+.panel h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 0.5rem; }
+.panel h2 .button { font-size: 0.9375rem; }
+.panel .wide-button { margin-top: 0.625rem; }
+.transcript { position: relative; max-height: 22rem; overflow: auto; }
+.transcript button { width: 100%; padding: 0.4375rem 0.5625rem; border-radius: 0.4375rem; }
+.transcript button:hover { background: var(--soft); }
+.transcript button:focus-visible { outline-offset: -3px; }
+.transcript button[aria-current] { background: #ffe066; color: #111418; font-weight: 700; }
+.transcript button[aria-current]:focus-visible { outline-color: #111418; }
+
+.chat { display: flex; flex-direction: column; min-height: 31rem; border: 0; background: var(--soft); }
+.chat-list { display: flex; flex: 1; flex-direction: column; gap: 0.5625rem; max-height: 19rem; padding: 0.25rem; overflow: auto; }
+.chat .chat-list { max-height: 28rem; }
+.donation { padding: 0.4375rem 0.625rem; border: 2px solid var(--accent); border-radius: 0.5625rem; background: var(--bg); }
+.past { max-height: 10.625rem; margin-top: 0.5rem; padding: 0.5rem; border: 2px solid var(--line); border-radius: 0.75rem; overflow: auto; }
+.past p { padding: 0.25rem 0.5rem; }
+.past p:last-child { border-radius: 0.375rem; background: #ffe066; color: #111418; font-weight: 700; }
+
+@media (width <= 48rem) {
+  .player { min-height: 14rem; }
+  .player-bar { padding: 0 0.25rem 0.25rem; }
+  .player-time { margin: 0 0.125rem; font-size: 0.8125rem; }
+  .captions { font-size: calc(var(--caption-size) * 0.76); }
+  .player-card { max-width: calc(100% - 1.25rem); top: 0.625rem; left: 0.625rem; }
+  .live-status { top: 0.625rem; right: 0.625rem; }
+  .live-status ~ .player-card { top: 2.5rem; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .actions { margin-left: 0; }
+  .transcript { max-height: 15.5rem; }
+  .chat { min-height: 0; }
+}

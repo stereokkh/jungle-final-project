@@ -1,0 +1,68 @@
+import { Link, useNavigate } from 'react-router'
+import { announce } from '../a11y/announce'
+import { useSupport } from '../a11y/support'
+import { usePage } from '../a11y/usePage'
+import { useVoiceCommands } from '../app/AppContext'
+import { withObjectParticle } from '../data/format'
+import { CHANNELS, NEW_VIDEOS } from '../data/sample'
+import { useViewer } from '../data/ViewerProvider'
+import { VideoGrid } from '../features/videos/cards'
+import Icon from '../shared/Icon'
+
+export default function SubscriptionsPage() {
+  const titleRef = usePage('구독')
+  const navigate = useNavigate()
+  const { support } = useSupport()
+  const { subscribed, favorites, toggle } = useViewer()
+  const channels = CHANNELS.filter((channel) => subscribed.includes(channel.name))
+
+  useVoiceCommands(channels.slice(0, 1).map(({ name }) => ({ phrase: `${name} 열어 줘`, run: () => navigate(`/channel/${name}`) })))
+
+  if (!support.visual) {
+    return (
+      <>
+        <h1 ref={titleRef} tabIndex={-1}>구독</h1>
+        <ul role="list" className="channels">
+          {channels.map((channel) => (
+            <li key={channel.name}>
+              <Link to={`/channel/${channel.name}`}><span className="avatar" />{channel.name}{channel.live && <small>LIVE</small>}</Link>
+            </li>
+          ))}
+        </ul>
+        <h2>새 영상</h2>
+        <VideoGrid videos={NEW_VIDEOS.filter((video) => subscribed.includes(video.channel.name))} />
+      </>
+    )
+  }
+
+  // 채널 이름을 먼저 읽고, 즐겨찾기한 채널을 앞에 둔다. 라이브 여부로는 순서를 바꾸지 않는다.
+  const isFavorite = (name: string) => favorites.includes(name)
+  const ordered = channels.toSorted((a, b) => Number(isFavorite(b.name)) - Number(isFavorite(a.name)))
+  return (
+    <>
+      <h1 ref={titleRef} tabIndex={-1}>구독한 채널 {channels.length}개</h1>
+      <ul role="list" className="numbered">
+        {ordered.map(({ name, news }, index) => (
+          <li key={name} className="channel-row">
+            <Link to={`/channel/${name}`} className="number-card" aria-label={`${index + 1}번. ${name}, ${isFavorite(name) ? '즐겨찾기, ' : ''}${news}`}>
+              <span className="number">{index + 1}</span>
+              <span className="number-text"><b>{name}</b><span>{isFavorite(name) && '즐겨찾기 · '}{news}</span></span>
+            </Link>
+            <button
+              type="button"
+              className="favorite"
+              aria-pressed={isFavorite(name)}
+              aria-label={`${name} 즐겨찾기`}
+              onClick={() => {
+                toggle('favorites', name)
+                announce(`${withObjectParticle(name)} ${isFavorite(name) ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 넣었습니다.'}`)
+              }}
+            >
+              <Icon name="star" />즐겨찾기
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
