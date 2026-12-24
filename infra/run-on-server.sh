@@ -15,7 +15,7 @@ ADMIN_PASSWORD=$(secret admin-password) || echo "관리자 비밀번호를 읽�
 
 start() {
   docker rm -f api >/dev/null 2>&1
-  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD \
+  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD -e LOGIN_ENABLED \
     --log-opt max-size=10m --log-opt max-file=3 "$1" >/dev/null
   for _ in $(seq 30); do
     curl -fsS -m 2 http://localhost/api/v1/health 2>/dev/null && return 0
