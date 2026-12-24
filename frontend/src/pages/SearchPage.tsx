@@ -3,20 +3,21 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { speak } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
-import { useApp, useVoiceCommands, type VoiceCommand } from '../app/AppContext'
+import { useVoiceCommands, type VoiceCommand } from '../app/AppContext'
 import SearchForm from '../app/SearchForm'
 import { useIsMobile } from '../app/useIsMobile'
-import { sentenceOf } from '../data/format'
+import { isNew, sentenceOf } from '../data/format'
 import { VIDEOS } from '../data/sample'
-import { hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
+import { pathOf, type Video } from '../data/types'
 import { NumberedList, VideoCard } from '../features/videos/cards'
 import Icon from '../shared/Icon'
 
 const PER_PAGE = 3 // 시각 지원에서 한 번에 읽는 개수
 const CONDITIONS: Record<string, (video: Video) => boolean> = {
-  '해설 있음': hasDescription,
-  '자막 있음': hasCaptions,
   라이브: (video) => video.live !== null,
+  '최근에 올라온 영상': isNew,
+  '10분 이하': (video) => !video.live && video.duration_ms <= 600_000,
+  '10분 넘음': (video) => !video.live && video.duration_ms > 600_000,
 }
 
 // 검색 API(#78)가 생기기 전까지 예시 영상에서 첫 낱말을 찾는다
@@ -37,7 +38,6 @@ function Results({ query }: { query: string }) {
   const mobile = useIsMobile()
   const navigate = useNavigate()
   const { support } = useSupport()
-  const { soon } = useApp()
   const { state, key } = useLocation()
   const [conditions, setConditions] = useState<string[]>([])
   const [page, setPage] = useState(0)
@@ -71,7 +71,7 @@ function Results({ query }: { query: string }) {
   const commands: VoiceCommand[] = [
     ...(shown.length > 0 ? [{ phrase: `${start + 1}번 재생`, run: () => { navigate(pathOf(shown[0])) } }] : []),
     ...(more ? [{ phrase: '다음', run: () => show(page + 1) }] : []),
-    ...(conditions.length === 0 ? [{ phrase: '해설 있는 것만', run: () => show(0, ['해설 있음']) }] : []),
+    ...(conditions.length === 0 ? [{ phrase: '라이브만', run: () => show(0, ['라이브']) }] : []),
   ]
   useVoiceCommands(support.visual ? commands : [])
 
@@ -80,7 +80,7 @@ function Results({ query }: { query: string }) {
     return (
       <>
         {mobile && <SearchForm />}
-        <h1 ref={titleRef} tabIndex={-1}>{query} 검색 결과 {count}{conditions.length > 0 && ' (해설 있는 것만)'}</h1>
+        <h1 ref={titleRef} tabIndex={-1}>{query} 검색 결과 {count}{conditions.length > 0 && ` (${conditions.join(', ')})`}</h1>
         <div ref={listRef}><NumberedList videos={shown} from={start + 1} /></div>
         {found.length === 0 && <p>맞는 영상이 없습니다. 마이크를 누르고 다시 말해 주세요.</p>}
         {more && (
@@ -104,9 +104,6 @@ function Results({ query }: { query: string }) {
       <div className="chips" role="group" aria-label="조건">
         {Object.keys(CONDITIONS).map((name) => (
           <button key={name} type="button" className="chip" aria-pressed={conditions.includes(name)} onClick={() => toggle(name)}>{name}</button>
-        ))}
-        {['업로드 날짜', '길이'].map((name) => (
-          <button key={name} type="button" className="chip" onClick={() => soon(`${name} 조건`)}>{name}</button>
         ))}
       </div>
       <h1 ref={titleRef} tabIndex={-1} className="small-title">{query ? `“${query}” 검색 결과 ${count}` : '검색 결과'}</h1>

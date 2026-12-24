@@ -1,12 +1,14 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { LIVES } from '../data/sample'
-import { pathOf } from '../data/types'
+import { pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
+import Icon from '../shared/Icon'
 import { useApp } from './AppContext'
+import { useMember } from './useMember'
 
 type Props = { onClose: () => void }
 
@@ -71,6 +73,77 @@ export function NoticesDialog({ onClose }: Props) {
           <div className="box">
             <b>소리공방</b>
             <p>새 영상 “처음 배우는 기타 코드 5개”</p>
+          </div>
+          <button type="button" className="button" onClick={close}>닫기</button>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
+  const { pathname } = useLocation()
+  return (
+    <Modal title="로그인이 필요합니다" onClose={onClose}>
+      {(close) => (
+        <>
+          <p>{reason} 로그인해 주세요. 로그인하면 보던 화면으로 돌아옵니다.</p>
+          <div className="row">
+            <Link to="/login" state={{ from: pathname }} className="button primary" onClick={close}>로그인</Link>
+            <button type="button" className="button" onClick={close}>나중에</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function AccountDialog({ onClose }: Props) {
+  const { signOut } = useViewer()
+  const { soon, toast } = useApp()
+  const navigate = useNavigate()
+  return (
+    <Modal title="예시 계정" onClose={onClose}>
+      {(close) => (
+        <>
+          <div className="menu">
+            <button type="button" onClick={() => { close(); soon('내 채널') }}><Icon name="person" />내 채널</button>
+            <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
+            <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
+            <button type="button" onClick={() => { close(); signOut(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
+          </div>
+          <button type="button" className="button" onClick={close}>닫기</button>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+// 영상 카드와 시청 화면의 [더보기]
+export function VideoMenu({ video, onClose }: { video: Video } & Props) {
+  const { saved, hidden, toggle } = useViewer()
+  const { soon, toast } = useApp()
+  const member = useMember()
+  const isSaved = saved.includes(video.video_id)
+  const isHidden = hidden.includes(video.video_id)
+  const save = () => {
+    toggle('saved', video.video_id)
+    toast(isSaved ? '나중에 볼 영상에서 뺐습니다.' : '나중에 볼 영상에 담았습니다.')
+  }
+  const hide = () => {
+    toggle('hidden', video.video_id)
+    toast(isHidden ? '다시 추천합니다.' : '이 영상을 추천하지 않습니다.')
+  }
+  return (
+    <Modal title={video.title} onClose={onClose}>
+      {(close) => (
+        <>
+          <div className="menu">
+            <button type="button" onClick={() => { close(); member('영상을 담아 두려면', save) }}><Icon name="saved" />{isSaved ? '나중에 볼 영상에서 빼기' : '나중에 볼 영상에 담기'}</button>
+            <button type="button" onClick={() => { close(); soon('공유') }}><Icon name="share" />공유</button>
+            <button type="button" onClick={() => { close(); member('추천을 바꾸려면', hide) }}><Icon name="hide" />{isHidden ? '다시 추천받기' : '관심 없음'}</button>
+            <button type="button" onClick={() => { close(); soon('틀린 해설·자막 알리기') }}><Icon name="text" />틀린 해설·자막 알리기</button>
+            <button type="button" onClick={() => { close(); member('신고하려면', () => soon('신고')) }}><Icon name="flag" />신고</button>
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>

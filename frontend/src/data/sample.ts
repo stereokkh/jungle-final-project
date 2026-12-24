@@ -3,63 +3,59 @@ import type { Video } from './types'
 // 화면을 보기 위한 예시 자료. 영상, 채널, 숫자, 대본은 모두 지어낸 것이다.
 // 서버의 영상 목록 API(#79)가 준비되면 이 파일을 쓰는 곳을 API로 바꾼다.
 
-type Tracks = 'both' | 'description' | 'captions' | 'none'
-
-const tracks = (kind: Tracks): Video['tracks'] => ({
-  description: kind === 'both' || kind === 'description' ? 'done' : null,
-  captions: kind === 'both' || kind === 'captions' ? 'done' : null,
-})
+// 해설과 자막은 모든 영상에 자동으로 들어간다. 올린 직후에는 아직 만드는 중(null)일 수 있다.
+const tracks = (ready: boolean): Video['tracks'] => ({ description: ready ? 'done' : null, captions: ready ? 'done' : null })
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
 
-function vod(video_id: string, title: string, channel: string, length: string, view_count: number, days: number, kind: Tracks, category: string): Video {
+function vod(video_id: string, title: string, channel: string, length: string, view_count: number, days: number, category: string, ready = true): Video {
   const [minutes, seconds] = length.split(':').map(Number)
   return {
     video_id, title, category, view_count,
     channel: { name: channel },
     duration_ms: (minutes * 60 + seconds) * 1000,
     published_at: daysAgo(days),
-    tracks: tracks(kind),
+    tracks: tracks(ready),
     live: null,
   }
 }
 
-function live(video_id: string, title: string, channel: string, viewers: number, kind: Tracks, category: string, scene: string | null): Video {
+function live(video_id: string, title: string, channel: string, viewers: number, category: string): Video {
   return {
     video_id, title, category,
     channel: { name: channel },
     duration_ms: 0,
     view_count: 0,
     published_at: daysAgo(0),
-    tracks: tracks(kind),
-    live: { viewers, scene },
+    tracks: tracks(true),
+    live: { viewers },
   }
 }
 
 export const RECOMMENDED: Video[] = [
-  vod('v1', '요리 초보도 30분이면 끝나는 저녁 3가지', '집밥연구소', '12:34', 120_000, 3, 'both', '요리'),
-  vod('v2', '제주 동쪽 해안 하루 걷기', '느린여행', '8:20', 34_000, 7, 'both', '여행'),
-  vod('v3', '처음 배우는 기타 코드 5개', '소리공방', '15:02', 81_000, 14, 'captions', '음악'),
-  vod('v4', '고양이와 함께하는 아침 루틴', '냥이네', '6:41', 450_000, 30, 'description', '일상'),
-  vod('v5', '20분 전신 스트레칭', '몸튼튼', '20:10', 190_000, 4, 'both', '교육'),
-  vod('v6', '서울 야경 명소 5곳', '느린여행', '9:15', 67_000, 2, 'captions', '여행'),
-  vod('v7', '초등 과학 실험: 화산 만들기', '실험실', '7:30', 30_000, 21, 'both', '교육'),
-  vod('v8', '피아노 연주 모음 1시간', '소리공방', '60:00', 1_020_000, 180, 'none', '음악'),
+  vod('v1', '요리 초보도 30분이면 끝나는 저녁 3가지', '집밥연구소', '12:34', 120_000, 3, '요리'),
+  vod('v2', '제주 동쪽 해안 하루 걷기', '느린여행', '8:20', 34_000, 7, '여행'),
+  vod('v3', '처음 배우는 기타 코드 5개', '소리공방', '15:02', 81_000, 14, '음악'),
+  vod('v4', '고양이와 함께하는 아침 루틴', '냥이네', '6:41', 450_000, 30, '일상'),
+  vod('v5', '20분 전신 스트레칭', '몸튼튼', '20:10', 190_000, 4, '교육'),
+  vod('v6', '서울 야경 명소 5곳', '느린여행', '9:15', 67_000, 2, '여행'),
+  vod('v7', '초등 과학 실험: 화산 만들기', '실험실', '7:30', 30_000, 21, '교육'),
+  vod('v8', '피아노 연주 모음 1시간', '소리공방', '60:00', 120, 0, '음악', false),
 ]
 
 export const LIVES: Video[] = [
-  live('l1', '함께 만드는 김장, 질문 받아요', '집밥연구소', 1024, 'both', '요리', '배추에 양념을 바르고 있습니다.'),
-  live('l2', '퇴근길 질문 받기', '개발하는 하루', 312, 'both', '일상', '질문을 화면에 띄워 놓았습니다.'),
-  live('l3', '파도 소리 들으며 공부하기', '공부방', 88, 'captions', '교육', null),
+  live('l1', '함께 만드는 김장, 질문 받아요', '집밥연구소', 1024, '요리'),
+  live('l2', '퇴근길 질문 받기', '개발하는 하루', 312, '일상'),
+  live('l3', '파도 소리 들으며 공부하기', '공부방', 88, '교육'),
 ]
 
 const KIMCHI: Video[] = [
-  vod('k1', '처음 하는 김장, 순서대로', '집밥연구소', '12:34', 92_000, 5, 'both', '요리'),
-  vod('k3', '김장 김치 보관하는 법', '살림노트', '8:05', 40_000, 365, 'captions', '요리'),
-  vod('k4', '김장 양념 비율 정리', '살림노트', '5:20', 110_000, 365, 'both', '요리'),
-  vod('k5', '김장 배추 절이는 시간 비교', '실험실', '10:12', 21_000, 14, 'description', '요리'),
-  vod('k6', '할머니의 김장 하루', '느린여행', '22:40', 310_000, 730, 'both', '일상'),
-  vod('k7', '혼자 하는 김장 5포기', '집밥연구소', '14:18', 77_000, 365, 'captions', '요리'),
-  vod('k8', '김장하고 남은 양념 쓰기', '집밥연구소', '6:55', 18_000, 365, 'both', '요리'),
+  vod('k1', '처음 하는 김장, 순서대로', '집밥연구소', '12:34', 92_000, 5, '요리'),
+  vod('k3', '김장 김치 보관하는 법', '살림노트', '8:05', 40_000, 365, '요리'),
+  vod('k4', '김장 양념 비율 정리', '살림노트', '5:20', 110_000, 365, '요리'),
+  vod('k5', '김장 배추 절이는 시간 비교', '실험실', '10:12', 21_000, 14, '요리'),
+  vod('k6', '할머니의 김장 하루', '느린여행', '22:40', 310_000, 730, '일상'),
+  vod('k7', '혼자 하는 김장 5포기', '집밥연구소', '14:18', 77_000, 365, '요리'),
+  vod('k8', '김장하고 남은 양념 쓰기', '집밥연구소', '6:55', 18_000, 365, '요리'),
 ]
 
 export const VIDEOS: Video[] = [KIMCHI[0], ...LIVES, ...KIMCHI.slice(1), ...RECOMMENDED]
@@ -78,7 +74,7 @@ export const CONTINUE = [
   { video: KIMCHI[0], left: '5분 10초부터 · 7분 남음' },
   { video: RECOMMENDED[1], left: '3분부터 · 5분 남음' },
 ]
-export const HISTORY = pick('l2', 'v1', 'v5', 'v7')
+export const HISTORY = pick('k1', 'v1', 'k6', 'v2', 'v5')
 export const PLAYLIST = pick('v3', 'v8')
 
 export const COMMENTS = [
@@ -112,6 +108,7 @@ export const SOUND_MARKS: { at: number; text: string; important?: boolean }[] = 
   { at: 571, text: '웃음소리' }, { at: 655, text: '박수 소리' },
 ]
 
+export const LIVE_SCENE = '진행자가 배추에 양념을 바르고 있습니다.'
 export const LIVE_QUESTION = '양념 비율 알려 주세요'
 export const LIVE_LINES: { text: string; sound?: boolean; answer?: boolean }[] = [
   { text: '배추는 하룻밤 절였습니다.' },
@@ -128,7 +125,7 @@ export type Chat = { name: string; text: string; amount?: number }
 export const CHATS: Chat[] = [
   { name: '시청자1', text: LIVE_QUESTION },
   { name: '시청자4', text: '오늘도 잘 봤어요!', amount: 5000 },
-  { name: '시청자7', text: '자막 잘 보여요' },
+  { name: '시청자7', text: '화면이 잘 보여요' },
   { name: '시청자2', text: '배추는 몇 포기예요?' },
   { name: '시청자6', text: '다시보기도 올라오나요?' },
 ]

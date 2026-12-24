@@ -30,6 +30,10 @@ const PATHS = {
   text: 'M4 6h16M4 11h16M4 16h10',
   wide: 'M3 7h18v10H3z',
   fullscreen: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  more: 'M12 5h.01M12 12h.01M12 19h.01',
+  flag: 'M5 21V4M5 4h13l-2.5 4.5L18 13H5',
+  hide: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M6 6l12 12',
+  share: 'M14 5l7 6-7 6v-4c-6 0-9 2-11 6 0-7 4-11 11-11z',
   close: 'M5 5l14 14M19 5L5 19',
 }
 

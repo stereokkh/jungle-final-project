@@ -1,4 +1,4 @@
-import { hasCaptions, hasDescription, type Video } from './types'
+import type { Video } from './types'
 
 // 288 -> "04:48"
 export function clock(seconds: number): string {
@@ -20,24 +20,25 @@ function ago(iso: string): string {
   return `${Math.floor(days / 365)}년 전`
 }
 
+export const isNew = (video: Video) => Date.now() - Date.parse(video.published_at) < 8 * 86_400_000
+
+// 이름마다 늘 같은 색을 고른다(0~359)
+export const hueOf = (name: string) => [...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 360, 7)
+
 export const lengthOf = (video: Video) => clock(Math.round(video.duration_ms / 1000))
 export const viewsOf = (video: Video) =>
   video.live
     ? `${video.live.viewers.toLocaleString('ko-KR')}명 시청 중`
     : `조회수 ${compact.format(video.view_count)}회 · ${ago(video.published_at)}`
 
-const supportOf = (video: Video) => (hasDescription(video) ? '해설 있음' : hasCaptions(video) ? '자막만 있음' : '해설 없음')
-
 // 번호 카드에 보이는 한 줄
-export function summaryOf(video: Video): string {
-  const length = video.live ? '지금 라이브' : `${Math.floor(video.duration_ms / 60_000)}분`
-  return `${video.channel.name} · ${length} · ${supportOf(video)}`
-}
+export const summaryOf = (video: Video) =>
+  `${video.channel.name} · ${video.live ? '지금 라이브' : `${Math.floor(video.duration_ms / 60_000)}분`}`
 
 // 시각 지원에서 카드 하나를 읽는 한 문장
 export function sentenceOf(video: Video): string {
   const length = video.live ? '지금 라이브' : spokenTime(Math.round(video.duration_ms / 1000))
-  return `${video.title}, ${video.channel.name}, ${length}, ${supportOf(video)}.`
+  return `${video.title}, ${video.channel.name}, ${length}.`
 }
 
 // '집밥연구소' -> '집밥연구소를', '소리공방' -> '소리공방을'

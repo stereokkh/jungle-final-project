@@ -5,6 +5,7 @@ import { useSupport, type HearingOption, type Size, type VisualOption } from '..
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
+import { useViewer } from '../data/ViewerProvider'
 
 const SIZES: { value: Size; label: string }[] = [
   { value: 1, label: '보통' },
@@ -19,7 +20,8 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 export default function SettingsPage() {
   const titleRef = usePage('설정')
   const navigate = useNavigate()
-  const { soon } = useApp()
+  const { openDialog, soon } = useApp()
+  const { signedIn } = useViewer()
   const { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize } = useSupport()
 
   const visualSwitch = (name: VisualOption, label: string) => (
@@ -80,7 +82,7 @@ export default function SettingsPage() {
       {support.hearing && !support.visual ? [hearing, visual] : [visual, hearing]}
       <section className="settings">
         <div className="settings-head"><h2>나머지 설정</h2></div>
-        <Row label="계정">{openButton('계정', () => navigate('/login'))}</Row>
+        <Row label="계정">{openButton('계정', () => (signedIn ? openDialog('account') : navigate('/login', { state: { from: '/settings' } })))}</Row>
         <Row label="재생">{openButton('재생', () => soon('재생 설정'))}</Row>
         <Row label="알림">{openButton('알림', () => soon('알림 설정'))}</Row>
       </section>

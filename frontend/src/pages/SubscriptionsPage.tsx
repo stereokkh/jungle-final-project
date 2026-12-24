@@ -3,13 +3,21 @@ import { announce } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
+import LoginNeeded from '../app/LoginNeeded'
 import { withObjectParticle } from '../data/format'
 import { CHANNELS, NEW_VIDEOS } from '../data/sample'
 import { useViewer } from '../data/ViewerProvider'
 import { VideoGrid } from '../features/videos/cards'
+import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 
 export default function SubscriptionsPage() {
+  const { signedIn } = useViewer()
+  if (!signedIn) return <LoginNeeded name="구독" icon="subscriptions" title="새 영상을 놓치지 마세요" text="로그인하면 구독한 채널의 새 영상과 라이브를 모아 볼 수 있습니다." />
+  return <Subscriptions />
+}
+
+function Subscriptions() {
   const titleRef = usePage('구독')
   const navigate = useNavigate()
   const { support } = useSupport()
@@ -25,7 +33,7 @@ export default function SubscriptionsPage() {
         <ul role="list" className="channels">
           {channels.map((channel) => (
             <li key={channel.name}>
-              <Link to={`/channel/${channel.name}`}><span className="avatar" />{channel.name}{channel.live && <small>LIVE</small>}</Link>
+              <Link to={`/channel/${channel.name}`}><Avatar name={channel.name} />{channel.name}{channel.live && <small>LIVE</small>}</Link>
             </li>
           ))}
         </ul>

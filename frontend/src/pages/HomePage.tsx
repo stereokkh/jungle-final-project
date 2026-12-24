@@ -3,59 +3,90 @@ import { useLocation } from 'react-router'
 import { announce } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
+import { useApp } from '../app/AppContext'
 import SearchForm from '../app/SearchForm'
 import { useIsMobile } from '../app/useIsMobile'
-import { LIVES, RECOMMENDED } from '../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../data/types'
+import { isNew } from '../data/format'
+import { feedOf, topicsOf } from '../data/recommend'
+import type { Video } from '../data/types'
+import { useViewer } from '../data/ViewerProvider'
 import { VideoGrid } from '../features/videos/cards'
 import ListenRecommended from '../features/videos/ListenRecommended'
 import Icon from '../shared/Icon'
 
-// 뒤쪽 네 개는 시연 화면의 예시 분류다. I1의 분류(드라마, 다큐 등)와 달라서 영상 API를 붙일 때 맞춰야 한다.
-const FILTERS: Record<string, (video: Video) => boolean> = {
-  전체: () => true,
-  배리어프리: (video) => hasDescription(video) && hasCaptions(video),
-  '해설 있음': hasDescription,
-  '자막 있음': hasCaptions,
-  라이브: (video) => video.live !== null,
-  요리: (video) => video.category === '요리',
-  여행: (video) => video.category === '여행',
-  음악: (video) => video.category === '음악',
-  교육: (video) => video.category === '교육',
-}
-
 export default function HomePage() {
-  const titleRef = usePage('홈')
-  const mobile = useIsMobile()
-  const { support } = useSupport()
+  const { signedIn } = useViewer()
   const { state, key } = useLocation()
-  const [filter, setFilter] = useState('전체')
-  const [filterOpen, setFilterOpen] = useState(false)
-  const filterButtonRef = useRef<HTMLButtonElement>(null)
 
   // 다른 화면에서 [검색]을 누르고 왔을 때
   useEffect(() => {
     if (state?.focusSearch) document.getElementById('search-input')?.focus()
   }, [state, key])
 
-  const videos = [...LIVES, ...RECOMMENDED].filter(FILTERS[filter])
+  return signedIn ? <Feed /> : <Welcome />
+}
+
+// 로그인하지 않으면 시청 기록이 없어 추천할 수 없다. 그래서 검색부터 하도록 안내한다.
+function Welcome() {
+  const titleRef = usePage('홈')
+  const mobile = useIsMobile()
+  const { support } = useSupport()
+  const { openDialog } = useApp()
+  return (
+    <>
+      {mobile && <SearchForm />}
+      <section className="welcome">
+        <h1 ref={titleRef} tabIndex={-1}>검색하여 시작하기</h1>
+        <p>영상을 보기 시작하면 좋아할 만한 영상을 모아 드립니다.</p>
+      </section>
+      {support.visual && (
+        <div className="big-buttons two">
+          <button type="button" className="big primary" onClick={() => openDialog('mic')}><Icon name="mic" />말로 검색</button>
+          <button type="button" className="big" onClick={() => document.getElementById('search-input')?.focus()}><Icon name="search" />글자로 검색</button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Feed() {
+  const titleRef = usePage('홈')
+  const mobile = useIsMobile()
+  const { support } = useSupport()
+  const { watched, hidden } = useViewer()
+  const [filter, setFilter] = useState('전체')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+
+  const feed = feedOf(watched).filter((video) => !hidden.includes(video.video_id))
+  const topics = topicsOf(watched)
+  // 분류는 정해 두지 않고, 많이 본 주제를 앞에 놓는다
+  const all: [name: string, test: (video: Video) => boolean][] = [
+    ['전체', () => true],
+    ...topics.map((topic): [string, (video: Video) => boolean] => [topic, (video) => video.category === topic]),
+    ['라이브', (video) => video.live !== null],
+    ['최근에 올라온 영상', isNew],
+    ['새로운 주제', (video) => !topics.includes(video.category)],
+  ]
+  const filters = all.filter(([, test]) => feed.some(test))
+  const pick = (name: string) => feed.filter(all.find((item) => item[0] === name)?.[1] ?? all[0][1])
+  const videos = pick(filter)
 
   function choose(name: string) {
     setFilter(name)
     setFilterOpen(false)
     if (support.visual) filterButtonRef.current?.focus()
-    announce(`${name} 영상 ${[...LIVES, ...RECOMMENDED].filter(FILTERS[name]).length}개를 보여 줍니다.`)
+    announce(`${name} 영상 ${pick(name).length}개를 보여 줍니다.`)
   }
-  const choices = Object.keys(FILTERS).map((name) => (
+  const choices = filters.map(([name]) => (
     <button key={name} type="button" className="chip" aria-pressed={name === filter} onClick={() => choose(name)}>{name}</button>
   ))
 
   return (
     <>
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">홈</h1>
-      {support.visual && support.description && <ListenRecommended videos={[...LIVES.slice(0, 2), ...RECOMMENDED.slice(0, 4)]} />}
+      {support.visual && support.description && <ListenRecommended videos={feed.slice(0, 6)} />}
       {mobile && <SearchForm />}
-
       {support.visual ? (
         <>
           <button ref={filterButtonRef} type="button" className="button outline" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
@@ -66,20 +97,8 @@ export default function HomePage() {
       ) : (
         <div className="chips" role="group" aria-label="골라 보기">{choices}</div>
       )}
-
-      {filter === '전체' ? (
-        <>
-          <h2>지금 라이브</h2>
-          <VideoGrid videos={LIVES} wide />
-          <h2>추천 영상</h2>
-          <VideoGrid videos={RECOMMENDED} />
-        </>
-      ) : (
-        <>
-          <h2>{filter} {videos.length}개</h2>
-          {videos.length > 0 ? <VideoGrid videos={videos} /> : <p>아직 영상이 없습니다.</p>}
-        </>
-      )}
+      <h2 className="sr-only">{filter === '전체' ? '추천 영상' : `${filter} 영상`}</h2>
+      {videos.length > 0 ? <VideoGrid videos={videos} /> : <p>아직 영상이 없습니다.</p>}
     </>
   )
 }

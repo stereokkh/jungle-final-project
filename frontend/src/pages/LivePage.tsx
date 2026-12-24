@@ -7,28 +7,33 @@ import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import PageBottom from '../app/PageBottom'
 import { useIsMobile } from '../app/useIsMobile'
+import { useMember } from '../app/useMember'
 import { viewsOf } from '../data/format'
-import { CHATS, findVideo, LIVE_LINES, LIVE_QUESTION, type Chat } from '../data/sample'
+import { CHATS, findVideo, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../data/types'
+import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
 import PlayerFrame, { CaptionToggles, PlayerButton } from '../features/player/PlayerFrame'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
 
 export default function LivePage() {
   const video = findVideo(useParams().liveId)
   if (!video?.live) return <NotFoundPage title="라이브를 찾을 수 없습니다" text="방송이 끝났거나 주소가 바뀌었습니다." />
-  return <Live key={video.video_id} video={video} scene={video.live.scene} />
+  return <Live key={video.video_id} video={video} />
 }
 
 const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`
 
-function Live({ video, scene }: { video: Video; scene: string | null }) {
+function Live({ video }: { video: Video }) {
   const titleRef = usePage(video.title)
   const mobile = useIsMobile()
   const { support, toggleVisualOption } = useSupport()
   const { dialog, toast } = useApp()
+  const { signedIn, watch } = useViewer()
+  const member = useMember()
   const [playing, setPlaying] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
   const [muted, setMuted] = useState(false)
   const [localCaptions, setLocalCaptions] = useState(false)
@@ -41,6 +46,9 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
 
   // 라이브 자막은 웹소켓으로 받을 예정이다. 지금은 예시 줄을 4초마다 넘긴다.
   const running = playing && dialog === null
+  useEffect(() => {
+    if (playing) watch(video)
+  }, [playing, video, watch])
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setLineIndex((index) => (index + 1) % LIVE_LINES.length), 4000)
@@ -72,7 +80,7 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
       overlay={
         <>
           <div className="live-status"><span className="live-mark">LIVE</span><span>{viewsOf(video)}</span></div>
-          {descriptionOn && playing && <div className="player-card"><b>장면 해설</b>{scene}</div>}
+          {descriptionOn && playing && <div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div>}
         </>
       }
       captions={captionsOn && (
@@ -104,7 +112,8 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
     <>
       <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
       <div className="owner">
-        <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b></Link>
+        <Avatar name={video.channel.name} />
+        <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
         <SubscribeButton channel={video.channel.name} />
       </div>
       {support.hearing && (
@@ -123,7 +132,11 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
     </>
   )
   const send = (chat: Chat) => setChats([...chats, chat])
-  const write = <ChatForm onSend={(text) => { send({ name: '나', text }); announce('채팅을 보냈습니다.') }} />
+  const write = signedIn ? (
+    <ChatForm onSend={(text) => { send({ name: '나', text }); announce('채팅을 보냈습니다.') }} />
+  ) : (
+    <button type="button" className="button" onClick={() => member('채팅을 쓰려면', () => {})}>로그인하고 채팅 쓰기</button>
+  )
 
   const side = support.visual ? (
     // 채팅을 하나씩 읽지 않고 묶어서 읽는다. 묶는 기능은 아직 없어서 개수는 예시다.
@@ -143,7 +156,7 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
       <h2>채팅</h2>
       <ChatList chats={chats} />
       {write}
-      <button type="button" className="button donate" onClick={() => setDonating(true)}><Icon name="gift" />후원하기</button>
+      <button type="button" className="button donate" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원하기</button>
     </section>
   )
 
@@ -153,14 +166,12 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
         <div>
           {player}
           {head}
-          {support.visual ? (
+          {support.visual && (
             <div className="big-buttons three">
               <button type="button" className="big primary" onClick={() => setPlaying(!playing)}><Icon name={playing ? 'pause' : 'play'} />{playing ? '멈춤' : '재생'}</button>
               <button type="button" className="big" disabled={!hasDescription(video)} onClick={toggleDescription}><Icon name="sound" />{descriptionOn ? '해설 켜짐' : '해설 꺼짐'}</button>
-              <button type="button" className="big" onClick={() => speak(scene ?? '해설이 없는 방송입니다.')}><Icon name="back" />해설 다시 듣기</button>
+              <button type="button" className="big" onClick={() => speak(LIVE_SCENE)}><Icon name="back" />해설 다시 듣기</button>
             </div>
-          ) : (
-            <p className="box">{scene ? <><b>지금 장면</b> {scene}</> : '해설이 없는 방송입니다.'}</p>
           )}
         </div>
         {side}
@@ -168,7 +179,7 @@ function Live({ video, scene }: { video: Video; scene: string | null }) {
 
       {support.visual && (
         <PageBottom>
-          <button type="button" className="donate-bar" onClick={() => setDonating(true)}><Icon name="gift" />후원</button>
+          <button type="button" className="donate-bar" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원</button>
         </PageBottom>
       )}
       {donating && (

@@ -8,7 +8,7 @@ export type Video = {
   view_count: number
   published_at: string
   tracks: { description: 'done' | null; captions: 'done' | null }
-  live: { viewers: number; scene: string | null } | null // I1에 없는 값. 라이브 형식이 정해지면 맞춘다
+  live: { viewers: number } | null // I1에 없는 값. 라이브 형식이 정해지면 맞춘다
 }
 
 export const hasDescription = (video: Video) => video.tracks.description === 'done'

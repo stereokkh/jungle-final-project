@@ -5,6 +5,7 @@ import { usePage } from '../a11y/usePage'
 import { VIDEOS } from '../data/sample'
 import { NumberedList, VideoGrid } from '../features/videos/cards'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import Avatar from '../shared/Avatar'
 import NotFoundPage from './NotFoundPage'
 
 const TABS = ['동영상', '라이브', '재생목록']
@@ -24,7 +25,7 @@ function Channel({ name }: { name: string }) {
     <>
       <div className="channel-banner" />
       <div className="channel-head">
-        <span className="avatar" />
+        <Avatar name={name} />
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
           <p className="sub">구독자 2.4만명</p>

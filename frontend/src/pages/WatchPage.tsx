@@ -6,8 +6,10 @@ import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
+import { useMember } from '../app/useMember'
 import { spokenTime, viewsOf } from '../data/format'
-import { COMMENTS, findVideo, LIVES, SCRIPT, VIDEOS } from '../data/sample'
+import { nextOf } from '../data/recommend'
+import { COMMENTS, findVideo, LIVES, SCRIPT } from '../data/sample'
 import { hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import { CaptionToggles } from '../features/player/PlayerFrame'
@@ -16,6 +18,7 @@ import { usePlayback } from '../features/player/usePlayback'
 import WatchPlayer from '../features/player/WatchPlayer'
 import { Thumbnail, VideoGrid } from '../features/videos/cards'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
 
@@ -34,8 +37,8 @@ function Watch({ video }: { video: Video }) {
   const titleRef = usePage(video.title)
   const mobile = useIsMobile()
   const { support, toggleVisualOption } = useSupport()
-  const { dialog } = useApp()
-  const { notice, setNotice } = useViewer()
+  const { dialog, soon } = useApp()
+  const { notice, setNotice, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
   const playback = usePlayback(Math.round(video.duration_ms / 1000), answering || dialog === 'mic')
   const { time, playing } = playback
@@ -48,6 +51,11 @@ function Watch({ video }: { video: Video }) {
   // 지원을 켜면 처음부터 나오고, 끄고 있어도 이 영상에서만 CC·AD 버튼으로 켤 수 있다
   const captionsOn = hasCaptions(video) && (support.hearing || localCaptions)
   const descriptionOn = hasDescription(video) && (support.visual ? support.description : localDescription)
+
+  // 보기 시작하면 시청 기록에 남는다. 홈의 추천이 이 기록으로 바뀐다.
+  useEffect(() => {
+    if (playing) watch(video)
+  }, [playing, video, watch])
 
   // 해설이 시작되는 시각이 되면 읽는다
   const speaking = descriptionOn && playing && !answering && dialog === null && !playback.muted
@@ -97,7 +105,7 @@ function Watch({ video }: { video: Video }) {
   const script = support.hearing && hasCaptions(video) && scriptOpen && (
     <Transcript time={time} onSeek={(to) => { playback.seek(to); playback.setPlaying(true) }} onClose={() => setScriptOpen(false)} />
   )
-  const nextVideos = VIDEOS.filter((item) => !item.live && item.video_id !== video.video_id).slice(-5)
+  const nextVideos = nextOf(video)
   const answer = answering && (
     <section className="answer" aria-label="장면 질문">
       <b>내 질문</b><p>“{QUESTION}”</p>
@@ -107,9 +115,10 @@ function Watch({ video }: { video: Video }) {
   )
   const missing = (support.hearing && !hasCaptions(video)) || (support.visual && !hasDescription(video))
   const missingNote = missing && (
+    // 올린 직후라 아직 준비되지 않은 영상
     <p className="box">
-      {support.visual && !hasDescription(video) && '해설이 없는 영상입니다. '}
-      {support.hearing && !hasCaptions(video) && '자막이 없는 영상입니다.'}
+      {support.visual && !hasDescription(video) && '음성 해설을 만들고 있습니다. '}
+      {support.hearing && !hasCaptions(video) && '자막을 만들고 있습니다.'}
     </p>
   )
 
@@ -159,8 +168,9 @@ function Watch({ video }: { video: Video }) {
             </details>
             <details name="more"><summary>좋아요 · 공유 · 저장</summary><div className="row"><Actions video={video} /></div></details>
             <details name="more">
-              <summary>해설과 자막 <span>{hasDescription(video) ? '해설 있음' : '해설 없음'}</span></summary>
-              <p>AI가 만든 해설과 자막입니다.</p><ReportButton />
+              <summary>해설과 자막</summary>
+              <p>해설과 자막은 AI가 만듭니다. 틀린 곳이 있으면 알려 주세요.</p>
+              <button type="button" className="button" onClick={() => soon('틀린 해설·자막 알리기')}>틀린 해설·자막 알리기</button>
             </details>
           </details>
           <h2>다음 영상</h2>
@@ -174,7 +184,7 @@ function Watch({ video }: { video: Video }) {
     <>
       {title}
       <div className="owner">
-        <span className="avatar" />
+        <Avatar name={video.channel.name} />
         <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b><small>구독자 2.4만명</small></Link>
         <SubscribeButton channel={video.channel.name} />
         <div className="actions"><Actions video={video} /></div>
@@ -191,7 +201,7 @@ function Watch({ video }: { video: Video }) {
       <ul role="list" className="next-list">
         {nextVideos.map((item) => (
           <li key={item.video_id}>
-            <Link to={pathOf(item)}><Thumbnail video={item} /><span><b>{item.title}</b><small>{item.channel.name}</small></span></Link>
+            <Link to={pathOf(item)}><Thumbnail video={item} /><span><b>{item.title}</b><small>{item.channel.name}</small><small>{viewsOf(item)}</small></span></Link>
           </li>
         ))}
       </ul>
@@ -230,34 +240,33 @@ function Watch({ video }: { video: Video }) {
 
 function Actions({ video }: { video: Video }) {
   const { saved, toggle } = useViewer()
-  const { soon, toast } = useApp()
+  const { openVideoMenu, soon, toast } = useApp()
+  const member = useMember()
   const [liked, setLiked] = useState(false)
   const isSaved = saved.includes(video.video_id)
   return (
     <>
-      <button type="button" className="button" aria-pressed={liked} onClick={() => setLiked(!liked)}>좋아요</button>
+      <button type="button" className="button" aria-pressed={liked} onClick={() => member('좋아요를 누르려면', () => setLiked(!liked))}>좋아요</button>
       <button type="button" className="button" onClick={() => soon('공유')}>공유</button>
       <button
         type="button"
         className="button"
         aria-pressed={isSaved}
-        onClick={() => {
+        onClick={() => member('영상을 담아 두려면', () => {
           toggle('saved', video.video_id)
           toast(isSaved ? '나중에 볼 영상에서 뺐습니다.' : '나중에 볼 영상에 담았습니다.')
-        }}
+        })}
       >
-        나중에 볼 영상
+        저장
       </button>
+      <button type="button" className="icon-button filled" aria-label="이 영상 더보기" onClick={() => openVideoMenu(video)}><Icon name="more" /></button>
     </>
   )
 }
 
-function ReportButton() {
-  const { soon } = useApp()
-  return <button type="button" className="button" onClick={() => soon('틀린 해설 알리기')}>틀린 해설 알리기</button>
-}
-
 function Comments() {
+  const { signedIn } = useViewer()
+  const member = useMember()
   const [comments, setComments] = useState(COMMENTS)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -269,14 +278,19 @@ function Comments() {
   }
   return (
     <>
-      <form className="write" onSubmit={submit}>
-        <input name="comment" aria-label="댓글 쓰기" placeholder="댓글 쓰기" autoComplete="off" />
-        <button type="submit" className="button primary">올리기</button>
-      </form>
+      {signedIn ? (
+        <form className="write" onSubmit={submit}>
+          <input name="comment" aria-label="댓글 쓰기" placeholder="댓글 쓰기" autoComplete="off" />
+          <button type="submit" className="button primary">올리기</button>
+        </form>
+      ) : (
+        // 다 쓴 뒤에 막히지 않게, 쓰기 전에 로그인을 안내한다
+        <button type="button" className="button" onClick={() => member('댓글을 쓰려면', () => {})}>로그인하고 댓글 쓰기</button>
+      )}
       <ul role="list">
         {comments.map((comment, index) => (
           <li key={index} className="comment">
-            <span className="avatar" />
+            <Avatar name={comment.name} />
             <div><b>{comment.name}</b> <small>{comment.when}</small><p>{comment.text}</p></div>
           </li>
         ))}

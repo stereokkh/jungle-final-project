@@ -8,7 +8,7 @@ import SearchForm from './SearchForm'
 export default function Header({ mobile, navOpen, onToggleNav }: { mobile: boolean; navOpen: boolean; onToggleNav: () => void }) {
   const { support } = useSupport()
   const { openDialog } = useApp()
-  const { notice } = useViewer()
+  const { notice, signedIn } = useViewer()
   const { pathname } = useLocation()
   const unread = notice !== 'read'
 
@@ -24,7 +24,8 @@ export default function Header({ mobile, navOpen, onToggleNav }: { mobile: boole
       {unread && <span className="dot" />}
     </button>
   )
-  const account = <Link to="/login" className="icon-button avatar-button" aria-label="나, 내 계정">나</Link>
+  const account = <button type="button" className="icon-button avatar-button" aria-label="나, 내 계정" onClick={() => openDialog('account')}>나</button>
+  const login = <Link to="/login" state={{ from: pathname }} className="button outline"><Icon name="person" />로그인</Link>
 
   if (mobile) {
     const searchable = pathname === '/' || pathname === '/search' // 검색창이 본문에 있는 화면
@@ -39,9 +40,13 @@ export default function Header({ mobile, navOpen, onToggleNav }: { mobile: boole
           {pathname !== '/' && (
             <button type="button" className="icon-button" aria-label="접근성" onClick={() => openDialog('quick')}><Icon name="eye" /></button>
           )}
-          <button type="button" className="icon-button" aria-label="만들기" onClick={() => openDialog('create')}><Icon name="plus" /></button>
-          {notices}
-          {account}
+          {signedIn ? (
+            <>
+              <button type="button" className="icon-button" aria-label="만들기" onClick={() => openDialog('create')}><Icon name="plus" /></button>
+              {notices}
+              {account}
+            </>
+          ) : login}
         </div>
       </header>
     )
@@ -57,10 +62,14 @@ export default function Header({ mobile, navOpen, onToggleNav }: { mobile: boole
       {!support.visual && (
         <div className="header-actions">
           {mic}
-          <button type="button" className="button outline" onClick={() => openDialog('quick')}>접근성</button>
-          <button type="button" className="button" onClick={() => openDialog('create')}><Icon name="plus" />만들기</button>
-          {notices}
-          {account}
+          <button type="button" className="button" onClick={() => openDialog('quick')}><Icon name="eye" />접근성</button>
+          {signedIn ? (
+            <>
+              <button type="button" className="button" onClick={() => openDialog('create')}><Icon name="plus" />만들기</button>
+              {notices}
+              {account}
+            </>
+          ) : login}
         </div>
       )}
     </header>

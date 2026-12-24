@@ -18,6 +18,7 @@
   --donate: #ffe9a8;
   --on-donate: #111418;
   --favorite: #a04607;
+  --danger: #b42318;
   --focus: #1a56db;
   --target: 2.75rem; /* 누르는 영역 44px */
 }
@@ -40,6 +41,7 @@
   --donate: #ffe600;
   --on-donate: #000000;
   --favorite: #ffe600;
+  --danger: #ff9b90;
   --focus: #ffe600;
 }
 

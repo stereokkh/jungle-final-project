@@ -1,48 +1,48 @@
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { useSupport } from '../../a11y/support'
-import { lengthOf, sentenceOf, summaryOf, viewsOf } from '../../data/format'
-import { hasCaptions, hasDescription, pathOf, type Video } from '../../data/types'
+import { useApp } from '../../app/AppContext'
+import { hueOf, lengthOf, sentenceOf, summaryOf, viewsOf } from '../../data/format'
+import { pathOf, type Video } from '../../data/types'
+import Avatar from '../../shared/Avatar'
+import Icon from '../../shared/Icon'
 
+// 영상 그림이 아직 없어서 영상마다 다른 색을 칠해 둔다
 export function Thumbnail({ video }: { video: Video }) {
   return (
-    <span className="thumbnail">
-      {video.live && <span className="live-mark">LIVE</span>}
-      <span className="length">{video.live ? viewsOf(video) : lengthOf(video)}</span>
+    <span className="thumbnail" style={{ '--hue': hueOf(video.title) } as CSSProperties}>
+      {video.live ? <span className="live-mark">LIVE</span> : <span className="length">{lengthOf(video)}</span>}
     </span>
   )
-}
-
-export function Badge({ video }: { video: Video }) {
-  if (hasDescription(video) && hasCaptions(video)) return <span className="badge">배리어프리 · 해설+자막</span>
-  if (hasDescription(video)) return <span className="badge">해설</span>
-  if (hasCaptions(video)) return <span className="badge plain">자막</span>
-  return null
 }
 
 type CardProps = { video: Video; note?: string; row?: boolean }
 
 export function VideoCard({ video, note, row = false }: CardProps) {
   const { support } = useSupport()
+  const { openVideoMenu } = useApp()
   return (
-    <Link
-      to={pathOf(video)}
-      className={row ? 'card card-row' : 'card'}
-      aria-label={support.visual ? sentenceOf(video) : undefined} // 시각 지원에서는 카드 하나를 한 문장으로 읽는다
-    >
-      <Thumbnail video={video} />
-      <span className="card-text">
-        <h3>{video.title}</h3>
-        <span>{note ?? (video.live ? video.channel.name : `${video.channel.name} · ${viewsOf(video)}`)}</span>
-        {!note && <Badge video={video} />}
-        {!note && !row && video.live?.scene && <span className="scene"><b>지금 장면</b> {video.live.scene}</span>}
-      </span>
-    </Link>
+    <div className={row ? 'card card-row' : 'card'}>
+      {/* 시각 지원에서는 카드 하나를 한 문장으로 읽는다 */}
+      <Link to={pathOf(video)} aria-label={support.visual ? sentenceOf(video) : undefined}>
+        <Thumbnail video={video} />
+        <span className="card-text">
+          <Avatar name={video.channel.name} />
+          <span>
+            <h3>{video.title}</h3>
+            <span>{video.channel.name}</span>
+            <span>{note ?? viewsOf(video)}</span>
+          </span>
+        </span>
+      </Link>
+      <button type="button" className="icon-button card-more" aria-label={`${video.title} 더보기`} onClick={() => openVideoMenu(video)}><Icon name="more" /></button>
+    </div>
   )
 }
 
-export function VideoGrid({ videos, wide = false }: { videos: Video[]; wide?: boolean }) {
+export function VideoGrid({ videos }: { videos: Video[] }) {
   return (
-    <ul role="list" className={wide ? 'grid wide' : 'grid'}>
+    <ul role="list" className="grid">
       {videos.map((video) => <li key={video.video_id}><VideoCard video={video} /></li>)}
     </ul>
   )
@@ -56,7 +56,7 @@ export function NumberedList({ videos, from = 1, notes }: { videos: Video[]; fro
         <li key={video.video_id}>
           <Link to={pathOf(video)} className="number-card" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
             <span className="number">{from + index}</span>
-            <span className="number-image" />
+            <span className="number-image" style={{ '--hue': hueOf(video.title) } as CSSProperties} />
             <span className="number-text"><b>{video.title}</b><span>{notes?.[index] ?? summaryOf(video)}</span></span>
           </Link>
         </li>

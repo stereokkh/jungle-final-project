@@ -13,8 +13,16 @@ export default function Modal({ title, onClose, children }: {
     if (!ref.current!.open) ref.current!.showModal()
   }, [])
 
+  function closed() {
+    onClose()
+    // 창을 연 버튼이 사라졌으면(지운 줄 등) 초점이 갈 곳이 없으므로 화면 제목으로 보낸다
+    setTimeout(() => {
+      if (document.activeElement === document.body) document.querySelector('h1')?.focus()
+    })
+  }
+
   return (
-    <dialog ref={ref} className="modal" aria-label={title} onClose={onClose}>
+    <dialog ref={ref} className="modal" aria-label={title} onClose={closed}>
       <h2>{title}</h2>
       {children(() => ref.current!.close())}
       <AnnounceRegion />

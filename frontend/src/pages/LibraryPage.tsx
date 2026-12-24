@@ -2,21 +2,28 @@ import { useNavigate } from 'react-router'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
-import { CONTINUE, HISTORY, PLAYLIST, VIDEOS } from '../data/sample'
+import LoginNeeded from '../app/LoginNeeded'
+import { CONTINUE, PLAYLIST, VIDEOS } from '../data/sample'
 import { pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import { NumberedList, VideoCard, VideoGrid } from '../features/videos/cards'
 import Icon, { type IconName } from '../shared/Icon'
 
 export default function LibraryPage() {
+  const { signedIn } = useViewer()
+  if (!signedIn) return <LoginNeeded name="보관함" icon="library" title="보던 영상을 이어서 보세요" text="로그인하면 시청 기록, 재생목록, 나중에 볼 영상이 여기에 모입니다." />
+  return <Library />
+}
+
+function Library() {
   const titleRef = usePage('보관함')
   const navigate = useNavigate()
   const { support } = useSupport()
-  const { saved } = useViewer()
+  const { saved, watched } = useViewer()
   useVoiceCommands([{ phrase: '1번 이어서 재생', run: () => navigate(pathOf(CONTINUE[0].video)) }])
 
   const lists: { name: string; icon: IconName; videos: Video[] }[] = [
-    { name: '시청 기록', icon: 'history', videos: HISTORY },
+    { name: '시청 기록', icon: 'history', videos: watched },
     { name: '재생목록', icon: 'playlist', videos: PLAYLIST },
     { name: '나중에 볼 영상', icon: 'saved', videos: VIDEOS.filter((video) => saved.includes(video.video_id)) },
   ]

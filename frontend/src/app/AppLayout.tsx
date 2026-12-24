@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
+import type { Video } from '../data/types'
 import MicDialog from '../features/voice/MicDialog'
 import Icon from '../shared/Icon'
 import { AppContext, type DialogName, type VoiceCommand } from './AppContext'
-import { CreateDialog, NoticesDialog, QuickSettingsDialog } from './dialogs'
+import { AccountDialog, CreateDialog, LoginDialog, NoticesDialog, QuickSettingsDialog, VideoMenu } from './dialogs'
 import Header from './Header'
 import MainNav from './MainNav'
 import SupportBar from './SupportBar'
@@ -17,6 +18,8 @@ export default function AppLayout() {
   const { support } = useSupport()
   const { pathname } = useLocation()
   const [dialog, setDialog] = useState<DialogName | null>(null)
+  const [loginReason, setLoginReason] = useState('') // 비어 있지 않으면 로그인 안내 창이 열린다
+  const [menuVideo, setMenuVideo] = useState<Video | null>(null)
   const [message, setMessage] = useState('')
   const [commands, setCommands] = useState<VoiceCommand[]>([])
   const closeDialog = () => setDialog(null)
@@ -31,6 +34,8 @@ export default function AppLayout() {
     () => ({
       dialog,
       openDialog: setDialog,
+      askLogin: setLoginReason,
+      openVideoMenu: setMenuVideo,
       toast,
       soon: (name: string) => toast(`${name}: 아직 준비 중입니다.`),
       setCommands,
@@ -83,6 +88,9 @@ export default function AppLayout() {
       {dialog === 'quick' && <QuickSettingsDialog onClose={closeDialog} />}
       {dialog === 'create' && <CreateDialog onClose={closeDialog} />}
       {dialog === 'notices' && <NoticesDialog onClose={closeDialog} />}
+      {dialog === 'account' && <AccountDialog onClose={closeDialog} />}
+      {loginReason && <LoginDialog reason={loginReason} onClose={() => setLoginReason('')} />}
+      {menuVideo && <VideoMenu video={menuVideo} onClose={() => setMenuVideo(null)} />}
       <AnnounceRegion />
     </AppContext>
   )

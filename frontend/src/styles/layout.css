@@ -74,6 +74,12 @@ main.main-start { display: flex; padding: 0; }
 .main-nav :is(a, button):hover { background: var(--soft); }
 /* 지금 화면은 색만이 아니라 굵기와 바탕으로도 알린다 */
 .main-nav a[aria-current] { background: var(--face); color: var(--accent); font-weight: 700; }
+.nav-channels { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.nav-channels h2 { margin: 0; padding: 0.25rem 0.8rem; font-size: 1rem; }
+.nav-channels .avatar { width: 1.5rem; height: 1.5rem; font-size: 0.8125rem; }
+.nav-channels small { flex: none; margin-left: auto; color: var(--danger); font-weight: 700; }
+.nav-foot { display: flex; flex-wrap: wrap; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.main-nav .nav-foot button { width: auto; min-height: 2rem; padding: 0 0.5rem 0 0.8rem; color: var(--text-sub); font-size: 0.8125rem; }
 .main-nav-extra { margin-top: 0.8rem; padding: 0.2rem; border: 2px solid var(--accent); border-radius: 0.7rem; background: var(--tint); }
 
 .tabs { border-top: 1px solid var(--line); background: var(--bg); }
