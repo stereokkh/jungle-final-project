@@ -29,7 +29,7 @@ def db(monkeypatch):
         pytest.skip("TEST_DATABASE_URL이 없어요")
     monkeypatch.setattr(settings, "database_url", url)
     with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS videos, channels")
+        conn.execute("DROP TABLE IF EXISTS videos, channels CASCADE")
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
         yield conn
 
