@@ -17,6 +17,9 @@ put() { aws ssm put-parameter --name "$1" --type SecureString --overwrite --valu
 trap 'aws ssm delete-parameter --name $TMP 2>/dev/null || true' EXIT
 put "$TMP" "$HOST"$'\n'"$ADMIN_PW"$'\n'"$APP_PW"
 put /audivia/database-url "postgresql://audivia_app:$APP_PW@$HOST:5432/audivia?sslmode=require"
+# 관리자 비용 화면(/admin.html)의 비밀번호. 이미 있으면 그대로 둬요.
+[ -n "$(aws ssm describe-parameters --parameter-filters Key=Name,Values=/audivia/admin-password --query 'Parameters[].Name' --output text)" ] \
+  || put /audivia/admin-password "$(openssl rand -hex 24)"
 
 # 2. DB는 서버에서만 들어갈 수 있어서, 서버에게 SQL을 실행하게 해요. 비밀번호는 명령에 적지 않아요.
 RUN='set -euo pipefail
@@ -25,7 +28,9 @@ V=$(aws ssm get-parameter --region ap-northeast-2 --name '$TMP' --with-decryptio
 export PGHOST PGPASSWORD APP_PW PGUSER=audivia_admin PGDATABASE=audivia PGSSLMODE=require
 echo "$SQL" | base64 -d | docker run --rm -i -e PGPASSWORD -e APP_PW -e PGHOST -e PGUSER -e PGDATABASE -e PGSSLMODE \
   postgres:17 psql -qAt -v ON_ERROR_STOP=1 --single-transaction'
-SQL=$(cat backend/src/modules/*/schema.sql infra/connect-db.sql | base64 -w0)
+# 다른 표가 users와 videos를 가리켜서 두 표를 먼저 만들어요. 두 번 실행돼도 괜찮아요.
+M=backend/src/modules
+SQL=$(cat $M/users/schema.sql $M/videos/schema.sql $M/*/schema.sql infra/connect-db.sql | base64 -w0)
 ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
   --query 'Reservations[0].Instances[0].InstanceId' --output text)
 PARAMS=$(jq -n --arg s "$SQL" --arg r "$RUN" '{commands: (["#!/bin/bash", "SQL=\($s)"] + ($r | split("\n")))}')
