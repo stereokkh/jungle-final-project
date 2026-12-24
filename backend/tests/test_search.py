@@ -130,6 +130,7 @@ def series(videos):
         "저택에 비밀 21회",
         "저택의 비밀 21회를 틀어 줘",
         "저택의 비밀 21화부터 보여 줘",
+        "저택의 비밀 21강",
     ],
 )
 def test_same_episode_however_it_is_said(series, q):
@@ -146,7 +147,14 @@ def test_unknown_series_falls_back_to_meaning(series):
 
 
 @pytest.mark.parametrize(
-    "q", ["영화 한 편 틀어 줘", "애들이 부르는 노래", "두 번째 거 틀어 줘", "21회"]
+    "q",
+    [
+        "영화 한 편 틀어 줘",
+        "애들이 부르는 노래",
+        "두 번째 거 틀어 줘",
+        "21회",
+        "밤에 한강 산책",
+    ],
 )
 def test_not_an_episode(q):
     assert not EPISODE.search(q)
