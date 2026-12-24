@@ -5,6 +5,7 @@
 - 목표: 오디오에서 **대사(`dialogue`) · 효과음(`sfx`) · 음악(`bgm`)** 구간을 `10`개 이상 JSON으로 뽑고, **맞은 개수/전체**와 **처리 시간**을 실측해 기록한다.
 - 함께 있는 것: 구간 JSON을 자막 JSON으로 바꾸는 연출 매퍼(`agent_style_mapper.py`, [5장](#5-연출-매퍼-agent_style_mapperpy))와 자막용 웹폰트 `15`종(`font/`, [font/README.md](font/README.md))
 - 데이터셋·모델 조사: [docs/소리_데이터셋_정리.md](../../docs/소리_데이터셋_정리.md)
+- **AI 자막이 어디까지 됐는지 (2026-12-24):** [ai-captions/README.md](ai-captions/README.md)
 
 ---
 
