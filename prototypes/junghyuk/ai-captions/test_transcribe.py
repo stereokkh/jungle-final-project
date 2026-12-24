@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as folder:
     fails(W.build(G.Clip(pcm, 0, 200_000)))  # 소리 파일이 중간에 끊겼을 때
     assert len(list(G.CACHE.iterdir())) == 1  # 읽을 수 없는 답은 저장하지 않는다
     # 연결이 끊기거나 답이 없으면 again번만 다시 보낸다. 0이면(효과음) 다시 보내지 않는다
-    drop, slow = (None, None), (None, 0.6)
+    drop, slow = (None, None), (None, 0.4)  # 기다리는 한도 0.3초보다 길고 0.6초보다 짧게: 서버가 한 번에 하나씩 받아서, 다시 보낸 요청은 이 쉬는 시간이 끝나야 답을 받는다
     fresh = lambda n: W.build(G.Clip(pcm, 0, n))  # noqa: E731
     fails(fresh(3000), drop)
     assert len(seen) == 1
