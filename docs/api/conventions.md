@@ -214,89 +214,9 @@ from src.errors import ApiError
 raise ApiError(404, "captions_not_found", "이 영상에는 아직 자막이 없습니다.")
 ```
 
-`backend/src/main.py`에는 `add_error_handlers`를 더한다. **CORS보다 먼저** 넣어야 `500`에도 CORS 머리글이 붙는다. 순서가 바뀌면 브라우저는 서버 오류를 연결 실패로 본다.
+오류를 이 형식으로 바꾸는 코드는 [`backend/src/errors.py`](../../backend/src/errors.py)에 있다. 여기에 옮겨 적지 않는다. 형식을 바꿀 때는 이 문서와 그 파일을 함께 고친다.
 
-```python
-from src.errors import add_error_handlers
-
-app = FastAPI(title="jungle-final-project")
-add_error_handlers(app)  # CORS보다 먼저 넣는다
-app.add_middleware(CORSMiddleware, ...)
-```
-
-`backend/src/errors.py`:
-
-```python
-import logging
-
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
-
-logger = logging.getLogger("uvicorn.error")
-
-# code를 따로 정하지 않았을 때 쓰는 기본 코드
-DEFAULT_CODES = {
-    400: "bad_request",
-    401: "login_required",
-    403: "forbidden",
-    404: "not_found",
-    405: "method_not_allowed",
-    409: "conflict",
-    413: "too_large",
-    415: "unsupported_type",
-    429: "too_many_requests",
-    503: "service_unavailable",
-}
-
-
-class ApiError(HTTPException):
-    def __init__(self, status_code: int, code: str, message: str):
-        super().__init__(status_code, message)
-        self.code = code
-
-
-def error_reply(status, code, message, fields=None, headers=None):
-    error = {"code": code, "message": message}
-    if fields:
-        error["fields"] = fields
-    headers = {**(headers or {}), "Cache-Control": "no-store"}
-    return JSONResponse({"error": error}, status, headers)
-
-
-async def on_http_error(request: Request, error: StarletteHTTPException):
-    status = error.status_code
-    default = "bad_request" if status < 500 else "server_error"
-    code = getattr(error, "code", DEFAULT_CODES.get(status, default))
-    return error_reply(status, code, str(error.detail), headers=error.headers)
-
-
-async def on_invalid_request(request: Request, error: RequestValidationError):
-    fields = []
-    for e in error.errors():
-        # loc은 ("query", "size")처럼 온다. 깨진 JSON은 이름이 없어 "body"로 적는다
-        names = [] if e["type"] == "json_invalid" else e["loc"][1:]
-        field = ".".join(str(name) for name in names) or e["loc"][0]
-        fields.append({"field": field, "message": e["msg"]})
-    return error_reply(422, "invalid_request", "보낸 값이 올바르지 않습니다.", fields)
-
-
-async def catch_unexpected(request: Request, call_next):
-    try:
-        return await call_next(request)
-    except Exception:
-        logger.exception("%s %s", request.method, request.url.path)
-        return error_reply(500, "server_error", "서버에서 처리하지 못했습니다.")
-
-
-def add_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(StarletteHTTPException, on_http_error)
-    app.add_exception_handler(RequestValidationError, on_invalid_request)
-    app.middleware("http")(catch_unexpected)
-```
-
-2026-12-22에 `dev`(5f82660)의 서버에 넣어 실행했다. 위 표의 상태 코드가 모두 이 형식으로 나왔고, 기존 테스트 3개와 `ruff` 검사도 통과했다. `dev`에는 아직 넣지 않았으므로 지금은 `{"detail": ...}`로 나온다.
+`backend/src/main.py`에서 `add_error_handlers(app)`는 **CORS보다 먼저** 부른다. 그래야 `500`에도 CORS 머리글이 붙는다. 순서가 바뀌면 브라우저는 서버 오류를 연결 실패로 본다.
 
 ## 여기에 없는 것
 
@@ -309,7 +229,7 @@ def add_error_handlers(app: FastAPI) -> None:
 - [x] 혜성: 목록은 `page`, `size`로 나누고 한 번에 20개씩 받는다.
 - [x] 혜성: 시청 기록과 관리자 비용 화면만 로그인이 필요하다.
 - [ ] 준우: 검색 결과에 `video_id`만이 아니라 I1의 영상 정보도 함께 담을 수 있는가? 그러지 않으면 화면이 결과 수만큼 요청을 더 보내야 한다.
-- [x] 혜성: 위 코드를 `backend/src/errors.py`로 넣는다. 코드는 혜성이 추가한다.
+- [x] 혜성: 오류 코드를 `backend/src/errors.py`로 넣는다. #156으로 `dev`에 들어갔다.
 - [ ] 건호: 이미 처리 중인 영상에 처리 시작을 다시 요청하면, `409`가 아니라 하던 작업을 돌려주는 것이 I4와 맞는가?
 - [ ] 준우: 음성 파일은 몇 초, 몇 MB를 넘으면 `413`인가? (확정 필요)
 
