@@ -14,6 +14,7 @@ import { hasCaptions, hasDescription, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
 import PlayerFrame, { CaptionToggles, PlayerButton } from '../features/player/PlayerFrame'
+import { useCaptionsOn } from '../features/player/useCaptionsOn'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
@@ -36,7 +37,7 @@ function Live({ video }: { video: Video }) {
   const member = useMember()
   const [playing, setPlaying] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
   const [muted, setMuted] = useState(false)
-  const [localCaptions, setLocalCaptions] = useState(false)
+  const [captionsOn, setCaptions] = useCaptionsOn(hasCaptions(video))
   const [localDescription, setLocalDescription] = useState(false)
   const [lineIndex, setLineIndex] = useState(3) // 예시 자막의 지금 줄
   const [pastOpen, setPastOpen] = useState(false)
@@ -55,7 +56,6 @@ function Live({ video }: { video: Video }) {
     return () => clearInterval(timer)
   }, [running])
 
-  const captionsOn = hasCaptions(video) && (support.hearing || localCaptions)
   const descriptionOn = hasDescription(video) && (support.visual ? support.description : localDescription)
   const line = LIVE_LINES[lineIndex]
   const donations = chats.filter((chat) => chat.amount)
@@ -80,7 +80,7 @@ function Live({ video }: { video: Video }) {
       overlay={
         <>
           <div className="live-status"><span className="live-mark">LIVE</span><span>{viewsOf(video)}</span></div>
-          {descriptionOn && playing && <div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div>}
+          {descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
         </>
       }
       captions={captionsOn && (
@@ -99,10 +99,8 @@ function Live({ video }: { video: Video }) {
       }
       options={
         <>
-          {support.hearing && !mobile && <CaptionToggles className="player-toggle" />}
-          {!support.hearing && (
-            <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={() => setLocalCaptions(!localCaptions)} />
-          )}
+          {support.hearing && captionsOn && !mobile && <CaptionToggles className="player-toggle" />}
+          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={() => setCaptions(!captionsOn)} />
           <PlayerButton text="AD" label="장면 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={toggleDescription} />
         </>
       }
@@ -118,7 +116,7 @@ function Live({ video }: { video: Video }) {
       </div>
       {support.hearing && (
         <>
-          {mobile && <div className="row caption-toggles"><CaptionToggles className="toggle" /></div>}
+          {mobile && captionsOn && <div className="row caption-toggles"><CaptionToggles className="toggle" /></div>}
           <button type="button" className="button primary" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}>
             <Icon name="text" />지난 자막
           </button>

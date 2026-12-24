@@ -88,12 +88,12 @@ function Feed() {
       {support.visual && support.description && <ListenRecommended videos={feed.slice(0, 6)} />}
       {mobile && <SearchForm />}
       {support.visual ? (
-        <>
+        <div className="filter">
           <button ref={filterButtonRef} type="button" className="button outline" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
             분류: {filter} <Icon name={filterOpen ? 'up' : 'down'} />
           </button>
           {filterOpen && <div className="chips-open" role="group" aria-label="골라 보기">{choices}</div>}
-        </>
+        </div>
       ) : (
         <div className="chips" role="group" aria-label="골라 보기">{choices}</div>
       )}

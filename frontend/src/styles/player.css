@@ -20,7 +20,8 @@
 .player :focus-visible { outline-color: #ffd54a; }
 .screen { position: absolute; inset: 0 0 5.375rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; color: #c5cad1; }
 
-.player-card { position: absolute; top: 0.875rem; left: 0.875rem; max-width: 62%; padding: 0.4rem 0.9rem; border-radius: 0.5625rem; background: #ffffff; color: #111418; }
+.player-cards { position: absolute; top: 0.875rem; left: 0.875rem; display: grid; justify-items: start; gap: 0.5rem; max-width: 62%; }
+.player-card { padding: 0.4rem 0.9rem; border-radius: 0.5625rem; background: #ffffff; color: #111418; }
 .player-card b { display: block; color: #123f9f; font-size: 0.875rem; }
 .live-status { position: absolute; top: 0.875rem; right: 0.875rem; display: flex; gap: 0.4375rem; font-size: 0.875rem; font-weight: 700; }
 .live-status span + span { padding: 0 0.5rem; border-radius: 0.3125rem; background: #ffffff; color: #111418; }
@@ -115,9 +116,13 @@
   .player-bar { padding: 0 0.25rem 0.25rem; }
   .player-time { margin: 0 0.125rem; font-size: 0.8125rem; }
   .captions { font-size: calc(var(--caption-size) * 0.76); }
-  .player-card { max-width: calc(100% - 1.25rem); top: 0.625rem; left: 0.625rem; }
+  .player-cards { top: 0.625rem; left: 0.625rem; max-width: calc(100% - 1.25rem); }
   .live-status { top: 0.625rem; right: 0.625rem; }
-  .live-status ~ .player-card { top: 2.5rem; }
+  .live-status ~ .player-cards { top: 2.5rem; }
+  /* 청각 지원: 화면이 작아 자막이 영상과 카드를 가리므로 영상 아래에 자막 자리를 따로 둔다. 자리를 비워 두어 자막이 바뀌어도 화면이 밀리지 않는다 */
+  .player.hearing:not(:fullscreen) { justify-content: flex-start; aspect-ratio: auto; max-height: none; }
+  .player.hearing:not(:fullscreen) .screen { position: static; flex: none; aspect-ratio: 16 / 9; }
+  .player.hearing:not(:fullscreen) .captions { min-height: 5.2em; justify-content: center; padding-top: 0.5rem; background: #000000; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .actions { margin-left: 0; }
   .transcript { max-height: 15.5rem; }

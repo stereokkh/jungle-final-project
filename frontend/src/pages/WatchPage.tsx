@@ -14,6 +14,7 @@ import { hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import { CaptionToggles } from '../features/player/PlayerFrame'
 import Transcript from '../features/player/Transcript'
+import { useCaptionsOn } from '../features/player/useCaptionsOn'
 import { usePlayback } from '../features/player/usePlayback'
 import WatchPlayer from '../features/player/WatchPlayer'
 import { Thumbnail, VideoGrid } from '../features/videos/cards'
@@ -40,16 +41,15 @@ function Watch({ video }: { video: Video }) {
   const { dialog, soon } = useApp()
   const { notice, setNotice, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
-  const playback = usePlayback(Math.round(video.duration_ms / 1000), answering || dialog === 'mic')
+  const playback = usePlayback(video.duration_ms, answering || dialog === 'mic')
   const { time, playing } = playback
-  const [localCaptions, setLocalCaptions] = useState(false)
+  const [captionsOn, setCaptions] = useCaptionsOn(hasCaptions(video))
   const [localDescription, setLocalDescription] = useState(false)
   const [scriptOpen, setScriptOpen] = useState(true)
   const [theater, setTheater] = useState(false)
   const resumeRef = useRef<HTMLButtonElement>(null)
 
-  // 지원을 켜면 처음부터 나오고, 끄고 있어도 이 영상에서만 CC·AD 버튼으로 켤 수 있다
-  const captionsOn = hasCaptions(video) && (support.hearing || localCaptions)
+  // 시각 지원을 켜면 처음부터 나오고, 끄고 있어도 이 영상에서만 AD 버튼으로 켤 수 있다
   const descriptionOn = hasDescription(video) && (support.visual ? support.description : localDescription)
 
   // 보기 시작하면 시청 기록에 남는다. 홈의 추천이 이 기록으로 바뀐다.
@@ -60,7 +60,7 @@ function Watch({ video }: { video: Video }) {
   // 해설이 시작되는 시각이 되면 읽는다
   const speaking = descriptionOn && playing && !answering && dialog === null && !playback.muted
   useEffect(() => {
-    const line = SCRIPT.find((item) => item.kind === 'description' && item.at === time)
+    const line = SCRIPT.find((item) => item.cueType === 'description' && item.startMs === time * 1000)
     if (speaking && line) speak(line.text)
   }, [speaking, time])
 
@@ -71,7 +71,7 @@ function Watch({ video }: { video: Video }) {
     announce(descriptionOn ? '음성 해설을 껐습니다.' : '음성 해설을 켰습니다.')
   }
   function skip(seconds: number) {
-    playback.seek(time + seconds)
+    playback.seek(playback.getCurrentMs() + seconds * 1000)
     announce(`10초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.max(0, time + seconds))}.`)
   }
   function resume() {
@@ -92,7 +92,7 @@ function Watch({ video }: { video: Video }) {
       playback={playback}
       answering={answering}
       captionsOn={captionsOn}
-      onToggleCaptions={() => setLocalCaptions(!localCaptions)}
+      onToggleCaptions={() => setCaptions(!captionsOn)}
       descriptionOn={descriptionOn}
       onToggleDescription={toggleDescription}
       scriptOpen={scriptOpen}
@@ -103,7 +103,7 @@ function Watch({ video }: { video: Video }) {
   )
   const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
   const script = support.hearing && hasCaptions(video) && scriptOpen && (
-    <Transcript time={time} onSeek={(to) => { playback.seek(to); playback.setPlaying(true) }} onClose={() => setScriptOpen(false)} />
+    <Transcript time={time} onSeek={(ms) => { playback.seek(ms); playback.setPlaying(true) }} onClose={() => setScriptOpen(false)} />
   )
   const nextVideos = nextOf(video)
   const answer = answering && (
@@ -152,7 +152,7 @@ function Watch({ video }: { video: Video }) {
               type="button"
               className="big"
               disabled={!hasDescription(video)}
-              onClick={() => speak(SCRIPT.findLast((line) => line.kind === 'description' && line.at <= time)?.text ?? '아직 나온 해설이 없습니다.')}
+              onClick={() => speak(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.')}
             >
               <Icon name="back" />해설 다시 듣기
             </button>
@@ -224,7 +224,7 @@ function Watch({ video }: { video: Video }) {
       <div className="page">
         {mobile && support.hearing && hasCaptions(video) && (
           <div className="row caption-toggles">
-            <CaptionToggles className="toggle" />
+            {captionsOn && <CaptionToggles className="toggle" />}
             {!scriptOpen && <button type="button" className="toggle" onClick={() => setScriptOpen(true)}>대본 열기</button>}
           </div>
         )}

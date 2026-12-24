@@ -83,21 +83,22 @@ export const COMMENTS = [
 ]
 
 // 4분 12초부터 5분 30초까지의 예시 대본. 실제 해설은 I2, 자막은 I3 형식으로 받는다.
-export type ScriptLine = { at: number; kind: 'speech' | 'sound' | 'description'; text: string; speaker?: string; important?: boolean }
-export const SCRIPT_RANGE = { from: 252, to: 330 }
+// 자막 줄은 I3(소리 자막 형식)의 이름을 따른다. dialogue 대사, sfx 효과음, bgm 배경음악. description은 음성 해설이다.
+export type ScriptLine = { startMs: number; endMs: number; cueType: 'dialogue' | 'sfx' | 'bgm' | 'description'; text: string; speaker?: string; important?: boolean }
+export const SCRIPT_RANGE = { fromMs: 252_000, toMs: 330_000 }
 export const SCRIPT: ScriptLine[] = [
-  { at: 252, kind: 'sound', text: '물 끓는 소리' },
-  { at: 260, kind: 'description', text: '진행자가 냄비에 면을 넣습니다.' },
-  { at: 281, kind: 'sound', text: '♪ 밝은 배경 음악' },
-  { at: 286, kind: 'sound', text: '기름 튀는 소리 · 지글지글', important: true },
-  { at: 288, kind: 'speech', speaker: '진행자', text: '이제 불을 중불로 줄여 주세요.' },
-  { at: 293, kind: 'description', text: '진행자가 팬을 살짝 기울입니다.' },
-  { at: 297, kind: 'speech', speaker: '진행자', text: '노른자는 이 정도만 익히면 돼요.' },
-  { at: 303, kind: 'sound', text: '타이머 소리 · 삐삐', important: true },
-  { at: 306, kind: 'speech', speaker: '손님', text: '냄새가 정말 좋네요.' },
-  { at: 311, kind: 'description', text: '진행자가 달걀을 접시에 옮겨 담습니다.' },
-  { at: 318, kind: 'speech', speaker: '진행자', text: '접시에 담고 후추를 뿌리면 끝입니다.' },
-  { at: 323, kind: 'sound', text: '박수 소리' },
+  { startMs: 252_000, endMs: 258_000, cueType: 'sfx', text: '물 끓는 소리' },
+  { startMs: 260_000, endMs: 266_000, cueType: 'description', text: '진행자가 냄비에 면을 넣습니다.' },
+  { startMs: 281_000, endMs: 286_000, cueType: 'bgm', text: '♪ 밝은 배경 음악' },
+  { startMs: 286_000, endMs: 292_000, cueType: 'sfx', text: '기름 튀는 소리 · 지글지글', important: true },
+  { startMs: 288_000, endMs: 293_000, cueType: 'dialogue', speaker: '진행자', text: '이제 불을 중불로 줄여 주세요.' },
+  { startMs: 293_000, endMs: 299_000, cueType: 'description', text: '진행자가 팬을 살짝 기울입니다.' },
+  { startMs: 297_000, endMs: 302_000, cueType: 'dialogue', speaker: '진행자', text: '노른자는 이 정도만 익히면 돼요.' },
+  { startMs: 303_000, endMs: 309_000, cueType: 'sfx', text: '타이머 소리 · 삐삐', important: true },
+  { startMs: 306_000, endMs: 311_000, cueType: 'dialogue', speaker: '손님', text: '냄새가 정말 좋네요.' },
+  { startMs: 311_000, endMs: 317_000, cueType: 'description', text: '진행자가 달걀을 접시에 옮겨 담습니다.' },
+  { startMs: 318_000, endMs: 323_000, cueType: 'dialogue', speaker: '진행자', text: '접시에 담고 후추를 뿌리면 끝입니다.' },
+  { startMs: 323_000, endMs: 329_000, cueType: 'sfx', text: '박수 소리' },
 ]
 
 // 재생 막대에 표시할 소리의 위치
