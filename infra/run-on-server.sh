@@ -4,10 +4,18 @@ set -euo pipefail
 export HOME=/root
 aws ecr get-login-password --region ap-northeast-2 | docker login --username AWS --password-stdin "${IMAGE%%/*}" >/dev/null 2>&1
 docker pull -q "$IMAGE" >/dev/null
+# 아래 두 값은 connect-db.sh가 넣어 둬요. 비밀번호가 들어 있으니 출력하지 않아요.
+secret() {
+  aws ssm get-parameter --region ap-northeast-2 --name "/audivia/$1" --with-decryption \
+    --query Parameter.Value --output text 2>/dev/null
+}
+export DATABASE_URL ADMIN_PASSWORD
+DATABASE_URL=$(secret database-url) || echo "DB 주소를 읽지 못했어요. DB를 쓰는 API는 500이 나와요."
+ADMIN_PASSWORD=$(secret admin-password) || echo "관리자 비밀번호를 읽지 못했어요. 비용 화면에 로그인할 수 없어요."
 
 start() {
   docker rm -f api >/dev/null 2>&1
-  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS \
+  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD \
     --log-opt max-size=10m --log-opt max-file=3 "$1" >/dev/null
   for _ in $(seq 30); do
     curl -fsS -m 2 http://localhost/api/v1/health 2>/dev/null && return 0

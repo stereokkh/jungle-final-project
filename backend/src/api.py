@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
 from src.modules.history.router import router as history
 from src.modules.search.router import router as search
@@ -16,5 +17,5 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (videos, users, history, description, search, voice, sound):
+for module in (videos, users, history, description, search, voice, sound, cost):
     api.include_router(module)
