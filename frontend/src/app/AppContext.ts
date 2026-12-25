@@ -1,18 +1,25 @@
-import { createContext, useContext, useEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useId, useRef } from 'react'
 import type { Video } from '../data/types'
 
-export type DialogName = 'mic' | 'quick' | 'create' | 'notices' | 'account'
+export type DialogName = 'mic' | 'quick' | 'create' | 'notices' | 'account' | 'shortcuts' | 'start' | 'explore'
 // 마이크로 할 수 있는 말. 음성 인식(#78)이 붙으면 알아들은 말에 맞는 run을 부른다.
-export type VoiceCommand = { phrase: string; run: () => void }
+// quiet은 예시로 보여 주지 않는 말이다. 예) 2번 재생, 3번 재생
+export type VoiceCommand = { phrase: string; run: () => void; quiet?: boolean }
+
+export type ToastAction = { label: string; run: () => void }
+// own은 지금 보고 있는 영상의 메뉴, remove는 이 목록에서 빼는 항목
+export type MenuOptions = { own?: boolean; remove?: { label: string; run: () => void } }
 
 export type AppValue = {
   dialog: DialogName | null
-  openDialog: (name: DialogName) => void
+  openDialog: (name: DialogName, anchor?: HTMLElement) => void // anchor를 주면 그 버튼 옆에 작은 메뉴로 연다
   askLogin: (reason: string) => void // 예) '구독하려면'. 직접 쓰지 말고 useMember를 쓴다
-  openVideoMenu: (video: Video) => void
-  toast: (text: string) => void
+  openVideoMenu: (video: Video, anchor?: HTMLElement, options?: MenuOptions) => void
+  share: (path: string, seconds?: number) => void // 주소를 복사하는 창. seconds는 보고 있던 시각이다
+  saveTo: (video: Video) => void // 재생목록을 고르는 창
+  toast: (text: string, action?: ToastAction) => void
   soon: (name: string) => void // 아직 만들지 않은 기능을 눌렀을 때
-  setCommands: (commands: VoiceCommand[]) => void
+  setCommands: (owner: string, commands: VoiceCommand[]) => void
 }
 
 export const AppContext = createContext<AppValue | null>(null)
@@ -23,9 +30,10 @@ export function useApp() {
   return value
 }
 
-// 지금 화면에서만 통하는 말을 마이크 창에 더한다. 첫 번째 말은 큰 마이크 옆에 예시로 보인다.
+// 지금 화면에서만 통하는 말을 마이크 창에 더한다. 한 화면의 여러 곳에서 불러도 된다.
 export function useVoiceCommands(commands: VoiceCommand[]) {
   const { setCommands } = useApp()
+  const owner = useId()
   const latest = useRef(commands)
   useEffect(() => {
     latest.current = commands
@@ -34,7 +42,7 @@ export function useVoiceCommands(commands: VoiceCommand[]) {
   const phrases = commands.map((command) => command.phrase).join('\n')
   useEffect(() => {
     if (!phrases) return
-    setCommands(phrases.split('\n').map((phrase, index) => ({ phrase, run: () => latest.current[index].run() })))
-    return () => setCommands([])
-  }, [phrases, setCommands])
+    setCommands(owner, phrases.split('\n').map((phrase, index) => ({ phrase, quiet: latest.current[index].quiet, run: () => latest.current[index].run() })))
+    return () => setCommands(owner, [])
+  }, [phrases, owner, setCommands])
 }
