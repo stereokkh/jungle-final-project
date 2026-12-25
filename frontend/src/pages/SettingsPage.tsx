@@ -1,91 +1,129 @@
-import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import type { CSSProperties, ReactNode } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
-import { useSupport, type HearingOption, type Size, type VisualOption } from '../a11y/support'
+import { useSupport, type Size, type Start, type SupportOption, type Theme } from '../a11y/support'
+import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
+import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
+import { CAPTION_COLORS } from '../features/player/PlayerFrame'
+import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_SIZE_CHOICES } from '../features/player/PlayerSettings'
+import NotFoundPage from './NotFoundPage'
+import SettingsFrame, { GROUPS, useSplitSettings, type Group } from './SettingsFrame'
 
-const SIZES: { value: Size; label: string }[] = [
-  { value: 1, label: '보통' },
-  { value: 2, label: '크게' },
-  { value: 3, label: '아주 크게' },
+const TEXT_SIZES: { value: Size; label: string }[] = CAPTION_SIZE_CHOICES
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
 ]
+const MOTIONS = [{ value: 'auto', label: '기기 설정대로' }, { value: 'less', label: '항상 줄이기' }]
+const STARTS: { value: Start; label: string }[] = [{ value: 'home', label: '홈' }, { value: 'buttons', label: '큰 버튼' }]
+const CAPTION_PIXELS = { 1: 22, 2: 28, 3: 34 }
 
+// 어려운 말에는 한 줄 설명을 글자로 붙인다
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <div className="setting"><span>{label}{hint && <small>{hint}</small>}</span>{children}</div>
 }
 
-export default function SettingsPage() {
-  const titleRef = usePage('설정')
-  const navigate = useNavigate()
-  const { openDialog, soon } = useApp()
-  const { signedIn } = useViewer()
-  const { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize } = useSupport()
+const HINT = '바꾸면 바로 적용되고 이 기기에 저장됩니다.'
 
-  const visualSwitch = (name: VisualOption, label: string) => (
-    <Switch label={label} checked={support.visual && support[name]} onChange={() => toggleVisualOption(name)} />
+// 웹은 묶음마다 화면이 다르고, 휴대폰은 한 화면에 모두 있다
+export default function SettingsPage() {
+  const { group = 'view' } = useParams()
+  const sections = useSections()
+  if (!useSplitSettings()) return <AllSettings sections={sections} />
+  if (!(group in sections)) return <NotFoundPage />
+  return <SettingsFrame key={group} group={group as Group} hint={HINT}>{sections[group as keyof typeof sections]}</SettingsFrame>
+}
+
+function AllSettings({ sections: { view, visual, captions, others } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
+  const titleRef = usePage('설정')
+  // 큰 버튼 시작 화면에서 열면 시각 지원이 맨 앞에 온다
+  const fromStart = useLocation().state?.from === '/start'
+  return (
+    <>
+      <h1 ref={titleRef} tabIndex={-1}>설정</h1>
+      <p className="sub">{HINT}</p>
+      {fromStart ? <>{visual}{view}</> : <>{view}{visual}</>}
+      {captions}
+      {others}
+    </>
   )
-  const hearingSwitch = (name: HearingOption, label: string) => (
-    <Switch label={label} checked={support.hearing && support[name]} onChange={() => toggleHearingOption(name)} />
-  )
-  const sizes = (name: 'textSize' | 'captionSize', label: string) => (
-    <div className="segments" role="group" aria-label={label}>
-      {SIZES.map((size) => (
-        <button key={size.value} type="button" aria-pressed={support[name] === size.value} onClick={() => setSize(name, size.value)}>{size.label}</button>
-      ))}
-    </div>
-  )
+}
+
+// 묶음의 내용. 어느 화면에서나 같다.
+function useSections() {
+  const navigate = useNavigate()
+  const { openDialog } = useApp()
+  const { signedIn } = useViewer()
+  const { support, setVisual, setCaptions, setTextSize, change, toggle } = useSupport()
+
+  const option = (name: SupportOption, label: string) => <Switch label={label} checked={support[name]} onChange={() => toggle(name)} />
   const openButton = (label: string, onClick: () => void) => (
     <button type="button" className="button" aria-label={`${label} 열기`} onClick={onClick}>열기</button>
   )
 
-  const contrastOn = support.visual && support.highContrast
   useVoiceCommands([{
-    phrase: contrastOn ? '고대비 꺼 줘' : '고대비 켜 줘',
+    phrase: support.highContrast ? '고대비 꺼 줘' : '고대비 켜 줘',
     run: () => {
-      toggleVisualOption('highContrast')
-      announce(contrastOn ? '고대비를 껐습니다.' : '고대비를 켰습니다.')
+      toggle('highContrast')
+      announce(support.highContrast ? '고대비를 껐습니다.' : '고대비를 켰습니다.')
     },
   }])
 
-  const visual = (
-    <section key="visual" className="settings">
-      <div className="settings-head"><h2>시각 지원</h2><Switch label="시각 지원" checked={support.visual} onChange={() => setVisual(!support.visual)} /></div>
-      <Row label="음성 해설" hint="대사 사이에 화면 내용을 읽어 줍니다.">{visualSwitch('description', '음성 해설')}</Row>
-      <Row label="크게 보기" hint="글자와 버튼을 키웁니다.">{visualSwitch('large', '크게 보기')}</Row>
-      {support.visual && support.large && (
-        <div className="settings-sub">
-          <Row label="글자·버튼 크기">{sizes('textSize', '글자·버튼 크기')}</Row>
-          <Row label="자막 크기">{sizes('captionSize', '자막 크기')}</Row>
-          <p className={`caption-preview size-${support.captionSize}`}>자막 미리 보기</p>
-        </div>
-      )}
-      <Row label="고대비" hint="검은 바탕에 흰 글자와 노란 버튼으로 바꿉니다.">{visualSwitch('highContrast', '고대비')}</Row>
+  const preview = {
+    fontSize: CAPTION_PIXELS[support.captionSize],
+    color: CAPTION_COLORS[support.captionColor],
+    background: `rgb(8 8 8 / ${support.captionBack}%)`,
+  } satisfies CSSProperties
+
+  const mobile = useIsMobile()
+  const view = (
+    <section className="settings">
+      <div className="settings-head"><h2>{GROUPS.view.name}</h2></div>
+      <Row label="글자 크기" hint="글자와 버튼을 함께 키웁니다."><Segments label="글자 크기" choices={TEXT_SIZES} value={support.textSize} onChange={setTextSize} /></Row>
+      <Row label="고대비" hint="검은 바탕에 흰 글자와 노란 버튼으로 바꿉니다.">{option('highContrast', '고대비')}</Row>
+      <Row label="화면 색" hint={support.highContrast ? '고대비를 켠 동안에는 고대비 색이 나옵니다.' : undefined}><Segments label="화면 색" choices={THEMES} value={support.theme} onChange={(theme) => change({ theme })} /></Row>
+      <Row label="움직임 줄이기" hint="화면이 미끄러지거나 깜빡이는 움직임을 없앱니다."><Segments label="움직임 줄이기" choices={MOTIONS} value={support.lessMotion ? 'less' : 'auto'} onChange={(motion) => change({ lessMotion: motion === 'less' })} /></Row>
     </section>
   )
-  const hearing = (
-    <section key="hearing" className="settings">
-      <div className="settings-head"><h2>청각 지원</h2><Switch label="청각 지원" checked={support.hearing} onChange={() => setHearing(!support.hearing)} /></div>
-      <Row label="대사 자막" hint="말하는 사람과 대사를 보여 줍니다.">{hearingSwitch('speechCaptions', '대사 자막')}</Row>
-      <Row label="효과음 자막" hint="박수, 물 끓는 소리, 음악을 글자로 보여 줍니다.">{hearingSwitch('soundCaptions', '효과음 자막')}</Row>
-      <Row label="자막 모양" hint="글꼴, 색, 위치를 고르는 화면으로 이어집니다.">{openButton('자막 모양', () => soon('자막 모양'))}</Row>
+  const visual = (
+    <section className="settings">
+      <div className="settings-head"><h2>{GROUPS.visual.name}</h2></div>
+      <Row label="시각 지원 화면" hint="글자와 버튼을 키우고, 영상에 번호와 듣기 버튼을 붙이고, 해설을 켭니다."><Switch label="시각 지원 화면" checked={support.visual} onChange={() => setVisual(!support.visual)} /></Row>
+      <Row label="해설" hint="장면을 말로 설명합니다. 플레이어의 AD와 같습니다.">{option('description', '해설')}</Row>
+      <Row label="시작 화면" hint="시각 지원을 켠 채로 사이트를 열면 처음 나오는 화면입니다. 큰 버튼은 검색, 마이크, 홈, 설정 네 개입니다.">
+        <Segments label="시작 화면" choices={STARTS} value={support.start === 'ask' ? (mobile ? 'buttons' : 'home') : support.start} onChange={(start) => change({ start })} />
+      </Row>
     </section>
   )
 
-  return (
-    <>
-      <h1 ref={titleRef} tabIndex={-1}>설정</h1>
-      <p className="sub">바꾸면 바로 적용되고 이 기기에 저장됩니다.</p>
-      {/* 켠 지원을 위에 둔다. 청각 지원만 켰을 때 순서가 바뀐다 */}
-      {support.hearing && !support.visual ? [hearing, visual] : [visual, hearing]}
-      <section className="settings">
-        <div className="settings-head"><h2>나머지 설정</h2></div>
-        <Row label="계정">{openButton('계정', () => (signedIn ? openDialog('account') : navigate('/login', { state: { from: '/settings' } })))}</Row>
-        <Row label="재생">{openButton('재생', () => soon('재생 설정'))}</Row>
-        <Row label="알림">{openButton('알림', () => soon('알림 설정'))}</Row>
-      </section>
-    </>
+  const captions = (
+    <section className="settings">
+      <div className="settings-head"><h2>{GROUPS.captions.name}</h2></div>
+      <Row label="자막" hint="대사와 소리는 박수, 물 끓는 소리, 음악까지 글자로 보여 줍니다. 플레이어의 CC와 같습니다.">
+        <Segments label="자막" choices={CAPTION_CHOICES} value={support.captions ? support.captionKind : 'off'} onChange={(kind) => setCaptions(kind === 'off' ? null : kind)} />
+      </Row>
+      <Row label="글자 크기"><Segments label="자막 글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} /></Row>
+      <Row label="글자색"><Segments label="자막 글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} /></Row>
+      <Row label="배경 진하기"><Segments label="자막 배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} /></Row>
+      <div className={support.captionBack === 0 ? 'caption-preview bare' : 'caption-preview'} role="img" aria-label="자막 미리 보기">
+        {support.captionKind === 'all' && <span style={preview}>[기름 튀는 소리]</span>}
+        <span style={preview}>{support.captionKind === 'all' && <b>진행자: </b>}불을 중불로 줄여 주세요.</span>
+      </div>
+    </section>
   )
+  const others = (
+    <section className="settings">
+      <div className="settings-head"><h2>{GROUPS.others.name}</h2></div>
+      <Row label="계정">{openButton('계정', () => (signedIn ? openDialog('account') : navigate('/login', { state: { from: '/settings' } })))}</Row>
+      <Row label="자동재생" hint="영상이 끝나면 다음 영상을 이어서 재생합니다. 시각 지원 화면에서는 쓰지 않습니다.">{option('autoplay', '자동재생')}</Row>
+      <Row label="알림">{openButton('알림', () => navigate('/settings/notifications'))}</Row>
+      <Row label="시청 기록">{openButton('시청 기록', () => navigate('/library/history'))}</Row>
+      <Row label="키보드 단축키">{openButton('키보드 단축키', () => openDialog('shortcuts'))}</Row>
+      <Row label="보기 지원 줄" hint="홈 맨 위의 시각 지원, 대사와 소리 자막 버튼입니다."><Switch label="보기 지원 줄" checked={!support.barClosed} onChange={() => toggle('barClosed')} /></Row>
+    </section>
+  )
+  return { view, visual, captions, others }
 }
