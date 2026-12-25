@@ -4,9 +4,14 @@ import { announce } from '../../a11y/announce'
 import Modal from '../../a11y/Modal'
 import { stopSpeaking } from '../../a11y/speech'
 import { useApp, type VoiceCommand } from '../../app/AppContext'
+import { useMember } from '../../app/useMember'
+import { pathOf } from '../../data/types'
+import { useViewer } from '../../data/ViewerProvider'
 import Icon from '../../shared/Icon'
 import { listen } from './listen'
 import { findCommand } from './match'
+
+const LAST = '저번에 보던 거 틀어 줘'
 
 type Props = { commands: VoiceCommand[]; onClose: () => void }
 
@@ -38,7 +43,9 @@ export default function MicDialog({ commands, onClose }: Props) {
 
 function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => void) => void }) {
   const navigate = useNavigate()
-  const { openDialog } = useApp()
+  const { openDialog, toast } = useApp()
+  const { watched } = useViewer()
+  const member = useMember()
   const inputRef = useRef<HTMLInputElement>(null)
   const [empty, setEmpty] = useState(false)
   const [turn, setTurn] = useState(0) // 다시 말하기를 누르면 바뀐다
@@ -50,8 +57,13 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   const places: [test: RegExp, to: string][] = [
     [/^시작화면/, '/start'], [/^홈(열|보|화면|으?로|$)/, '/'], [/^라이브(열|보|화면|로|$)/, '/live'], [/^구독(열|보|화면|한|으로|$)/, '/subscriptions'], [/^(내페이지|보관함|시청기록)/, '/library'], [/^설정(열|보|화면|으로|$)/, '/settings'],
   ]
+  // 마지막에 본 영상. 보던 위치부터 재생하는 것은 시청 화면이 한다.
+  const watchLast = () => member('보던 영상을 이어 보려면', () => {
+    if (watched[0]) navigate(pathOf(watched[0]))
+    else toast('아직 본 영상이 없습니다.')
+  })
   function run(words: string) {
-    const known = findCommand(commands, words)
+    const known = findCommand([...commands, { phrase: LAST, run: watchLast }], words)
     if (known) return known.run()
     const said = words.replace(/[\s?.!,]/g, '')
     if (/^(새)?알림(열|보|화면|으로|$)/.test(said)) return openDialog('notices')
@@ -61,7 +73,7 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
     const query = words.trim().replace(/\s*(영상)?\s*(찾아|검색해|틀어)\s*(줘|주세요)[.!]?$/, '')
     navigate(`/search?${new URLSearchParams({ q: query })}`, { state: { read: true } })
   }
-  const examples = [...commands.filter(({ quiet }) => !quiet).slice(0, 5).map(({ phrase }) => phrase), '김장 영상 찾아 줘', '설정 열어 줘']
+  const examples = [...commands.filter(({ quiet }) => !quiet).slice(0, 5).map(({ phrase }) => phrase), '김장 영상 찾아 줘', LAST, '설정 열어 줘']
 
   // 잘못 들었는지 알 수 있게 들은 말을 먼저 알린다
   const start = (words: string) => onDone(() => { announce(`“${words}”`); run(words) })

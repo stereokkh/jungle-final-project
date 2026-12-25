@@ -5,6 +5,7 @@ const ORDER = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟
 const COUNT = ['일', '이', '삼', '사', '오', '육', '칠', '팔', '구', '십']
 const SAME: [RegExp, string | ((all: string, word: string) => string)][] = [
   [/[\s.,?!~]/g, ''],
+  [/^(저번에|지난번에|아까|어제|최근에|전에)?(보던|봤던|보다만)(거|것|영상)(를|을)?(이어서)?/, '저번에보던거'],
   [new RegExp(`^(${ORDER.join('|')})번째`), (_, word) => `${ORDER.indexOf(word) + 1}번`],
   [new RegExp(`^(${COUNT.join('|')})번`), (_, word) => `${COUNT.indexOf(word) + 1}번`],
   [/^(\d+)번째/, '$1번'],
