@@ -44,8 +44,9 @@
   .numbered { margin: 0.75rem 0 1.5rem; }
   .numbered .card-main { display: block; }
   .numbered.rows .card-main { display: flex; }
-  .card-title { display: -webkit-box; width: 100%; margin-bottom: 0.25rem; overflow: hidden; font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .card-title { display: -webkit-box; margin-bottom: 0.25rem; overflow: hidden; font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .numbered .card-text { gap: 0.75rem; padding-right: 2rem; }
+  .numbered .card-text > span:last-child { display: block; flex: 1; } /* 휴대폰에서도 제목, 채널, 조회수를 한 줄씩 놓는다 */
   .numbered .card-text .avatar { flex: none; }
   .playlist-card { padding: 0; font-size: 1rem; }
   .me-page .playlist-card > span { font-size: 1rem; line-height: 1.375rem; }
