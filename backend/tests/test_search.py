@@ -155,10 +155,16 @@ def series(videos):
         "저택의 비밀 21회를 틀어 줘",
         "저택의 비밀 21화부터 보여 줘",
         "저택의 비밀 21강",
+        "저태계 비밀 21회",
     ],
 )
 def test_same_episode_however_it_is_said(series, q):
     assert [v["video_id"] for v in search(q).json()["items"]] == ["a"]
+
+
+@pytest.mark.parametrize("q", ["저택의 비밀 마지막 회 틀어 줘", "저택의 비밀 최신화"])
+def test_last_published_episode(series, q):
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b"]
 
 
 def test_missing_or_unpublished_episode_is_empty(series):
