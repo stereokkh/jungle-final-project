@@ -5,29 +5,56 @@ import Modal from '../../a11y/Modal'
 import { stopSpeaking } from '../../a11y/speech'
 import { useApp, type VoiceCommand } from '../../app/AppContext'
 import Icon from '../../shared/Icon'
+import { listen } from './listen'
+import { findCommand } from './match'
 
-const plain = (words: string) => words.replace(/[\s?.!,]/g, '').toLowerCase()
+type Props = { commands: VoiceCommand[]; onClose: () => void }
+
+// 브라우저가 알려 준 오류 이름을 할 일로 바꾼다
+function failure(error: string) {
+  if (error === 'NotAllowedError' || error === 'not-allowed') return '마이크를 쓸 수 없습니다. 브라우저에서 마이크를 허용해 주세요.'
+  if (error === 'NotFoundError' || error === 'audio-capture') return '마이크를 찾을 수 없습니다. 마이크를 연결해 주세요.'
+  if (['NotSupportedError', 'language-not-supported', 'service-not-allowed'].includes(error)) {
+    return '이 브라우저는 한국어 음성 인식을 지원하지 않습니다. 크롬에서 열거나 글로 입력해 주세요.'
+  }
+  if (error === 'network') return '음성 인식에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'
+  return '잘 듣지 못했습니다. 다시 말해 주세요.'
+}
 
 // 말하거나 입력하기. 마이크가 없어도 똑같이 쓸 수 있게 입력칸을 처음부터 보여 준다.
-// 음성 인식(#78)은 아직 붙이지 않았다. 붙이면 알아들은 말을 그대로 run에 넣는다.
-export default function MicDialog({ commands, onClose }: { commands: VoiceCommand[]; onClose: () => void }) {
+export default function MicDialog({ commands, onClose }: Props) {
+  const afterClose = useRef<() => void>(undefined)
+  // 창이 사라진 뒤에 움직인다. 먼저 움직이면 "멈춰 줘"로 멈춘 영상을 창이 닫히면서 다시 재생한다(usePlayer의 held).
+  function closed() {
+    onClose()
+    setTimeout(() => afterClose.current?.())
+  }
+  return (
+    <Modal title="말하거나 입력하기" onClose={closed}>
+      {(close) => <Listening commands={commands} onClose={close} onDone={(act) => { afterClose.current = act; close() }} />}
+    </Modal>
+  )
+}
+
+function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => void) => void }) {
   const navigate = useNavigate()
   const { openDialog } = useApp()
   const inputRef = useRef<HTMLInputElement>(null)
   const [empty, setEmpty] = useState(false)
-  useEffect(() => {
-    stopSpeaking()
-    inputRef.current!.focus()
-  }, [])
+  const [turn, setTurn] = useState(0) // 다시 말하기를 누르면 바뀐다
+  const [status, setStatus] = useState('마이크를 켜고 있습니다.')
+  const [on, setOn] = useState(true) // 마이크를 켜고 있거나 듣는 중
+  const [heard, setHeard] = useState('')
+  const stopRef = useRef(() => {})
 
   const places: [test: RegExp, to: string][] = [
-    [/^시작화면/, '/start'], [/^홈/, '/'], [/^라이브(열|보|화면|로|$)/, '/live'], [/^구독(열|보|화면|한|으로|$)/, '/subscriptions'], [/^(내페이지|보관함|시청기록)/, '/library'], [/^설정/, '/settings'],
+    [/^시작화면/, '/start'], [/^홈(열|보|화면|으?로|$)/, '/'], [/^라이브(열|보|화면|로|$)/, '/live'], [/^구독(열|보|화면|한|으로|$)/, '/subscriptions'], [/^(내페이지|보관함|시청기록)/, '/library'], [/^설정(열|보|화면|으로|$)/, '/settings'],
   ]
   function run(words: string) {
-    const said = plain(words)
-    const known = commands.find(({ phrase }) => plain(phrase) === said)
+    const known = findCommand(commands, words)
     if (known) return known.run()
-    if (/^(새)?알림/.test(said)) return openDialog('notices')
+    const said = words.replace(/[\s?.!,]/g, '')
+    if (/^(새)?알림(열|보|화면|으로|$)/.test(said)) return openDialog('notices')
     if (/^(뒤로|이전화면)/.test(said)) return navigate(-1)
     const place = places.find(([test]) => test.test(said))
     if (place) return navigate(place[1])
@@ -36,36 +63,63 @@ export default function MicDialog({ commands, onClose }: { commands: VoiceComman
   }
   const examples = [...commands.filter(({ quiet }) => !quiet).slice(0, 5).map(({ phrase }) => phrase), '김장 영상 찾아 줘', '설정 열어 줘']
 
+  // 잘못 들었는지 알 수 있게 들은 말을 먼저 알린다
+  const start = (words: string) => onDone(() => { announce(`“${words}”`); run(words) })
+  // 듣는 동안 화면이 등록한 말이 바뀔 수 있어서, 다 들은 때의 것을 쓴다
+  const latest = useRef(start)
+  useEffect(() => { latest.current = start })
+
+  useEffect(() => {
+    let current = true
+    stopSpeaking()
+    const listening = listen({
+      onStart: () => { if (current) setStatus('듣고 있습니다. 말해 주세요.') },
+      onText: (text) => { if (current) setHeard(text) },
+    })
+    stopRef.current = () => { current = false; listening.stop() }
+    void listening.done.then(({ text, error }) => {
+      if (!current) return
+      if (text) return latest.current(text)
+      setOn(false)
+      setStatus(failure(error))
+    })
+    return () => stopRef.current()
+  }, [turn])
+
+  function stop() {
+    stopRef.current()
+    setOn(false)
+    setHeard('')
+    setStatus('듣기를 멈췄습니다.')
+  }
+  function again() {
+    setEmpty(false)
+    setOn(true)
+    setStatus('마이크를 켜고 있습니다.')
+    setTurn(turn + 1)
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const words = inputRef.current!.value.trim()
+    if (words) return start(words)
+    setEmpty(true)
+    inputRef.current!.focus()
+  }
+
   return (
-    <Modal title="말하거나 입력하기" onClose={onClose}>
-      {(close) => {
-        // 창이 닫혀 초점이 돌아간 뒤에 움직인다. 잘못 들었는지 알 수 있게 들은 말을 먼저 알린다.
-        const start = (words: string) => {
-          close()
-          setTimeout(() => { announce(`“${words}”`); run(words) }, 50)
-        }
-        function submit(event: FormEvent) {
-          event.preventDefault()
-          const words = inputRef.current!.value.trim()
-          if (words) return start(words)
-          setEmpty(true)
-          inputRef.current!.focus()
-        }
-        return (
-          <div className="mic-dialog">
-            <div className="mic-mark"><Icon name="mic" /></div>
-            <p id="mic-hint" className="hint">음성 인식은 아직 연결하지 않았습니다. 할 말을 글로 넣으면 말했을 때와 똑같이 움직입니다.</p>
-            <form className="write" onSubmit={submit}>
-              <input ref={inputRef} aria-label="할 말" aria-describedby="mic-error mic-hint" aria-invalid={empty || undefined} placeholder="예) 김장 영상 찾아 줘" autoComplete="off" onChange={() => setEmpty(false)} />
-              <button type="submit" className="button primary">실행</button>
-            </form>
-            <p id="mic-error" role="alert" className="form-error">{empty && '할 말을 입력해 주세요'}</p>
-            <h3>이 화면에서 할 수 있는 말</h3>
-            <div className="choices">{examples.map((phrase) => <button key={phrase} type="button" onClick={() => start(phrase)}>“{phrase}”</button>)}</div>
-            <button type="button" className="button" onClick={close}>닫기</button>
-          </div>
-        )
-      }}
-    </Modal>
+    <div className="mic-dialog">
+      <div className="mic-mark"><Icon name="mic" /></div>
+      <p role="status">{status}</p>
+      <p className="heard">{heard && `“${heard}”`}</p>
+      <button type="button" className="button primary" onClick={on ? stop : again}>{on ? '그만 듣기' : '다시 말하기'}</button>
+      <form className="write" onSubmit={submit}>
+        <input ref={inputRef} aria-label="할 말" aria-describedby="mic-error" aria-invalid={empty || undefined} placeholder="예) 김장 영상 찾아 줘" autoComplete="off" onChange={() => { setEmpty(false); if (on) stop() }} />
+        <button type="submit" className="button">실행</button>
+      </form>
+      <p id="mic-error" role="alert" className="form-error">{empty && '할 말을 입력해 주세요'}</p>
+      <h3>이 화면에서 할 수 있는 말</h3>
+      <div className="choices">{examples.map((phrase) => <button key={phrase} type="button" onClick={() => start(phrase)}>“{phrase}”</button>)}</div>
+      <button type="button" className="button" onClick={onClose}>닫기</button>
+    </div>
   )
 }
