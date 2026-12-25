@@ -15,9 +15,10 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   let ready = false // media에 영상이 붙었는지
   let targetMs: number | null = null // 영상 길이를 알기 전에 이동한 곳
   let volume = 1
+  let chooseQuality: (height: number | null) => void = () => {}
   let state: PlayerState = {
     paused: true, waiting: false, failed: false, currentMs: 0, durationMs: 0,
-    volume, muted: media.muted, rate: media.playbackRate, captionsOn: false, descriptionOn: false,
+    volume, muted: media.muted, rate: media.playbackRate, qualities: [], quality: null, captionsOn: false, descriptionOn: false,
   }
 
   const getCurrentMs = () => targetMs ?? Math.round(media.currentTime * 1000)
@@ -61,7 +62,16 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     const { signal } = attachment
     const failOnce = () => { if (!signal.aborted) fail() }
     update({ failed: false, waiting: true })
-    attached = attach(signal, failOnce).then(() => { if (!signal.aborted) ready = true }, failOnce)
+    attached = attach(signal, failOnce, (qualities, choose) => {
+      if (signal.aborted) return
+      chooseQuality = choose
+      if (state.quality !== null) choose(state.quality)
+      update({ qualities })
+    }).then(() => {
+      if (signal.aborted) return
+      ready = true
+      if (media.readyState > 0) handlers.loadedmetadata() // 영상 정보가 먼저 와 있으면 기다리던 곳으로 바로 옮긴다
+    }, failOnce)
     return attached
   }
 
@@ -148,6 +158,7 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     changeVolume: (amount) => setVolume(volume + amount),
     setMuted(muted) { media.muted = muted; update() },
     setRate(rate) { media.playbackRate = rate; update() },
+    setQuality(quality) { chooseQuality(quality); update({ quality }) },
     setDescription: (on) => update({ descriptionOn: on }),
     setCaptions: (on) => update({ captionsOn: on }),
     // 화면을 떠날 때 영상을 떼어 더 받지 않게 한다. 다시 play()를 부르면 새로 붙는다.

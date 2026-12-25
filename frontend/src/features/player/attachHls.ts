@@ -1,7 +1,7 @@
 import type { Attach } from './types'
 
 // HLS 주소(.m3u8)를 <video>에 붙인다. Safari는 주소를 바로 읽고, 나머지 브라우저는 hls.js를 쓴다(I5).
-export const attachHls = (video: HTMLVideoElement, url: string): Attach => async (signal, onError) => {
+export const attachHls = (video: HTMLVideoElement, url: string): Attach => async (signal, onError, onQualities) => {
   if (navigator.vendor.startsWith('Apple')) {
     video.addEventListener('error', onError)
     video.src = url
@@ -27,6 +27,11 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
     } else {
       onError()
     }
+  })
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    const heights = hls.levels.map((level) => level.height)
+    if (heights.length < 2 || heights.some((height) => !height)) return
+    onQualities(heights.toSorted((a, b) => b - a), (height) => { hls.nextLevel = height === null ? -1 : heights.indexOf(height) })
   })
   hls.loadSource(url)
   hls.attachMedia(video)
