@@ -1,6 +1,5 @@
 import type { Attach, Media, Player, PlayerEvents, PlayerState } from './types'
 
-const DUCKED = 0.3 // 해설이 나오는 동안의 영상 소리. 정할 것(건호)
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
 
 export type OwnedPlayer = Player & { destroy: () => void }
@@ -16,7 +15,6 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   let ready = false // media에 영상이 붙었는지
   let targetMs: number | null = null // 영상 길이를 알기 전에 이동한 곳
   let volume = 1
-  let ducked = false
   let state: PlayerState = {
     paused: true, waiting: false, failed: false, currentMs: 0, durationMs: 0,
     volume, muted: media.muted, rate: media.playbackRate, captionsOn: false, descriptionOn: false,
@@ -98,14 +96,11 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     }
     update()
   }
-  function applyVolume() {
-    media.volume = volume * (ducked ? DUCKED : 1)
-    update()
-  }
   function setVolume(next: number) {
     volume = clamp(next, 1)
+    media.volume = volume
     media.muted = false
-    applyVolume()
+    update()
   }
 
   const now = () => ({ currentMs: getCurrentMs() })
@@ -155,7 +150,6 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     setRate(rate) { media.playbackRate = rate; update() },
     setDescription: (on) => update({ descriptionOn: on }),
     setCaptions: (on) => update({ captionsOn: on }),
-    duck(on) { ducked = on; applyVolume() },
     // 화면을 떠날 때 영상을 떼어 더 받지 않게 한다. 다시 play()를 부르면 새로 붙는다.
     destroy() {
       wanted = false

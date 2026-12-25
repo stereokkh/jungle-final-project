@@ -39,7 +39,6 @@ export interface Player {
   setRate(rate: number): void
   setDescription(on: boolean): void // 정할 것(건호)
   setCaptions(on: boolean): void
-  duck(on: boolean): void // 정할 것(건호)
 }
 
 // createPlayer가 다루는 것. 진짜 영상(<video>)과 예시 영상(SampleMedia)이 모두 이 모양이다.

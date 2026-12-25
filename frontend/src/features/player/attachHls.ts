@@ -13,7 +13,8 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
     return
   }
 
-  const { default: Hls } = await import('hls.js/light') // 영상을 볼 때만 받는다
+  // 영상을 볼 때만 받는다. 작은 판(hls.js/light)은 소리를 따로 담은 영상(해설용으로 줄인 소리)에서 소리가 나지 않는다.
+  const { default: Hls } = await import('hls.js')
   if (signal.aborted) return // 받는 사이에 다른 화면으로 갔다
   if (!Hls.isSupported()) throw new Error('이 브라우저는 HLS를 재생하지 못한다')
   const hls = new Hls()
