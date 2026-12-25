@@ -14,7 +14,7 @@ import { headingOf } from '../data/format'
 import { CHATS, findVideo, LIVES, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
 import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
-import DonateDialog from '../features/live/DonateDialog'
+import DonateDialog, { VisualDonateDialog } from '../features/live/DonateDialog'
 import EmojiPicker from '../features/live/EmojiPicker'
 import Reactions from '../features/live/Reactions'
 import { nowPlaying } from '../features/player/mini'
@@ -155,8 +155,9 @@ function Live({ video }: { video: Video }) {
   }
   const emojiPicker = emojiOpen && signedIn && <EmojiPicker onPick={addEmoji} onClose={closeEmoji} />
   const donate = () => member('후원하려면', () => setDonating(true))
+  const Donate = support.visual ? VisualDonateDialog : DonateDialog
   const donateDialog = donating && (
-    <DonateDialog
+    <Donate
       channel={video.channel.name}
       onClose={() => setDonating(false)}
       onDonate={(amount, text) => {
