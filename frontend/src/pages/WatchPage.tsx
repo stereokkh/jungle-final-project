@@ -251,7 +251,7 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
     <div className="banner">
       <p>구독한 집밥연구소 라이브가 시작됐습니다.</p>
       <Link to={pathOf(LIVES[0])} className="button primary" onClick={() => setNotice('read')}>보러 가기</Link>
-      <button type="button" className="button" onClick={() => { setNotice('dismissed'); titleRef.current?.focus() }}>알림 닫기</button>
+      <button type="button" className="button" onClick={() => { setNotice('read'); titleRef.current?.focus() }}>알림 닫기</button>
     </div>
   )
 
@@ -313,7 +313,7 @@ function Comments() {
     const text = String(new FormData(event.currentTarget).get('comment')).trim()
     if (!text) return
     event.currentTarget.reset()
-    setComments([...comments, { name: '나', when: '방금', text }])
+    setComments([...comments, { id: `mine-${comments.length}`, name: '나', when: '방금', text, likes: 0 }])
     announce('댓글을 올렸습니다.')
   }
   return (

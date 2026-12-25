@@ -4,6 +4,7 @@ import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { LIVES } from '../data/sample'
+import { endSession } from '../data/session'
 import { pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import Icon from '../shared/Icon'
@@ -103,7 +104,6 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
 }
 
 export function AccountDialog({ onClose }: Props) {
-  const { signOut } = useViewer()
   const { soon, toast } = useApp()
   const navigate = useNavigate()
   return (
@@ -114,7 +114,7 @@ export function AccountDialog({ onClose }: Props) {
             <button type="button" onClick={() => { close(); soon('내 채널') }}><Icon name="person" />내 채널</button>
             <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
             <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
-            <button type="button" onClick={() => { close(); signOut(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
+            <button type="button" onClick={() => { close(); endSession(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>
