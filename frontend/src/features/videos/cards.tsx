@@ -7,10 +7,14 @@ import { pathOf, type Video } from '../../data/types'
 import Avatar from '../../shared/Avatar'
 import Icon from '../../shared/Icon'
 
-// 영상 그림이 아직 없어서 영상마다 다른 색을 칠해 둔다
+// 그림은 꾸밈이라 읽지 않는다(제목이 옆에 있다). 받지 못하면 숨겨서 영상마다 다른 바탕색이 보이게 한다.
+const Picture = ({ video }: { video: Video }) =>
+  video.thumbnail_url && <img src={video.thumbnail_url} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />
+
 export function Thumbnail({ video }: { video: Video }) {
   return (
     <span className="thumbnail" style={{ '--hue': hueOf(video.title) } as CSSProperties}>
+      <Picture video={video} />
       {video.live ? <span className="live-mark">LIVE</span> : <span className="length">{lengthOf(video)}</span>}
     </span>
   )
@@ -56,7 +60,7 @@ export function NumberedList({ videos, from = 1, notes }: { videos: Video[]; fro
         <li key={video.video_id}>
           <Link to={pathOf(video)} className="number-card" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
             <span className="number">{from + index}</span>
-            <span className="number-image" style={{ '--hue': hueOf(video.title) } as CSSProperties} />
+            <span className="number-image" style={{ '--hue': hueOf(video.title) } as CSSProperties}><Picture video={video} /></span>
             <span className="number-text"><b>{video.title}</b><span>{notes?.[index] ?? summaryOf(video)}</span></span>
           </Link>
         </li>

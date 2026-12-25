@@ -19,6 +19,15 @@
 .player:fullscreen { max-height: none; border-radius: 0; }
 .player :focus-visible { outline-color: #ffd54a; }
 .screen { position: absolute; inset: 0 0 5.375rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; color: #c5cad1; }
+.screen > span { display: inline-flex; align-items: center; gap: 0.5rem; }
+.video-screen { position: absolute; inset: 0; background: #000000; cursor: pointer; }
+.player.hearing .video-screen { inset: 4px 4px 0; } /* 청각 지원의 파란 테두리를 가리지 않는다 */
+.video-screen video { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* 영상 위에 겹치는 글은 어떤 장면에서도 읽히게 어두운 바탕을 깐다 */
+.video-screen + * { position: relative; padding: 0.5rem 1rem; border-radius: 0.5625rem; background: #000000cc; color: #ffffff; font-weight: 700; pointer-events: none; }
+.player-failed { text-align: center; }
+.player-failed .button { pointer-events: auto; }
+.player-failed .button { margin-top: 0.5rem; background: #ffffff; color: #111418; }
 
 .player-cards { position: absolute; top: 0.875rem; left: 0.875rem; display: grid; justify-items: start; gap: 0.5rem; max-width: 62%; }
 .player-card { padding: 0.4rem 0.9rem; border-radius: 0.5625rem; background: #ffffff; color: #111418; }
@@ -121,7 +130,7 @@
   .live-status ~ .player-cards { top: 2.5rem; }
   /* 청각 지원: 화면이 작아 자막이 영상과 카드를 가리므로 영상 아래에 자막 자리를 따로 둔다. 자리를 비워 두어 자막이 바뀌어도 화면이 밀리지 않는다 */
   .player.hearing:not(:fullscreen) { justify-content: flex-start; aspect-ratio: auto; max-height: none; }
-  .player.hearing:not(:fullscreen) .screen { position: static; flex: none; aspect-ratio: 16 / 9; }
+  .player.hearing:not(:fullscreen) .screen { position: relative; inset: auto; flex: none; aspect-ratio: 16 / 9; }
   .player.hearing:not(:fullscreen) .captions { min-height: 5.2em; justify-content: center; padding-top: 0.5rem; background: #000000; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .actions { margin-left: 0; }
