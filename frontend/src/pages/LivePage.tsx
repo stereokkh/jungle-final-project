@@ -1,18 +1,32 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Link, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
+import Modal from '../a11y/Modal'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
-import { useApp } from '../app/AppContext'
+import { useApp, useVoiceCommands } from '../app/AppContext'
+import HeldNotices from '../app/HeldNotices'
 import { useMember } from '../app/useMember'
-import { viewsOf } from '../data/format'
-import { CHATS, findVideo, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
+import { USE_SAMPLE } from '../data/api'
+import { tierOf, won } from '../data/donation'
+import { headingOf } from '../data/format'
+import { CHATS, findVideo, LIVES, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
 import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
+import EmojiPicker from '../features/live/EmojiPicker'
+import Reactions from '../features/live/Reactions'
+import { nowPlaying } from '../features/player/mini'
 import PlayerFrame, { PlayerButton } from '../features/player/PlayerFrame'
+import { usePlayer } from '../features/player/usePlayer'
+import { usePlayerState } from '../features/player/usePlayerState'
+import { useTheater } from '../features/player/theater'
+import Actions from '../features/videos/Actions'
+import { CompactCard, NumberedList, Picture } from '../features/videos/cards'
+import Description from '../features/videos/Description'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import ListenButton from '../features/voice/ListenButton'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
@@ -23,25 +37,28 @@ export default function LivePage() {
   return <Live key={video.video_id} video={video} />
 }
 
-const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`
-
 function Live({ video }: { video: Video }) {
   const titleRef = usePage(video.title)
-  const { support, toggle } = useSupport()
-  const withSounds = support.captions && support.captionKind === 'all' // 자막에서 '대사와 소리'를 고른 사람
-  const { dialog, toast } = useApp()
+  const { support, change, setCaptions } = useSupport()
+  const { dialog, toast, soon } = useApp()
   const { signedIn, watch } = useViewer()
   const member = useMember()
-  const [playing, setPlaying] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
-  const [muted, setMuted] = useState(false)
-  const [captionsShown, setCaptions] = useState(support.captions)
-  const captionsOn = captionsShown && hasCaptions(video)
-  const [localDescription, setLocalDescription] = useState(false)
+  const [autoplay] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
+  const { player: remote } = usePlayer(video, autoplay, false)
+  const playing = !usePlayerState(remote, (state) => state.paused)
   const [lineIndex, setLineIndex] = useState(3) // 예시 자막의 지금 줄
   const [pastOpen, setPastOpen] = useState(false)
-  const [allChats, setAllChats] = useState(false)
+  const [chatOpen, setChatOpen] = useState(true)
+  const [theater, toggleTheater] = useTheater()
   const [donating, setDonating] = useState(false)
   const [chats, setChats] = useState(CHATS)
+  const [blocked, setBlocked] = useState<string[]>([]) // 차단한 사람의 채팅은 나에게만 보이지 않는다
+  const [chatMenu, setChatMenu] = useState<{ name: string; anchor: HTMLElement } | null>(null)
+  const showChatRef = useRef<HTMLButtonElement>(null)
+  const chatRef = useRef<HTMLInputElement>(null)
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [reactionsOn, setReactionsOn] = useState(true)
+  const [optionsFrom, setOptionsFrom] = useState<HTMLElement | null>(null) // 채팅의 옵션 메뉴를 연 버튼
 
   // 라이브 자막은 웹소켓으로 받을 예정이다. 지금은 예시 줄을 4초마다 넘긴다.
   const running = playing && dialog === null
@@ -49,164 +66,301 @@ function Live({ video }: { video: Video }) {
     if (playing) watch(video)
   }, [playing, video, watch])
   useEffect(() => {
+    nowPlaying.set(playing)
+    return () => nowPlaying.set(false)
+  }, [playing])
+  useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setLineIndex((index) => (index + 1) % LIVE_LINES.length), 4000)
     return () => clearInterval(timer)
   }, [running])
 
-  const descriptionOn = hasDescription(video) && (support.visual ? support.description : localDescription)
+  const captionsOn = hasCaptions(video) && support.captions
+  const withSounds = support.captionKind === 'all'
+  const descriptionOn = hasDescription(video) && support.description
   const line = LIVE_LINES[lineIndex]
-  const donations = chats.filter((chat) => chat.amount)
 
+  function toggleCaptions() {
+    setCaptions(captionsOn ? null : support.captionKind)
+    announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
+  }
   function toggleDescription() {
-    if (support.visual) toggle('description')
-    else setLocalDescription(!localDescription)
+    change({ description: !descriptionOn })
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '장면 해설을 껐습니다.' : '장면 해설을 켰습니다.')
   }
-  function readChats() {
-    speak(
-      `방송인이 답하는 질문. ${LIVE_QUESTION}. 비슷한 질문 3개. 인사와 응원 18개. ` +
-        `후원 ${donations.length}건, ${donations.map((chat) => `${chat.name}님 ${won(chat.amount!)}`).join(', ')}.`,
-    )
+  // 채팅은 저절로 읽지 않는다. 누르면 가장 최근 다섯 개와 후원을 쓴 그대로 읽는다.
+  const seen = chats.filter((chat) => !blocked.includes(chat.name))
+  function chatsText() {
+    const recent = seen.filter((chat) => !chat.amount).slice(-5)
+    const gifts = seen.filter((chat) => chat.amount).slice(-5)
+    return `최근 채팅 ${recent.length}개입니다. ${recent.map(({ name, text }) => `${name}님, ${text}`).join('. ')}. `
+      + (gifts.length > 0 ? `후원 ${gifts.length}개입니다. ${gifts.map(({ name, text, amount }) => `${name}님, ${won(amount!)}${text && `, ${text}`}`).join('. ')}.` : '후원은 없습니다.')
   }
+  const replay = () => speak(LIVE_SCENE)
+  useVoiceCommands(support.visual ? [
+    { phrase: '새 채팅 듣기', run: () => speak(chatsText()) },
+    ...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []),
+    { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
+  ] : [])
 
   const player = (
     <PlayerFrame
       label="라이브 플레이어"
-      status={playing ? '라이브 화면' : <><Icon name="pause" /> 멈춤</>}
-      overlay={
-        <>
-          <div className="live-status"><span className="live-mark">LIVE</span><span>{viewsOf(video)}</span></div>
-          {descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
-        </>
-      }
+      player={remote}
+      live
+      screen={<div className="video-screen sample-screen"><Picture video={video} /></div>}
+      status={null}
+      overlay={descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
       captions={captionsOn && (
         <>
           {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
           {line.sound && withSounds && <span className="sound">[{line.text}]</span>}
-          {!line.sound && <span className="speech"><b>[진행자]</b> {line.text}</span>}
+          {!line.sound && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
         </>
       )}
-      controls={
-        <>
-          <PlayerButton icon={playing ? 'pause' : 'play'} label={playing ? '일시정지' : '재생'} onClick={() => setPlaying(!playing)} />
-          <PlayerButton icon={muted ? 'muted' : 'sound'} label="음소거" pressed={muted} onClick={() => setMuted(!muted)} />
-          <span className="player-time">● 실시간</span>
-        </>
-      }
+      time={<><span className="live-dot" aria-hidden="true" />라이브</>}
       options={
         <>
-          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={() => setCaptions(!captionsOn)} />
-          <PlayerButton text="AD" label="장면 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={toggleDescription} />
+          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={toggleCaptions} />
+          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={toggleDescription} />
         </>
       }
+      captionsOn={captionsOn}
+      onToggleCaptions={toggleCaptions}
+      descriptionOn={descriptionOn}
+      onToggleDescription={toggleDescription}
+      hasCaptions={hasCaptions(video)}
+      hasDescription={hasDescription(video)}
+      theater={theater}
+      onToggleTheater={toggleTheater}
     />
   )
-  const head = (
-    <>
-      <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
-      <div className="owner">
-        <Avatar name={video.channel.name} />
-        <Link to={channelPath(video.channel.name)}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
-        <SubscribeButton channel={video.channel.name} />
+  const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
+  const send = (chat: Chat) => setChats([...chats, chat])
+  const write = signedIn ? (
+    <ChatForm inputRef={chatRef} emojiOpen={emojiOpen} onEmoji={() => setEmojiOpen(!emojiOpen)} onSend={(text) => { send({ name: '나', text }); announce('채팅을 보냈습니다.') }} />
+  ) : (
+    <button type="button" className="button" onClick={() => member('채팅을 쓰려면', () => {})}>로그인하고 채팅 쓰기</button>
+  )
+  // 커서가 있던 자리에 넣고 창은 열어 둔다. 이어서 여러 개를 넣을 수 있다.
+  function addEmoji(icon: string, name: string) {
+    const input = chatRef.current!
+    input.setRangeText(icon, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end')
+    announce(`${name}, 채팅에 넣었습니다.`)
+  }
+  function closeEmoji() {
+    setEmojiOpen(false)
+    chatRef.current?.form?.querySelector<HTMLButtonElement>('.emoji-open')?.focus()
+  }
+  const emojiPicker = emojiOpen && signedIn && <EmojiPicker onPick={addEmoji} onClose={closeEmoji} />
+  const donate = () => member('후원하려면', () => setDonating(true))
+  const donateDialog = donating && (
+    <DonateDialog
+      channel={video.channel.name}
+      onClose={() => setDonating(false)}
+      onDonate={(amount, text) => {
+        send({ name: '나', text, amount, at: Date.now() })
+        toast(`${won(amount)}을 후원했습니다. 시연이라 실제로 결제되지 않았습니다.`)
+      }}
+    />
+  )
+
+  const owner = (
+    <div className="owner">
+      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b><small>구독자 2.43만명</small></span></Link>
+      <SubscribeButton channel={video.channel.name} />
+      <div className="actions"><Actions video={video} /></div>
+    </div>
+  )
+  const description = <Description video={video} foldable heading={headingOf(video)} />
+  const others = LIVES.filter((live) => live.video_id !== video.video_id)
+  if (support.visual) {
+    // 시청 화면과 같은 차례: 제목, 플레이어, 듣기 버튼, 채팅과 후원, 채널과 설명, 다른 라이브
+    return (
+      <div className={`page visual-watch${theater ? ' theater' : ''}`}>
+        {title}
+        {player}
+        <HeldNotices />
+        <div className="big-buttons two">
+          {/* 라이브의 해설을 다시 들을 수 있는지는 해설을 보내는 방식에 달려 있다(#93에서 확인 중) */}
+          <button type="button" className="big" disabled={!hasDescription(video)} onClick={replay}><Icon name="back" />해설 다시 듣기</button>
+          <ListenButton label="새 채팅 듣기" text={chatsText} />
+        </div>
+        <section className="chat" aria-label="실시간 채팅">
+          <h2>실시간 채팅</h2>
+          <div className="chat-write">
+            {write}
+            <Reactions flowing={false} />
+            <button type="button" className="button" onClick={donate}><Icon name="money" />후원하기</button>
+          </div>
+          {emojiPicker}
+          <ChatList chats={seen} />
+        </section>
+        {owner}
+        {description}
+        {others.length > 0 && <section className="visual-next" aria-label="다른 라이브"><h2>다른 라이브</h2><NumberedList videos={others} /></section>}
+        {donateDialog}
       </div>
-      {withSounds && (
-        <>
-          <button type="button" className="button primary" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}>
-            <Icon name="text" />지난 자막
+    )
+  }
+
+  return (
+    <div className={`watch live${theater ? ' theater' : ''}${chatOpen ? '' : ' no-chat'}`}>
+      <div className="watch-player">{player}</div>
+      {chatOpen ? (
+        <section className="chat" aria-label="실시간 채팅">
+          <h2><span>실시간 채팅</span>
+            <button type="button" className="icon-button" aria-label="채팅 옵션" aria-haspopup="dialog" data-tip="옵션 더보기" onClick={(event) => setOptionsFrom(event.currentTarget)}><Icon name="more" /></button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="채팅 숨기기"
+              onClick={() => { setChatOpen(false); requestAnimationFrame(() => showChatRef.current?.focus()) }}
+            >
+              <Icon name="close" />
+            </button>
+          </h2>
+          <Pinned chats={seen} />
+          <ChatList chats={seen} onMenu={(name, anchor) => setChatMenu({ name, anchor })} />
+          <div className="chat-write">
+            {write}
+            <button type="button" className="icon-button filled" aria-label="후원하기" data-tip="후원하기" onClick={donate}><Icon name="money" /></button>
+            <Reactions flowing={USE_SAMPLE && playing && reactionsOn} />
+          </div>
+          {emojiPicker}
+        </section>
+      ) : (
+        <div className="chat-closed"><button ref={showChatRef} type="button" className="button outline" onClick={() => setChatOpen(true)}>채팅 보기</button></div>
+      )}
+      <div className="watch-info">
+        {title}
+        {owner}
+        {description}
+        <section className="past-captions" aria-label="지난 자막">
+          <button type="button" className="button" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}>
+            <Icon name="text" />{pastOpen ? '지난 자막 닫기' : '지난 자막 보기'}
           </button>
           {pastOpen && (
             <div className="past" tabIndex={0} role="region" aria-label="지난 자막 목록">
               {LIVE_LINES.slice(0, lineIndex + 1).map((past, index) => <p key={index}>{past.sound ? `[${past.text}]` : past.text}</p>)}
             </div>
           )}
-        </>
-      )}
-    </>
-  )
-  const send = (chat: Chat) => setChats([...chats, chat])
-  const write = signedIn ? (
-    <ChatForm onSend={(text) => { send({ name: '나', text }); announce('채팅을 보냈습니다.') }} />
-  ) : (
-    <button type="button" className="button" onClick={() => member('채팅을 쓰려면', () => {})}>로그인하고 채팅 쓰기</button>
-  )
-
-  const side = support.visual ? (
-    // 채팅을 하나씩 읽지 않고 묶어서 읽는다. 묶는 기능은 아직 없어서 개수는 예시다.
-    <section className="panel">
-      <h2>채팅 묶음</h2>
-      <p className="box"><b>답하는 질문</b> {LIVE_QUESTION}</p>
-      <p>비슷한 질문 3개</p>
-      <p>인사와 응원 18개</p>
-      <p>후원 {donations.length}건: {donations.map((chat) => `${chat.name}님 ${won(chat.amount!)}`).join(', ')}</p>
-      <button type="button" className="wide-button" onClick={readChats}><Icon name="sound" />채팅 묶음 듣기</button>
-      <button type="button" className="button" aria-expanded={allChats} onClick={() => setAllChats(!allChats)}>전체 채팅</button>
-      {allChats && <ChatList chats={chats} />}
-      {write}
-    </section>
-  ) : (
-    <section className="panel chat">
-      <h2>채팅</h2>
-      <ChatList chats={chats} />
-      {write}
-      <button type="button" className="button donate" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원하기</button>
-    </section>
-  )
-
-  return (
-    <div className="page">
-      <div className="columns">
-        <div>
-          {player}
-          {head}
-          {support.visual && (
-            <div className="big-buttons three">
-              <button type="button" className="big primary" onClick={() => setPlaying(!playing)}><Icon name={playing ? 'pause' : 'play'} />{playing ? '멈춤' : '재생'}</button>
-              <button type="button" className="big" disabled={!hasDescription(video)} onClick={toggleDescription}><Icon name="sound" />{descriptionOn ? '해설 켜짐' : '해설 꺼짐'}</button>
-              <button type="button" className="big" onClick={() => speak(LIVE_SCENE)}><Icon name="back" />해설 다시 듣기</button>
-            </div>
-          )}
-        </div>
-        {side}
+        </section>
       </div>
-
-      {support.visual && (
-        <button type="button" className="wide-button" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원</button>
+      <div className="watch-next">
+        {others.length > 0 && (
+          <section aria-label="다른 라이브">
+            <h2>다른 라이브</h2>
+            <ul role="list" className="next-list">{others.map((live) => <li key={live.video_id}><CompactCard video={live} /></li>)}</ul>
+          </section>
+        )}
+      </div>
+      {donateDialog}
+      {optionsFrom && (
+        <Modal title="채팅 옵션" anchor={optionsFrom} onClose={() => setOptionsFrom(null)}>
+          {(close) => (
+            <>
+              <div className="menu">
+                <button type="button" onClick={() => { close(); setReactionsOn(!reactionsOn); toast(reactionsOn ? '다른 시청자의 리액션을 숨겼습니다.' : '다른 시청자의 리액션을 다시 보여 줍니다.') }}><Icon name={reactionsOn ? 'hide' : 'heart'} />{reactionsOn ? '떠오르는 리액션 숨기기' : '떠오르는 리액션 보기'}</button>
+                <button type="button" onClick={() => { close(); soon('의견 보내기') }}><Icon name="flag" />의견 보내기</button>
+              </div>
+              <button type="button" className="button" onClick={close}>닫기</button>
+            </>
+          )}
+        </Modal>
       )}
-      {donating && (
-        <DonateDialog
-          channel={video.channel.name}
-          onClose={() => setDonating(false)}
-          onDonate={(amount, text) => {
-            send({ name: '나', text, amount })
-            toast(`${won(amount)} 후원을 채팅에 보였습니다. 실제 결제는 되지 않았습니다.`)
-          }}
-        />
+      {chatMenu && (
+        <Modal title={`${chatMenu.name} 채팅`} anchor={chatMenu.anchor} onClose={() => setChatMenu(null)}>
+          {(close) => (
+            <>
+              <div className="menu">
+                <button type="button" onClick={() => { close(); member('신고하려면', () => soon('신고')) }}><Icon name="flag" />신고</button>
+                <button type="button" onClick={() => { close(); setBlocked([...blocked, chatMenu.name]); toast(`${chatMenu.name}님의 채팅을 숨겼습니다.`) }}><Icon name="hide" />차단</button>
+              </div>
+              <button type="button" className="button" onClick={close}>닫기</button>
+            </>
+          )}
+        </Modal>
       )}
     </div>
   )
 }
 
-function ChatList({ chats }: { chats: Chat[] }) {
-  const { support } = useSupport()
-  const ref = useRef<HTMLDivElement>(null)
+// 큰 후원은 금액에 따라 정해진 시간 동안 채팅 맨 위에 고정된다
+function Pinned({ chats }: { chats: Chat[] }) {
+  const [now, setNow] = useState(Date.now)
+  const [opened] = useState(Date.now)
+  const endOf = ({ amount, at }: Chat) => (at ?? opened) + tierOf(amount!).minutes * 60_000
+  const pinned = chats.filter((chat) => chat.amount && endOf(chat) > now)
   useEffect(() => {
-    ref.current!.scrollTop = ref.current!.scrollHeight
+    if (pinned.length === 0) return
+    const timer = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [pinned.length])
+  if (pinned.length === 0) return null
+  return (
+    <ul role="list" className="pinned" aria-label="고정된 후원">
+      {pinned.toReversed().map((chat, index) => (
+        <li key={index} style={{ '--tier': tierOf(chat.amount!).back, '--on-tier': tierOf(chat.amount!).text } as CSSProperties}><Avatar name={chat.name} /><span className="sr-only">{chat.name}님, </span>{won(chat.amount!)}</li>
+      ))}
+    </ul>
+  )
+}
+
+// onMenu를 주면 아이콘이나 이름을 눌렀을 때 신고·차단 메뉴를 연다(유튜브 라이브 채팅과 같다).
+// 채팅마다 Tab이 멈추지 않도록 마지막 채팅에만 멈추고, 위아래 화살표로 다른 채팅으로 옮긴다.
+function ChatList({ chats, onMenu }: { chats: Chat[]; onMenu?: (name: string, anchor: HTMLElement) => void }) {
+  const last = chats.findLastIndex((chat) => chat.name !== '나')
+  const who = (chat: Chat, index: number, content: ReactNode) => (onMenu && chat.name !== '나' ? (
+    <button
+      type="button"
+      className="chat-name"
+      aria-haspopup="dialog"
+      tabIndex={index === last ? 0 : -1}
+      onClick={(event) => onMenu(chat.name, event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        event.preventDefault()
+        const names = [...ref.current!.querySelectorAll<HTMLButtonElement>('.chat-name')]
+        names[names.indexOf(event.currentTarget) + (event.key === 'ArrowUp' ? -1 : 1)]?.focus()
+      }}
+    >
+      {content}<span className="sr-only">, 신고·차단 메뉴</span>
+    </button>
+  ) : content)
+  const ref = useRef<HTMLDivElement>(null)
+  const atEnd = useRef(true) // 위로 올려 지난 채팅을 읽는 동안에는 새 채팅이 와도 옮기지 않는다
+  useEffect(() => {
+    if (atEnd.current || chats.at(-1)?.name === '나') ref.current!.scrollTop = ref.current!.scrollHeight
   }, [chats])
   return (
-    <div ref={ref} className="chat-list" tabIndex={0} role="region" aria-label="채팅 목록">
-      {chats.map((chat, index) => (
-        // '대사와 소리'를 고르면 후원 소식을 상자로 크게 보여 준다
-        <p key={index} className={chat.amount && support.captions && support.captionKind === 'all' ? 'donation' : undefined}>
-          <b>{chat.name}{chat.amount && ` ${won(chat.amount)} 후원`}</b> {chat.amount ? `“${chat.text}”` : chat.text}
-        </p>
-      ))}
+    <div
+      ref={ref}
+      className="chat-list"
+      tabIndex={0}
+      role="region"
+      aria-label="채팅 목록"
+      onScroll={(event) => {
+        const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+        atEnd.current = scrollHeight - scrollTop - clientHeight < 24
+      }}
+    >
+      {chats.map((chat, index) => (chat.amount ? (
+        <div key={index} className="donation" style={{ '--tier': tierOf(chat.amount).back, '--on-tier': tierOf(chat.amount).text } as CSSProperties}>
+          <p>{who(chat, index, <><Avatar name={chat.name} /><span><b>{chat.name}</b><strong>{won(chat.amount)} 후원</strong></span></>)}</p>
+          {chat.text && <p>{chat.text}</p>}
+        </div>
+      ) : (
+        <p key={index} className="chat-line">{who(chat, index, <><Avatar name={chat.name} /><b>{chat.name}</b></>)} <span>{chat.text}</span></p>
+      )))}
     </div>
   )
 }
 
-function ChatForm({ onSend }: { onSend: (text: string) => void }) {
+// 이모티콘 버튼은 유튜브처럼 입력칸 안 오른쪽 끝에 둔다
+function ChatForm({ inputRef, emojiOpen, onEmoji, onSend }: { inputRef: RefObject<HTMLInputElement | null>; emojiOpen: boolean; onEmoji: () => void; onSend: (text: string) => void }) {
+  const { support } = useSupport()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = String(new FormData(event.currentTarget).get('chat')).trim()
@@ -216,8 +370,15 @@ function ChatForm({ onSend }: { onSend: (text: string) => void }) {
   }
   return (
     <form className="write" onSubmit={submit}>
-      <input name="chat" aria-label="채팅 쓰기" placeholder="채팅 쓰기" autoComplete="off" />
-      <button type="submit" className="button primary">보내기</button>
+      <input ref={inputRef} name="chat" aria-label="채팅 쓰기" placeholder="채팅…" autoComplete="off" />
+      {support.visual
+        ? <><button type="submit" className="button primary">보내기</button><button type="button" className="button emoji-open" aria-expanded={emojiOpen} onClick={onEmoji}><Icon name="smile" />이모티콘</button></>
+        : (
+          <>
+            <button type="button" className="emoji-open" aria-label="이모티콘 추가" aria-expanded={emojiOpen} data-tip="이모티콘" onClick={onEmoji}><Icon name="smile" /></button>
+            <button type="submit" className="icon-button chat-send" aria-label="보내기" data-tip="보내기"><Icon name="send" /></button>
+          </>
+        )}
     </form>
   )
 }
