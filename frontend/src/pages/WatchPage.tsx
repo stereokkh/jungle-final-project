@@ -14,7 +14,6 @@ import { COMMENTS, LIVES, SCRIPT } from '../data/sample'
 import { channelPath, hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
 import { useVideo, useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
-import { CaptionToggles } from '../features/player/PlayerFrame'
 import Transcript from '../features/player/Transcript'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
@@ -64,7 +63,8 @@ const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const titleRef = usePage(video.title)
   const mobile = useIsMobile()
-  const { support, toggleVisualOption } = useSupport()
+  const { support, toggle } = useSupport()
+  const withSounds = support.captions && support.captionKind === 'all' // 자막에서 '대사와 소리'를 고른 사람
   const { dialog, soon } = useApp()
   const { notice, setNotice, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
@@ -78,9 +78,9 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const [theater, setTheater] = useState(false)
   const resumeRef = useRef<HTMLButtonElement>(null)
 
-  // 청각 지원을 켠 사람에게는 자막이, 시각 지원을 켠 사람에게는 해설이 처음부터 나온다.
+  // 자막을 켜 둔 사람에게는 자막이, 시각 지원을 켠 사람에게는 해설이 처음부터 나온다.
   // 지원을 끄고 있어도 이 영상에서만 CC와 AD 버튼으로 켤 수 있다.
-  useEffect(() => remote.setCaptions(support.hearing), [remote, support.hearing])
+  useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
   const described = support.visual && support.description
   useEffect(() => remote.setDescription(described), [remote, described])
 
@@ -98,7 +98,7 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
 
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
-    if (support.visual && support.description === descriptionOn) toggleVisualOption('description', true)
+    if (support.visual && support.description === descriptionOn) toggle('description')
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '음성 해설을 껐습니다.' : '음성 해설을 켰습니다.')
   }
@@ -140,7 +140,7 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
     />
   )
   const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
-  const script = support.hearing && hasCaptions(video) && scriptOpen && (
+  const script = withSounds && hasCaptions(video) && scriptOpen && (
     <Transcript time={time} onSeek={(ms) => { remote.seekTo(ms); void remote.play() }} onClose={() => setScriptOpen(false)} />
   )
   const answer = answering && (
@@ -150,13 +150,13 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
       <button ref={resumeRef} type="button" className="button primary" onClick={resume}>영상 이어서 재생</button>
     </section>
   )
-  const missing = (support.hearing && !hasCaptions(video)) || (support.visual && !hasDescription(video))
+  const missing = (support.captions && !hasCaptions(video)) || (support.visual && !hasDescription(video))
   const making = (status: Video['tracks']['captions']) => status === 'queued' || status === 'processing'
   const missingNote = missing && (
     // 올린 직후라 만드는 중이거나, 아직 만들기를 시작하지 않은 영상
     <p className="box">
       {support.visual && !hasDescription(video) && (making(video.tracks.description) ? '음성 해설을 만들고 있습니다. ' : '음성 해설이 아직 없습니다. ')}
-      {support.hearing && !hasCaptions(video) && (making(video.tracks.captions) ? '자막을 만들고 있습니다.' : '자막이 아직 없습니다.')}
+      {support.captions && !hasCaptions(video) && (making(video.tracks.captions) ? '자막을 만들고 있습니다.' : '자막이 아직 없습니다.')}
     </p>
   )
 
@@ -255,17 +255,16 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
     </div>
   )
 
-  // 청각 지원은 영상 옆에 대본을 둔다. 극장 모드에서는 영상이 다시 화면 폭을 다 쓴다.
-  const beside = support.hearing && !mobile && !theater
+  // '대사와 소리'를 고르면 영상 옆에 대본을 둔다. 극장 모드에서는 영상이 다시 화면 폭을 다 쓴다.
+  const beside = withSounds && !mobile && !theater
   return (
     <>
       {banner}
       {!beside && <div className={theater ? 'theater' : undefined}>{player}</div>}
       <div className="page">
-        {mobile && support.hearing && hasCaptions(video) && (
+        {mobile && withSounds && hasCaptions(video) && !scriptOpen && (
           <div className="row caption-toggles">
-            {captionsOn && <CaptionToggles className="toggle" />}
-            {!scriptOpen && <button type="button" className="toggle" onClick={() => setScriptOpen(true)}>대본 열기</button>}
+            <button type="button" className="toggle" onClick={() => setScriptOpen(true)}>대본 열기</button>
           </div>
         )}
         {mobile && script}

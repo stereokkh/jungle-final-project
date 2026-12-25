@@ -6,7 +6,7 @@ import { clock, spokenTime } from '../../data/format'
 import { SOUND_MARKS } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
 import Icon from '../../shared/Icon'
-import PlayerFrame, { CaptionToggles, PlayerButton } from './PlayerFrame'
+import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { useCues } from './useCues'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
@@ -37,10 +37,11 @@ export default function WatchPlayer(props: Props) {
 
   // 자막 전체가 켜져 있고 그 종류도 켜져 있을 때만 보여 준다. 배경음악은 효과음 자막에 넣는다.
   const cues = useCues(player)
-  const speech = captionsOn && support.speechCaptions ? cues.filter((cue) => cue.cueType === 'dialogue') : []
-  const sounds = captionsOn && support.soundCaptions ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
+  const withSounds = captionsOn && support.captionKind === 'all' // 자막에서 '대사와 소리'를 고른 사람
+  const speech = captionsOn ? cues.filter((cue) => cue.cueType === 'dialogue') : []
+  const sounds = withSounds ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
   const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
-  const important = support.hearing ? sounds.find((cue) => cue.important) : undefined
+  const important = sounds.find((cue) => cue.important)
 
   const duration = Math.round((durationMs || video.duration_ms) / 1000)
 
@@ -62,7 +63,7 @@ export default function WatchPlayer(props: Props) {
   return (
     <PlayerFrame
       label="영상 플레이어"
-      screen={element && <VideoScreen element={element} player={player} />}
+      screen={element && <div onClick={player.toggle}><VideoScreen element={element} /></div>}
       status={statusOf()}
       overlay={
         // 해설과 중요한 소리는 서로 가리지 않게 위아래로 놓는다
@@ -90,7 +91,7 @@ export default function WatchPlayer(props: Props) {
             aria-valuetext={spokenTime(time)}
           />
           {/* 마우스로 고르는 소리 표시. 키보드와 스크린 리더는 같은 내용을 대본에서 고른다 */}
-          {captionsOn && support.hearing && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
+          {withSounds && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
             <button
               key={mark.at}
               type="button"
@@ -116,16 +117,11 @@ export default function WatchPlayer(props: Props) {
       }
       options={
         <>
-          {support.hearing && hasCaptions(video) && !mobile && (
-            <>
-              <PlayerButton icon="text" label="대본" pressed={props.scriptOpen} onClick={props.onToggleScript} />
-              {captionsOn && <CaptionToggles className="player-toggle" />}
-            </>
-          )}
+          {withSounds && !mobile && <PlayerButton icon="text" label="대본" pressed={props.scriptOpen} onClick={props.onToggleScript} />}
           <PlayerButton text="CC" label="자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={props.onToggleCaptions} />
           <PlayerButton text="AD" label="음성 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={props.onToggleDescription} />
           {!mobile && <Link to="/settings" className="player-button" aria-label="자막·해설 설정" title="자막·해설 설정"><Icon name="settings" /></Link>}
-          {!mobile && !support.visual && <PlayerButton icon="wide" label="극장 모드" pressed={props.theater} onClick={props.onToggleTheater} />}
+          {!mobile && !support.visual && <PlayerButton icon="theater" label="극장 모드" pressed={props.theater} onClick={props.onToggleTheater} />}
         </>
       }
     />

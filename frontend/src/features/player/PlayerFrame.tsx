@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { useSupport } from '../../a11y/support'
+import { useSupport, type CaptionColor } from '../../a11y/support'
 import Icon, { type IconName } from '../../shared/Icon'
 
 const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
+export const CAPTION_COLORS: Record<CaptionColor, string> = { white: '#ffffff', yellow: '#ffe14d', cyan: '#7fe3ff', green: '#9bf08a' }
 
 type FrameProps = {
   label: string
@@ -27,12 +28,12 @@ export default function PlayerFrame({ label, screen, status, overlay, captions, 
   }, [])
 
   // 자막 크기는 글자·버튼 크기와 따로 고르므로 rem이 아니라 px로 정한다
-  const size = (support.visual && support.large ? CAPTION_SIZES[support.captionSize] : 22) + (fullscreen ? 6 : 0)
+  const size = CAPTION_SIZES[support.captionSize] + (fullscreen ? 6 : 0)
 
   return (
     <section
       ref={ref}
-      className={support.hearing ? 'player hearing' : 'player'}
+      className="player"
       aria-label={label}
       style={{ '--caption-size': `${size}px` } as CSSProperties}
     >
@@ -66,16 +67,5 @@ export function PlayerButton({ label, onClick, icon, text, pressed, disabled }: 
     <button type="button" className="player-button" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {icon ? <Icon name={icon} /> : <span className="letters">{text}</span>}
     </button>
-  )
-}
-
-// 청각 지원을 켰을 때 플레이어에 나오는 자막 버튼 두 개
-export function CaptionToggles({ className }: { className: string }) {
-  const { support, toggleHearingOption } = useSupport()
-  return (
-    <>
-      <button type="button" className={className} aria-pressed={support.speechCaptions} onClick={() => toggleHearingOption('speechCaptions', true)}>대사 자막</button>
-      <button type="button" className={className} aria-pressed={support.soundCaptions} onClick={() => toggleHearingOption('soundCaptions', true)}>효과음 자막</button>
-    </>
   )
 }
