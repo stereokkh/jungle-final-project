@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
-import { USE_SAMPLE } from '../data/api'
+import { ApiError, failureText, logIn, USE_SAMPLE } from '../data/api'
 import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
+import { agreedWith } from '../data/terms'
+import { useViewer } from '../data/ViewerProvider'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
 // 네이버는 초록 바탕에 흰 글자의 명암비가 낮아서(약 2.2:1) 흰 바탕에 초록 표시를 썼다(네이버 안내 확인 필요).
@@ -20,24 +22,52 @@ const SERVICES: { name: string; label: string; className: string; symbol: ReactN
   ) },
 ]
 
+// 서버가 준비해 둔 체험 계정(I6). 비밀번호가 없다.
+const DEMOS = [1, 2, 3, 4, 5]
+
 export default function LoginPage() {
   const titleRef = usePage('로그인')
-  const navigate = useNavigate()
   const { state } = useLocation()
-  const { toast } = useApp()
-
-  // 로그인 API(#83)가 생기기 전까지는 누르면 예시 계정으로 들어간다
-  function enter(name: string) {
-    startSession(USE_SAMPLE ? SAMPLE_SESSION : BROWSER_SESSION, false)
-    toast(`예시 계정으로 로그인했습니다. ${name} 연결은 준비 중입니다.`)
-    navigate(state?.from ?? '/', { replace: true })
-  }
-
+  const [keep, setKeep] = useState(true)
+  const from: string = state?.from ?? '/'
+  const [already] = useState(useViewer().signedIn)
+  if (already) return <Navigate to={from} replace /> // 로그인한 채로 이 주소를 열었을 때
   return (
     <div className="login">
       <p className="logo" aria-hidden="true">Audivia</p>
       <h1 ref={titleRef} tabIndex={-1}>로그인</h1>
-      <p className="sub">쓰던 계정으로 바로 시작합니다. 비밀번호를 새로 만들지 않습니다.</p>
+      {USE_SAMPLE ? <Companies keep={keep} from={from} /> : <Demos keep={keep} from={from} />}
+      <label className="check">
+        <input type="checkbox" checked={keep} aria-describedby="keep-note" onChange={() => setKeep(!keep)} />
+        <span>이 기기에서 로그인 유지</span>
+      </label>
+      <p id="keep-note" className="hint">함께 쓰는 기기라면 꺼 주세요.</p>
+      <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
+      <p className="hint">시각 지원, 해설, 자막은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
+    </div>
+  )
+}
+
+type Props = { keep: boolean; from: string }
+
+// 회사 로그인을 흉내 내는 예시. 진짜로는 같은 창이 고른 회사의 화면으로 바뀌었다가 돌아온다.
+// 회사 로그인 API(#194)가 생기기 전까지는 그 화면을 건너뛰고, 처음 온 사람만 약관 동의를 거친다.
+function Companies({ keep, from }: Props) {
+  const navigate = useNavigate()
+  const { toast } = useApp()
+  function enter(name: string) {
+    if (!agreedWith.get().includes(name)) {
+      toast(`시연용이라 ${name} 화면은 건너뛰었습니다.`)
+      navigate('/login/agree', { replace: true, state: { service: name, keep, from } })
+      return
+    }
+    startSession(SAMPLE_SESSION, keep)
+    toast('로그인했습니다.')
+    navigate(from, { replace: true })
+  }
+  return (
+    <>
+      <p className="sub">쓰던 계정으로 바로 시작합니다. 고른 회사의 화면으로 바뀌었다가 로그인하면 돌아옵니다.</p>
       <ul role="list">
         {SERVICES.map(({ name, label, className, symbol }) => (
           <li key={name}>
@@ -47,8 +77,60 @@ export default function LoginPage() {
           </li>
         ))}
       </ul>
-      <Link to={state?.from ?? '/'} className="login-skip">로그인하지 않고 둘러보기</Link>
-      <p className="hint">시각 지원과 청각 지원은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
-    </div>
+    </>
+  )
+}
+
+// 서버에 연결했을 때. 회사 로그인이 생기기 전까지 체험 계정으로 들어간다.
+function Demos({ keep, from }: Props) {
+  const navigate = useNavigate()
+  const { toast } = useApp()
+  const [entering, setEntering] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [closed, setClosed] = useState(false) // 서버가 로그인을 꺼 둔 때(404)
+  const browserRef = useRef<HTMLButtonElement>(null)
+
+  function finish(name: string) {
+    toast(`${name}으로 로그인했습니다.`)
+    navigate(from, { replace: true })
+  }
+  async function enter(account: string) {
+    if (entering) return
+    setEntering(true)
+    setProblem('')
+    try {
+      const { token, expires_at, user } = await logIn(account)
+      const name = `${user.name} 계정`
+      startSession({ account: user.account, name, token, expiresAt: expires_at }, keep)
+      finish(name)
+    } catch (error) {
+      setEntering(false)
+      if (error instanceof ApiError && error.status === 404) {
+        setClosed(true)
+        requestAnimationFrame(() => browserRef.current?.focus()) // 누른 버튼이 사라진다
+      } else setProblem(failureText(error))
+    }
+  }
+
+  if (closed) {
+    return (
+      <>
+        <p id="login-closed" className="sub">지금은 서버의 로그인이 꺼져 있습니다. 대신 이 브라우저에만 저장하면서 구독, 재생목록, 시청 기록을 쓸 수 있습니다. 다른 기기에서는 보이지 않습니다.</p>
+        <button ref={browserRef} type="button" className="login-button" aria-describedby="login-closed" onClick={() => { startSession(BROWSER_SESSION, keep); finish(BROWSER_SESSION.name) }}>이 브라우저에서만 쓰기</button>
+      </>
+    )
+  }
+  return (
+    <>
+      <p className="sub">비밀번호 없이 체험 계정 하나를 골라 들어갑니다.</p>
+      <p id="demo-note" className="box">같은 체험 계정을 고른 사람끼리는 시청 기록이 함께 보입니다. 구독, 재생목록, 댓글은 이 브라우저에만 저장됩니다.</p>
+      <ul role="list">
+        {DEMOS.map((number) => (
+          <li key={number}><button type="button" className="login-button" aria-describedby="demo-note" aria-disabled={entering} onClick={() => void enter(`demo${number}`)}>체험 계정 {number}</button></li>
+        ))}
+      </ul>
+      <p role="status">{entering && '로그인하고 있습니다.'}</p>
+      {problem && <p role="alert" className="form-error">{problem}</p>}
+    </>
   )
 }
