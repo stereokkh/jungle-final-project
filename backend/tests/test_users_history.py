@@ -10,7 +10,7 @@ from src.config import settings
 from src.main import app
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = "watch_history, tokens, users, ai_calls, videos, channels"
+TABLES = "ai_jobs, watch_history, tokens, users, ai_calls, videos, channels"
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
