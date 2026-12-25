@@ -1,0 +1,49 @@
+#!/bin/bash
+# 라이브 서버를 켜고 지우는 명령이에요. AWS CloudShell에서 실행해요.
+#   bash live-server.sh on <송출할 컴퓨터의 IP>    만들고 방송 받기까지 켜요. 1시간에 약 $0.03이에요.
+#   bash live-server.sh off                        지워요. 남는 요금은 없어요.
+# 지우는 것을 잊어도 켠 지 4시간이 지나면 스스로 지워져요.
+set -euo pipefail
+export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
+find_live() {
+  aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live \
+    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+}
+
+if [[ ${1:-} == off ]]; then
+  IDS=$(find_live)
+  [[ -n $IDS ]] || { echo "라이브 서버가 없어요."; exit 0; }
+  aws ec2 terminate-instances --instance-ids $IDS --query 'TerminatingInstances[].CurrentState.Name' --output text
+  aws ec2 wait instance-terminated --instance-ids $IDS
+  echo "지웠어요. 디스크와 IP도 함께 없어져요."
+  exit 0
+fi
+[[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,5p "$0"; exit 1; }
+[[ -z $(find_live) ]] || { echo "라이브 서버가 이미 있어요."; exit 1; }
+
+# DB와 메인 서버와 같은 구역(2b)이에요.
+# shortcut: 메인 서버의 역할과 보안 그룹을 같이 써요. GPU 서버로 바꿀 때 라이브 전용으로 나눠요.
+SG=$(aws ec2 describe-security-groups --group-names audivia-server --query 'SecurityGroups[0].GroupId' --output text)
+SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=ap-northeast-2b \
+  --query 'Subnets[0].SubnetId' --output text)
+AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+SPEC='{Key=Project,Value=audivia},{Key=Owner,Value=hyeseong},{Key=Name,Value=audivia-live}'
+# 서버가 꺼지면 지워지게(terminate) 하고, 켜질 때마다 4시간 뒤 꺼지도록 예약해요.
+cat >/tmp/live-boot.sh <<'B'
+#!/bin/bash
+OFF=/var/lib/cloud/scripts/per-boot/off.sh
+printf '#!/bin/bash\nshutdown -h +240\n' >$OFF && chmod +x $OFF && $OFF
+dnf install -y docker && systemctl enable --now docker
+B
+ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type t3.small --subnet-id "$SUBNET" --security-group-ids "$SG" \
+  --iam-instance-profile Name=audivia-server --credit-specification CpuCredits=standard \
+  --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2 --instance-initiated-shutdown-behavior terminate \
+  --block-device-mappings 'DeviceName=/dev/xvda,Ebs={VolumeSize=8,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}' \
+  --user-data file:///tmp/live-boot.sh \
+  --tag-specifications "ResourceType=instance,Tags=[$SPEC]" "ResourceType=volume,Tags=[$SPEC]" \
+  --query 'Instances[0].InstanceId' --output text)
+aws ec2 wait instance-running --instance-ids "$ID"
+until [[ $(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" \
+  --query 'InstanceInformationList[0].PingStatus' --output text) == Online ]]; do sleep 3; done
+bash "$(dirname "$0")/setup-live.sh" "$2"
+echo "라이브 서버 주소: $(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)"

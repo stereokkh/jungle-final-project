@@ -1,4 +1,4 @@
-# 방송 서버 두 개(받기, 올리기)를 켜요. 서버 안에서 실행해요. 필요한 값: BUCKET, LIVE_PASS, DELAY
+# 방송 서버 두 개(받기, 올리기)를 켜요. 서버 안에서 실행해요. 필요한 값: BUCKET, LIVE_PASS, DELAY, WAIT(라이브 서버 0, 메인 서버 3)
 set -euo pipefail
 MTX=bluenviron/mediamtx:1.23.0-ffmpeg
 docker build -q -t audivia-live "$(dirname "$0")" >/dev/null
@@ -20,4 +20,4 @@ docker run -d --name live-in --restart unless-stopped --memory 400m -p 1935:1935
   "$MTX" >/dev/null
 docker run -d --name live-up --restart unless-stopped --memory 300m -v live-rec:/rec ${NET:-} \
   --log-opt max-size=10m --log-opt max-file=3 \
-  -e BUCKET -e DELAY -e AWS_DEFAULT_REGION=ap-northeast-2 ${S3_TEST:-} audivia-live >/dev/null
+  -e BUCKET -e DELAY -e WAIT -e AWS_DEFAULT_REGION=ap-northeast-2 ${S3_TEST:-} audivia-live >/dev/null
