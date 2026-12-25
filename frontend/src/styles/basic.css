@@ -321,6 +321,19 @@
   .pinned { display: flex; gap: 0.5rem; padding: 0.5rem 1.5rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .pinned li { display: flex; flex: none; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.75rem 0 0.25rem; border-radius: 1rem; background: var(--tier); color: var(--on-tier); font-size: 0.8125rem; font-weight: 500; }
   .pinned .avatar { width: 1.5rem; height: 1.5rem; font-size: 0.75rem; }
+  .donate-form .donation { margin: 0.5rem 0 1rem; }
+  .donate-form .donation b { font-size: 0.8125rem; }
+  .donate-amount { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.875rem; }
+  .donate-amount input { width: 8rem; height: 2.75rem; border: 0; border-bottom: 2px solid var(--edge); background: none; font-size: 1.5rem; font-weight: 500; text-align: right; }
+  .donate-form input[type='range'] { width: 100%; height: 2rem; margin: 0.5rem 0; accent-color: var(--accent); }
+  .donate-message { display: grid; gap: 0.375rem; font-size: 0.875rem; }
+  .donate-message textarea { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--edge); border-radius: 0.5rem; background: var(--menu); color: inherit; font: inherit; resize: vertical; }
+  .donate-message textarea:disabled { background: var(--face); }
+  .form-error { color: var(--danger); font-weight: 600; }
+  .form-error:empty { display: none; }
+  .pay dl { margin: 1rem 0; }
+  .pay dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+  .pay dd { margin: 0; text-align: right; }
   .chat-write { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1.5rem; border-top: 1px solid var(--line); }
   .chat-write .write { flex: 1; min-width: 0; margin: 0; }
   .chat-write > .button:first-child { flex: 1; }
@@ -364,6 +377,21 @@
   .past { border: 1px solid var(--edge); font-size: 0.875rem; }
   .past p:last-child { background: var(--face-hover); color: inherit; }
 
+  /* 검색 필터 */
+  .search-tools { display: flex; align-items: center; gap: 1rem; }
+  .search-tools .chips { flex: 1; min-width: 0; padding: 0; }
+  .filter-button { flex: none; min-height: 2.5rem; }
+  .filter-count { min-width: 1.25rem; padding: 0 0.3rem; border-radius: 0.75rem; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; line-height: 1.25rem; text-align: center; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.5rem; margin: 0.25rem 0 1rem; padding: 0.5rem 0 1rem; border-bottom: 1px solid var(--line); }
+  .filters[hidden] { display: none; }
+  .filters legend { width: 100%; margin-bottom: 0.25rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); font-size: 0.875rem; font-weight: 500; }
+  .filters label { display: flex; align-items: center; gap: 0.25rem; min-height: 2.25rem; border-radius: 0.375rem; color: var(--text-sub); font-size: 0.875rem; cursor: pointer; }
+  .filters label:hover { color: var(--text); }
+  .filters label .icon { width: 1.125rem; height: 1.125rem; }
+  .filters label:has(:checked) { color: var(--text); }
+  .filters > .button { align-self: end; }
+  .no-results { padding: 4rem 1rem; text-align: center; }
+
   /* 구독, 보관함, 채널 */
   /* 라이브와 주제 화면의 머리 */
   .topic-head { display: flex; align-items: center; gap: 1rem; padding: 1.5rem 0 1rem; }
@@ -372,6 +400,44 @@
   .topic-head ~ .list-title { margin: 1rem 0; font-size: 1.25rem; line-height: 1.75rem; }
   :is(main, .results) > h1:not(.sr-only) { padding: 1.5rem 0 1rem; font-size: 2.25rem; font-weight: 600; line-height: 3.125rem; }
   .list-count { margin: -0.75rem 0 1.25rem; font-size: 0.875rem; }
+  .shelf { margin-bottom: 1.5rem; }
+  .shelf-head { display: flex; align-items: center; gap: 0.5rem; }
+  .shelf-head h2 { flex: 1; margin: 0; font-size: 1.25rem; line-height: 1.75rem; }
+  .shelf-head h2 a { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.25rem; }
+  .shelf-head h2 .icon { width: 1.125rem; height: 1.125rem; }
+  .shelf-head .button.outline { border-color: var(--line); color: var(--text); }
+  .shelf-head .button.outline:hover { background: var(--face); }
+  .shelf-move { display: flex; gap: 0.5rem; }
+  .shelf-move .icon-button { border: 1px solid var(--line); }
+  .shelf-list { display: grid; grid-auto-columns: 13.25rem; grid-auto-flow: column; gap: 1rem; margin: 0 -0.75rem; padding: 0.75rem; overflow-x: auto; scroll-padding-left: 0.75rem; scroll-behavior: smooth; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .shelf-list li { scroll-snap-align: start; }
+  .shelf-list .channel-icon { display: none; }
+  .shelf-list h3 { font-size: 0.875rem; line-height: 1.25rem; }
+  .shelf-list .card-text h3 ~ span { font-size: 0.75rem; line-height: 1.125rem; }
+  .shelf-list .card-more { right: -0.5rem; }
+
+  .channel-banner { height: clamp(6rem, 16cqw, 12rem); margin: 1rem 0; border-radius: 0.75rem; background: linear-gradient(120deg, var(--face), var(--face-hover)); }
+  .channel-head { gap: 1.5rem; }
+  .channel-head .avatar { width: 10rem; height: 10rem; font-size: 4rem; }
+  .channel-head h1 { font-size: 2.25rem; font-weight: 600; line-height: 3.125rem; }
+  .channel-head .sub { font-size: 0.875rem; }
+  .channel-head .button { margin-top: 0.75rem; }
+  .channel-head > div { min-width: 0; }
+  .channel-about { display: flex; gap: 0.25rem; max-width: 100%; min-height: 1.75rem; margin-top: 0.25rem; align-items: center; color: var(--text-sub); font-size: 0.875rem; text-align: left; }
+  .channel-about span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .channel-about b { flex: none; color: var(--text); font-weight: 500; }
+  .channel-home { padding-top: 1.5rem; }
+  .about { font-size: 0.9375rem; line-height: 1.5rem; }
+  .about h3 { margin: 1rem 0 0.5rem; font-size: 1.125rem; }
+  .about p { white-space: pre-line; }
+  .about li { padding: 0.25rem 0; }
+  .about-close { position: absolute; top: 0.75rem; right: 0.75rem; }
+  .about-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
+  .channel-tabs { gap: 1.5rem; margin: 1rem 0 0; }
+  .channel-tabs button { min-height: 3rem; padding: 0; font-size: 1rem; font-weight: 500; }
+  .channel-tabs button[aria-pressed='true'] { border-bottom-width: 2px; font-weight: 500; }
+  .channel-tabs ~ div > .grid { margin-top: 1rem; }
+
   /* 설정 */
   main > h1:not(.sr-only) + .sub { margin: -0.75rem 0 1rem; font-size: 0.875rem; }
   .settings { max-width: 51rem; margin: 0 0 1rem; border: 1px solid var(--line); }
@@ -476,6 +542,66 @@
   /* 추천에서 뺀 영상 자리 */
   .card.removed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; aspect-ratio: 16 / 9; padding: 1rem; border-radius: 0.75rem; background: var(--face); font-size: 0.875rem; text-align: center; }
   .card.removed .button { background: var(--bg); color: var(--accent); }
+
+  /* 채널 줄 */
+  .channel-card { display: flex; align-items: center; gap: 1rem; }
+  .channel-card > a { display: flex; flex: 1; align-items: center; gap: 1.5rem; min-width: 0; padding: 0.5rem 0; border-radius: 0.75rem; }
+  .channel-card > a > span:last-child { flex: 1; min-width: 0; }
+  .channel-card .avatar { width: 8.5rem; height: 8.5rem; font-size: 3.5rem; }
+  .channel-card b { display: block; font-size: 1.125rem; font-weight: 400; line-height: 1.625rem; }
+  .channel-card small { display: block; overflow: hidden; color: var(--text-sub); font-size: 0.75rem; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+  .channel-card .button { flex: none; }
+  .channel-list { display: grid; gap: 0.5rem; max-width: 60rem; }
+  .found-channels { max-width: none; margin: 0.5rem 0 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+  .found-channels .channel-card > a { gap: 1rem; }
+  .found-channels .avatar { margin: 0 clamp(0rem, calc((min(31.25rem, 42cqw) - 8.5rem) / 2), 12rem); }
+  .page-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.5rem 0 1rem; }
+  .page-head h1 { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; }
+
+  /* 내 페이지와 재생목록 */
+  .me-head { display: flex; align-items: center; gap: 1rem; padding: 1.5rem 0; }
+  .me-head .avatar { width: 4.5rem; height: 4.5rem; font-size: 1.75rem; }
+  .me-head > div { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .me-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 2.375rem; }
+  .playlist-card { display: grid; justify-items: start; font-size: 0.875rem; line-height: 1.25rem; }
+  .playlist-card > :is(button, a):first-child { display: block; width: 100%; text-align: left; }
+  .playlist-card h3 { margin: 0.75rem 0 0.125rem; font-size: 0.875rem; line-height: 1.25rem; }
+  .playlist-card > :is(span, a:last-child) { color: var(--text-sub); font-size: 0.75rem; line-height: 1.125rem; }
+  .playlist-card > a:last-child { display: inline-flex; align-items: center; min-height: 1.75rem; font-weight: 500; }
+  .playlist-card > a:last-child:hover { color: var(--text); }
+  /* 뒤에 영상이 더 쌓여 있는 모양 */
+  .stacked { overflow: visible; margin-top: 0.5rem; }
+  .stacked > :not(.length) { border-radius: inherit; }
+  .stacked::before { content: ''; position: absolute; z-index: -1; inset: -0.375rem 0.75rem auto; height: 1.5rem; border-radius: 0.75rem; background: hsl(var(--hue) 20% 62%); }
+  .playlist-card { position: relative; z-index: 0; }
+  .stacked .length { display: flex; align-items: center; gap: 0.25rem; }
+  .stacked .length .icon { width: 0.875rem; height: 0.875rem; }
+
+  .playlist { display: grid; grid-template-columns: 22.5rem minmax(0, 1fr); align-items: start; gap: 1.5rem; padding-top: 1.5rem; }
+  .playlist-head { position: sticky; top: calc(var(--bar) + 1.5rem); padding: 1.5rem; border-radius: 1rem; background: var(--soft); }
+  .playlist-head .thumbnail { margin-bottom: 1.5rem; }
+  .playlist-head h1 { margin: 0 0 0.75rem; font-size: 1.75rem; font-weight: 600; line-height: 2.375rem; overflow-wrap: anywhere; }
+  .playlist-head .sub { font-size: 0.8125rem; }
+  .playlist-play { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+  .playlist-play .button:not(.plain) { flex: 1; min-height: 2.25rem; background: var(--face-hover); }
+  .playlist-play .button.dark { background: var(--text); }
+  .small-rows { gap: 0.75rem; }
+  .small-rows .result .thumbnail { width: 10rem; border-radius: 0.5rem; }
+  .small-rows .result h3 { font-size: 1rem; line-height: 1.375rem; font-weight: 500; }
+  .small-rows .result-channel { padding: 0; }
+  .small-rows :is(.channel-icon, .result-about) { display: none; }
+  .history .small-rows .result .thumbnail { width: 15.375rem; }
+  .history .small-rows .result-about { display: -webkit-box; margin-top: 0.5rem; }
+
+  .history { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; gap: 0 3rem; max-width: 80rem; margin: 0 auto; }
+  .history > h1 { grid-column: 1 / -1; margin: 0; padding: 1.5rem 0 1rem; font-size: 2.25rem; font-weight: 600; line-height: 3.125rem; }
+  .history-tools { position: sticky; top: calc(var(--bar) + 1rem); grid-row: 2; grid-column: 2; display: grid; justify-items: start; gap: 0.25rem; }
+  .history-search { display: flex; align-items: center; gap: 0.75rem; width: 100%; margin-bottom: 0.75rem; border-bottom: 1px solid var(--edge); }
+  .history-search:focus-within { box-shadow: 0 2px var(--focus); }
+  .history-search .icon { flex: none; }
+  .history-search input { flex: 1; min-width: 0; height: 2.5rem; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 0.875rem; }
+  .history-list { grid-row: 2; grid-column: 1; }
+  .history-list h2 { margin: 1.5rem 0 0.5rem; font-size: 1.25rem; line-height: 1.75rem; }
 
   /* 알림 설정 */
   .crumb { padding-top: 1.25rem; font-size: 0.875rem; }
@@ -592,7 +718,13 @@
 
   /* 검색 결과는 가운데로 모은다 */
   .results { max-width: 78.125rem; margin: 0 auto; }
+
+  /* 방송 중인 채널의 아이콘 */
+  .channel-head .on-air { position: relative; flex: none; border-radius: 50%; }
+  .channel-head .on-air .avatar { box-shadow: 0 0 0 0.1875rem var(--bg), 0 0 0 0.375rem var(--badge); }
+  .channel-head .on-air small { position: absolute; bottom: -0.375rem; left: 50%; padding: 0 0.375rem; border: 2px solid var(--bg); border-radius: 0.375rem; background: var(--badge); color: #ffffff; font-size: 0.75rem; font-weight: 500; line-height: 1.25rem; white-space: nowrap; translate: -50% 0; }
 }
+
 /* 일반인 화면에만 있는 것. 유튜브에서 잰 값 그대로이고, 다르게 둔 것은 이유를 적었다 */
 :root[data-visual='off'] {
   /* 한글도 낱말 가운데에서 줄을 바꾼다. 버튼과 메뉴의 짧은 말은 낱말로 바꾼다 */
@@ -658,6 +790,15 @@
 /* 웹: 내 페이지, 채널, 설정의 배치 */
 @media (width > 48rem) {
   :root[data-visual] {
+    /* 내 페이지 */
+    .me-page { padding: 0 2.5rem; }
+
+    /* 채널 화면은 가운데로 모으고, 영상은 한 줄에 세 개까지 놓는다 */
+    .channel-page { max-width: 80.25rem; margin: 0 auto; container: main / inline-size; }
+    main:has(.channel-page) { overflow-x: clip; }
+    .channel-tabs { position: relative; border-bottom: 0; } /* 아래 선은 본문 폭 전체에 긋는다 */
+    .channel-tabs::after { content: ''; position: absolute; bottom: 0; left: 50%; width: 100vw; border-bottom: 1px solid var(--line); translate: -50% 0; pointer-events: none; }
+
     /* 설정: 왼쪽에 묶음, 오른쪽에 고른 묶음. 줄마다 이름, 단추, 설명 순서로 놓는다 */
     main.main-settings { display: flex; align-items: flex-start; padding: 0 1.5rem 2rem 0; container: none; }
     .settings-nav { position: sticky; top: var(--bar); flex: none; width: 15rem; padding: 0.75rem; }
@@ -701,6 +842,14 @@
     }
   }
 }
+@container main (width >= 94rem) {
+  :root[data-visual='off'] {
+    .shelf-list { grid-auto-columns: calc((100% - 3rem) / 4); }
+    .shelf-list h3 { font-size: 1rem; line-height: 1.375rem; }
+    .shelf-list .card-text h3 ~ span { font-size: 0.875rem; line-height: 1.25rem; }
+  }
+}
+
 /* 한 줄에 놓는 영상 수. 본문 폭으로 정하고, 글자를 키우면 줄어든다 */
 @container main (width >= 34rem) { :root[data-visual] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container main (width >= 54rem) { :root[data-visual] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -724,6 +873,9 @@
     :is(.watch-player, .watch-info, .watch-next, .chat, .chat-closed), .theater :is(.watch-next, .watch-player, .chat) { grid-row: auto; grid-column: 1; }
     .live .watch-next { grid-row: auto; }
     .watch-next { padding-top: 1.5rem; }
+    .playlist, .history { grid-template-columns: minmax(0, 1fr); }
+    .playlist-head, .history-tools { position: static; }
+    .history > :is(.history-tools, .history-list) { grid-row: auto; grid-column: 1; }
     .chat, .watch.theater .chat { height: 26rem; min-height: 0; margin: 0.75rem 0 0; border-width: 1px; border-radius: 0.75rem; }
     .top-actions .button { width: 2.5rem; min-height: 2.5rem; padding: 0; border-radius: 50%; font-size: 0; }
     .top-actions .quick { width: 3rem; min-height: 3rem; }
@@ -854,6 +1006,28 @@
     .share-to { overflow-x: auto; }
     .owner > .button.subscribed { padding: 0 0.625rem; }
 
+    .channel-card { gap: 0.5rem; }
+    .channel-card > a { gap: 0.75rem; }
+    .channel-card .avatar { width: 3.5rem; height: 3.5rem; font-size: 1.375rem; }
+    .channel-card b { font-size: 0.9375rem; line-height: 1.25rem; }
+    .channel-card .channel-line { display: none; }
+    .found-channels .avatar { margin: 0; }
+    .page-head { padding: 0.75rem 0; }
+    .page-head h1 { font-size: 1.25rem; line-height: 1.75rem; }
+    .me-head { padding: 1rem 0; }
+    .me-head .avatar { width: 4.5rem; height: 4.5rem; font-size: 1.75rem; }
+    .me-head h1 { margin-bottom: 0.5rem; font-size: 1.5rem; line-height: 2rem; }
+    .grid .playlist-card { margin: 0; }
+    .grid .playlist-card .thumbnail { border-radius: 0.75rem; }
+    .playlist, .history { display: block; padding: 0; }
+    .playlist-head { position: static; margin: 0 -0.75rem 1rem; padding: 1rem 0.75rem; border-radius: 0; }
+    .playlist-head h1 { font-size: 1.375rem; line-height: 1.75rem; }
+    .history > h1 { padding: 1rem 0 0.75rem; font-size: 1.25rem; line-height: 1.75rem; }
+    .history-tools { position: static; display: flex; flex-wrap: wrap; }
+    .history-tools .button { padding: 0 0.625rem; font-size: 0.8125rem; }
+    .history .small-rows .result .thumbnail { width: 10rem; }
+    .history .small-rows .result-about { display: none; }
+
     /* 소형 플레이어는 아래 탭 바로 위에 한 줄로 */
     .mini-player { right: 0.5rem; bottom: calc(var(--tabs, 3.5rem) + 0.5rem); left: 0.5rem; display: flex; align-items: center; width: auto; height: 4rem; }
     &:has(.mini-player) { scroll-padding-bottom: 9rem; }
@@ -889,6 +1063,7 @@
     .emoji-group { width: 3rem; height: 3rem; }
     .emoji-search input { height: 3rem; }
     .react-more button { width: 3rem; height: 3rem; }
+    .search-tools .chips { padding: 0.5rem 0; }
     .watch-next .chips { margin-top: -0.5rem; padding: 0.5rem 0 0.75rem; }
 
     /* 플레이어: 재생은 한가운데, 자막과 설정은 위, 시간과 전체 화면은 아래 */
