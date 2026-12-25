@@ -1,0 +1,232 @@
+/* MiMake 자막 웹 선별 폰트 15종 정의 (로컬 파일 우선, 원본 CDN 폴백) */
+/* 생성일: 2026-12-19 | 기준 문서: docs/폰트_선별정리.md */
+
+/* 1. 프리텐다드 (Tier 1 · 등급 A · 747.9 KB) */
+@font-face {
+  font-family: 'pretendard';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/Pretendard-Regular.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Regular.woff2') format('woff2');
+}
+
+/* 2. 마루 부리 (Tier 1 · 등급 A · 441.0 KB) */
+@font-face {
+  font-family: 'maruburi';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/MaruBuri-Bold.woff2') format('woff2'),
+       url('https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Bold.woff2') format('woff2');
+}
+
+/* 3. 나눔스퀘어라운드 (Tier 1 · 등급 A · 226.6 KB) */
+@font-face {
+  font-family: 'nanum-square-round';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/NanumSquareRoundB.woff2') format('woff2'),
+       url('https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundB.woff2') format('woff2');
+}
+
+/* 4. D2Coding (Tier 1 · 등급 A · 1450.2 KB) */
+@font-face {
+  font-family: 'd2coding';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/D2Coding.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2611121616@d2coding/d2coding/D2Coding-Ver1.4.0-20261003.woff2') format('woff2');
+}
+
+/* 5. G마켓 산스 (Tier 2 · 등급 B · 614.9 KB) */
+@font-face {
+  font-family: 'gmarket-sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/GmarketSansBold.woff') format('woff'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansBold.woff') format('woff');
+}
+
+/* 6. 페이퍼로지 (Tier 2 · 등급 B · 152.5 KB) */
+@font-face {
+  font-family: 'paperlogy-extrabold';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../files/Paperlogy-8ExtraBold.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-8ExtraBold.woff2') format('woff2');
+}
+
+/* 7. 나눔바른펜 (Tier 2 · 등급 B · 2818.4 KB) */
+@font-face {
+  font-family: 'nanum-barunpen';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/NanumBarunpenB.woff') format('woff'),
+       url('https://hangeul.pstatic.net/hangeul_static/webfont/NanumBarunpen/NanumBarunpenB.woff') format('woff');
+}
+
+/* 8. 학교안심 물결 (Tier 2 · 등급 C · 156.7 KB) */
+@font-face {
+  font-family: 'hakgyo-mulgyeol';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/TTHakgyoansimMulgyeolB.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2402_keris@1.0/TTHakgyoansimMulgyeolB.woff2') format('woff2');
+}
+
+/* 9. 학교안심 둥근미소 (Tier 2 · 등급 B · 226.2 KB) */
+@font-face {
+  font-family: 'hakgyo-dunggeunmiso';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/HakgyoansimDunggeunmisoTTF-B.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimDunggeunmisoTTF-B.woff2') format('woff2');
+}
+
+/* 10. 손편지체 (Tier 2 · 등급 B · 3147.4 KB) */
+@font-face {
+  font-family: 'naver-handletter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/Handletter.woff') format('woff'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/naverfont_05@1.0/Handletter.woff') format('woff');
+}
+
+/* 11. 학교안심 붓펜 (Tier 3 · 등급 C · 342.0 KB) */
+@font-face {
+  font-family: 'hakgyo-butpen';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/HakgyoansimButpenB.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2307-2@1.0/HakgyoansimButpenB.woff2') format('woff2');
+}
+
+/* 12. 꾸불림체 (Tier 3 · 등급 C · 1180.5 KB) */
+@font-face {
+  font-family: 'bm-kkubulim';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/BMkkubulimTTF-Regular.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/2410-1@1.0/BMkkubulimTTF-Regular.woff2') format('woff2');
+}
+
+/* 13. 갈무리14 (Tier 3 · 등급 C · 551.3 KB) */
+@font-face {
+  font-family: 'galmuri14';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/Galmuri14.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/2506-1@1.0/Galmuri14.woff2') format('woff2');
+}
+
+/* 14. HS겨울눈꽃체2.0 (Tier 3 · 등급 C · 1928.9 KB) */
+@font-face {
+  font-family: 'hs-winter-snow';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/HSGyeoulNoonkott20.woff') format('woff'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2201-2@1.0/HSGyeoulNoonkott20.woff') format('woff');
+}
+
+/* 15. 학교안심 그림일기 (Tier 3 · 등급 B · 336.0 KB) */
+@font-face {
+  font-family: 'hakgyo-geurimilgi';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../files/HakgyoansimGeurimilgiTTF-R.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimGeurimilgiTTF-R.woff2') format('woff2');
+}
+
+/* 자막웹_할일정리.html 호환용 별칭 패밀리 (GmarketB, MaruB, PenB) */
+@font-face {
+  font-family: 'GmarketB';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/GmarketSansBold.woff') format('woff'),
+       url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansBold.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'MaruB';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/MaruBuri-Bold.woff2') format('woff2'),
+       url('https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'PenB';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../files/NanumBarunpenB.woff') format('woff'),
+       url('https://hangeul.pstatic.net/hangeul_static/webfont/NanumBarunpen/NanumBarunpenB.woff') format('woff');
+}
+
+/* 한국어 영상 자막 공통 타이포그래피 규칙 */
+:root {
+  --subtitle-fg: #F2F2F2;
+  --subtitle-bg: rgba(18, 18, 18, 0.7);
+  --subtitle-stroke: #000000;
+  --subtitle-line-height: 1.45;
+}
+
+.mimake-subtitle-cue {
+  font-family: 'pretendard', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  color: var(--subtitle-fg);
+  background-color: var(--subtitle-bg);
+  line-height: var(--subtitle-line-height);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  padding: 0.14em 0.52em 0.18em;
+  border-radius: 4px;
+}
+
+.mimake-subtitle-stroke {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.08em var(--subtitle-stroke);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.mimake-subtitle-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.mimake-subtitle-char {
+  display: inline-block;
+  transform-origin: 50% var(--foot, 85%);
+  white-space: pre;
+}
+
+[data-font='pretendard'] { font-family: 'pretendard', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+[data-font='maruburi'] { font-family: 'maruburi', 'MaruBuri', 'Batang', 'AppleMyungjo', serif; }
+[data-font='nanum-square-round'] { font-family: 'nanum-square-round', 'NanumSquareRound', 'Malgun Gothic', sans-serif; }
+[data-font='d2coding'] { font-family: 'd2coding', 'D2Coding', 'Consolas', monospace; }
+[data-font='gmarket-sans'] { font-family: 'gmarket-sans', 'Pretendard', 'Malgun Gothic', sans-serif; }
+[data-font='paperlogy-extrabold'] { font-family: 'paperlogy-extrabold', 'Pretendard', 'Malgun Gothic', sans-serif; }
+[data-font='nanum-barunpen'] { font-family: 'nanum-barunpen', 'Malgun Gothic', sans-serif; }
+[data-font='hakgyo-mulgyeol'] { font-family: 'hakgyo-mulgyeol', 'Pretendard', sans-serif; }
+[data-font='hakgyo-dunggeunmiso'] { font-family: 'hakgyo-dunggeunmiso', 'NanumSquareRound', sans-serif; }
+[data-font='naver-handletter'] { font-family: 'naver-handletter', 'Malgun Gothic', sans-serif; }
+[data-font='hakgyo-butpen'] { font-family: 'hakgyo-butpen', 'MaruBuri', serif; }
+[data-font='bm-kkubulim'] { font-family: 'bm-kkubulim', 'NanumSquareRound', sans-serif; }
+[data-font='galmuri14'] { font-family: 'galmuri14', 'D2Coding', monospace; }
+[data-font='hs-winter-snow'] { font-family: 'hs-winter-snow', 'Pretendard', sans-serif; }
+[data-font='hakgyo-geurimilgi'] { font-family: 'hakgyo-geurimilgi', 'Malgun Gothic', sans-serif; }
