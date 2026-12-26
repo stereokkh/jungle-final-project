@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router'
 import { useSupport } from '../a11y/support'
-import { CHANNELS } from '../data/sample'
+import { channelsOf } from '../data/channels'
+import { channelPath } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import Avatar from '../shared/Avatar'
 import Icon, { type IconName } from '../shared/Icon'
@@ -51,8 +52,8 @@ export default function MainNav({ mobile = false }: { mobile?: boolean }) {
         <section className="nav-channels" aria-label="구독한 채널">
           <h2>구독한 채널</h2>
           <ul role="list">
-            {CHANNELS.filter((channel) => subscribed.includes(channel.name)).map(({ name, live }) => (
-              <li key={name}><Link to={`/channel/${name}`}><Avatar name={name} />{name}{live && <small>LIVE</small>}</Link></li>
+            {channelsOf(subscribed).map(({ name, live }) => (
+              <li key={name}><Link to={channelPath(name)}><Avatar name={name} />{name}{live && <small>LIVE</small>}</Link></li>
             ))}
           </ul>
         </section>

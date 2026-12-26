@@ -8,7 +8,7 @@ export default function LivesPage() {
     <>
       <h1 ref={titleRef} tabIndex={-1}>라이브</h1>
       <h2 className="sr-only">방송 목록</h2>
-      <VideoGrid videos={LIVES} />
+      {LIVES.length > 0 ? <VideoGrid videos={LIVES} /> : <p>지금 방송 중인 라이브가 없습니다.</p>}
     </>
   )
 }

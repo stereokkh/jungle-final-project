@@ -4,6 +4,7 @@ import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { LIVES } from '../data/sample'
+import { endSession } from '../data/session'
 import { pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import Icon from '../shared/Icon'
@@ -65,15 +66,19 @@ export function NoticesDialog({ onClose }: Props) {
     <Modal title="알림" onClose={onClose}>
       {(close) => (
         <>
-          <div className="box">
-            <b>{LIVES[0].channel.name}</b>
-            <p>라이브 “{LIVES[0].title}”가 시작됐습니다.</p>
-            <Link to={pathOf(LIVES[0])} className="button primary" onClick={close}>라이브로 이동</Link>
-          </div>
-          <div className="box">
-            <b>소리공방</b>
-            <p>새 영상 “처음 배우는 기타 코드 5개”</p>
-          </div>
+          {LIVES.length === 0 ? <p>새 알림이 없습니다.</p> : (
+            <>
+              <div className="box">
+                <b>{LIVES[0].channel.name}</b>
+                <p>라이브 “{LIVES[0].title}”가 시작됐습니다.</p>
+                <Link to={pathOf(LIVES[0])} className="button primary" onClick={close}>라이브로 이동</Link>
+              </div>
+              <div className="box">
+                <b>소리공방</b>
+                <p>새 영상 “처음 배우는 기타 코드 5개”</p>
+              </div>
+            </>
+          )}
           <button type="button" className="button" onClick={close}>닫기</button>
         </>
       )}
@@ -99,7 +104,6 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
 }
 
 export function AccountDialog({ onClose }: Props) {
-  const { signOut } = useViewer()
   const { soon, toast } = useApp()
   const navigate = useNavigate()
   return (
@@ -110,7 +114,7 @@ export function AccountDialog({ onClose }: Props) {
             <button type="button" onClick={() => { close(); soon('내 채널') }}><Icon name="person" />내 채널</button>
             <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
             <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
-            <button type="button" onClick={() => { close(); signOut(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
+            <button type="button" onClick={() => { close(); endSession(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>
