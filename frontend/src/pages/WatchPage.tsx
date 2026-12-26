@@ -1,111 +1,218 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { announce } from '../a11y/announce'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
-import { useIsMobile } from '../app/useIsMobile'
-import { useMember } from '../app/useMember'
-import { spokenTime, viewsOf } from '../data/format'
+import HeldNotices from '../app/HeldNotices'
+import { headingOf, spokenTime } from '../data/format'
+import { useMadeTracks } from '../data/making'
 import { nextOf } from '../data/recommend'
-import { COMMENTS, findVideo, LIVES, SCRIPT } from '../data/sample'
-import { hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
+import { USE_SAMPLE } from '../data/api'
+import { LATE_NOTICE, SCRIPT } from '../data/sample'
+import { arrive } from '../data/notices'
+import { chaptersOf } from '../data/chapters'
+import { channelPath, hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
+import { useVideo, useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
-import { CaptionToggles } from '../features/player/PlayerFrame'
+import { aroundInQueue, mini, nowPlaying, queue, watching } from '../features/player/mini'
+import QueuePanel from '../features/player/QueuePanel'
+import { startOf, useKeepPosition } from '../features/player/useKeepPosition'
+import ChapterList from '../features/player/ChapterList'
 import Transcript from '../features/player/Transcript'
-import { useCaptionsOn } from '../features/player/useCaptionsOn'
-import { usePlayback } from '../features/player/usePlayback'
-import WatchPlayer from '../features/player/WatchPlayer'
-import { Thumbnail, VideoGrid } from '../features/videos/cards'
+import { usePlayer } from '../features/player/usePlayer'
+import { usePlayerState } from '../features/player/usePlayerState'
+import WatchPlayer, { MakeButton } from '../features/player/WatchPlayer'
+import { useTheater } from '../features/player/theater'
+import Actions from '../features/videos/Actions'
+import { CompactCard, NumberedList } from '../features/videos/cards'
+import Comments from '../features/comments/Comments'
+import VisualComments from '../features/comments/VisualComments'
+import Description from '../features/videos/Description'
+import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
+import ListStatus from '../features/videos/ListStatus'
+import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import ListenButton from '../features/voice/ListenButton'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
+import { WatchSkeleton } from '../shared/Skeleton'
 import NotFoundPage from './NotFoundPage'
 
 export default function WatchPage() {
-  const video = findVideo(useParams().videoId)
-  if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />
-  return <Watch key={video.video_id} video={video} /> // 다른 영상으로 가면 재생 상태를 새로 시작한다
+  const { videoId = '' } = useParams()
+  return <FindVideo key={videoId} id={videoId} /> // 다른 영상으로 가면 재생 상태를 새로 시작한다
 }
 
-const ABOUT = '재료 손질부터 마무리까지 한 번에 따라 하는 영상입니다. 각 단계는 챕터로 나눠 두었습니다.'
+function FindVideo({ id }: { id: string }) {
+  const { video, status, retry } = useVideo(id)
+  // 주소를 직접 열었을 때는 저절로 재생하지 않는다. 영상 정보를 기다리는 동안 키를 눌러도 마찬가지다.
+  const [autoplay] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
+  if (status === 'loading') return <Loading />
+  if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" onRetry={retry} />
+  if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />
+  return <Watch video={video} autoplay={autoplay} />
+}
+
+function Loading() {
+  const titleRef = usePage('영상을 불러오고 있습니다')
+  const { support } = useSupport()
+  return (
+    <>
+      <div className={support.visual ? 'page' : undefined}><h1 ref={titleRef} tabIndex={-1} role="status" className={support.visual ? undefined : 'sr-only'}>영상을 불러오고 있습니다</h1></div>
+      {!support.visual && <WatchSkeleton />}
+    </>
+  )
+}
+
+function Message({ title, onRetry }: { title: string; onRetry: () => void }) {
+  const titleRef = usePage(title)
+  return (
+    <div className="page">
+      <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
+      <p>인터넷 연결을 확인하고 다시 시도해 주세요.</p>
+      <button type="button" className="button primary" onClick={onRetry}>다시 시도</button>
+    </div>
+  )
+}
+
 // 마이크로 장면을 묻는 기능의 예시. 할지 말지는 아직 정하지 않았다(확정 필요)
 const QUESTION = '지금 무슨 색 옷이야?'
 const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 
-function Watch({ video }: { video: Video }) {
+function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
+  const video = useMadeTracks(found)
   const titleRef = usePage(video.title)
-  const mobile = useIsMobile()
-  const { support, toggleVisualOption } = useSupport()
-  const { dialog, soon } = useApp()
-  const { notice, setNotice, watch } = useViewer()
+  const { support, change, setCaptions } = useSupport()
+  const { dialog, toast } = useApp()
+  const { positions, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
-  const playback = usePlayback(video.duration_ms, answering || dialog === 'mic')
-  const { time, playing } = playback
-  const [captionsOn, setCaptions] = useCaptionsOn(hasCaptions(video))
-  const [localDescription, setLocalDescription] = useState(false)
-  const [scriptOpen, setScriptOpen] = useState(true)
-  const [theater, setTheater] = useState(false)
+  const { player: remote, element, taken } = usePlayer(found, autoplay, answering || dialog === 'mic')
+  const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
+  const playing = !usePlayerState(remote, (state) => state.paused)
+  const muted = usePlayerState(remote, (state) => state.muted)
+  const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCaptions(video)
+  const descriptionOn = usePlayerState(remote, (state) => state.descriptionOn) && hasDescription(video)
+  const [panel, setPanel] = useState<'script' | 'chapters' | null>(null) // 오른쪽에 펼친 것
+  const chapters = useMemo(() => chaptersOf(video), [video])
+  const [theater, toggleTheater] = useTheater()
   const resumeRef = useRef<HTMLButtonElement>(null)
 
-  // 시각 지원을 켜면 처음부터 나오고, 끄고 있어도 이 영상에서만 AD 버튼으로 켤 수 있다
-  const descriptionOn = hasDescription(video) && (support.visual ? support.description : localDescription)
+  // 주소에 적힌 시각(?t=초)이나 마지막으로 보던 곳부터 시작한다
+  const [params] = useSearchParams()
+  const [start] = useState(() => (Number(params.get('t')) * 1000) || startOf(found, positions[found.video_id]))
+  useEffect(() => {
+    if (start === 0 || taken) return
+    remote.seekTo(start)
+    // 화면을 보지 않으면 중간부터 나오는 것을 알기 어려우므로 알려 준다
+    if (support.visual) toast(`${spokenTime(Math.floor(start / 1000))}부터 이어서 재생합니다.`, { label: '처음부터 재생', run: () => { remote.seekTo(0); void remote.play() } })
+  }, [remote, start, taken])
+  useKeepPosition(found, remote)
+  useEffect(() => {
+    watching.set(found)
+    return () => watching.set(null)
+  }, [found])
+
+  // 자막과 해설을 켠 상태는 다음 영상에도 이어진다
+  useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
+  useEffect(() => remote.setDescription(support.description), [remote, support.description])
 
   // 보기 시작하면 시청 기록에 남는다. 홈의 추천이 이 기록으로 바뀐다.
   useEffect(() => {
-    if (playing) watch(video)
-  }, [playing, video, watch])
+    if (playing) watch(found)
+  }, [playing, found, watch])
+
+  // 보는 동안 온 알림은 모아 둔다. 알림 서버가 아직 없어서 예시 알림 하나가 온 것처럼 넣는다.
+  useEffect(() => {
+    nowPlaying.set(playing)
+    const timer = playing && support.visual && LATE_NOTICE ? setTimeout(() => arrive(LATE_NOTICE!), 15_000) : undefined
+    return () => { clearTimeout(timer); nowPlaying.set(false) }
+  }, [playing, support.visual])
 
   // 해설이 시작되는 시각이 되면 읽는다
-  const speaking = descriptionOn && playing && !answering && dialog === null && !playback.muted
+  const speaking = descriptionOn && playing && !answering && dialog === null && !muted
   useEffect(() => {
     const line = SCRIPT.find((item) => item.cueType === 'description' && item.startMs === time * 1000)
     if (speaking && line) speak(line.text)
   }, [speaking, time])
 
+  function toggleCaptions() {
+    remote.setCaptions(!captionsOn)
+    setCaptions(captionsOn ? null : support.captionKind)
+    announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
+  }
   function toggleDescription() {
-    if (support.visual) toggleVisualOption('description', true)
-    else setLocalDescription(!localDescription)
+    remote.setDescription(!descriptionOn)
+    change({ description: !descriptionOn })
     if (descriptionOn) stopSpeaking()
-    announce(descriptionOn ? '음성 해설을 껐습니다.' : '음성 해설을 켰습니다.')
+    announce(descriptionOn ? '해설을 껐습니다.' : '해설을 켰습니다.')
   }
   function skip(seconds: number) {
-    playback.seek(playback.getCurrentMs() + seconds * 1000)
+    remote.seekBy(seconds * 1000)
     announce(`10초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.max(0, time + seconds))}.`)
   }
   function resume() {
     stopSpeaking()
     setAnswering(false)
-    playback.setPlaying(true)
+    void remote.play()
   }
   function ask() {
     setAnswering(true)
     requestAnimationFrame(() => resumeRef.current?.focus())
     speak(ANSWER, resume)
   }
-  useVoiceCommands([{ phrase: QUESTION, run: ask }, { phrase: '10초 뒤로', run: () => skip(-10) }])
+  const { videos } = useVideos()
+  const navigate = useNavigate()
+  const { next: nextVideos, previous } = nextOf(videos, video)
+  const plays = usePlayCommands(nextVideos)
+  useVoiceCommands([...(USE_SAMPLE ? [{ phrase: QUESTION, run: ask }] : []), { phrase: '10초 뒤로', run: () => skip(-10) },
+    { phrase: '10초 앞으로', quiet: true, run: () => skip(10) },
+    { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
+    ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []), ...plays] : []),
+  ])
 
+  const list = queue.use()
+  const inList = list && !support.visual ? aroundInQueue(list, video) : null
+  const nextVideo = inList?.next ?? nextVideos[0]
+  const { key } = useLocation()
+  function minimize() {
+    mini.set({ video: found, player: remote, element })
+    if (key === 'default') navigate('/')
+    else navigate(-1)
+  }
+  const go = (to: Video | undefined) => to && (() => { navigate(pathOf(to)) })
   const player = (
     <WatchPlayer
       video={video}
-      playback={playback}
+      player={remote}
+      element={element}
+      nextVideo={nextVideo}
+      inList={inList?.next !== undefined}
+      onMove={{ previous: go(inList?.previous ?? previous), next: go(nextVideo) }}
+      onMinimize={minimize}
+      chapters={chapters}
+      onOpenChapters={() => openPanel('chapters')}
       answering={answering}
       captionsOn={captionsOn}
-      onToggleCaptions={() => setCaptions(!captionsOn)}
+      onToggleCaptions={toggleCaptions}
       descriptionOn={descriptionOn}
       onToggleDescription={toggleDescription}
-      scriptOpen={scriptOpen}
-      onToggleScript={() => setScriptOpen(!scriptOpen)}
       theater={theater}
-      onToggleTheater={() => setTheater(!theater)}
+      onToggleTheater={toggleTheater}
     />
   )
   const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
-  const script = support.hearing && hasCaptions(video) && scriptOpen && (
-    <Transcript time={time} onSeek={(ms) => { playback.seek(ms); playback.setPlaying(true) }} onClose={() => setScriptOpen(false)} />
-  )
-  const nextVideos = nextOf(video)
+  const seekAndPlay = useCallback((ms: number) => { remote.seekTo(ms); void remote.play() }, [remote])
+  const panelRef = useRef<HTMLElement>(null)
+  function openPanel(name: 'script' | 'chapters') {
+    setPanel(name)
+    requestAnimationFrame(() => panelRef.current?.focus())
+  }
+  function closePanel() {
+    setPanel(null)
+    titleRef.current?.focus()
+  }
   const answer = answering && (
     <section className="answer" aria-label="장면 질문">
       <b>내 질문</b><p>“{QUESTION}”</p>
@@ -113,188 +220,109 @@ function Watch({ video }: { video: Video }) {
       <button ref={resumeRef} type="button" className="button primary" onClick={resume}>영상 이어서 재생</button>
     </section>
   )
-  const missing = (support.hearing && !hasCaptions(video)) || (support.visual && !hasDescription(video))
-  const missingNote = missing && (
-    // 올린 직후라 아직 준비되지 않은 영상
-    <p className="box">
-      {support.visual && !hasDescription(video) && '음성 해설을 만들고 있습니다. '}
-      {support.hearing && !hasCaptions(video) && '자막을 만들고 있습니다.'}
-    </p>
+  const owner = (
+    <div className="owner">
+      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b>{USE_SAMPLE && <small>구독자 2.43만명</small>}</span></Link>
+      <SubscribeButton channel={video.channel.name} />
+      <div className="actions"><Actions video={video} seconds={time} /></div>
+    </div>
   )
+  const description = (
+    <Description
+      video={video}
+      foldable
+      heading={headingOf(video)}
+      onSeek={seekAndPlay}
+      footer={(hasCaptions(video) || chapters.length > 0) && (
+        <div className="row description-more">
+          {chapters.length > 0 && <button type="button" className="button outline" onClick={() => openPanel('chapters')}><Icon name="playlist" />챕터 모두 보기</button>}
+          {hasCaptions(video) && <button type="button" className="button outline" onClick={() => openPanel('script')}><Icon name="text" />대본 보기</button>}
+        </div>
+      )}
+    />
+  )
+  const panels = (
+    <>
+      {panel === 'script' && <Transcript ref={panelRef} time={time} onSeek={seekAndPlay} onClose={closePanel} />}
+      {panel === 'chapters' && <ChapterList ref={panelRef} video={video} chapters={chapters} time={time} onSeek={seekAndPlay} onClose={closePanel} />}
+    </>
+  )
+  // 다시 듣는 동안에는 영상을 멈춰서 소리가 겹치지 않게 한다
+  function replay() {
+    const again = playing
+    remote.pause()
+    speak(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.', () => { if (again) void remote.play() })
+  }
 
   if (support.visual) {
+    // 한 줄로 이어진다: 제목, 재생과 해설, 듣기 버튼, 채널과 설명, 댓글, 다음 영상.
+    // 읽는 순서는 제목이 먼저이고, 눈으로는 일반인 화면처럼 제목이 영상 아래에 보인다(visual.css).
     return (
-      <>
+      <div className={`page visual-watch${theater ? ' theater' : ''}`}>
+        {title}
         {player}
-        <div className="page">
-          {answer}
-          {!playing && !answering && notice !== 'read' && (
-            // 시청 중에는 알림을 모아 두고, 멈추면 보여 준다
-            <div className="held-notice">
-              <Icon name="bell" />
-              <span><b>모아 둔 알림 1개</b> 집밥연구소 라이브가 시작됐습니다.</span>
-              <Link to={pathOf(LIVES[0])} className="button primary" onClick={() => setNotice('read')}>라이브로 이동</Link>
-            </div>
-          )}
-          {title}
-          <p className="sub">{video.channel.name}</p>
-          {missingNote}
-          <div className="big-buttons five">
-            <button type="button" className="big" onClick={() => skip(-10)}><Icon name="back" />10초 뒤로</button>
-            <button type="button" className="big primary" onClick={() => { setAnswering(false); playback.setPlaying(!playing) }}>
-              <Icon name={playing ? 'pause' : 'play'} />{playing ? '멈춤' : '재생'}
-            </button>
-            <button type="button" className="big" onClick={() => skip(10)}><Icon name="forward" />10초 앞으로</button>
-            <button type="button" className="big" disabled={!hasDescription(video)} onClick={toggleDescription}>
-              <Icon name="sound" />{descriptionOn ? '해설 켜짐' : '해설 꺼짐'}
-            </button>
-            <button
-              type="button"
-              className="big"
-              disabled={!hasDescription(video)}
-              onClick={() => speak(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.')}
-            >
-              <Icon name="back" />해설 다시 듣기
-            </button>
-          </div>
-          {script}
-          <details className="more">
-            <summary>더 보기 <span>설명 · 댓글 · 채널 · 좋아요</span></summary>
-            <details name="more"><summary>설명</summary><p>{ABOUT}</p><p className="sub">{viewsOf(video)}</p></details>
-            <details name="more"><summary>댓글</summary><Comments /></details>
-            <details name="more">
-              <summary>채널 <span>{video.channel.name}</span></summary>
-              <div className="row"><Link to={`/channel/${video.channel.name}`} className="button">채널 열기</Link><SubscribeButton channel={video.channel.name} /></div>
-            </details>
-            <details name="more"><summary>좋아요 · 공유 · 저장</summary><div className="row"><Actions video={video} /></div></details>
-            <details name="more">
-              <summary>해설과 자막</summary>
-              <p>해설과 자막은 AI가 만듭니다. 틀린 곳이 있으면 알려 주세요.</p>
-              <button type="button" className="button" onClick={() => soon('틀린 해설·자막 알리기')}>틀린 해설·자막 알리기</button>
-            </details>
-          </details>
-          <h2>다음 영상</h2>
-          <VideoGrid videos={nextVideos.slice(0, 4)} />
+        <HeldNotices />
+        {answer}
+        <div className="big-buttons two">
+          {hasDescription(video)
+            ? <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
+            : <MakeButton video={video} name="description" big />}
+          <ListenButton label={`다음 영상 ${Math.min(FIVE, nextVideos.length)}개 듣기`} text={() => { remote.pause(); return listOf('다음 영상', nextVideos.slice(0, FIVE)) }} />
         </div>
-      </>
+        {owner}
+        {description}
+        {panels}
+        <VisualComments videoId={video.video_id} />
+        <section className="visual-next" aria-label="다음 영상">
+          <h2>다음 영상</h2>
+          <ListStatus />
+          <ShowMore videos={nextVideos} step={12}>{(some) => <NumberedList videos={some} more />}</ShowMore>
+        </section>
+      </div>
     )
   }
 
-  const info = (
-    <>
-      {title}
-      <div className="owner">
-        <Avatar name={video.channel.name} />
-        <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b><small>구독자 2.4만명</small></Link>
-        <SubscribeButton channel={video.channel.name} />
-        <div className="actions"><Actions video={video} /></div>
+  return (
+    <div className={theater ? 'watch theater' : 'watch'}>
+      <div className="watch-player">{player}</div>
+      <div className="watch-info">
+        {answer}
+        {title}
+        {owner}
+        {description}
+        <Comments videoId={video.video_id} last={video.duration_ms / 1000} onSeek={seekAndPlay} />
       </div>
-      <div className="box"><b>{viewsOf(video)}</b><p>{ABOUT}</p></div>
-      {missingNote}
-      <h2>댓글</h2>
-      <Comments />
-    </>
-  )
-  const next = (
-    <>
-      <h2>다음 영상</h2>
-      <ul role="list" className="next-list">
-        {nextVideos.map((item) => (
-          <li key={item.video_id}>
-            <Link to={pathOf(item)}><Thumbnail video={item} /><span><b>{item.title}</b><small>{item.channel.name}</small><small>{viewsOf(item)}</small></span></Link>
-          </li>
-        ))}
-      </ul>
-    </>
-  )
-  const banner = notice === 'new' && (
-    <div className="banner">
-      <p>구독한 집밥연구소 라이브가 시작됐습니다.</p>
-      <Link to={pathOf(LIVES[0])} className="button primary" onClick={() => setNotice('read')}>보러 가기</Link>
-      <button type="button" className="button" onClick={() => { setNotice('dismissed'); titleRef.current?.focus() }}>알림 닫기</button>
+      <div className="watch-next">
+        {panels}
+        {list && <QueuePanel list={list} current={video} />}
+        <NextVideos current={video} videos={nextVideos} />
+      </div>
     </div>
   )
+}
 
-  // 청각 지원은 영상 옆에 대본을 둔다. 극장 모드에서는 영상이 다시 화면 폭을 다 쓴다.
-  const beside = support.hearing && !mobile && !theater
+// 다음 영상. 위에서 같은 채널이나 같은 주제만 골라 볼 수 있다.
+function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
+  const [filter, setFilter] = useState('전체')
+  const tests: [name: string, test: (video: Video) => boolean][] = [
+    ['전체', () => true],
+    [`${current.channel.name} 제공`, (video) => video.channel.name === current.channel.name],
+    ['관련 영상', (video) => video.category === current.category],
+  ]
+  const filters = tests.filter(([, test]) => videos.some(test))
+  const shown = videos.filter(tests.find(([name]) => name === filter)![1])
   return (
-    <>
-      {banner}
-      {!beside && <div className={theater ? 'theater' : undefined}>{player}</div>}
-      <div className="page">
-        {mobile && support.hearing && hasCaptions(video) && (
-          <div className="row caption-toggles">
-            {captionsOn && <CaptionToggles className="toggle" />}
-            {!scriptOpen && <button type="button" className="toggle" onClick={() => setScriptOpen(true)}>대본 열기</button>}
-          </div>
-        )}
-        {mobile && script}
-        <div className="columns">
-          <div>{beside && player}{answer}{info}</div>
-          <div>{!mobile && script}{next}</div>
+    <section aria-label="다음 영상">
+      <h2 className="sr-only">다음 영상</h2>
+      <ListStatus shape="compact" />
+      {filters.length > 1 && (
+        <div className="chips" role="group" aria-label="다음 영상 골라 보기">
+          {filters.map(([name]) => <button key={name} type="button" className="chip" aria-pressed={name === filter} onClick={() => setFilter(name)}>{name}</button>)}
         </div>
-      </div>
-    </>
-  )
-}
-
-function Actions({ video }: { video: Video }) {
-  const { saved, toggle } = useViewer()
-  const { openVideoMenu, soon, toast } = useApp()
-  const member = useMember()
-  const [liked, setLiked] = useState(false)
-  const isSaved = saved.includes(video.video_id)
-  return (
-    <>
-      <button type="button" className="button" aria-pressed={liked} onClick={() => member('좋아요를 누르려면', () => setLiked(!liked))}>좋아요</button>
-      <button type="button" className="button" onClick={() => soon('공유')}>공유</button>
-      <button
-        type="button"
-        className="button"
-        aria-pressed={isSaved}
-        onClick={() => member('영상을 담아 두려면', () => {
-          toggle('saved', video.video_id)
-          toast(isSaved ? '나중에 볼 영상에서 뺐습니다.' : '나중에 볼 영상에 담았습니다.')
-        })}
-      >
-        저장
-      </button>
-      <button type="button" className="icon-button filled" aria-label="이 영상 더보기" onClick={() => openVideoMenu(video)}><Icon name="more" /></button>
-    </>
-  )
-}
-
-function Comments() {
-  const { signedIn } = useViewer()
-  const member = useMember()
-  const [comments, setComments] = useState(COMMENTS)
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = String(new FormData(event.currentTarget).get('comment')).trim()
-    if (!text) return
-    event.currentTarget.reset()
-    setComments([...comments, { name: '나', when: '방금', text }])
-    announce('댓글을 올렸습니다.')
-  }
-  return (
-    <>
-      {signedIn ? (
-        <form className="write" onSubmit={submit}>
-          <input name="comment" aria-label="댓글 쓰기" placeholder="댓글 쓰기" autoComplete="off" />
-          <button type="submit" className="button primary">올리기</button>
-        </form>
-      ) : (
-        // 다 쓴 뒤에 막히지 않게, 쓰기 전에 로그인을 안내한다
-        <button type="button" className="button" onClick={() => member('댓글을 쓰려면', () => {})}>로그인하고 댓글 쓰기</button>
       )}
-      <ul role="list">
-        {comments.map((comment, index) => (
-          <li key={index} className="comment">
-            <Avatar name={comment.name} />
-            <div><b>{comment.name}</b> <small>{comment.when}</small><p>{comment.text}</p></div>
-          </li>
-        ))}
-      </ul>
-    </>
+      <ShowMore key={filter} videos={shown} step={20}>
+        {(some) => <ul role="list" className="next-list">{some.map((video) => <li key={video.video_id}><CompactCard video={video} /></li>)}</ul>}
+      </ShowMore>
+    </section>
   )
 }

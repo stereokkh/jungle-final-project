@@ -1,118 +1,240 @@
-import { Link, useNavigate } from 'react-router'
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react'
+import { announce } from '../../a11y/announce'
 import { useSupport } from '../../a11y/support'
-import { useIsMobile } from '../../app/useIsMobile'
-import { clock, spokenTime } from '../../data/format'
-import { RECOMMENDED, SOUND_MARKS } from '../../data/sample'
+import { chapterAt, type Chapter } from '../../data/chapters'
+import { useApp } from '../../app/AppContext'
+import { clock, hueOf, spokenTime } from '../../data/format'
+import { CAN_MAKE, makeTrack, type TrackName } from '../../data/making'
+import { arrive } from '../../data/notices'
+import { SOUND_MARKS } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
+import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
-import PlayerFrame, { CaptionToggles, PlayerButton } from './PlayerFrame'
+import PlayerFrame, { PlayerButton } from './PlayerFrame'
+import { stopsAtEnd, useSleep } from './sleep'
 import { useCues } from './useCues'
-import type { Playback } from './usePlayback'
+import { watching } from './mini'
+import type { Player } from './types'
+import { usePlayerState } from './usePlayerState'
+import VideoScreen from './VideoScreen'
+
+const COUNTDOWN = 8 // 다음 영상을 재생하기 전에 기다리는 시간(초)
+const NAMES: Record<TrackName, string> = { captions: '자막', description: '해설' }
 
 type Props = {
   video: Video
-  playback: Playback
+  player: Player
+  element: HTMLVideoElement | null // 예시 영상은 null이다
+  nextVideo: Video | undefined
+  inList: boolean // 재생목록의 다음 영상이면 자동재생을 꺼도 이어진다
+  onMinimize: () => void
+  chapters: Chapter[]
+  onOpenChapters: () => void
+  onMove: { previous: (() => void) | undefined; next: (() => void) | undefined }
   answering: boolean
   captionsOn: boolean
   onToggleCaptions: () => void
   descriptionOn: boolean
   onToggleDescription: () => void
-  scriptOpen: boolean
-  onToggleScript: () => void
   theater: boolean
   onToggleTheater: () => void
 }
 
 export default function WatchPlayer(props: Props) {
-  const { video, playback, answering, captionsOn, descriptionOn } = props
-  const { time, playing } = playback
-  const { support } = useSupport()
-  const mobile = useIsMobile()
-  const navigate = useNavigate()
+  const { video, player, element, answering, captionsOn, descriptionOn } = props
+  const { waiting, failed, currentMs, durationMs } = usePlayerState(player)
+  const time = Math.floor(currentMs / 1000)
+  const { support, toggle } = useSupport()
 
-  // 자막 전체가 켜져 있고 그 종류도 켜져 있을 때만 보여 준다. 배경음악은 효과음 자막에 넣는다.
-  const cues = useCues(playback)
-  const speech = captionsOn && support.speechCaptions ? cues.filter((cue) => cue.cueType === 'dialogue') : []
-  const sounds = captionsOn && support.soundCaptions ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
+  // 대사만 켜면 대사만, 대사와 소리를 켜면 말하는 사람과 효과음, 음악까지 보여 준다
+  const cues = useCues(player)
+  const withSounds = support.captionKind === 'all'
+  const speech = captionsOn ? cues.filter((cue) => cue.cueType === 'dialogue') : []
+  const sounds = captionsOn && withSounds ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
   const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
-  const important = support.hearing ? sounds.find((cue) => cue.important) : undefined
 
-  const duration = Math.round(video.duration_ms / 1000)
-  function move(step: number) {
-    const index = RECOMMENDED.findIndex((item) => item.video_id === video.video_id)
-    const next = RECOMMENDED[(Math.max(index, 0) + step + RECOMMENDED.length) % RECOMMENDED.length]
-    navigate(`/watch/${next.video_id}`)
+  const duration = Math.round((durationMs || video.duration_ms) / 1000)
+  const { chapters } = props
+  const chapter = chapterAt(chapters, time)
+  function toChapter(step: 1 | -1) {
+    const to = chapters[chapters.indexOf(chapter!) + step]
+    if (!to) return
+    player.seekTo(to.at * 1000)
+    announce(`챕터 ${to.title}`)
+  }
+
+  // 영상이 끝나면 다음 영상으로 넘어간다. 그 전에 취소할 수 있고, 시각 지원에서는 저절로 넘어가지 않는다.
+  const [left, setLeft] = useState<number | null>(null)
+  const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined
+  useEffect(() => player.on('ended', () => {
+    if (!follow || stopsAtEnd()) return
+    if (props.inList) return props.onMove.next?.()
+    setLeft(COUNTDOWN)
+    announce(`${COUNTDOWN}초 뒤에 다음 영상이 재생됩니다. ${props.nextVideo!.title}`)
+  }), [player, follow, props.nextVideo, props.inList])
+  const { toast } = useApp()
+  useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
+  useEffect(() => player.on('play', () => setLeft(null)), [player])
+  useEffect(() => {
+    if (left === null) return
+    if (left === 0) return props.onMove.next?.()
+    const timer = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [left])
+
+  function statusOf() {
+    if (failed) {
+      return (
+        <div role="alert" className="player-failed">
+          <p>영상을 재생할 수 없습니다.</p>
+          <button type="button" className="button" onClick={() => void player.play()}>다시 시도</button>
+        </div>
+      )
+    }
+    if (left !== null) return null
+    if (answering) return <span><Icon name="pause" /> 답하는 동안 멈춤</span>
+    if (waiting) return <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>
+    return null
   }
 
   return (
     <PlayerFrame
       label="영상 플레이어"
-      status={answering ? <><Icon name="pause" /> 답하는 동안 멈춤</> : playing ? '영상 화면' : <><Icon name="pause" /> 멈춤</>}
+      player={player}
+      screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
+      status={statusOf()}
       overlay={
-        // 해설과 중요한 소리는 서로 가리지 않게 위아래로 놓는다
-        <div className="player-cards">
-          {scene && <div className="player-card"><b>음성 해설 중</b>{scene.text}</div>}
-          {important && <div className="player-card"><b>중요한 소리</b>{important.text}</div>}
-        </div>
+        <>
+          {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
+          {left !== null && (
+            <div className="up-next" role="group" aria-label="다음 영상">
+              <p>다음 영상 <b>{left}</b>초 후</p>
+              <p className="up-next-title">{props.nextVideo!.title}</p>
+              <p>{props.nextVideo!.channel.name}</p>
+              <div className="row">
+                <button type="button" className="player-text" onClick={() => setLeft(null)}>취소</button>
+                <button type="button" className="player-text strong" onClick={() => props.onMove.next?.()}>지금 재생</button>
+              </div>
+            </div>
+          )}
+        </>
       }
       captions={
         <>
-          {sounds.map((cue) => <span key={cue.startMs} className="sound">[{cue.text}]</span>)}
-          {speech.map((cue) => <span key={cue.startMs} className="speech"><b>[{cue.speaker}]</b> {cue.text}</span>)}
+          {sounds.map((cue) => <span key={cue.startMs} className={cue.important ? 'sound important' : 'sound'}>[{cue.text}]</span>)}
+          {speech.map((cue) => <span key={cue.startMs} className="speech">{withSounds && <b>{cue.speaker}: </b>}{cue.text}</span>)}
         </>
       }
-      timeline={
-        <div className="timeline">
-          <input
-            type="range"
-            min={0}
-            max={duration}
-            value={time}
-            onChange={(event) => playback.seek(Number(event.target.value) * 1000)}
-            style={{ '--played': `${(time / duration) * 100}%` } as CSSProperties}
-            aria-label="재생 위치"
-            aria-valuetext={spokenTime(time)}
-          />
-          {/* 마우스로 고르는 소리 표시. 키보드와 스크린 리더는 같은 내용을 대본에서 고른다 */}
-          {captionsOn && support.hearing && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
-            <button
-              key={mark.at}
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              className={mark.important ? 'mark important' : 'mark'}
-              style={{ left: `${(mark.at / duration) * 100}%` }}
-              onClick={() => playback.seek(mark.at * 1000)}
-            >
-              <span><b>{clock(mark.at)}</b>[{mark.text}]</span>
-            </button>
-          ))}
-        </div>
-      }
-      controls={
-        <>
-          <PlayerButton icon={playing ? 'pause' : 'play'} label={playing ? '일시정지' : '재생'} onClick={() => playback.setPlaying(!playing)} />
-          <PlayerButton icon="previous" label="이전 영상" onClick={() => move(-1)} />
-          <PlayerButton icon="next" label="다음 영상" onClick={() => move(1)} />
-          {!mobile && <PlayerButton icon={playback.muted ? 'muted' : 'sound'} label="음소거" pressed={playback.muted} onClick={() => playback.setMuted(!playback.muted)} />}
-          <span className="player-time">{clock(time)} / {clock(duration)}</span>
-        </>
-      }
+      timeline={<Timeline video={video} player={player} time={time} duration={duration} chapters={chapters} marks={captionsOn && withSounds} />}
+      time={`${clock(time)} / ${clock(duration)}`}
+      chapter={chapter && <button type="button" className="player-text chapter" aria-label={`챕터: ${chapter.title}. 모두 보기`} onClick={props.onOpenChapters}><span>{chapter.title}</span><Icon name="right" /></button>}
+      onChapter={chapters.length > 0 ? toChapter : undefined}
+      inList={props.inList}
+      move={props.onMove}
       options={
         <>
-          {support.hearing && hasCaptions(video) && !mobile && (
-            <>
-              <PlayerButton icon="text" label="대본" pressed={props.scriptOpen} onClick={props.onToggleScript} />
-              {captionsOn && <CaptionToggles className="player-toggle" />}
-            </>
+          {!support.visual && (
+            <button type="button" role="switch" aria-checked={support.autoplay} className="player-button autoplay" aria-label="자동재생" onClick={() => toggle('autoplay')}>
+              <span className="mini-switch" aria-hidden="true" /><span className="tip" aria-hidden="true">자동재생 {support.autoplay ? '켜짐' : '꺼짐'}</span>
+            </button>
           )}
-          <PlayerButton text="CC" label="자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={props.onToggleCaptions} />
-          <PlayerButton text="AD" label="음성 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={props.onToggleDescription} />
-          {!mobile && <Link to="/settings" className="player-button" aria-label="자막·해설 설정" title="자막·해설 설정"><Icon name="settings" /></Link>}
-          {!mobile && !support.visual && <PlayerButton icon="wide" label="극장 모드" pressed={props.theater} onClick={props.onToggleTheater} />}
+          {hasCaptions(video)
+            ? <PlayerButton text="CC" label="자막 CC" shortcut="C" pressed={captionsOn} onClick={props.onToggleCaptions} />
+            : <MakeButton video={video} name="captions" />}
+          {hasDescription(video)
+            ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} onClick={props.onToggleDescription} />
+            : <MakeButton video={video} name="description" />}
         </>
       }
+      captionsOn={captionsOn}
+      onToggleCaptions={props.onToggleCaptions}
+      descriptionOn={descriptionOn}
+      onToggleDescription={props.onToggleDescription}
+      hasCaptions={hasCaptions(video)}
+      hasDescription={hasDescription(video)}
+      theater={props.theater}
+      onToggleTheater={props.onToggleTheater}
+      onMinimize={props.onMinimize}
     />
+  )
+}
+
+// 자막이나 해설이 없는 영상에서 그 버튼 자리에 나온다. 한 번 만들면 다음 사람은 바로 쓴다.
+export function MakeButton({ video, name, big = false }: { video: Video; name: TrackName; big?: boolean }) {
+  const { soon, toast } = useApp()
+  const { change, setCaptions, support } = useSupport()
+  const status = video.tracks[name]
+  const label = NAMES[name]
+  const making = status === 'queued' || status === 'processing'
+
+  function make() {
+    if (making) return toast(`${label}을 만들고 있습니다. 다 되면 알려 드립니다.`)
+    if (!CAN_MAKE) return soon(`${label} 만들기`)
+    toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
+    makeTrack(video, name, () => {
+      if (name === 'captions') setCaptions(support.captionKind)
+      else change({ description: true })
+      // 아직 그 영상을 보고 있으면 바로 알리고, 떠났으면 알림 목록에 넣는다
+      if (watching.get()?.video_id === video.video_id) toast(`${label}을 다 만들었습니다. 이제 바로 ${name === 'captions' ? '볼' : '들을'} 수 있습니다.`)
+      else arrive({ id: `${video.video_id}:${name}`, option: 'making', channel: video.channel.name, text: `요청한 ${label}이 준비됐습니다: ${video.title}`, when: '방금', important: true, video })
+    })
+  }
+  return (
+    <button type="button" className={big ? 'big' : 'player-text make'} onClick={make}>
+      {big && !making && <Icon name="sound" />}
+      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
+    </button>
+  )
+}
+
+function Timeline({ video, player, time, duration, chapters, marks }: { video: Video; chapters: Chapter[]; player: Player; time: number; duration: number; marks: boolean }) {
+  const [spoken, setSpoken] = useState(time) // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때만 바꾼다
+  const [hover, setHover] = useState<number | null>(null)
+  const go = (seconds: number) => {
+    player.seekTo(seconds * 1000)
+    setSpoken(seconds)
+  }
+  useEffect(() => player.on('seek', ({ currentMs }) => setSpoken(Math.floor(currentMs / 1000))), [player])
+  function point(event: PointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.getBoundingClientRect()
+    setHover(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)))
+  }
+  return (
+    <div className="timeline" onPointerMove={point} onPointerLeave={() => setHover(null)}>
+      <input
+        type="range"
+        min={0}
+        max={duration}
+        value={Math.min(time, duration)}
+        onFocus={() => setSpoken(time)}
+        onChange={(event) => go(Number(event.target.value))}
+        style={{ '--played': `${(time / duration) * 100}%` } as CSSProperties}
+        aria-label="재생 위치"
+        aria-valuetext={spokenTime(spoken)}
+      />
+      {hover !== null && (
+        // 유튜브는 그 시각의 장면을 보여 준다. 장면 그림을 서버가 만들어 주기 전까지는 영상의 대표 그림을 쓴다.
+        <span className="timeline-tip" aria-hidden="true" style={{ '--at': `${hover * 100}%`, '--hue': hueOf(video.title) } as CSSProperties}>
+          <span className="timeline-scene"><Picture video={video} /></span>
+          {chapters.length > 0 && <b>{chapterAt(chapters, hover * duration)?.title}</b>}
+          {clock(Math.round(hover * duration))}
+        </span>
+      )}
+      {chapters.slice(1).map(({ at }) => <span key={at} className="chapter-gap" aria-hidden="true" style={{ left: `${(at / duration) * 100}%` }} />)}
+      {/* 마우스로 고르는 소리 표시. 키보드와 스크린 리더는 같은 내용을 대본에서 고른다 */}
+      {marks && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
+        <button
+          key={mark.at}
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          className={mark.important ? 'mark important' : 'mark'}
+          style={{ left: `${(mark.at / duration) * 100}%` }}
+          onClick={() => go(mark.at)}
+        >
+          <span><b>{clock(mark.at)}</b>[{mark.text}]</span>
+        </button>
+      ))}
+    </div>
   )
 }

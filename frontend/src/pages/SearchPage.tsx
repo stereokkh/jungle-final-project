@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { speak } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands, type VoiceCommand } from '../app/AppContext'
-import SearchForm from '../app/SearchForm'
-import { useIsMobile } from '../app/useIsMobile'
 import { isNew, sentenceOf } from '../data/format'
-import { VIDEOS } from '../data/sample'
 import { pathOf, type Video } from '../data/types'
+import { useVideos } from '../data/videos'
 import { NumberedList, VideoCard } from '../features/videos/cards'
+import ListStatus from '../features/videos/ListStatus'
+import ShowMore from '../features/videos/ShowMore'
 import Icon from '../shared/Icon'
 
 const PER_PAGE = 3 // 시각 지원에서 한 번에 읽는 개수
@@ -20,10 +20,13 @@ const CONDITIONS: Record<string, (video: Video) => boolean> = {
   '10분 넘음': (video) => !video.live && video.duration_ms > 600_000,
 }
 
-// 검색 API(#78)가 생기기 전까지 예시 영상에서 첫 낱말을 찾는다
-function search(query: string): Video[] {
-  const word = query.trim().split(/\s+/)[0]
-  return word ? VIDEOS.filter((video) => `${video.title} ${video.channel.name} ${video.category}`.includes(word)) : []
+// 검색 API(#78)가 생기기 전까지 제목, 채널, 분류에서 낱말을 찾는다. 모든 낱말이 맞는 영상이 없으면 첫 낱말로 찾는다.
+function search(videos: Video[], query: string): Video[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const has = (video: Video, word: string) => `${video.title} ${video.channel.name} ${video.category}`.toLowerCase().includes(word)
+  const exact = videos.filter((video) => words.every((word) => has(video, word)))
+  return exact.length > 0 ? exact : videos.filter((video) => has(video, words[0]))
 }
 
 export default function SearchPage() {
@@ -35,7 +38,6 @@ export default function SearchPage() {
 
 function Results({ query }: { query: string }) {
   const titleRef = usePage(query ? `“${query}” 검색 결과` : '검색 결과')
-  const mobile = useIsMobile()
   const navigate = useNavigate()
   const { support } = useSupport()
   const { state, key } = useLocation()
@@ -43,7 +45,10 @@ function Results({ query }: { query: string }) {
   const [page, setPage] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const matching = (names: string[]) => search(query).filter((video) => names.every((name) => CONDITIONS[name](video)))
+  const { videos: all, status } = useVideos()
+  const ready = status === 'ready'
+  const results = useMemo(() => search(all, query), [all, query])
+  const matching = (names: string[]) => results.filter((video) => names.every((name) => CONDITIONS[name](video)))
   const found = matching(conditions)
   const start = page * PER_PAGE
   const shown = found.slice(start, start + PER_PAGE)
@@ -63,9 +68,9 @@ function Results({ query }: { query: string }) {
 
   // 말로 찾았을 때는 결과를 바로 읽어 준다
   useEffect(() => {
-    if (state?.read && support.visual) read(found, 0)
-    // 화면에 들어올 때 한 번만 읽는다
-  }, [key])
+    if (ready && state?.read && support.visual) read(found, 0)
+    // 화면에 들어와 목록이 준비됐을 때 한 번만 읽는다
+  }, [key, ready])
 
   const more = found.length > start + PER_PAGE
   const commands: VoiceCommand[] = [
@@ -75,14 +80,14 @@ function Results({ query }: { query: string }) {
   ]
   useVoiceCommands(support.visual ? commands : [])
 
-  const count = `${found.length}개`
+  const count = ready ? ` ${found.length}개` : ''
   if (support.visual) {
     return (
       <>
-        {mobile && <SearchForm />}
-        <h1 ref={titleRef} tabIndex={-1}>{query} 검색 결과 {count}{conditions.length > 0 && ` (${conditions.join(', ')})`}</h1>
+        <h1 ref={titleRef} tabIndex={-1}>{query} 검색 결과{count}{conditions.length > 0 && ` (${conditions.join(', ')})`}</h1>
+        <ListStatus />
         <div ref={listRef}><NumberedList videos={shown} from={start + 1} /></div>
-        {found.length === 0 && <p>맞는 영상이 없습니다. 마이크를 누르고 다시 말해 주세요.</p>}
+        {ready && found.length === 0 && <p>맞는 영상이 없습니다. 마이크를 누르고 다시 말해 주세요.</p>}
         {more && (
           <button type="button" className="wide-button" onClick={() => show(page + 1)}>
             다음 3개 듣기 ({start + PER_PAGE + 1}~{Math.min(start + PER_PAGE * 2, found.length)}번)
@@ -100,18 +105,22 @@ function Results({ query }: { query: string }) {
     setConditions(conditions.includes(name) ? conditions.filter((item) => item !== name) : [...conditions, name])
   return (
     <>
-      {mobile && <SearchForm />}
       <div className="chips" role="group" aria-label="조건">
         {Object.keys(CONDITIONS).map((name) => (
           <button key={name} type="button" className="chip" aria-pressed={conditions.includes(name)} onClick={() => toggle(name)}>{name}</button>
         ))}
       </div>
-      <h1 ref={titleRef} tabIndex={-1} className="small-title">{query ? `“${query}” 검색 결과 ${count}` : '검색 결과'}</h1>
+      <h1 ref={titleRef} tabIndex={-1} className="small-title">{query ? `“${query}” 검색 결과${count}` : '검색 결과'}</h1>
       <h2 className="sr-only">영상 목록</h2>
-      <ul role="list" className="rows">
-        {found.map((video) => <li key={video.video_id}><VideoCard video={video} row /></li>)}
-      </ul>
-      {found.length === 0 && <p>맞는 영상이 없습니다. 다른 말로 찾아 주세요.</p>}
+      <ListStatus />
+      <ShowMore key={conditions.join()} videos={found}>
+        {(shown) => (
+          <ul role="list" className="rows">
+            {shown.map((video) => <li key={video.video_id}><VideoCard video={video} row /></li>)}
+          </ul>
+        )}
+      </ShowMore>
+      {ready && found.length === 0 && <p>맞는 영상이 없습니다. 다른 말로 찾아 주세요.</p>}
     </>
   )
 }

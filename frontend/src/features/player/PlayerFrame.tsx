@@ -1,80 +1,313 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { useSupport } from '../../a11y/support'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { announce } from '../../a11y/announce'
+import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
+import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
+import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
+import type { Player } from './types'
+import { usePlayerState } from './usePlayerState'
 
 const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
+export const CAPTION_COLORS: Record<CaptionColor, string> = { white: '#ffffff', yellow: '#ffe14d', cyan: '#7fe3ff', green: '#9bf08a' }
+const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
+const SEEK = 5
+const JUMP = 10
+const FRAME = 1000 / 30 // 한 장면(ms)
 
+type Move = (() => void) | undefined
 type FrameProps = {
   label: string
-  status: ReactNode // 영상이 들어갈 자리에 보이는 글
+  player: Player
+  live?: boolean // 라이브는 앞뒤로 옮길 수 없다
+  screen?: ReactNode // 영상
+  status: ReactNode // 영상 위에 보이는 글
   overlay?: ReactNode // 영상 위의 카드
   captions: ReactNode
   timeline?: ReactNode
-  controls: ReactNode // 왼쪽 버튼
-  options: ReactNode // 오른쪽 버튼. 전체 화면 버튼은 여기서 붙인다
+  time: ReactNode
+  move?: { previous: Move; next: Move }
+  inList?: boolean // 재생목록으로 보는 중. 웹의 일반인 화면은 이때만 [다음 영상] 버튼을 둔다(늘 Shift+N으로 넘길 수 있다)
+  options: ReactNode // 설정 버튼 왼쪽에 놓는 자막과 해설 버튼
+  captionsOn: boolean
+  onToggleCaptions: () => void
+  chapter?: ReactNode // 지금 챕터 이름
+  onChapter?: (step: 1 | -1) => void
+  descriptionOn: boolean
+  onToggleDescription: () => void
+  hasCaptions: boolean
+  hasDescription: boolean
+  theater?: boolean
+  onToggleTheater?: () => void
+  onMinimize?: () => void // 소형 플레이어로 줄인다
 }
 
-// 시청과 라이브가 함께 쓰는 플레이어의 모양
-export default function PlayerFrame({ label, status, overlay, captions, timeline, controls, options }: FrameProps) {
-  const { support } = useSupport()
+// 시청과 라이브가 함께 쓰는 플레이어의 모양, 버튼, 단축키
+export default function PlayerFrame(props: FrameProps) {
+  const { player, live = false, move } = props
+  const { support, change } = useSupport()
+  const mobile = useIsMobile()
+  const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
-  const [fullscreen, setFullscreen] = useState(false)
+  const settingsRef = useRef<HTMLButtonElement>(null)
+  const [real, setReal] = useState(false) // 브라우저의 전체 화면
+  const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
+  const fullscreen = real || filled
+  const [settings, setSettings] = useState(false)
+  const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
+
   useEffect(() => {
-    const update = () => setFullscreen(document.fullscreenElement !== null)
+    const update = () => setReal(document.fullscreenElement !== null)
     document.addEventListener('fullscreenchange', update)
     return () => document.removeEventListener('fullscreenchange', update)
   }, [])
+  useEffect(() => {
+    if (!hud) return
+    const timer = setTimeout(() => setHud(''), 900)
+    return () => clearTimeout(timer)
+  }, [hud])
+
+  // 기본 화면에서는 보는 동안 버튼을 숨긴다. 멈추거나, 움직이거나, 키보드 초점이 안에 있으면 보인다(player.css).
+  // 시각 지원에서는 늘 보인다.
+  const [idle, setIdle] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hidable = !support.visual && !paused && !settings
+  function wake() {
+    setIdle(false)
+    clearTimeout(timer.current)
+    if (hidable) timer.current = setTimeout(() => setIdle(true), HIDE_AFTER)
+  }
+  useEffect(() => {
+    wake()
+    return () => clearTimeout(timer.current)
+  }, [hidable])
+
+  function toggleFullscreen() {
+    if (real) return void document.exitFullscreen()
+    if (!filled && document.fullscreenEnabled) return void ref.current!.requestFullscreen().catch(() => setFilled(true))
+    setFilled(!filled)
+  }
+  // 창을 가득 채운 동안에는 맨 위 층(popover)에 올려 다른 것에 가리지 않게 한다
+  useLayoutEffect(() => {
+    if (!filled) return
+    const player = ref.current!
+    const focused = document.activeElement as HTMLElement
+    player.popover = 'manual'
+    player.showPopover()
+    focused.focus({ preventScroll: true })
+    announce('창을 가득 채웠습니다. Esc 키로 끝냅니다.')
+    const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setFilled(false) }
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('keydown', onEscape)
+      const last = document.activeElement as HTMLElement
+      player.hidePopover()
+      player.popover = null
+      last.focus({ preventScroll: true })
+    }
+  }, [filled])
+
+  // 마우스는 눌러서 멈추고 잇는다. 손가락으로 누르면 버튼이 나오거나 숨고, 멈추는 것은 가운데 버튼으로 한다.
+  const touched = useRef(false)
+  function press(event: MouseEvent) {
+    if ((event.target as HTMLElement).closest('button, a')) return
+    if (settings) return setSettings(false)
+    if (touched.current && !support.visual) {
+      if (hidable && !idle) setIdle(true)
+      else wake()
+      return
+    }
+    player.toggle()
+    ref.current!.focus({ preventScroll: true })
+  }
+
+  function say(text: string, short = text) {
+    announce(text)
+    setHud(short)
+  }
+  function seek(seconds: number) {
+    player.seekBy(seconds * 1000)
+    say(`${Math.abs(seconds)}초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다.`, `${seconds < 0 ? '−' : '+'}${Math.abs(seconds)}초`)
+  }
+  function louder(amount: number) {
+    player.changeVolume(amount)
+    const percent = `${Math.round(player.getState().volume * 100)}%`
+    say(`음량 ${percent}`, percent)
+  }
+  function faster(step: number) {
+    const rate = Math.max(0.25, Math.min(2, player.getState().rate + step))
+    player.setRate(rate)
+    say(`재생 속도 ${rate}배`, `${rate}배`)
+  }
+
+  function resizeCaptions(step: number) {
+    const captionSize = Math.max(1, Math.min(3, support.captionSize + step)) as Size
+    change({ captionSize })
+    const name = CAPTION_SIZE_CHOICES.find(({ value }) => value === captionSize)!.label
+    say(`자막 글자 크기 ${name}`, `자막 ${name}`)
+  }
+
+  // 단축키는 유튜브와 같다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.ctrlKey && props.onChapter && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault()
+      wake()
+      return props.onChapter(event.key === 'ArrowRight' ? 1 : -1)
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const target = event.target as HTMLElement
+    if (event.key === 'Escape' && settings) {
+      setSettings(false)
+      settingsRef.current?.focus()
+      return
+    }
+    if (settings) return
+    const onButton = target.closest('button, a') !== null
+    const onVolume = target.matches('.volume input')
+    const keys: Record<string, (() => void) | false | undefined> = {
+      ' ': !onButton && player.toggle,
+      k: player.toggle,
+      m: () => player.setMuted(!muted),
+      c: props.hasCaptions && props.onToggleCaptions,
+      f: toggleFullscreen,
+      t: !mobile && !fullscreen && props.onToggleTheater,
+      i: !support.visual && props.onMinimize,
+      '+': () => resizeCaptions(1),
+      '=': () => resizeCaptions(1),
+      '-': () => resizeCaptions(-1),
+      n: event.shiftKey && move?.next,
+      p: event.shiftKey && move?.previous,
+      ArrowUp: !onVolume && (() => louder(0.05)),
+      ArrowDown: !onVolume && (() => louder(-0.05)),
+      ...(!live && {
+        j: () => seek(-JUMP),
+        l: () => seek(JUMP),
+        ArrowLeft: !onVolume && (() => seek(-SEEK)),
+        ArrowRight: !onVolume && (() => seek(SEEK)),
+        Home: !onVolume && (() => player.seekTo(0)),
+        ',': paused && (() => player.seekBy(-FRAME)),
+        '.': paused && (() => player.seekBy(FRAME)),
+        '<': () => faster(-0.25),
+        '>': () => faster(0.25),
+      }),
+    }
+    const jump = !live && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
+    // 한글 입력 상태에서는 key가 한글로 오므로 자판의 자리로 찾는다
+    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.key
+    const run = keys[letter] || jump
+    if (!run) return
+    event.preventDefault()
+    wake()
+    run()
+  }
 
   // 자막 크기는 글자·버튼 크기와 따로 고르므로 rem이 아니라 px로 정한다
-  const size = (support.visual && support.large ? CAPTION_SIZES[support.captionSize] : 22) + (fullscreen ? 6 : 0)
+  const style = {
+    '--caption-size': `${CAPTION_SIZES[support.captionSize] + (fullscreen ? 8 : 0)}px`,
+    '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
+  } as CSSProperties
+  const quiet = muted || volume === 0
 
   return (
     <section
       ref={ref}
-      className={support.hearing ? 'player hearing' : 'player'}
-      aria-label={label}
-      style={{ '--caption-size': `${size}px` } as CSSProperties}
+      tabIndex={-1}
+      className={`player${idle && hidable ? ' idle' : ''}${settings ? ' settings-open' : ''}${filled ? ' filled' : ''}`}
+      aria-label={props.label}
+      style={style}
+      onKeyDown={onKeyDown}
+      onBlur={(event) => { if (filled && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setFilled(false) }} // 가린 곳으로 초점이 가면 끝낸다
+      onPointerDown={(event) => { touched.current = event.pointerType === 'touch' }}
+      onPointerMove={(event) => { if (event.pointerType !== 'touch') wake() }}
+      onPointerLeave={(event) => { if (event.pointerType !== 'touch' && hidable) setIdle(true) }}
     >
-      <div className="screen">{status}</div>
-      {overlay}
-      <div className="captions">{captions}</div>
+      <div className="screen" onClick={press} onDoubleClick={() => { if (!touched.current) toggleFullscreen() }}>{props.screen}{props.status}</div>
+      {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
+      {props.overlay}
+      {hud && <div className="hud" aria-hidden="true">{hud}</div>}
+      <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
-        {timeline}
+        {props.timeline}
         <div className="controls">
-          {controls}
-          <div className="controls-right">
-            {options}
-            {document.fullscreenEnabled && (
-              <PlayerButton
-                icon="fullscreen"
-                label={fullscreen ? '전체 화면 끝내기' : '전체 화면'}
-                onClick={() => (fullscreen ? document.exitFullscreen() : ref.current!.requestFullscreen())}
+          <div className="player-pill play">
+            {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut="Shift+P" disabled={!move.previous} onClick={() => move.previous?.()} />}
+            <PlayerButton icon={paused ? 'play' : 'pause'} solid label={paused ? '재생' : '일시정지'} shortcut="K" onClick={player.toggle} />
+            {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut="Shift+N" disabled={!move.next} onClick={() => move.next?.()} />}
+          </div>
+          {!mobile && (
+            <div className="player-pill volume">
+              <PlayerButton icon={quiet ? 'muted' : volume < 0.5 ? 'low' : 'sound'} label="음소거" shortcut="M" pressed={muted} onClick={() => player.setMuted(!muted)} />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={muted ? 0 : Math.round(volume * 100)}
+                onChange={(event) => player.setVolume(Number(event.target.value) / 100)}
+                style={{ '--played': `${muted ? 0 : volume * 100}%` } as CSSProperties}
+                aria-label="음량"
+                aria-valuetext={`${muted ? 0 : Math.round(volume * 100)}%`}
               />
+            </div>
+          )}
+          <div className="player-pill player-time">{props.time}</div>
+          {props.chapter && <div className="player-pill chapter-pill">{props.chapter}</div>}
+          <div className="player-pill options">
+            {props.options}
+            <PlayerButton ref={settingsRef} icon="settings" label="자막과 재생 설정" expanded={settings} onClick={() => setSettings(!settings)} />
+          </div>
+          <div className="player-pill view">
+            {!mobile && !support.visual && props.onMinimize && <PlayerButton icon="mini" label="소형 플레이어" shortcut="I" onClick={props.onMinimize} />}
+            {!mobile && !fullscreen && props.onToggleTheater && (
+              <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut="T" onClick={props.onToggleTheater} />
             )}
+            <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut="F" onClick={toggleFullscreen} />
           </div>
         </div>
       </div>
+      {settings && (
+        <PlayerSettings
+          player={player}
+          live={live}
+          captionsOn={props.captionsOn}
+          hasCaptions={props.hasCaptions}
+          descriptionOn={props.descriptionOn}
+          onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
+          onClose={() => { setSettings(false); settingsRef.current?.focus() }}
+        />
+      )}
     </section>
   )
 }
 
-type ButtonProps = { label: string; onClick: () => void; icon?: IconName; text?: string; pressed?: boolean; disabled?: boolean }
-
-export function PlayerButton({ label, onClick, icon, text, pressed, disabled }: ButtonProps) {
-  return (
-    <button type="button" className="player-button" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
-      {icon ? <Icon name={icon} /> : <span className="letters">{text}</span>}
-    </button>
-  )
+type ButtonProps = {
+  label: string
+  shortcut?: string
+  onClick: () => void
+  icon?: IconName
+  text?: string
+  solid?: boolean // 안을 채운 그림
+  pressed?: boolean
+  expanded?: boolean
+  disabled?: boolean
+  ref?: React.Ref<HTMLButtonElement>
 }
 
-// 청각 지원을 켰을 때 플레이어에 나오는 자막 버튼 두 개
-export function CaptionToggles({ className }: { className: string }) {
-  const { support, toggleHearingOption } = useSupport()
+export function PlayerButton({ label, shortcut, onClick, icon, text, solid, pressed, expanded, disabled, ref }: ButtonProps) {
   return (
-    <>
-      <button type="button" className={className} aria-pressed={support.speechCaptions} onClick={() => toggleHearingOption('speechCaptions', true)}>대사 자막</button>
-      <button type="button" className={className} aria-pressed={support.soundCaptions} onClick={() => toggleHearingOption('soundCaptions', true)}>효과음 자막</button>
-    </>
+    <button
+      ref={ref}
+      type="button"
+      className={solid ? 'player-button solid' : 'player-button'}
+      aria-label={label}
+      aria-keyshortcuts={shortcut}
+      aria-pressed={pressed}
+      aria-expanded={expanded}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon ? <Icon name={icon} /> : <span className="letters">{text}</span>}
+      <span className="tip" data-key={shortcut} aria-hidden="true">{label}</span>
+    </button>
   )
 }

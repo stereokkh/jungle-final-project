@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type Ref } from 'react'
+import Icon from '../../shared/Icon'
 import { clock } from '../../data/format'
 import { SCRIPT, type ScriptLine } from '../../data/sample'
 
@@ -6,7 +7,12 @@ const textOf = (line: ScriptLine) =>
   line.cueType === 'dialogue' ? `${line.speaker}: ${line.text}` : line.cueType === 'description' ? `[해설] ${line.text}` : `[${line.text}]`
 
 // 대본: 지금 줄을 강조하고, 줄을 누르면 그 장면으로 간다
-export default function Transcript({ time, onSeek, onClose }: { time: number; onSeek: (ms: number) => void; onClose: () => void }) {
+export default function Transcript({ time, onSeek, onClose, ref }: {
+  time: number
+  onSeek: (ms: number) => void
+  onClose?: () => void
+  ref?: Ref<HTMLElement>
+}) {
   const listRef = useRef<HTMLUListElement>(null)
   const current = SCRIPT.findLast((line) => line.startMs <= time * 1000)?.startMs
 
@@ -18,8 +24,8 @@ export default function Transcript({ time, onSeek, onClose }: { time: number; on
   }, [current])
 
   return (
-    <section className="panel accent" aria-label="대본">
-      <h2>대본 <button type="button" className="button" onClick={onClose}>대본 닫기</button></h2>
+    <section ref={ref} tabIndex={-1} className="panel script" aria-label="대본">
+      {onClose && <h2>대본 <button type="button" className="icon-button" aria-label="대본 닫기" onClick={onClose}><Icon name="close" /></button></h2>}
       <ul ref={listRef} role="list" className="transcript">
         {SCRIPT.map((line) => (
           <li key={line.startMs}>

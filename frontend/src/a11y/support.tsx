@@ -1,24 +1,39 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useMedia } from '../app/useMedia'
 import { announce } from './announce'
 
-export type Support = {
-  visual: boolean
-  description: boolean // 음성 해설
-  large: boolean // 크게 보기
-  textSize: Size
-  captionSize: Size
-  highContrast: boolean
-  hearing: boolean
-  speechCaptions: boolean // 대사 자막
-  soundCaptions: boolean // 효과음 자막
-}
 export type Size = 1 | 2 | 3
-export type VisualOption = 'description' | 'large' | 'highContrast'
-export type HearingOption = 'speechCaptions' | 'soundCaptions'
+export type CaptionKind = 'speech' | 'all' // 대사만, 대사와 소리
+export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green'
+export type Theme = 'auto' | 'light' | 'dark'
+// 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
+export type Start = 'ask' | 'home' | 'buttons'
+
+export type Support = {
+  visual: boolean // 시각 지원 화면
+  description: boolean // 해설
+  start: Start
+  textSize: Size
+  textRaised: boolean // 시각 지원을 켜면서 글자를 저절로 키웠는지. 끌 때 되돌린다
+  highContrast: boolean
+  theme: Theme
+  lessMotion: boolean // 움직임 줄이기. 꺼 두면 기기 설정을 따른다
+  captions: boolean // 자막(CC)
+  captionKind: CaptionKind
+  captionSize: Size
+  captionColor: CaptionColor
+  captionBack: number // 자막 배경의 진하기(%)
+  autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
+  barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
+  whileWatching: 'gather' | 'now' | 'off' // 시각 지원: 영상을 보는 중에 온 알림을 모았다가, 바로, 또는 알리지 않는다
+  daily: boolean // 시각 지원: 라이브가 아닌 알림은 하루에 한 번 모아 받는다
+}
+export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ? K : never }[keyof Support]
 
 const DEFAULTS: Support = {
-  visual: false, description: true, large: true, textSize: 2, captionSize: 2, highContrast: false,
-  hearing: false, speechCaptions: true, soundCaptions: true,
+  visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
+  captions: false, captionKind: 'speech', captionSize: 1, captionColor: 'white', captionBack: 75,
+  autoplay: true, barClosed: false, whileWatching: 'gather', daily: false,
 }
 
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
@@ -37,59 +52,55 @@ function load(): Support {
 
 function useSupportState() {
   const [support, setSupport] = useState(load)
+  const deviceDark = useMedia('(prefers-color-scheme: dark)')
+  const deviceLessMotion = useMedia('(prefers-reduced-motion: reduce)')
+  const dark = support.theme === 'dark' || (support.theme === 'auto' && deviceDark)
 
   useLayoutEffect(() => {
     // <html data-*>에 적어 두면 CSS만으로 색과 크기를 바꿀 수 있다(base.css)
     const { dataset } = document.documentElement
     dataset.visual = support.visual ? 'on' : 'off'
-    dataset.textSize = support.visual && support.large ? String(support.textSize) : '0'
-    dataset.contrast = support.visual && support.highContrast ? 'high' : 'normal'
+    dataset.textSize = String(support.textSize)
+    dataset.contrast = support.highContrast ? 'high' : 'normal'
+    dataset.theme = dark ? 'dark' : 'light'
+    dataset.motion = support.lessMotion || deviceLessMotion ? 'less' : 'full'
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(support))
     } catch {
       // 저장하지 못해도 지금 화면에서는 그대로 쓸 수 있다.
     }
-  }, [support])
+  }, [support, dark, deviceLessMotion])
 
+  const change = (changes: Partial<Support>) => setSupport((old) => ({ ...old, ...changes }))
+  const toggle = (name: SupportOption) => setSupport((old) => ({ ...old, [name]: !old[name] }))
+
+  // 시각 지원을 켜면 해설과 큰 글자도 함께 켠다. 글자 크기를 이미 키운 사람의 값은 건드리지 않는다.
   function setVisual(on: boolean) {
     setSupport((old) => {
-      // 세부 항목을 모두 꺼 둔 채로 켜면 아무것도 바뀌지 않으므로 기본 항목을 함께 켠다
-      const nothing = !old.description && !old.large && !old.highContrast
-      return { ...old, visual: on, ...(on && nothing ? { description: true, large: true } : {}) }
+      if (old.visual === on) return old
+      const raised = on && old.textSize === 1
+      return { ...old, visual: on, description: on, textRaised: raised, textSize: raised ? 2 : !on && old.textRaised ? 1 : old.textSize }
     })
-    announce(on ? '시각 지원을 켰습니다. 음성 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
+    announce(on ? '시각 지원을 켰습니다. 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
   }
 
-  function setHearing(on: boolean) {
-    setSupport((old) => {
-      const nothing = !old.speechCaptions && !old.soundCaptions
-      return { ...old, hearing: on, ...(on && nothing ? { speechCaptions: true, soundCaptions: true } : {}) }
-    })
-    announce(on ? '청각 지원을 켰습니다. 시청과 라이브에 자막이 나옵니다.' : '청각 지원을 껐습니다.')
+  // 자막을 끄거나, 대사만 또는 대사와 소리로 켠다. 끄더라도 고른 종류는 남아서 CC를 다시 누르면 그대로 나온다.
+  function setCaptions(kind: CaptionKind | null) {
+    change(kind ? { captions: true, captionKind: kind } : { captions: false })
   }
 
-  // 시각 지원이 꺼진 채로 세부 항목 하나를 켜면 그 항목만 켜진 시각 지원이 된다. 모두 끄면 시각 지원도 꺼진다.
-  // 영상을 보다가 끌 때(whileWatching)는 화면이 통째로 바뀌지 않게 시각 지원을 켜 둔다.
-  function toggleVisualOption(name: VisualOption, whileWatching = false) {
-    setSupport((old) => {
-      const now = old.visual ? old : { ...old, description: false, large: false, highContrast: false }
-      const next = { ...now, [name]: !now[name] }
-      return { ...next, visual: whileWatching || next.description || next.large || next.highContrast }
-    })
+  return {
+    support,
+    setVisual,
+    setCaptions,
+    toggle,
+    change,
+    lessMotion: support.lessMotion || deviceLessMotion, // 움직이는 것을 새로 그리는 곳에서 본다
+    setTextSize: (textSize: Size) => change({ textSize, textRaised: false }),
   }
-
-  function toggleHearingOption(name: HearingOption, whileWatching = false) {
-    setSupport((old) => {
-      const now = old.hearing ? old : { ...old, speechCaptions: false, soundCaptions: false }
-      const next = { ...now, [name]: !now[name] }
-      return { ...next, hearing: whileWatching || next.speechCaptions || next.soundCaptions }
-    })
-  }
-
-  const setSize = (name: 'textSize' | 'captionSize', size: Size) => setSupport((old) => ({ ...old, [name]: size }))
-
-  return { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize }
 }
+
+export const startsWithButtons = ({ visual, start }: Support, mobile: boolean) => visual && (start === 'buttons' || (start === 'ask' && mobile))
 
 const SupportContext = createContext<ReturnType<typeof useSupportState> | null>(null)
 
