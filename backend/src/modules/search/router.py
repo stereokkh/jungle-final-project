@@ -39,5 +39,6 @@ def search(
     with connect() as conn:
         rows = conn.execute(f"{SELECT} AND v.video_id = ANY(%s)", [list(scores)])
         items = [row | {"score": round(scores[row["video_id"]], 4)} for row in rows]
-    items.sort(key=lambda item: -item["score"])
+    order = list(scores)
+    items.sort(key=lambda item: order.index(item["video_id"]))
     return SearchResult(items=items)
