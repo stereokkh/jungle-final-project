@@ -1,13 +1,17 @@
 import type { Video } from './types'
 
-// 288 -> "04:48"
+// 288 -> "04:48", 4300 -> "1:11:40"
 export function clock(seconds: number): string {
   const two = (value: number) => String(value).padStart(2, '0')
-  return `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`
+  const hours = Math.floor(seconds / 3600)
+  return `${hours > 0 ? `${hours}:` : ''}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
 }
 
-// 288 -> "4분 48초". 스크린 리더와 음성에는 이쪽을 쓴다
-export const spokenTime = (seconds: number) => `${Math.floor(seconds / 60)}분 ${seconds % 60}초`
+// 288 -> "4분 48초", 4300 -> "1시간 11분 40초". 스크린 리더와 음성에는 이쪽을 쓴다
+export function spokenTime(seconds: number): string {
+  const hours = Math.floor(seconds / 3600)
+  return `${hours > 0 ? `${hours}시간 ` : ''}${Math.floor(seconds / 60) % 60}분 ${seconds % 60}초`
+}
 
 const compact = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1 })
 

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { USE_SAMPLE } from './api'
 import { CHANNELS, HISTORY } from './sample'
 import type { Video } from './types'
 
@@ -25,8 +26,8 @@ export function useViewer() {
 }
 
 const LOGIN_KEY = 'audivia.sample-login'
-const SIGNED_OUT = { subscribed: [], favorites: [], saved: [], hidden: [] }
-const SAMPLE = {
+const SIGNED_OUT: Record<ListName, string[]> = { subscribed: [], favorites: [], saved: [], hidden: [] }
+const SAMPLE = !USE_SAMPLE ? SIGNED_OUT : {
   subscribed: CHANNELS.map((channel) => channel.name),
   favorites: ['집밥연구소', '소리공방'],
   saved: ['v3'],
@@ -46,9 +47,9 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(readLogin)
   const [lists, setLists] = useState(SAMPLE)
   const [watched, setWatched] = useState(HISTORY)
-  const [notice, setNotice] = useState<Notice>('new')
+  const [notice, setNotice] = useState<Notice>(USE_SAMPLE ? 'new' : 'read')
 
-  const watch = useCallback((video: Video) => setWatched((old) => [video, ...old.filter((item) => item !== video)]), [])
+  const watch = useCallback((video: Video) => setWatched((old) => [video, ...old.filter((item) => item.video_id !== video.video_id)]), [])
 
   const value: Viewer = useMemo(() => {
     const setLogin = (on: boolean) => {

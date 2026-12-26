@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { announce } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
@@ -9,9 +9,12 @@ import { useIsMobile } from '../app/useIsMobile'
 import { isNew } from '../data/format'
 import { feedOf, topicsOf } from '../data/recommend'
 import type { Video } from '../data/types'
+import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
 import { VideoGrid } from '../features/videos/cards'
+import ListStatus from '../features/videos/ListStatus'
 import ListenRecommended from '../features/videos/ListenRecommended'
+import ShowMore from '../features/videos/ShowMore'
 import Icon from '../shared/Icon'
 
 export default function HomePage() {
@@ -58,18 +61,19 @@ function Feed() {
   const [filterOpen, setFilterOpen] = useState(false)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
 
-  const feed = feedOf(watched).filter((video) => !hidden.includes(video.video_id))
+  const { videos: all, status } = useVideos()
+  const feed = useMemo(() => feedOf(all, watched).filter((video) => !hidden.includes(video.video_id)), [all, watched, hidden])
   const topics = topicsOf(watched)
   // 분류는 정해 두지 않고, 많이 본 주제를 앞에 놓는다
-  const all: [name: string, test: (video: Video) => boolean][] = [
+  const choicesOf: [name: string, test: (video: Video) => boolean][] = [
     ['전체', () => true],
     ...topics.map((topic): [string, (video: Video) => boolean] => [topic, (video) => video.category === topic]),
     ['라이브', (video) => video.live !== null],
     ['최근에 올라온 영상', isNew],
     ['새로운 주제', (video) => !topics.includes(video.category)],
   ]
-  const filters = all.filter(([, test]) => feed.some(test))
-  const pick = (name: string) => feed.filter(all.find((item) => item[0] === name)?.[1] ?? all[0][1])
+  const filters = choicesOf.filter(([, test]) => feed.some(test))
+  const pick = (name: string) => feed.filter(choicesOf.find((item) => item[0] === name)?.[1] ?? choicesOf[0][1])
   const videos = pick(filter)
 
   function choose(name: string) {
@@ -85,7 +89,7 @@ function Feed() {
   return (
     <>
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">홈</h1>
-      {support.visual && support.description && <ListenRecommended videos={feed.slice(0, 6)} />}
+      {support.visual && support.description && feed.length > 0 && <ListenRecommended videos={feed.slice(0, 6)} />}
       {mobile && <SearchForm />}
       {support.visual ? (
         <div className="filter">
@@ -98,7 +102,9 @@ function Feed() {
         <div className="chips" role="group" aria-label="골라 보기">{choices}</div>
       )}
       <h2 className="sr-only">{filter === '전체' ? '추천 영상' : `${filter} 영상`}</h2>
-      {videos.length > 0 ? <VideoGrid videos={videos} /> : <p>아직 영상이 없습니다.</p>}
+      <ListStatus />
+      {status === 'ready' && videos.length === 0 && <p>아직 영상이 없습니다.</p>}
+      <ShowMore key={filter} videos={videos}>{(shown) => <VideoGrid videos={shown} />}</ShowMore>
     </>
   )
 }
