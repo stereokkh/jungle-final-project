@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSupport } from '../../a11y/support'
 import Icon, { type IconName } from '../../shared/Icon'
+import { isSound, type Cue } from '../sound/types'
 
 const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
 
@@ -69,13 +70,15 @@ export function PlayerButton({ label, onClick, icon, text, pressed, disabled }: 
   )
 }
 
-// 청각 지원을 켰을 때 플레이어에 나오는 자막 버튼 두 개
-export function CaptionToggles({ className }: { className: string }) {
+// 청각 지원을 켰을 때 플레이어에 나오는 자막 버튼 두 개. 영상에 없는 종류는 누를 수 없고 없다고 적는다. 라이브는 앞으로 무엇이 나올지 몰라 cues를 주지 않는다
+export function CaptionToggles({ className, cues }: { className: string; cues?: Cue[] }) {
   const { support, toggleHearingOption } = useSupport()
+  const speech = !cues || cues.some((cue) => !isSound(cue))
+  const sound = !cues || cues.some(isSound)
   return (
     <>
-      <button type="button" className={className} aria-pressed={support.speechCaptions} onClick={() => toggleHearingOption('speechCaptions', true)}>대사 자막</button>
-      <button type="button" className={className} aria-pressed={support.soundCaptions} onClick={() => toggleHearingOption('soundCaptions', true)}>효과음 자막</button>
+      <button type="button" className={className} disabled={!speech} aria-pressed={speech && support.speechCaptions} onClick={() => toggleHearingOption('speechCaptions', true)}>{speech ? '대사 자막' : '대사 없음'}</button>
+      <button type="button" className={className} disabled={!sound} aria-pressed={sound && support.soundCaptions} onClick={() => toggleHearingOption('soundCaptions', true)}>{sound ? '효과음 자막' : '효과음 없음'}</button>
     </>
   )
 }

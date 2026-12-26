@@ -111,14 +111,6 @@ export const SCRIPT: ScriptLine[] = sampleOnly([
   { startMs: 323_000, endMs: 329_000, cueType: 'sfx', text: '박수 소리' },
 ])
 
-// 재생 막대에 표시할 소리의 위치
-export const SOUND_MARKS: { at: number; text: string; important?: boolean }[] = [
-  { at: 42, text: '문 여는 소리' }, { at: 98, text: '물 트는 소리' }, { at: 151, text: '칼질 소리' },
-  { at: 203, text: '그릇 놓는 소리' }, { at: 252, text: '물 끓는 소리' }, { at: 286, text: '기름 튀는 소리', important: true },
-  { at: 352, text: '냉장고 닫는 소리' }, { at: 421, text: '믹서 소리' }, { at: 498, text: '초인종 소리', important: true },
-  { at: 571, text: '웃음소리' }, { at: 655, text: '박수 소리' },
-]
-
 export const LIVE_SCENE = '진행자가 배추에 양념을 바르고 있습니다.'
 export const LIVE_QUESTION = '양념 비율 알려 주세요'
 export const LIVE_LINES: { text: string; sound?: boolean; answer?: boolean }[] = [

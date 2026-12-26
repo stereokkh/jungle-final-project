@@ -1,14 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { clock } from '../../data/format'
-import { SCRIPT, type ScriptLine } from '../../data/sample'
+import { SCRIPT } from '../../data/sample'
+import type { Cue } from '../sound/types'
+import type { Player } from './types'
+import { usePlayerState } from './usePlayerState'
 
-const textOf = (line: ScriptLine) =>
-  line.cueType === 'dialogue' ? `${line.speaker}: ${line.text}` : line.cueType === 'description' ? `[해설] ${line.text}` : `[${line.text}]`
+type Line = { key: string; startMs: number; text: string }
+// 해설(#80)이 생기면 그것으로 바꾼다
+const SCENES: Line[] = SCRIPT.filter((line) => line.cueType === 'description').map((line) => ({ key: `scene-${line.startMs}`, startMs: line.startMs, text: `[해설] ${line.text}` }))
+const toLine = (cue: Cue): Line => ({ key: `${cue.id}`, startMs: cue.startMs, text: cue.speaker ? `${cue.speaker}: ${cue.text}` : cue.text })
 
 // 대본: 지금 줄을 강조하고, 줄을 누르면 그 장면으로 간다
-export default function Transcript({ time, onSeek, onClose }: { time: number; onSeek: (ms: number) => void; onClose: () => void }) {
+export default function Transcript({ cues, player, onSeek, onClose }: { cues: Cue[]; player: Player; onSeek: (ms: number) => void; onClose: () => void }) {
   const listRef = useRef<HTMLUListElement>(null)
-  const current = SCRIPT.findLast((line) => line.startMs <= time * 1000)?.startMs
+  const lines = useMemo(() => [...cues.map(toLine), ...SCENES].sort((a, b) => a.startMs - b.startMs), [cues])
+  const current = usePlayerState(player, (state) => lines.findLast((line) => line.startMs <= state.currentMs)?.key ?? '')
 
   // 목록 안에서만 움직인다. scrollIntoView는 화면 전체를 움직인다
   useEffect(() => {
@@ -21,10 +27,10 @@ export default function Transcript({ time, onSeek, onClose }: { time: number; on
     <section className="panel accent" aria-label="대본">
       <h2>대본 <button type="button" className="button" onClick={onClose}>대본 닫기</button></h2>
       <ul ref={listRef} role="list" className="transcript">
-        {SCRIPT.map((line) => (
-          <li key={line.startMs}>
-            <button type="button" aria-current={line.startMs === current ? 'true' : undefined} onClick={() => onSeek(line.startMs)}>
-              <b>{clock(line.startMs / 1000)}</b> {textOf(line)}
+        {lines.map((line) => (
+          <li key={line.key}>
+            <button type="button" aria-current={line.key === current ? 'true' : undefined} onClick={() => onSeek(line.startMs)}>
+              <b>{clock(Math.floor(line.startMs / 1000))}</b> {line.text}
             </button>
           </li>
         ))}

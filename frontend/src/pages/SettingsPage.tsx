@@ -22,7 +22,7 @@ export default function SettingsPage() {
   const navigate = useNavigate()
   const { openDialog, soon } = useApp()
   const { signedIn } = useViewer()
-  const { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize } = useSupport()
+  const { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, toggleLetters, setSize } = useSupport()
 
   const visualSwitch = (name: VisualOption, label: string) => (
     <Switch label={label} checked={support.visual && support[name]} onChange={() => toggleVisualOption(name)} />
@@ -69,6 +69,7 @@ export default function SettingsPage() {
     <section key="hearing" className="settings">
       <div className="settings-head"><h2>청각 지원</h2><Switch label="청각 지원" checked={support.hearing} onChange={() => setHearing(!support.hearing)} /></div>
       <Row label="대사 자막" hint="말하는 사람과 대사를 보여 줍니다.">{hearingSwitch('speechCaptions', '대사 자막')}</Row>
+      <Row label="한 글자씩 보기" hint="대사가 말에 맞춰 한 글자씩 나옵니다."><Switch label="한 글자씩 보기" checked={support.letterByLetter} onChange={toggleLetters} /></Row>
       <Row label="효과음 자막" hint="박수, 물 끓는 소리, 음악을 글자로 보여 줍니다.">{hearingSwitch('soundCaptions', '효과음 자막')}</Row>
       <Row label="자막 모양" hint="글꼴, 색, 위치를 고르는 화면으로 이어집니다.">{openButton('자막 모양', () => soon('자막 모양'))}</Row>
     </section>
