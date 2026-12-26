@@ -1,0 +1,198 @@
+import copy
+import os
+from pathlib import Path
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from src.config import settings
+from src.db import connect
+from src.main import app
+from src.modules.sound import load_captions
+from src.modules.sound.captions import to_body, to_vtt
+
+MODULES = Path(__file__).parents[1] / "src/modules"
+VIDEOS = """
+INSERT INTO channels (name) VALUES ('집밥');
+INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+                    published_at, duration_ms, has_audio, thumbnail_url, playback_url)
+SELECT id, 'upload', '영상 ' || id, 1, '요리', status, now(), 60000, audio, 't', 'p'
+FROM (VALUES ('a', 'published', true), ('b', 'published', true),
+             ('hidden', 'review', true), ('silent', 'published', false))
+     AS v (id, status, audio);
+"""
+# 모두 지어낸 글이에요.
+TRACK = {
+    "cues": [
+        {
+            "startMs": 4000,
+            "endMs": 5500,
+            "cueType": "sfx",
+            "text": "문이 쾅",
+            "words": [
+                {"text": "문이", "startMs": 4000, "endMs": 5500},
+                {
+                    "text": "쾅",
+                    "startMs": 4000,
+                    "endMs": 5500,
+                    "effect": "slam",
+                    "fly": {"text": "쾅!", "x": 0.3, "y": 0.5},
+                },
+            ],
+        },
+        {
+            "startMs": 200,
+            "endMs": 3000,
+            "cueType": "dialogue",
+            "speaker": "진행자",
+            "text": "불을 <줄여> 주세요\n\n이제 & 끝",
+        },
+        {"startMs": 8000, "endMs": 9000, "cueType": "bgm", "text": "잔잔한 음악"},
+    ]
+}
+client = TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def db(monkeypatch):
+    # 표를 지우고 다시 만들기 때문에 진짜 DB 주소(DATABASE_URL)는 쓰지 않아요.
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL이 없어요")
+    monkeypatch.setattr(settings, "database_url", url)
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS caption_tracks, videos, channels CASCADE")
+        for name in ("videos", "sound", "sound"):  # 두 번 실행돼도 괜찮아야 해요
+            path = MODULES / name / "schema.sql"
+            conn.execute(path.read_text(encoding="utf-8"))
+        conn.execute(VIDEOS)
+        yield conn
+
+
+def load(video_id="a", track=TRACK):
+    with connect() as conn:
+        return load_captions.load(conn, video_id, track)
+
+
+def get(video_id="a", query="", **headers):
+    return client.get(f"/api/v1/videos/{video_id}/captions{query}", headers=headers)
+
+
+def error(res):
+    return res.status_code, res.json()["error"]["code"]
+
+
+def test_json_follows_the_document(db):
+    load()
+    res = get()
+    assert res.status_code == 200
+    track = res.json()
+    cues = track.pop("cues")
+    assert track == {
+        "schemaVersion": 1,
+        "videoId": "a",
+        "trackId": 1,
+        "version": 1,
+        "aiGenerated": True,
+        "reviewed": False,
+        "credit": "AI가 만든 자막 (검수 전)",
+        "usedFonts": ["pretendard"],
+        "styles": {"default": {"fontKey": "pretendard", "fontScale": 0.045}},
+    }
+    assert [(c["id"], c["cueType"], c["layer"], c["speaker"]) for c in cues] == [
+        (1, "dialogue", 0, "진행자"),
+        (2, "sfx", 0, None),
+        (3, "bgm", 1, None),
+    ]
+    assert [c["text"] for c in cues[1:]] == ["[문이 쾅]", "[♬ 잔잔한 음악]"]
+    assert cues[1]["words"] == TRACK["cues"][0]["words"]
+    status = db.execute("SELECT captions_status FROM videos WHERE video_id = 'a'")
+    assert status.fetchone() == ("done",)
+
+
+def test_vtt(db):
+    load()
+    res = get(query="?format=vtt")
+    assert res.headers["content-type"] == "text/vtt; charset=utf-8"
+    assert res.text == (
+        "WEBVTT\n\n"
+        "1\n00:00:00.200 --> 00:00:03.000\n"
+        "(진행자) 불을 &lt;줄여&gt; 주세요 이제 &amp; 끝\n\n"
+        "2\n00:00:04.000 --> 00:00:05.500\n[문이 쾅]\n\n"
+        "3\n00:00:08.000 --> 00:00:09.000\n[♬ 잔잔한 음악]\n"
+    )
+
+
+def test_vtt_time_after_an_hour():
+    cue = {"id": 1, "startMs": 3_661_001, "endMs": 3_662_000, "speaker": None}
+    text = to_vtt([cue | {"text": "a --> b"}])
+    assert "01:01:01.001 --> 01:01:02.000\na --&gt; b\n" in text
+
+
+def test_not_modified(db):
+    load()
+    tag = get().headers["etag"]
+    assert tag != get(query="?format=vtt").headers["etag"]
+    for sent in (tag, f"W/{tag}", f'"old", {tag}', "*"):
+        res = get(**{"If-None-Match": sent})
+        assert (res.status_code, res.content) == (304, b"")
+        assert res.headers["etag"] == tag
+    db.execute("UPDATE caption_tracks SET version = 2")
+    assert get(**{"If-None-Match": tag}).status_code == 200
+
+
+@pytest.mark.parametrize("query", ["", "?format=vtt"])
+def test_missing(db, query):
+    for video_id in ("none", "hidden", "%00"):
+        assert error(get(video_id, query)) == (404, "video_not_found")
+    res = get("b", query)
+    assert error(res) == (404, "captions_not_found")
+    assert res.headers["cache-control"] == "no-store"
+
+
+def test_unknown_format_is_422():
+    assert get(query="?format=srt").status_code == 422
+
+
+def test_no_cues_is_200(db):
+    load(track={"cues": []})
+    assert get().json()["cues"] == []
+    assert get(query="?format=vtt").text == "WEBVTT\n"
+
+
+def test_loading_again_changes_nothing(db, monkeypatch):
+    load()
+    before = get()
+    assert "그대로" in load(track={"cues": []})
+    # 새 방법으로 만든 자막은 따로 저장하고, 보던 자막은 그대로 둬요.
+    monkeypatch.setattr(load_captions, "METHOD_VERSION", 2)
+    assert "공개하지" in load(track={"cues": []})
+    assert get().text == before.text
+    rows = db.execute("SELECT method_version, is_public FROM caption_tracks ORDER BY 1")
+    assert rows.fetchall() == [(1, True), (2, False)]
+
+
+@pytest.mark.parametrize("video_id", ["none", "silent"])
+def test_videos_that_get_no_captions(db, video_id):
+    with pytest.raises(SystemExit):
+        load(video_id)
+    assert db.execute("SELECT count(*) FROM caption_tracks").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"endMs": 4000},  # 시작과 끝이 같음
+        {"startMs": -1},
+        {"startMs": 4000.5},
+        {"cueType": "noise"},
+        {"endMs": 5000},  # 단어가 줄보다 늦게 끝남
+    ],
+)
+def test_wrong_track_is_refused(change):
+    track = copy.deepcopy(TRACK)
+    track["cues"][0] |= change
+    with pytest.raises((ValidationError, KeyError)):
+        to_body(track)
