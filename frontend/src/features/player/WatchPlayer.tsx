@@ -1,16 +1,24 @@
 import { Link } from 'react-router'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties, type MouseEvent } from 'react'
+import { announce } from '../../a11y/announce'
 import { useSupport } from '../../a11y/support'
 import { useIsMobile } from '../../app/useIsMobile'
 import { clock, spokenTime } from '../../data/format'
-import { SOUND_MARKS } from '../../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../../data/types'
+import { SCRIPT } from '../../data/sample'
+import { hasDescription, type Video } from '../../data/types'
 import Icon from '../../shared/Icon'
+import CaptionBox, { type Spot } from '../sound/CaptionBox'
+import CaptionLine from '../sound/CaptionLine'
+import FlyingWord from '../sound/FlyingWord'
+import { isSound, type Cue } from '../sound/types'
 import PlayerFrame, { CaptionToggles, PlayerButton } from './PlayerFrame'
 import { useCues } from './useCues'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
+
+const SCENES = SCRIPT.filter((line) => line.cueType === 'description') // 해설(#80)이 생기면 그것으로 바꾼다
+const NONE: Cue[] = []
 
 type Props = {
   video: Video
@@ -18,6 +26,9 @@ type Props = {
   element: HTMLVideoElement | null // 예시 영상은 null이다
   onMove: { previous: (() => void) | undefined; next: (() => void) | undefined }
   answering: boolean
+  cues: Cue[]
+  hasCues: boolean // 받아 온 자막이 있는지
+  noCaptions: boolean // 아직 없거나, 만들어도 낼 것이 없는 영상인지
   captionsOn: boolean
   onToggleCaptions: () => void
   descriptionOn: boolean
@@ -35,11 +46,19 @@ export default function WatchPlayer(props: Props) {
   const { support } = useSupport()
   const mobile = useIsMobile()
 
-  // 자막 전체가 켜져 있고 그 종류도 켜져 있을 때만 보여 준다. 배경음악은 효과음 자막에 넣는다.
-  const cues = useCues(player)
-  const speech = captionsOn && support.speechCaptions ? cues.filter((cue) => cue.cueType === 'dialogue') : []
-  const sounds = captionsOn && support.soundCaptions ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
-  const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
+  // 자막 전체가 켜져 있고 그 종류도 켜져 있을 때만 보여 준다
+  const cues = useCues(player, props.cues)
+  const scenes = useCues(player, SCENES)
+  const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
+  function resetSpot(event: MouseEvent) {
+    // 누른 버튼이 사라지므로 초점을 자막으로 옮긴다
+    event.currentTarget.closest('.player')!.querySelector<HTMLElement>('.caption-box')!.focus()
+    setSpot(null)
+    announce('자막을 원래 자리로 옮겼습니다.')
+  }
+  const speech = captionsOn && support.speechCaptions ? cues.filter((cue) => !isSound(cue)) : []
+  const sounds = captionsOn && support.soundCaptions ? cues.filter(isSound) : []
+  const scene = descriptionOn && !answering ? scenes[0] : undefined
   const important = support.hearing ? sounds.find((cue) => cue.important) : undefined
 
   const duration = Math.round((durationMs || video.duration_ms) / 1000)
@@ -66,16 +85,20 @@ export default function WatchPlayer(props: Props) {
       status={statusOf()}
       overlay={
         // 해설과 중요한 소리는 서로 가리지 않게 위아래로 놓는다
+        <>
+        {element && <FlyingWord cues={captionsOn && support.soundCaptions ? props.cues : NONE} player={player} element={element} />}
         <div className="player-cards">
           {scene && <div className="player-card"><b>음성 해설 중</b>{scene.text}</div>}
           {important && <div className="player-card"><b>중요한 소리</b>{important.text}</div>}
         </div>
+        </>
       }
       captions={
-        <>
-          {sounds.map((cue) => <span key={cue.startMs} className="sound">[{cue.text}]</span>)}
-          {speech.map((cue) => <span key={cue.startMs} className="speech"><b>[{cue.speaker}]</b> {cue.text}</span>)}
-        </>
+        captionsOn && (
+          <CaptionBox spot={spot} onMove={setSpot}>
+            {[...sounds, ...speech].map((cue) => <CaptionLine key={cue.id} cue={cue} player={player} letterByLetter={support.letterByLetter} />)}
+          </CaptionBox>
+        )
       }
       timeline={
         <div className="timeline">
@@ -89,20 +112,6 @@ export default function WatchPlayer(props: Props) {
             aria-label="재생 위치"
             aria-valuetext={spokenTime(time)}
           />
-          {/* 마우스로 고르는 소리 표시. 키보드와 스크린 리더는 같은 내용을 대본에서 고른다 */}
-          {captionsOn && support.hearing && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
-            <button
-              key={mark.at}
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              className={mark.important ? 'mark important' : 'mark'}
-              style={{ left: `${(mark.at / duration) * 100}%` }}
-              onClick={() => player.seekTo(mark.at * 1000)}
-            >
-              <span><b>{clock(mark.at)}</b>[{mark.text}]</span>
-            </button>
-          ))}
         </div>
       }
       controls={
@@ -116,13 +125,15 @@ export default function WatchPlayer(props: Props) {
       }
       options={
         <>
-          {support.hearing && hasCaptions(video) && !mobile && (
+          {/* 나타나도 옆 버튼이 밀리지 않게 맨 왼쪽에 둔다 */}
+          {spot && captionsOn && <button type="button" className="player-toggle" onClick={resetSpot}>자막 자리 되돌리기</button>}
+          {support.hearing && props.hasCues && !mobile && (
             <>
               <PlayerButton icon="text" label="대본" pressed={props.scriptOpen} onClick={props.onToggleScript} />
-              {captionsOn && <CaptionToggles className="player-toggle" />}
+              {captionsOn && <CaptionToggles className="player-toggle" cues={props.cues} />}
             </>
           )}
-          <PlayerButton text="CC" label="자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={props.onToggleCaptions} />
+          <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
           <PlayerButton text="AD" label="음성 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={props.onToggleDescription} />
           {!mobile && <Link to="/settings" className="player-button" aria-label="자막·해설 설정" title="자막·해설 설정"><Icon name="settings" /></Link>}
           {!mobile && !support.visual && <PlayerButton icon="wide" label="극장 모드" pressed={props.theater} onClick={props.onToggleTheater} />}

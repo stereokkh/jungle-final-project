@@ -11,7 +11,7 @@ import { spokenTime, viewsOf } from '../data/format'
 import { nextOf } from '../data/recommend'
 import { USE_SAMPLE } from '../data/api'
 import { COMMENTS, LIVES, SCRIPT } from '../data/sample'
-import { channelPath, hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
+import { channelPath, hasDescription, pathOf, type Video } from '../data/types'
 import { useVideo, useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
 import { CaptionToggles } from '../features/player/PlayerFrame'
@@ -19,6 +19,7 @@ import Transcript from '../features/player/Transcript'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
 import WatchPlayer from '../features/player/WatchPlayer'
+import { useCaptions } from '../features/sound/useCaptions'
 import { Thumbnail, VideoGrid } from '../features/videos/cards'
 import Description from '../features/videos/Description'
 import ListStatus from '../features/videos/ListStatus'
@@ -72,7 +73,9 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
   const playing = !usePlayerState(remote, (state) => state.paused)
   const muted = usePlayerState(remote, (state) => state.muted)
-  const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCaptions(video)
+  const captions = useCaptions(video)
+  const hasCues = captions.status === 'ready'
+  const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCues
   const descriptionOn = usePlayerState(remote, (state) => state.descriptionOn) && hasDescription(video)
   const [scriptOpen, setScriptOpen] = useState(true)
   const [theater, setTheater] = useState(false)
@@ -102,6 +105,11 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '음성 해설을 껐습니다.' : '음성 해설을 켰습니다.')
   }
+  function retryCaptions() {
+    titleRef.current?.focus() // 누른 버튼이 사라진다
+    captions.retry()
+    announce('자막을 다시 받고 있습니다.')
+  }
   function skip(seconds: number) {
     remote.seekBy(seconds * 1000)
     announce(`10초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.max(0, time + seconds))}.`)
@@ -129,6 +137,9 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
       element={element}
       onMove={{ previous: go(previous), next: go(nextVideos[0]) }}
       answering={answering}
+      cues={captions.cues}
+      hasCues={hasCues}
+      noCaptions={captions.status === 'empty' || captions.status === 'missing'}
       captionsOn={captionsOn}
       onToggleCaptions={() => remote.setCaptions(!captionsOn)}
       descriptionOn={descriptionOn}
@@ -140,8 +151,8 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
     />
   )
   const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
-  const script = support.hearing && hasCaptions(video) && scriptOpen && (
-    <Transcript time={time} onSeek={(ms) => { remote.seekTo(ms); void remote.play() }} onClose={() => setScriptOpen(false)} />
+  const script = support.hearing && hasCues && scriptOpen && (
+    <Transcript cues={captions.cues} player={remote} onSeek={(ms) => { remote.seekTo(ms); void remote.play() }} onClose={() => setScriptOpen(false)} />
   )
   const answer = answering && (
     <section className="answer" aria-label="장면 질문">
@@ -150,13 +161,17 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
       <button ref={resumeRef} type="button" className="button primary" onClick={resume}>영상 이어서 재생</button>
     </section>
   )
-  const missing = (support.hearing && !hasCaptions(video)) || (support.visual && !hasDescription(video))
+  const noCues = captions.status === 'empty' || captions.status === 'missing' || captions.status === 'failed'
+  const missing = (support.hearing && noCues) || (support.visual && !hasDescription(video))
   const making = (status: Video['tracks']['captions']) => status === 'queued' || status === 'processing'
+  const credit = captionsOn && captions.credit && <p className="sub">{captions.credit}</p>
   const missingNote = missing && (
     // 올린 직후라 만드는 중이거나, 아직 만들기를 시작하지 않은 영상
     <p className="box">
       {support.visual && !hasDescription(video) && (making(video.tracks.description) ? '음성 해설을 만들고 있습니다. ' : '음성 해설이 아직 없습니다. ')}
-      {support.hearing && !hasCaptions(video) && (making(video.tracks.captions) ? '자막을 만들고 있습니다.' : '자막이 아직 없습니다.')}
+      {support.hearing && captions.status === 'missing' && (making(video.tracks.captions) ? '자막을 만들고 있습니다.' : '자막이 아직 없습니다.')}
+      {support.hearing && captions.status === 'empty' && '이 영상에는 자막으로 보여 줄 말이나 효과음이 없습니다.'}
+      {support.hearing && captions.status === 'failed' && <>자막을 불러오지 못했습니다. <button type="button" className="button" onClick={retryCaptions}>자막 다시 받기</button></>}
     </p>
   )
 
@@ -176,6 +191,7 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
           )}
           {title}
           <p className="sub">{video.channel.name}</p>
+          {credit}
           {missingNote}
           <div className="big-buttons five">
             <button type="button" className="big" onClick={() => skip(-10)}><Icon name="back" />10초 뒤로</button>
@@ -229,6 +245,7 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
         <div className="actions"><Actions video={video} /></div>
       </div>
       <div className="box"><b>{viewsOf(video)}</b><Description video={video} foldable /></div>
+      {credit}
       {missingNote}
       <h2>댓글</h2>
       <Comments />
@@ -262,9 +279,9 @@ function Watch({ video, autoplay }: { video: Video; autoplay: boolean }) {
       {banner}
       {!beside && <div className={theater ? 'theater' : undefined}>{player}</div>}
       <div className="page">
-        {mobile && support.hearing && hasCaptions(video) && (
+        {mobile && support.hearing && hasCues && (
           <div className="row caption-toggles">
-            {captionsOn && <CaptionToggles className="toggle" />}
+            {captionsOn && <CaptionToggles className="toggle" cues={captions.cues} />}
             {!scriptOpen && <button type="button" className="toggle" onClick={() => setScriptOpen(true)}>대본 열기</button>}
           </div>
         )}

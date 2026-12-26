@@ -11,6 +11,7 @@ export type Support = {
   hearing: boolean
   speechCaptions: boolean // 대사 자막
   soundCaptions: boolean // 효과음 자막
+  letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나옴
 }
 export type Size = 1 | 2 | 3
 export type VisualOption = 'description' | 'large' | 'highContrast'
@@ -18,7 +19,7 @@ export type HearingOption = 'speechCaptions' | 'soundCaptions'
 
 const DEFAULTS: Support = {
   visual: false, description: true, large: true, textSize: 2, captionSize: 2, highContrast: false,
-  hearing: false, speechCaptions: true, soundCaptions: true,
+  hearing: false, speechCaptions: true, soundCaptions: true, letterByLetter: false,
 }
 
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
@@ -86,9 +87,11 @@ function useSupportState() {
     })
   }
 
+  const toggleLetters = () => setSupport((old) => ({ ...old, letterByLetter: !old.letterByLetter }))
+
   const setSize = (name: 'textSize' | 'captionSize', size: Size) => setSupport((old) => ({ ...old, [name]: size }))
 
-  return { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize }
+  return { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, toggleLetters, setSize }
 }
 
 const SupportContext = createContext<ReturnType<typeof useSupportState> | null>(null)
