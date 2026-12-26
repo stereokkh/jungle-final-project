@@ -5,16 +5,13 @@ import { speak, stopSpeaking } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
-import PageBottom from '../app/PageBottom'
-import { useIsMobile } from '../app/useIsMobile'
 import { useMember } from '../app/useMember'
 import { viewsOf } from '../data/format'
 import { CHATS, findVideo, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../data/types'
+import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
-import PlayerFrame, { CaptionToggles, PlayerButton } from '../features/player/PlayerFrame'
-import { useCaptionsOn } from '../features/player/useCaptionsOn'
+import PlayerFrame, { PlayerButton } from '../features/player/PlayerFrame'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
@@ -30,14 +27,15 @@ const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`
 
 function Live({ video }: { video: Video }) {
   const titleRef = usePage(video.title)
-  const mobile = useIsMobile()
-  const { support, toggleVisualOption } = useSupport()
+  const { support, toggle } = useSupport()
+  const withSounds = support.captions && support.captionKind === 'all' // 자막에서 '대사와 소리'를 고른 사람
   const { dialog, toast } = useApp()
   const { signedIn, watch } = useViewer()
   const member = useMember()
   const [playing, setPlaying] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
   const [muted, setMuted] = useState(false)
-  const [captionsOn, setCaptions] = useCaptionsOn(hasCaptions(video))
+  const [captionsShown, setCaptions] = useState(support.captions)
+  const captionsOn = captionsShown && hasCaptions(video)
   const [localDescription, setLocalDescription] = useState(false)
   const [lineIndex, setLineIndex] = useState(3) // 예시 자막의 지금 줄
   const [pastOpen, setPastOpen] = useState(false)
@@ -61,7 +59,7 @@ function Live({ video }: { video: Video }) {
   const donations = chats.filter((chat) => chat.amount)
 
   function toggleDescription() {
-    if (support.visual) toggleVisualOption('description', true)
+    if (support.visual) toggle('description')
     else setLocalDescription(!localDescription)
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '장면 해설을 껐습니다.' : '장면 해설을 켰습니다.')
@@ -86,8 +84,8 @@ function Live({ video }: { video: Video }) {
       captions={captionsOn && (
         <>
           {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
-          {line.sound && support.soundCaptions && <span className="sound">[{line.text}]</span>}
-          {!line.sound && support.speechCaptions && <span className="speech"><b>[진행자]</b> {line.text}</span>}
+          {line.sound && withSounds && <span className="sound">[{line.text}]</span>}
+          {!line.sound && <span className="speech"><b>[진행자]</b> {line.text}</span>}
         </>
       )}
       controls={
@@ -99,7 +97,6 @@ function Live({ video }: { video: Video }) {
       }
       options={
         <>
-          {support.hearing && captionsOn && !mobile && <CaptionToggles className="player-toggle" />}
           <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={() => setCaptions(!captionsOn)} />
           <PlayerButton text="AD" label="장면 해설 AD" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={toggleDescription} />
         </>
@@ -111,12 +108,11 @@ function Live({ video }: { video: Video }) {
       <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
       <div className="owner">
         <Avatar name={video.channel.name} />
-        <Link to={`/channel/${video.channel.name}`}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
+        <Link to={channelPath(video.channel.name)}><b>{video.channel.name}</b><small>{viewsOf(video)}</small></Link>
         <SubscribeButton channel={video.channel.name} />
       </div>
-      {support.hearing && (
+      {withSounds && (
         <>
-          {mobile && captionsOn && <div className="row caption-toggles"><CaptionToggles className="toggle" /></div>}
           <button type="button" className="button primary" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}>
             <Icon name="text" />지난 자막
           </button>
@@ -176,9 +172,7 @@ function Live({ video }: { video: Video }) {
       </div>
 
       {support.visual && (
-        <PageBottom>
-          <button type="button" className="donate-bar" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원</button>
-        </PageBottom>
+        <button type="button" className="wide-button" onClick={() => member('후원하려면', () => setDonating(true))}><Icon name="gift" />후원</button>
       )}
       {donating && (
         <DonateDialog
@@ -203,8 +197,8 @@ function ChatList({ chats }: { chats: Chat[] }) {
   return (
     <div ref={ref} className="chat-list" tabIndex={0} role="region" aria-label="채팅 목록">
       {chats.map((chat, index) => (
-        // 청각 지원에서는 후원 소식을 상자로 크게 보여 준다
-        <p key={index} className={chat.amount && support.hearing ? 'donation' : undefined}>
+        // '대사와 소리'를 고르면 후원 소식을 상자로 크게 보여 준다
+        <p key={index} className={chat.amount && support.captions && support.captionKind === 'all' ? 'donation' : undefined}>
           <b>{chat.name}{chat.amount && ` ${won(chat.amount)} 후원`}</b> {chat.amount ? `“${chat.text}”` : chat.text}
         </p>
       ))}

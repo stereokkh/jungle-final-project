@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
-import { useViewer } from '../data/ViewerProvider'
+import { USE_SAMPLE } from '../data/api'
+import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
 // 네이버는 초록 바탕에 흰 글자의 명암비가 낮아서(약 2.2:1) 흰 바탕에 초록 표시를 썼다(네이버 안내 확인 필요).
@@ -24,11 +25,10 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const { state } = useLocation()
   const { toast } = useApp()
-  const { signIn } = useViewer()
 
   // 로그인 API(#83)가 생기기 전까지는 누르면 예시 계정으로 들어간다
   function enter(name: string) {
-    signIn()
+    startSession(USE_SAMPLE ? SAMPLE_SESSION : BROWSER_SESSION, false)
     toast(`예시 계정으로 로그인했습니다. ${name} 연결은 준비 중입니다.`)
     navigate(state?.from ?? '/', { replace: true })
   }

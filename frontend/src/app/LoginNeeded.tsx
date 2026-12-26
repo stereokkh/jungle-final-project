@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router'
 import { usePage } from '../a11y/usePage'
 import Icon, { type IconName } from '../shared/Icon'
 
-// 로그인하지 않고 구독이나 보관함을 열었을 때
+// 로그인하지 않고 구독이나 내 페이지를 열었을 때
 export default function LoginNeeded({ name, icon, title, text }: { name: string; icon: IconName; title: string; text: string }) {
   const titleRef = usePage(name)
   const { pathname } = useLocation()

@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router'
 import { announce } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
-import { useApp } from '../app/AppContext'
-import SearchForm from '../app/SearchForm'
+import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
 import { isNew } from '../data/format'
 import { feedOf, topicsOf } from '../data/recommend'
 import type { Video } from '../data/types'
+import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
-import { VideoGrid } from '../features/videos/cards'
-import ListenRecommended from '../features/videos/ListenRecommended'
+import { NumberedList, VideoGrid } from '../features/videos/cards'
+import ListStatus from '../features/videos/ListStatus'
+import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
+import ShowMore from '../features/videos/ShowMore'
+import ListenButton from '../features/voice/ListenButton'
 import Icon from '../shared/Icon'
 
 export default function HomePage() {
@@ -29,12 +32,10 @@ export default function HomePage() {
 // 로그인하지 않으면 시청 기록이 없어 추천할 수 없다. 그래서 검색부터 하도록 안내한다.
 function Welcome() {
   const titleRef = usePage('홈')
-  const mobile = useIsMobile()
   const { support } = useSupport()
   const { openDialog } = useApp()
   return (
     <>
-      {mobile && <SearchForm />}
       <section className="welcome">
         <h1 ref={titleRef} tabIndex={-1}>검색하여 시작하기</h1>
         <p>영상을 보기 시작하면 좋아할 만한 영상을 모아 드립니다.</p>
@@ -51,54 +52,59 @@ function Welcome() {
 
 function Feed() {
   const titleRef = usePage('홈')
-  const mobile = useIsMobile()
   const { support } = useSupport()
-  const { watched, hidden } = useViewer()
+  const mobile = useIsMobile()
+  const { openDialog } = useApp()
+  const { watched, hidden, blocked } = useViewer()
+  const [gone] = useState({ hidden, blocked }) // 이 화면에서 새로 뺀 영상은 그 자리에 [실행취소]를 보여 준다
   const [filter, setFilter] = useState('전체')
-  const [filterOpen, setFilterOpen] = useState(false)
-  const filterButtonRef = useRef<HTMLButtonElement>(null)
 
-  const feed = feedOf(watched).filter((video) => !hidden.includes(video.video_id))
+  const { videos: all, status } = useVideos()
+  const feed = useMemo(() => feedOf(all, watched).filter((video) => !(support.visual ? hidden : gone.hidden).includes(video.video_id) && !gone.blocked.includes(video.channel.name)), [all, watched, hidden, gone, support.visual])
   const topics = topicsOf(watched)
   // 분류는 정해 두지 않고, 많이 본 주제를 앞에 놓는다
-  const all: [name: string, test: (video: Video) => boolean][] = [
+  const choicesOf: [name: string, test: (video: Video) => boolean][] = [
     ['전체', () => true],
     ...topics.map((topic): [string, (video: Video) => boolean] => [topic, (video) => video.category === topic]),
     ['라이브', (video) => video.live !== null],
     ['최근에 올라온 영상', isNew],
     ['새로운 주제', (video) => !topics.includes(video.category)],
   ]
-  const filters = all.filter(([, test]) => feed.some(test))
-  const pick = (name: string) => feed.filter(all.find((item) => item[0] === name)?.[1] ?? all[0][1])
+  const filters = choicesOf.filter(([, test]) => feed.some(test))
+  const pick = (name: string) => feed.filter(choicesOf.find((item) => item[0] === name)?.[1] ?? choicesOf[0][1])
   const videos = pick(filter)
+
+  const plays = usePlayCommands(videos)
+  const picks = filters.filter(([name]) => name !== filter).map(([name], index) => ({ phrase: name === '전체' ? '전체 보여 줘' : `${name}만`, quiet: index > 1, run: () => choose(name) }))
+  useVoiceCommands(support.visual ? [...plays, ...picks] : [])
 
   function choose(name: string) {
     setFilter(name)
-    setFilterOpen(false)
-    if (support.visual) filterButtonRef.current?.focus()
+    if (!support.visual) window.scrollTo(0, 0)
     announce(`${name} 영상 ${pick(name).length}개를 보여 줍니다.`)
   }
   const choices = filters.map(([name]) => (
     <button key={name} type="button" className="chip" aria-pressed={name === filter} onClick={() => choose(name)}>{name}</button>
   ))
 
+  // 휴대폰에는 왼쪽 메뉴가 없어서 라이브와 주제별 영상을 여기서 연다
+  const explore = <button type="button" className={support.visual ? 'chip' : 'chip chip-icon'} aria-haspopup="dialog" onClick={() => openDialog('explore')}><Icon name="moreAcross" /><span className={support.visual ? undefined : 'sr-only'}>더보기</span><span className="sr-only">, 라이브와 주제별 영상</span></button>
+
   return (
     <>
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">홈</h1>
-      {support.visual && support.description && <ListenRecommended videos={feed.slice(0, 6)} />}
-      {mobile && <SearchForm />}
-      {support.visual ? (
-        <div className="filter">
-          <button ref={filterButtonRef} type="button" className="button outline" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
-            분류: {filter} <Icon name={filterOpen ? 'up' : 'down'} />
-          </button>
-          {filterOpen && <div className="chips-open" role="group" aria-label="골라 보기">{choices}</div>}
-        </div>
-      ) : (
-        <div className="chips" role="group" aria-label="골라 보기">{choices}</div>
+      <div className={support.visual ? 'chips' : 'chips chips-top'} role="group" aria-label={support.visual ? '분류' : '골라 보기'}>
+        {mobile && !support.visual && explore}
+        {choices}
+        {mobile && support.visual && explore}
+      </div>
+      {support.visual && videos.length > 0 && (
+        <ListenButton big label="추천 듣기" hint={`${filter === '전체' ? '추천' : filter} 영상 5개를 번호와 함께 읽어 줍니다`} text={() => listOf(filter === '전체' ? '추천 영상' : `${filter} 영상`, videos.slice(0, FIVE))} />
       )}
       <h2 className="sr-only">{filter === '전체' ? '추천 영상' : `${filter} 영상`}</h2>
-      {videos.length > 0 ? <VideoGrid videos={videos} /> : <p>아직 영상이 없습니다.</p>}
+      <ListStatus />
+      {status === 'ready' && videos.length === 0 && <p>아직 영상이 없습니다.</p>}
+      <ShowMore key={filter} videos={videos}>{(shown) => (support.visual ? <NumberedList videos={shown} more /> : <VideoGrid videos={shown} feed />)}</ShowMore>
     </>
   )
 }

@@ -1,0 +1,102 @@
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { announce } from '../../a11y/announce'
+import { useApp } from '../../app/AppContext'
+import { useSupport } from '../../a11y/support'
+import { spokenTime } from '../../data/format'
+import { pathOf, type Video } from '../../data/types'
+import Icon, { type IconName } from '../../shared/Icon'
+import { Picture } from '../videos/cards'
+import { aroundInQueue, closeMini, mini, playInMini, queue, type Held } from './mini'
+import { useSleep } from './sleep'
+import { useCues } from './useCues'
+import { useKeepPosition } from './useKeepPosition'
+import { usePlayerState } from './usePlayerState'
+import VideoScreen from './VideoScreen'
+
+// 다른 화면을 보는 동안 오른쪽 아래에서 이어서 재생한다
+export default function MiniPlayer() {
+  const held = mini.use()
+  return held && <Player key={held.video.video_id} {...held} />
+}
+
+function Player({ video, player, element }: Held) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { toast } = useApp()
+  const { support } = useSupport()
+  const { paused, currentMs, durationMs, captionsOn } = usePlayerState(player)
+  const cues = useCues(player).filter((cue) => captionsOn && cue.cueType !== 'description' && (cue.cueType === 'dialogue' || support.captionKind === 'all'))
+  const list = queue.use()
+  const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
+  const ref = useRef<HTMLElement>(null)
+  useKeepPosition(video, player)
+  useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
+
+  useEffect(() => player.on('ended', () => { if (next) setTimeout(() => playInMini(next)) }), [player, next])
+  // 시청 화면에서 줄이면 누른 버튼이 사라지므로 이곳으로 초점을 옮긴다. 화면 제목으로 가는 초점보다 늦게 옮긴다.
+  useEffect(() => { announce(`소형 플레이어: ${video.title}`) }, [video])
+
+  const move = (to: Video) => playInMini(to)
+  function close() {
+    closeMini()
+    queue.set(null)
+    document.querySelector('h1')?.focus()
+  }
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const onRange = (event.target as HTMLElement).matches('input')
+    const keys: Record<string, (() => void) | false> = {
+      Escape: close,
+      i: () => { navigate(pathOf(video)) },
+      k: player.toggle,
+      m: () => player.setMuted(!player.getState().muted),
+      j: () => player.seekBy(-10_000),
+      l: () => player.seekBy(10_000),
+      ArrowLeft: !onRange && (() => player.seekBy(-5000)),
+      ArrowRight: !onRange && (() => player.seekBy(5000)),
+    }
+    const run = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key]
+    if (!run) return
+    event.preventDefault()
+    run()
+  }
+  const button = (icon: IconName, label: string, onClick: (() => void) | undefined, className = '') => (
+    <button type="button" className={`mini-button ${className}`} aria-label={label} title={label} disabled={!onClick} onClick={onClick}><Icon name={icon} /></button>
+  )
+  const seconds = Math.floor(currentMs / 1000)
+  const total = Math.round((durationMs || video.duration_ms) / 1000)
+
+  return (
+    <section ref={ref} className="mini-player" aria-label="소형 플레이어" data-at={pathname} onKeyDown={onKeyDown}>
+      <div className="mini-screen">
+        {element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
+        <div className="captions" aria-hidden="true">{cues.map((cue) => <span key={cue.startMs}>{cue.cueType === 'dialogue' ? cue.text : `[${cue.text}]`}</span>)}</div>
+        <div className="mini-controls">
+          {button('expand', '펼치기', () => { navigate(pathOf(video)) }, 'mini-expand')}
+          {button('close', '소형 플레이어 닫기', close, 'mini-close')}
+          <div className="mini-middle">
+            {list && button('previous', '이전 영상', previous && (() => move(previous)), 'solid')}
+            {button(paused ? 'play' : 'pause', paused ? '재생' : '일시정지', player.toggle, 'solid mini-play')}
+            {list && button('next', '다음 영상', next && (() => move(next)), 'solid')}
+          </div>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={total}
+          value={Math.min(seconds, total)}
+          onChange={(event) => player.seekTo(Number(event.target.value) * 1000)}
+          style={{ '--played': `${(seconds / total) * 100}%` } as CSSProperties}
+          aria-label="재생 위치"
+          aria-valuetext={spokenTime(seconds)}
+        />
+      </div>
+      <button type="button" className="mini-title" onClick={() => { navigate(pathOf(video)) }}>
+        <b>{video.title}</b>
+        <small>{video.channel.name}{list && at >= 0 && ` · ${list.name} ${at + 1}/${list.videos.length}`}</small>
+        <span className="sr-only">, 시청 화면으로 돌아가기</span>
+      </button>
+    </section>
+  )
+}

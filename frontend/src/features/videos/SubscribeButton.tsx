@@ -1,22 +1,68 @@
+import { useState } from 'react'
 import { announce } from '../../a11y/announce'
+import Modal from '../../a11y/Modal'
 import { useMember } from '../../app/useMember'
 import { withObjectParticle } from '../../data/format'
+import type { Bell } from '../../data/mine'
 import { useViewer } from '../../data/ViewerProvider'
+import Icon, { type IconName } from '../../shared/Icon'
+
+const BELLS: { value: Bell; label: string; icon: IconName; done: string }[] = [
+  { value: 'all', label: '전체', icon: 'bellAll', done: '이 채널의 알림을 모두 받습니다.' },
+  { value: 'custom', label: '맞춤설정', icon: 'bell', done: '이 채널의 맞춤 알림을 받습니다.' },
+  { value: 'none', label: '없음', icon: 'bellOff', done: '이 채널의 알림을 받지 않습니다.' },
+]
 
 export default function SubscribeButton({ channel }: { channel: string }) {
-  const { subscribed, toggle } = useViewer()
+  const { subscribed, bells, toggle, setBell } = useViewer()
   const member = useMember()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [left, setLeft] = useState(false) // 방금 취소했으면 새로 나온 [구독]으로 초점을 옮긴다
   const on = subscribed.includes(channel)
+  const change = () => {
+    toggle('subscribed', channel)
+    announce(on ? '구독을 취소했습니다.' : `${withObjectParticle(channel)} 구독했습니다.`)
+  }
+  if (!on) {
+    return <button type="button" autoFocus={left} className="button dark" onClick={() => member('구독하려면', change)}>구독</button>
+  }
+
+  // 구독한 뒤에는 유튜브처럼 종이 붙은 버튼이 되고, 누르면 알림 받는 정도와 [구독 취소]가 나온다
+  const bell = BELLS.find(({ value }) => value === (bells[channel] ?? 'custom'))!
   return (
-    <button
-      type="button"
-      className={on ? 'button' : 'button dark'}
-      onClick={() => member('구독하려면', () => {
-        toggle('subscribed', channel)
-        announce(on ? '구독을 취소했습니다.' : `${withObjectParticle(channel)} 구독했습니다.`)
-      })}
-    >
-      {on ? '구독 중' : '구독'}
-    </button>
+    <>
+      <button type="button" className="button subscribed" aria-haspopup="dialog" aria-label={`구독 중, 알림 ${bell.label}. ${channel} 알림 바꾸기`} onClick={(event) => setAnchor(event.currentTarget)}>
+        <Icon name={bell.icon} />구독 중<Icon name="down" />
+      </button>
+      {anchor && (
+        <Modal title={`${channel} 알림`} anchor={anchor} onClose={() => setAnchor(null)}>
+          {(close) => (
+            <>
+              <div className="menu">
+                {BELLS.map(({ value, label, icon, done }) => (
+                  <button key={value} type="button" aria-pressed={value === bell.value} onClick={() => { close(); setBell(channel, value); setTimeout(() => announce(done), 100) }}><Icon name={icon} />{label}</button>
+                ))}
+                <button type="button" onClick={() => { close(); setAsking(true) }}><Icon name="unsubscribe" />구독 취소</button>
+              </div>
+              <button type="button" className="button" onClick={close}>닫기</button>
+            </>
+          )}
+        </Modal>
+      )}
+      {asking && (
+        <Modal title="구독을 취소할까요?" onClose={() => setAsking(false)}>
+          {(close) => (
+            <>
+              <p>{channel} 채널의 구독을 취소합니다.</p>
+              <div className="row">
+                <button type="button" className="button plain" onClick={close}>닫기</button>
+                <button type="button" className="button plain accent" onClick={() => { close(); setTimeout(() => { setLeft(true); change() }, 50) }}>구독 취소</button>
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
   )
 }

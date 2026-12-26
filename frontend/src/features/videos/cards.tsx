@@ -1,64 +1,160 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
 import { Link } from 'react-router'
-import { useSupport } from '../../a11y/support'
-import { useApp } from '../../app/AppContext'
-import { hueOf, lengthOf, sentenceOf, summaryOf, viewsOf } from '../../data/format'
-import { pathOf, type Video } from '../../data/types'
+import { useApp, type MenuOptions } from '../../app/AppContext'
+import { ago, countOf, hueOf, lengthOf, sentenceOf, viewsOf } from '../../data/format'
+import { channelPath, pathOf, type Video } from '../../data/types'
+import { useViewer } from '../../data/ViewerProvider'
 import Avatar from '../../shared/Avatar'
 import Icon from '../../shared/Icon'
+import { glow } from './glow'
 
-// 영상 그림이 아직 없어서 영상마다 다른 색을 칠해 둔다
-export function Thumbnail({ video }: { video: Video }) {
+// 그림은 꾸밈이라 읽지 않는다(제목이 옆에 있다). 받지 못하면 숨겨서 영상마다 다른 바탕색이 보이게 한다.
+export const Picture = ({ video }: { video: Video }) =>
+  video.thumbnail_url && <img src={video.thumbnail_url} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />
+
+// 보다 만 영상에는 본 만큼 막대를 그린다
+export function Thumbnail({ video, watched: given, number }: { video: Video; watched?: number; number?: number }) {
+  const { positions } = useViewer()
+  const at = positions[video.video_id]
+  const watched = given ?? (at && !video.live ? Math.min(1, at / video.duration_ms) : undefined)
   return (
     <span className="thumbnail" style={{ '--hue': hueOf(video.title) } as CSSProperties}>
-      {video.live ? <span className="live-mark">LIVE</span> : <span className="length">{lengthOf(video)}</span>}
+      <Picture video={video} />
+      {video.live ? <span className="live-mark"><Icon name="live" />라이브</span> : <span className="length">{lengthOf(video)}</span>}
+      {watched !== undefined && <span className="watched" style={{ width: `${watched * 100}%` }} />}
+      {number !== undefined && <span className="number">{number}</span>}
     </span>
   )
 }
 
-type CardProps = { video: Video; note?: string; row?: boolean }
+// 기본 화면의 카드에서 채널로 가는 곳. 아이콘은 이름과 같은 곳으로 가므로 마우스와 터치로만 누르고, 키보드와 스크린 리더는 이름만 쓴다.
+const ChannelIcon = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-icon" tabIndex={-1} aria-hidden="true"><Avatar name={name} /></Link>
+const ChannelName = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-name">{name}</Link>
 
-export function VideoCard({ video, note, row = false }: CardProps) {
-  const { support } = useSupport()
+// 조회수와 올린 때. 눈으로는 그림과 숫자만 보이고, 스크린 리더는 "조회수 33만회"로 읽는다.
+const Views = ({ video }: { video: Video }) => (video.live
+  ? viewsOf(video)
+  : <><span className="sr-only">조회수 {countOf(video.view_count)}회, </span><span aria-hidden="true"><Icon name="views" />{countOf(video.view_count)}</span> <span>{ago(video.published_at)}</span></>)
+
+// 카드에 마우스를 올렸을 때의 바탕색
+const glowOf = (video: Video) => ({
+  style: { '--hue': hueOf(video.title) } as CSSProperties,
+  onPointerEnter: (event: PointerEvent<HTMLElement>) => void glow(event.currentTarget, video.thumbnail_url),
+})
+
+type CardProps = { video: Video; note?: string; row?: boolean; watched?: number; own?: boolean; feed?: boolean; remove?: MenuOptions['remove'] } // watched: 본 만큼(0~1), own: 채널 화면이라 채널을 되풀이하지 않는다, feed: 추천이라 [관심 없음]을 누르면 그 자리에 알린다
+
+const MoreButton = ({ video, remove }: { video: Video; remove?: MenuOptions['remove'] }) => {
   const { openVideoMenu } = useApp()
   return (
-    <div className={row ? 'card card-row' : 'card'}>
-      {/* 시각 지원에서는 카드 하나를 한 문장으로 읽는다 */}
-      <Link to={pathOf(video)} aria-label={support.visual ? sentenceOf(video) : undefined}>
-        <Thumbnail video={video} />
-        <span className="card-text">
-          <Avatar name={video.channel.name} />
+    <button
+      type="button"
+      className="icon-button card-more"
+      aria-label={`${video.title} 더보기`}
+      onClick={(event) => openVideoMenu(video, event.currentTarget, { remove })}
+    >
+      <Icon name="more" />
+    </button>
+  )
+}
+
+// 추천에서 뺀 영상의 자리. 바로 되돌릴 수 있다.
+function Removed({ text, undo }: { text: string; undo: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => ref.current?.focus(), 50) // 누른 버튼이 사라졌다
+    return () => clearTimeout(timer)
+  }, [])
+  return <div className="card removed"><p role="status">{text}</p><button ref={ref} type="button" className="button" onClick={undo}>실행취소</button></div>
+}
+
+export function VideoCard({ video, note, row = false, watched, own = false, feed = false, remove }: CardProps) {
+  const { hidden, blocked, toggle } = useViewer()
+  if (row) return <ResultCard video={video} remove={remove} />
+  if (feed && hidden.includes(video.video_id)) return <Removed text="이 영상을 추천하지 않습니다." undo={() => toggle('hidden', video.video_id)} />
+  if (feed && blocked.includes(video.channel.name)) return <Removed text={`${video.channel.name} 채널을 추천하지 않습니다.`} undo={() => toggle('blocked', video.channel.name)} />
+  // 제목 링크가 카드 전체로 넓어져 있어서, 채널과 [더보기]가 아닌 곳은 어디를 눌러도 영상이 열린다
+  return (
+    <div className="card glow" {...glowOf(video)}>
+      <div className="card-main">
+        <Thumbnail video={video} watched={watched} />
+        <div className="card-text">
+          {!own && <ChannelIcon name={video.channel.name} />}
           <span>
-            <h3>{video.title}</h3>
-            <span>{video.channel.name}</span>
-            <span>{note ?? viewsOf(video)}</span>
+            <h3><Link to={pathOf(video)}>{video.title}</Link></h3>
+            {!own && <span className="card-channel"><ChannelName name={video.channel.name} /></span>}
+            <span className="views">{note ?? <Views video={video} />}</span>
           </span>
-        </span>
-      </Link>
-      <button type="button" className="icon-button card-more" aria-label={`${video.title} 더보기`} onClick={() => openVideoMenu(video)}><Icon name="more" /></button>
+        </div>
+      </div>
+      <MoreButton video={video} remove={remove} />
     </div>
   )
 }
 
-export function VideoGrid({ videos }: { videos: Video[] }) {
+// 검색 결과 한 줄: 큰 그림 옆에 제목, 조회수, 채널, 설명
+function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['remove'] }) {
+  return (
+    <div className="card result">
+      <div className="card-main">
+        <Thumbnail video={video} />
+        <div className="result-text">
+          <h3><Link to={pathOf(video)}>{video.title}</Link></h3>
+          <span className="views"><Views video={video} /></span>
+          <span className="result-channel"><ChannelIcon name={video.channel.name} /><ChannelName name={video.channel.name} /></span>
+          <span className="result-about">{video.description}</span>
+        </div>
+      </div>
+      <MoreButton video={video} remove={remove} />
+    </div>
+  )
+}
+
+// 시청 화면 옆의 작은 카드. 유튜브처럼 채널 이름을 눌러도 영상이 열린다.
+export function CompactCard({ video }: { video: Video }) {
+  return (
+    <div className="card compact glow" {...glowOf(video)}>
+      <Link to={pathOf(video)}>
+        <Thumbnail video={video} />
+        <span className="compact-text">
+          <h3>{video.title}</h3>
+          <span>{video.channel.name}</span>
+          <span className="views"><Views video={video} /></span>
+        </span>
+      </Link>
+      <MoreButton video={video} />
+    </div>
+  )
+}
+
+export function VideoGrid({ videos, own, feed }: { videos: Video[]; own?: boolean; feed?: boolean }) {
   return (
     <ul role="list" className="grid">
-      {videos.map((video) => <li key={video.video_id}><VideoCard video={video} /></li>)}
+      {videos.map((video) => <li key={video.video_id}><VideoCard video={video} own={own} feed={feed} /></li>)}
     </ul>
   )
 }
 
-// 시각 지원의 목록. "1번 재생"처럼 번호로 고를 수 있다.
-export function NumberedList({ videos, from = 1, notes }: { videos: Video[]; from?: number; notes?: string[] }) {
+// 시각 지원의 목록. 일반인 화면과 같은 카드에 번호를 붙여서 "1번 재생"처럼 고를 수 있다.
+// 카드 하나에 Tab이 한 번만 멈추도록 전체가 링크 하나이고, 제목부터 조회수까지 한 문장으로 읽는다.
+// rows는 검색 결과처럼 한 줄에 하나씩 놓고, own은 채널 화면이라 채널을 되풀이하지 않는다. more는 [나중에 볼 영상], [관심 없음] 같은 메뉴를 함께 둔다.
+export function NumberedList({ videos, from = 1, notes, more = false, rows = false, own = false }: { videos: Video[]; from?: number; notes?: string[]; more?: boolean; rows?: boolean; own?: boolean }) {
   return (
-    <ul role="list" className="numbered">
+    <ul role="list" className={rows ? 'numbered rows' : 'numbered grid'}>
       {videos.map((video, index) => (
-        <li key={video.video_id}>
-          <Link to={pathOf(video)} className="number-card" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
-            <span className="number">{from + index}</span>
-            <span className="number-image" style={{ '--hue': hueOf(video.title) } as CSSProperties} />
-            <span className="number-text"><b>{video.title}</b><span>{notes?.[index] ?? summaryOf(video)}</span></span>
+        <li key={video.video_id} className={rows ? 'card result' : 'card glow'} {...(!rows && glowOf(video))}>
+          <Link to={pathOf(video)} className="card-main" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
+            <Thumbnail video={video} number={from + index} />
+            <span className={rows ? 'result-text' : 'card-text'}>
+              {!rows && !own && <Avatar name={video.channel.name} />}
+              <span>
+                <b className="card-title">{video.title}</b>
+                {!own && <span>{rows && <Avatar name={video.channel.name} />}{video.channel.name}</span>}
+                <span className="views">{notes?.[index] ?? <Views video={video} />}</span>
+              </span>
+            </span>
           </Link>
+          {more && <MoreButton video={video} />}
         </li>
       ))}
     </ul>
