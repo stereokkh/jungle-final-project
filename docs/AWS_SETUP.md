@@ -44,7 +44,7 @@ gh api repos/stereokkh/jungle-final-project/actions/oidc/customization/sub
 
 원래 주소도 계속 열려요.
 
-**로그인 기능을 넣기 전에** CloudFront와 서버 사이도 HTTPS로 바꿔요. 지금은 HTTP예요.
+**로그인 기능을 켜기 전에** CloudFront와 서버 사이도 HTTPS로 바꿔요. 지금은 HTTP라서 꺼 뒀어요. 바꾼 뒤 `deploy.yml`의 `LOGIN_ENABLED`를 `'true'`로 고쳐 배포하면 켜져요.
 
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.

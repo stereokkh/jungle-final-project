@@ -21,6 +21,8 @@ env:
   # API를 부를 수 있는 화면 주소. 도메인을 달면 쉼표 뒤에 새 주소를 더해요.
   ALLOWED_ORIGINS: https://d37m1dgm6lpvrj.cloudfront.net
   WEB_BUCKET: audivia-web-77005b59
+  # 로그인, 시청 기록, 관리자 비용 화면. CloudFront와 서버 사이를 HTTPS로 바꾼 뒤에 'true'로 켜요.
+  LOGIN_ENABLED: 'false'
 
 jobs:
   deploy:

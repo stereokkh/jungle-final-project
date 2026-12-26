@@ -3,6 +3,6 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
-  // admin.html은 관리자 비용 화면이에요. 시청자 화면과 따로 열려요.
-  build: { rolldownOptions: { input: ['index.html', 'admin.html'] } },
+  // admin.html은 관리자 비용 화면이에요. 비밀번호를 보내는 화면이라 로그인을 켤 때만 만들어요.
+  build: { rolldownOptions: { input: process.env.LOGIN_ENABLED === 'true' ? ['index.html', 'admin.html'] : ['index.html'] } },
 })

@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     # 관리자 비밀번호. 비어 있으면 관리자로 로그인할 수 없어요.
     admin_password: str = ""
+    # 로그인, 시청 기록, 관리자 비용 API를 열지 정해요. 배포 값은 deploy.yml에 있어요.
+    login_enabled: bool = False
 
     @property
     def origins(self) -> list[str]:
