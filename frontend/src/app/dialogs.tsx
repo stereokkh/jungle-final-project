@@ -81,7 +81,7 @@ export function BarClosedDialog({ onClose }: Props) {
 }
 
 // to가 있는 항목은 그 화면으로 간다. 방송하기는 스트리머 화면(#170)으로 간다. 영상 올리기는 아직 준비 중이다.
-const CREATE: { name: string; icon: IconName; to?: string }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '방송하기', icon: 'live', to: '/studio/live' }]
+const CREATE: { name: string; icon: IconName; to?: string }[] = [{ name: '영상 올리기', icon: 'upload', to: '/studio/upload' }, { name: '방송하기', icon: 'live', to: '/studio/live' }]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
   const { soon } = useApp()
@@ -192,7 +192,7 @@ export function AccountDialog({ anchor, onClose }: Menu) {
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
               {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
-              <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
+              <Link to="/studio" onClick={close}><Icon name="dashboard" />크리에이터 스튜디오</Link>
               <hr />
               <button ref={themeRef} type="button" onClick={() => setChoosing(true)}><Icon name="moon" />화면 색: {THEMES.find(({ value }) => value === support.theme)!.label}<Icon name="right" /></button>
               <button type="button" onClick={() => { close(); openDialog('shortcuts') }}><Icon name="keyboard" />키보드 단축키</button>
