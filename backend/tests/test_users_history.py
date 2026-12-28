@@ -4,13 +4,16 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.api import login_api
 from src.config import settings
-from src.main import app
+from src.errors import add_error_handlers
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = "watch_history, tokens, users, ai_calls, videos, channels"
+TABLES = """api_stats, aws_usage, server_stats, discord_message, ai_jobs,
+            watch_history, tokens, users, ai_calls, videos, channels"""
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
@@ -19,6 +22,10 @@ SELECT id, 'upload', '영상 ' || id, 1, '요리', status, now(), 60000, true, '
 FROM (VALUES ('a', 'published'), ('b', 'published'), ('c', 'published'),
              ('hidden', 'review')) AS v (id, status);
 """
+# 로그인 API는 기본으로 꺼져 있어서, 켠 서버를 따로 만들어 시험해요.
+app = FastAPI()
+add_error_handlers(app)
+app.include_router(login_api)
 client = TestClient(app, raise_server_exceptions=False)
 
 
