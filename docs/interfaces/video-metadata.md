@@ -29,7 +29,7 @@
 | `has_audio` | 참/거짓 | 공개 전 | 들리는 소리가 있는지. `false`면 자막을 만들지 않는다 |
 | `thumbnail_url` | 주소 | 공개 전 | 썸네일 그림 |
 | `playback_url` | 주소 | 공개 전 | HLS 재생목록(`.m3u8`). 주소 규칙은 I5를 따른다 |
-| `reviewed_at` | 시각 | 예 | 크리에이터가 해설·자막을 검수한 시각. 검수를 끄고 올렸으면 `null` |
+| `reviewed_at` | 시각 | 예 | 올린 사람이 편집 창에서 확인하고 공개한 시각. 수집한 영상은 `null` |
 | `source_url` | 주소 | 올린 영상 | 수집한 영상의 원본 주소 |
 | `license` | 글자 | 올린 영상 | 수집한 영상의 이용 조건. 아래 "이용 조건"의 값만 쓴다 |
 | `license_url` | 주소 | 예 | 이용 조건 원문. 저작권이 만료된 영상처럼 원문이 없으면 `null` |
@@ -43,12 +43,16 @@
 | 값 | 뜻 | 시청자에게 보이나 |
 | --- | --- | --- |
 | `uploading` | 파일을 올리는 중 | 아니요 |
-| `processing` | 변환하고 해설·자막을 만드는 중 | 아니요 |
-| `review` | 크리에이터의 검수를 기다림. [게시 전 검수]를 켰을 때만 | 아니요 |
+| `processing` | 영상을 변환하는 중 | 아니요 |
+| `review` | 변환이 끝남. 올린 사람이 편집 창에서 확인하고 [공개]를 누르기를 기다림 | 아니요 |
 | `published` | 공개됨 | **예** |
 | `failed` | 올리기나 변환에 실패함 | 아니요 |
 
-[게시 전 검수]를 켜면 `uploading → processing → review → published`, 끄면 `uploading → processing → published` 순서로 바뀐다.
+올린 영상은 항상 `uploading → processing → review → published` 순서로 바뀐다. (2026-12-28에 바꿈: 검수를 건너뛰는 설정은 두지 않는다)
+
+- 영상 변환이 끝나면 바로 `review`가 되고 편집 창을 연다. 해설과 자막은 그때부터 만들기 시작하므로, `tracks`를 보고 "만드는 중"으로 보여 주다가 `done`이 되면 채운다.
+- 해설이나 자막이 `failed`여도 공개할 수 있다.
+- 올리기, 고치기, 공개 API는 [upload.md](upload.md)에 있다.
 
 ### `category`: 분류
 
