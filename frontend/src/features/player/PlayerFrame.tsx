@@ -24,6 +24,7 @@ type FrameProps = {
   player: Player
   live?: boolean // 라이브는 앞뒤로 옮길 수 없다
   screen?: ReactNode // 영상
+  video?: HTMLVideoElement | null // 작은 창으로 보기(PIP)에 쓰는 실제 영상. 예시 영상은 없다
   status: ReactNode // 영상 위에 보이는 글
   overlay?: ReactNode // 영상 위의 카드
   captions: ReactNode
@@ -59,6 +60,24 @@ export default function PlayerFrame(props: FrameProps) {
   const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
   const fullscreen = real || filled
   const [settings, setSettings] = useState(false)
+  // 작은 창으로 보기(PIP). 브라우저가 지원하고 실제 영상이 있을 때만 버튼을 둔다
+  const video = props.video ?? null
+  const canPip = video !== null && document.pictureInPictureEnabled && !video.disablePictureInPicture
+  const [pip, setPip] = useState(false)
+  useEffect(() => {
+    if (!video) return
+    const on = () => { setPip(true); announce('작은 창으로 보기 켜짐') }
+    const off = () => { setPip(false); announce('작은 창으로 보기 꺼짐') }
+    video.addEventListener('enterpictureinpicture', on)
+    video.addEventListener('leavepictureinpicture', off)
+    return () => { video.removeEventListener('enterpictureinpicture', on); video.removeEventListener('leavepictureinpicture', off) }
+  }, [video])
+  function togglePip() {
+    if (!video) return
+    if (document.pictureInPictureElement === video) return void document.exitPictureInPicture()
+    if (real) void document.exitFullscreen() // 전체 화면에서는 작은 창이 열리지 않는 브라우저가 있다
+    video.requestPictureInPicture().catch(() => announce('작은 창으로 볼 수 없습니다.'))
+  }
   const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
 
   useEffect(() => {
@@ -298,6 +317,7 @@ export default function PlayerFrame(props: FrameProps) {
             {!mobile && !fullscreen && props.onToggleTheater && (
               <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut="T" onClick={props.onToggleTheater} />
             )}
+            {canPip && <PlayerButton icon="pip" label="작은 창으로 보기" pressed={pip} onClick={togglePip} />}
             <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut="F" onClick={toggleFullscreen} />
           </div>
         </div>

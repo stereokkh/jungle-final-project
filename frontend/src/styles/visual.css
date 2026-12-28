@@ -117,7 +117,6 @@
   .timeline input::-webkit-slider-thumb, .timeline:is(:hover, :focus-within) input::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -8px; border: 3px solid #ffffff; }
   .timeline input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid #ffffff; }
   .chapter-gap { height: 10px; }
-  .mark { height: 2.75rem; }
   .held-notice { margin: 0.75rem 0 0; background: var(--tint); }
   .held-notice b { flex: 1; }
   .answer { margin: 0.75rem 0 0; }
