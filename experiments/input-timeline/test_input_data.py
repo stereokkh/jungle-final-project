@@ -1,5 +1,7 @@
+import io
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote
@@ -7,6 +9,7 @@ from urllib.parse import quote
 import pytest
 
 import input_data
+import jobs
 import prepare
 import server
 
@@ -81,11 +84,15 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "OUT", tmp_path / "out")
     monkeypatch.setattr(server, "HERE", tmp_path)
     monkeypatch.setattr(server.Handler, "library", server.Library(tmp_path), raising=False)
+    monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: "까닭" if "실패" in job["name"] else "")
+    monkeypatch.setattr(server.Handler, "jobs", jobs.Jobs(server.Handler.library, tmp_path / "videos", []), raising=False)
     web = server.Server(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=web.serve_forever, daemon=True).start()
 
-    def get(path, **headers):
-        ask = urllib.request.Request(f"http://127.0.0.1:{web.server_port}{path}", headers=headers)
+    def get(path, body=None, **headers):
+        if body is not None:
+            headers.setdefault("Origin", f"http://127.0.0.1:{web.server_port}")
+        ask = urllib.request.Request(f"http://127.0.0.1:{web.server_port}{path}", data=body, headers=headers)
         try:
             with urllib.request.urlopen(ask, timeout=5) as r:
                 return r.status, r.read()
@@ -151,3 +158,61 @@ def test_failed_redo_keeps_old_frames(tmp_path, monkeypatch):
     prepare.pick_frames(tmp_path / "a.mp4", tmp_path / "peek", tmp_path, 2, "even", True)
     assert [p.name for p in old.iterdir()] == ["frames.json"]
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".work")] == []
+
+
+@pytest.fixture(scope="module")
+def clip():
+    """화면이 2장뿐인 진짜 mp4"""
+    import av
+    import numpy as np
+
+    buffer = io.BytesIO()
+    with av.open(buffer, "w", format="mp4") as out:
+        stream = out.add_stream("mpeg4", rate=2)
+        stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+        for _ in range(2):
+            out.mux(stream.encode(av.VideoFrame.from_ndarray(np.zeros((64, 64, 3), np.uint8))))
+        out.mux(stream.encode())
+    return buffer.getvalue()
+
+
+def wait_for(site, name):
+    for _ in range(100):
+        job = next(j for j in json.loads(site("/jobs")[1]) if j["name"] == name)
+        if job["state"] in ("done", "fail"):
+            return job
+        time.sleep(0.02)
+    raise AssertionError("끝나지 않음")
+
+
+def test_upload_saves_and_processes(site, clip, tmp_path):
+    status, body = site("/upload?name=" + quote("새 영상?.MP4"), clip)
+    assert (status, json.loads(body)) == (200, {"name": "새 영상_.mp4"})
+    assert (tmp_path / "videos" / "새 영상_.mp4").read_bytes() == clip
+    assert wait_for(site, "새 영상_.mp4")["state"] == "done"
+    assert {"name": "새 영상_.mp4", "ready": 0} in json.loads(site("/list")[1])
+    # 확장자가 달라도 결과 이름이 겹치므로 번호를 붙인다
+    assert json.loads(site("/upload?name=A.mov", clip)[1]) == {"name": "A (2).mov"}
+
+
+def test_failed_job_can_be_tried_again(site, clip):
+    name = json.loads(site("/upload?name=" + quote("실패.mp4"), clip)[1])["name"]
+    assert wait_for(site, name) == {"name": name, "state": "fail", "step": "", "error": "까닭", "seconds": 0}
+    assert site("/prepare?name=" + quote(name), b"")[0] == 200
+    wait_for(site, name)
+    assert len(json.loads(site("/jobs")[1])) == 1
+
+
+def test_bad_uploads_leave_no_file(site, clip, tmp_path):
+    for path, body, status in (("/upload?name=a.txt", clip, 400), ("/upload?name=b.mp4", b"", 400),
+                               ("/upload?name=b.mp4", b"not a video", 400), ("/prepare?name=none.mp4", b"", 404)):
+        assert site(path, body)[0] == status
+    assert site("/upload?name=b.mp4", clip, Origin="http://evil.example")[0] == 403
+    assert not (tmp_path / "videos").exists() or list((tmp_path / "videos").iterdir()) == []
+    assert json.loads(site("/jobs")[1]) == []
+
+
+@pytest.mark.parametrize(("raw", "name"), [("C:\\x\\a.MP4", ("a", ".mp4")), ("con.mp4", ("_con", ".mp4")), ("t ..mp4", ("t", ".mp4")),
+                                           ("../../b.webm", ("b", ".webm"))])
+def test_clean_name(raw, name):
+    assert jobs.clean_name(raw, server.TYPES) == name

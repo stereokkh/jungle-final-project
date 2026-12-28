@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 
 from server import HERE, OUT, TYPES, Library, frame_dir, read_json
@@ -105,6 +106,12 @@ def main() -> None:
     library = Library(experiments)
     python = experiments / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
     env = {**os.environ, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"}
+    peek = (a.peek or experiments / "peek-poc").resolve()
+    failed = []
+
+    def run_tool(folder: str, script: str, video: Path) -> None:
+        subprocess.run([python, script, video], cwd=experiments / folder, env=env, check=True, stdout=subprocess.DEVNULL)
+
     for video in (v.resolve() for v in a.videos):
         if not video.is_file() or video.suffix.lower() not in TYPES:
             p.error(f"영상이 아니거나 없는 파일입니다: {video}")
@@ -115,20 +122,29 @@ def main() -> None:
             p.error(f"결과가 겹치는 다른 영상이 있습니다. {video.name}의 이름을 바꿔 주세요: {other}")
         if known is None:
             keep_copy(video)
-        item = library.index().get(video.name, {})
+        item = library.index()[video.name]
         sound = has_audio(video)
-        if sound and not item.get("audio"):
-            print(f"{video.name}: 소리", flush=True)
-            subprocess.run([python, "timeline.py", video], cwd=experiments / "audio-timeline", env=env,
-                           check=True, stdout=subprocess.DEVNULL)
-        if not item.get("ocr"):
-            print(f"{video.name}: 화면 글자", flush=True)
-            subprocess.run([python, "screen_text.py", video], cwd=experiments / "screen-text", env=env,
-                           check=True, stdout=subprocess.DEVNULL)
-        if a.redo_frames or not item.get("frames"):
-            print(f"{video.name}: 프레임", flush=True)
-            pick_frames(video, (a.peek or experiments / "peek-poc").resolve(), a.weights, a.interval, a.method, sound)
-        print(f"{video.name}: 끝", flush=True)
+        steps = []
+        if sound and not item["audio"]:
+            steps.append(("소리", lambda: run_tool("audio-timeline", "timeline.py", video)))
+        if not item["ocr"]:
+            steps.append(("화면 글자", lambda: run_tool("screen-text", "screen_text.py", video)))
+        if a.redo_frames or not item["frames"]:
+            steps.append(("프레임", lambda: pick_frames(video, peek, a.weights, a.interval, a.method, sound)))
+        broken = []
+        for step, make in steps:  # 하나가 안 돼도 나머지는 뽑는다
+            print(f"{video.name}: {step}", flush=True)
+            try:
+                make()
+            except Exception:
+                traceback.print_exc()
+                broken.append(step)
+        if broken:
+            failed.append(f"{video.name}: 뽑지 못한 것 - {', '.join(broken)}")
+        else:
+            print(f"{video.name}: 끝", flush=True)
+    if failed:
+        sys.exit("\n".join(failed))
 
 
 if __name__ == "__main__":

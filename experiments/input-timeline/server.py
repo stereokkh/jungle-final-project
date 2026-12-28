@@ -1,6 +1,6 @@
 """합친 입력 데이터를 영상과 함께 보는 화면: python server.py  →  http://127.0.0.1:8800
 
-이 PC에서만 열린다. 다른 실험 폴더의 결과를 읽기만 한다.
+이 PC에서만 열린다. 화면에서 올린 영상은 videos/에 저장하고 prepare.py로 처리한다.
 """
 
 import argparse
@@ -12,11 +12,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import input_data
+from jobs import CHUNK, Body, Jobs, Refused
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska"}
-CHUNK = 1 << 20
 
 
 def frame_dir(video: Path) -> Path:
@@ -68,9 +68,12 @@ class Library:
             frames = read_json(frame_dir(path) / "frames.json")
             item = {"path": path, "audio": audio.get(name, {}), "ocr": ocr.get(name, {}).get(stem),
                     "frames": frames}
-            if item["audio"] or item["ocr"] or frames:
-                items[name] = item
+            items[name] = item
         return items
+
+    def used_stems(self) -> set[str]:
+        return {Path(name).stem for name in self.videos()} | {
+            path.stem for folder in (self.audio_dir, self.ocr_dir) for path in folder.glob("*.json")}
 
 
 def silent(item: dict) -> bool:
@@ -117,6 +120,7 @@ class Server(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     library: Library
+    jobs: Jobs
 
     def send(self, status, kind, body, extra=()):
         self.send_response(status)
@@ -139,6 +143,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, _, rest = url.path.strip("/").partition("/")
         if not kind:
             return self.send(200, "text/html; charset=utf-8", (HERE / "index.html").read_bytes())
+        if kind == "jobs":
+            return self.reply(self.jobs.view())
         items = self.library.index()
         if kind == "list":
             return self.reply(listing(items))
@@ -154,6 +160,35 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "item":
             return self.reply(assemble(unquote(name), item, parse_qs(url.query).get("audio", [None])[0]))
         self.missing()
+
+    def do_POST(self):
+        self.connection.settimeout(60)  # 보내다 멈춘 연결을 붙들고 있지 않는다
+        self.close_connection = True  # 본문을 다 읽지 않고 답할 때가 있다
+        length = self.headers.get("Content-Length", "")
+        body = Body(self.rfile, int(length) if re.fullmatch(r"[0-9]{1,15}", length) else 0)
+        hosts = [f"{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost")]
+        url = urlsplit(self.path)
+        name = parse_qs(url.query).get("name", [""])[0]
+        try:
+            if self.headers.get("Host") not in hosts or self.headers.get("Origin") not in ["http://" + h for h in hosts]:
+                raise Refused(403, "이 화면에서 보낸 요청만 받습니다.")
+            if url.path == "/upload":
+                return self.reply({"name": self.jobs.save(name, body, TYPES)})
+            video = self.library.videos().get(name)
+            if url.path != "/prepare" or not video:
+                raise Refused(404, "없습니다")
+            self.jobs.add(video)
+            self.reply({"name": name})
+        except Refused as error:
+            if body.left <= CHUNK:
+                body.read()  # 작은 본문은 마저 읽어야 브라우저가 답을 받는다
+            self.send(error.status, "text/plain; charset=utf-8", str(error).encode())
+        except TimeoutError:
+            pass
+        except OSError as error:
+            if isinstance(error, ConnectionError):
+                return
+            self.send(500, "text/plain; charset=utf-8", f"저장하지 못했습니다: {error.strerror}".encode())
 
     def video(self, path):
         """영상의 원하는 곳으로 건너뛸 수 있게 요청한 부분만 보낸다."""
@@ -193,8 +228,14 @@ def main():
     p.add_argument("--port", type=int, default=8800)
     p.add_argument("--experiments", type=Path, default=HERE.parent,
                    help="audio-timeline, screen-text 등이 있는 폴더 (기본: 이 폴더의 위)")
+    p.add_argument("--peek", type=Path, help="peek-poc 폴더 (기본: experiments/peek-poc)")
     a = p.parse_args()
-    Handler.library = Library(a.experiments.resolve())
+    experiments = a.experiments.resolve()
+    options = ["--experiments", str(experiments)]
+    if a.peek:
+        options += ["--peek", str(a.peek.resolve())]
+    Handler.library = Library(experiments)
+    Handler.jobs = Jobs(Handler.library, HERE / "videos", options)
     server = Server(("127.0.0.1", a.port), Handler)
     print(f"http://127.0.0.1:{a.port}", flush=True)
     server.serve_forever()

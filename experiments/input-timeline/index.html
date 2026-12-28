@@ -21,6 +21,16 @@
   .plain { cursor: pointer; }
   .plain:hover { background: #eef0f2; }
   #info { color: var(--muted); }
+  #choose { margin-left: auto; font-weight: 700; }
+  #jobs { flex-basis: 100%; margin: 0; padding: 0; list-style: none; max-height: 20vh; overflow-y: auto; }
+  #jobs:empty { display: none; }
+  #jobs li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 3px 0; }
+  #jobs span { overflow-wrap: anywhere; }
+  #jobs .fail span { color: #a3161f; }
+  #jobs .plain { padding: 1px 9px; }
+  #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.drop::after { content: "여기에 놓으면 영상을 올립니다"; position: fixed; inset: 0; z-index: 2; display: grid; place-items: center;
+                     font-size: 22px; font-weight: 700; background: rgb(255 255 255 / .9); outline: 3px dashed var(--blue); outline-offset: -14px; }
   video { width: 100%; height: 100%; min-height: 0; background: #000; border-radius: 8px; object-fit: contain; }
   .panel { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); }
@@ -79,6 +89,11 @@
   <label>영상 <select id="pick"></select></label>
   <label id="variants" hidden>소리 결과 <select id="variant"></select></label>
   <span id="info" role="status"></span>
+  <button id="rest" class="plain" type="button" hidden>빠진 결과 뽑기</button>
+  <button id="choose" class="plain" type="button">영상 올리기</button>
+  <input id="file" type="file" multiple hidden accept=".mp4,.mov,.webm,.mkv">
+  <ul id="jobs" aria-label="올린 영상 진행 상태"></ul>
+  <p id="said" role="status"></p>
 </header>
 <video id="video" controls playsinline aria-label="원본 영상"></video>
 <section class="panel" aria-labelledby="side-title">
@@ -222,6 +237,7 @@ async function open(name, variant) {
   $("variant").replaceChildren(...audio.variants.map(v => new Option(v, v, false, v === audio.variant)));
   if (!same) video.src = path("video");
   $("info").textContent = sources();
+  showRest();
   drawRows();
   drawSide();
 }
@@ -256,11 +272,136 @@ let pressed; // 글을 끌어서 고르다가 바깥에서 놓아도 닫히지 �
 $("dialog").onpointerdown = e => { pressed = e.target; };
 $("dialog").onclick = e => { if (e.target === $("dialog") && pressed === e.target) $("dialog").close(); };
 
-(async () => {
+// ---------- 영상 올리기: 올리는 일은 이 화면이, 처리 순서는 서버가 맡는다 ----------
+const uploads = []; // 올리는 중이거나 올리지 못한 것
+let jobs = [], polling = false, sending = false;
+const busy = name => jobs.some(j => j.name === name && (j.state === "wait" || j.state === "run"));
+
+function showRest() {
+  const { audio, ocr, frames } = data.sources;
+  $("rest").hidden = (audio.done || audio.silent) && ocr.done && frames.done || busy(data.name);
+}
+
+async function fillPick() {
   const names = await (await fetch("/list")).json();
-  if (!names.length) { $("info").textContent = "아직 결과가 없습니다. prepare.py로 영상을 먼저 처리해 주세요."; return; }
   $("pick").replaceChildren(...names.map(v => new Option(v.ready === 3 ? v.name : `${v.name} (결과 ${v.ready}/3)`, v.name)));
-  open(names[0].name);
+  if (data) $("pick").value = data.name;
+  return names;
+}
+
+function line(key, text, fail, action, act) {
+  let li = [...$("jobs").children].find(e => e.dataset.key === key);
+  if (!li) { li = make("li"); li.dataset.key = key; li.append(make("span")); $("jobs").append(li); }
+  li.className = fail ? "fail" : "";
+  if (li.firstChild.textContent !== text) li.firstChild.textContent = text;
+  // 1초마다 다시 그려도 누르려던 단추가 사라지지 않게 바뀔 때만 고친다
+  if ((li.children[1]?.textContent ?? "") !== (action ?? "")) {
+    li.children[1]?.remove();
+    if (action) { const b = make("button", "plain", action); b.type = "button"; li.append(b); }
+  }
+  if (action) li.children[1].onclick = act;
+}
+
+function drawJobs() {
+  const keys = new Set();
+  for (const u of uploads) {
+    keys.add(u.key);
+    line(u.key, `${u.file.name} · ${u.error ?? (u.started ? `올리는 중 ${u.percent}%` : "올리기를 기다리는 중")}`, u.error, u.error && "지우기",
+      () => { uploads.splice(uploads.indexOf(u), 1); drawJobs(); });
+  }
+  for (const j of jobs) {
+    const key = "job:" + j.name;
+    keys.add(key);
+    if (j.state === "wait") line(key, `${j.name} · 앞 영상이 끝나기를 기다리는 중`);
+    if (j.state === "run") line(key, `${j.name} · ${j.step ? `${j.step} 뽑는 중` : "준비 중"} · ${Math.floor(j.seconds / 60)}분 ${j.seconds % 60}초 지남`);
+    if (j.state === "done") line(key, `${j.name} · 다 됐습니다`, false, "보기", () => open(j.name));
+    if (j.state === "fail") line(key, j.error.startsWith(j.name) ? j.error : `${j.name}: ${j.error}`, true, "다시 하기", () => prepare(j.name));
+  }
+  for (const li of [...$("jobs").children]) if (!keys.has(li.dataset.key)) li.remove();
+}
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    for (;;) {
+      const before = new Map(jobs.map(j => [j.name, j.state]));
+      jobs = await (await fetch("/jobs")).json();
+      drawJobs();
+      const ended = jobs.filter(j => (j.state === "done" || j.state === "fail") && ["wait", "run"].includes(before.get(j.name)));
+      if (ended.length) {
+        $("said").textContent = ended.map(j => `${j.name} ${j.state === "done" ? "처리가 끝났습니다" : "처리하지 못했습니다"}`).join(", ");
+        await fillPick();
+        if (ended.some(j => j.name === data?.name)) await open(data.name, $("variant").value);
+      }
+      if (data) showRest();
+      if (!jobs.some(j => j.state === "wait" || j.state === "run")) break;
+      await new Promise(done => setTimeout(done, 1000));
+    }
+  } catch {
+    $("info").textContent = "서버와 연결이 끊겼습니다. 서버를 켜고 새로고침해 주세요.";
+  }
+  polling = false;
+}
+
+async function prepare(name) {
+  try {
+    const answer = await fetch("/prepare?name=" + encodeURIComponent(name), { method: "POST" });
+    if (!answer.ok) throw new Error(await answer.text());
+    jobs = await (await fetch("/jobs")).json();
+    drawJobs();
+    if (data) showRest();
+    poll();
+  } catch (error) { $("info").textContent = `시작하지 못했습니다: ${error.message}`; }
+}
+
+function send(u) {
+  return new Promise(done => {
+    const request = new XMLHttpRequest();
+    u.started = true;
+    request.open("POST", "/upload?name=" + encodeURIComponent(u.file.name));
+    request.upload.onprogress = e => { u.percent = Math.floor(e.loaded / e.total * 100); drawJobs(); };
+    request.onerror = () => { u.error = "올리지 못했습니다. 서버가 켜져 있는지 확인해 주세요."; done(); };
+    request.onload = () => {
+      if (request.status === 200) uploads.splice(uploads.indexOf(u), 1);
+      else u.error = request.responseText;
+      done();
+    };
+    request.send(u.file);
+  });
+}
+
+async function upload(files) {
+  for (const file of files) {
+    const bad = !/\.(mp4|mov|webm|mkv)$/i.test(file.name) ? "mp4, mov, webm, mkv 파일만 올릴 수 있습니다."
+      : file.size > 2 ** 31 ? "2GB보다 큰 파일은 올릴 수 없습니다." : undefined;
+    uploads.push({ key: "up:" + crypto.randomUUID(), file, percent: 0, started: false, error: bad });
+  }
+  drawJobs();
+  if (sending) return;
+  sending = true;
+  for (let u; (u = uploads.find(x => !x.started && !x.error));) {
+    await send(u);
+    drawJobs();
+    if (u.error) $("said").textContent = `${u.file.name} ${u.error}`;
+    else poll();
+  }
+  sending = false;
+}
+
+$("rest").onclick = () => prepare(data.name);
+$("choose").onclick = () => $("file").click();
+$("file").onchange = e => { upload([...e.target.files]); e.target.value = ""; };
+const dragging = e => e.dataTransfer?.types.includes("Files");
+window.ondragover = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.add("drop"); } };
+window.ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove("drop"); };
+window.ondrop = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); upload([...e.dataTransfer.files]); } };
+window.onbeforeunload = e => { if (sending) e.preventDefault(); }; // 올리는 중에 닫으면 끊긴다
+
+(async () => {
+  const names = await fillPick();
+  if (names.length) open(names[0].name); else $("info").textContent = "아직 영상이 없습니다. 영상을 올려 주세요.";
+  poll();
 })().catch(() => { $("info").textContent = "서버와 연결이 끊겼습니다."; });
 </script>
 </html>

@@ -13,13 +13,18 @@
 다른 실험 폴더(`audio-timeline`, `screen-text`, `peek-poc`, `narration-editor`, `live-narration`)의 코드와 결과를 쓴다. 옆에 없으면 `--experiments 폴더`로 알려 준다. 파이썬은 `peek-poc`를 돌리는 환경을 쓴다.
 
 ```powershell
-python prepare.py 영상.mp4
 python server.py
 ```
 
-`prepare.py`는 없는 결과만 만들고, 처음 보는 영상은 `videos/`에 복사한다. `peek-poc`가 다른 곳에 있으면 `--peek 폴더`를 붙인다. 프레임은 기본이 PEEK으로 2초마다 한 장이고 `--interval`, `--method even`으로 바꾼다. 다시 고르려면 `--redo-frames`를 붙인다.
+http://127.0.0.1:8800 을 열고 `영상 올리기`를 누르거나 영상을 끌어다 놓는다(mp4, mov, webm, mkv, 2GB까지). `videos/`에 저장한 뒤 소리 → 화면 글자 → 프레임을 한 영상씩 뽑는다. 이 PC에서 7분 영상은 화면 글자에만 약 7분 걸린다. 서버를 끄면 기다리던 처리는 사라진다. 그런 영상은 목록에 `결과 1/3`처럼 나오고 `빠진 결과 뽑기`로 이어서 한다.
 
-서버를 켜고 http://127.0.0.1:8800 을 연다.
+터미널에서도 된다.
+
+```powershell
+python prepare.py 영상.mp4
+```
+
+`prepare.py`는 없는 결과만 만들고, 처음 보는 영상은 `videos/`에 복사한다. `peek-poc`가 다른 곳에 있으면 두 명령 모두 `--peek 폴더`를 붙인다. 프레임은 기본이 PEEK으로 2초마다 한 장이고 `--interval`, `--method even`으로 바꾼다. 다시 고르려면 `--redo-frames`를 붙인다.
 
 ## 화면
 
