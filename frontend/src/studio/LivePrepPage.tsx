@@ -66,7 +66,7 @@ export default function LivePrepPage() {
             <label className="field-label" htmlFor="live-title">제목 (필수)</label>
             <input id="live-title" className="field" value={title} maxLength={100} onChange={(event) => setTitle(event.target.value)}
               onBlur={() => setTouched(true)} aria-invalid={invalid} aria-describedby="live-title-count" />
-            <p className="hint" id="live-title-count">{invalid ? '제목을 입력해 주세요. ' : ''}{title.length}/100</p>
+            <p className="hint field-count" id="live-title-count"><span>{invalid ? '제목을 입력해 주세요.' : ''}</span><span>{title.length}/100</span></p>
             <label className="field-label" htmlFor="live-category">분류</label>
             <select id="live-category" className="field" value={category} onChange={(event) => setCategory(event.target.value)}>
               {CATEGORIES.map((name) => <option key={name}>{name}</option>)}
