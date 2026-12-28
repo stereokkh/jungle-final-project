@@ -12,19 +12,40 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${API}/api/v1${path}`, { signal: AbortSignal.timeout(15_000) })
+// 요청이 실패했을 때 보여 줄 말(I9)
+export const failureText = (error: unknown) =>
+  error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
+
+type Options = { token?: string; body?: object; method?: 'POST' | 'DELETE' }
+
+async function request<T>(path: string, { token, body, method }: Options = {}): Promise<T> {
+  const response = await fetch(`${API}/api/v1${path}`, {
+    signal: AbortSignal.timeout(15_000),
+    method: method ?? (body && 'POST'),
+    headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
+  })
   if (!response.ok) throw new ApiError(response.status)
-  return response.json()
+  return response.status === 204 ? undefined as T : response.json()
 }
 
 // 서버의 영상에는 live가 없다. 라이브 API가 정해지면 그때 맞춘다.
 type ApiVideo = Omit<Video, 'live'>
 const toVideo = (video: ApiVideo): Video => ({ ...video, live: null })
 
-export const fetchVideo = async (id: string) => toVideo(await get<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
+export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
 export async function fetchVideoPage(page: number) {
-  const { items, next_page } = await get<{ items: ApiVideo[]; next_page: number | null }>(`/videos?page=${page}&size=100`)
+  const { items, next_page } = await request<{ items: ApiVideo[]; next_page: number | null }>(`/videos?page=${page}&size=100`)
   return { videos: items.map(toVideo), more: next_page !== null }
 }
+
+// 회사 로그인(docs/interfaces/login.md). 회사 화면으로 가야 해서 fetch가 아니라 주소를 옮긴다.
+export type Company = 'kakao' | 'naver' | 'google'
+export const fetchCompanies = async () => (await request<{ companies: Company[] }>('/login')).companies
+export const companyLoginUrl = (company: Company) => `${API}/api/v1/login/${company}`
+// 회사에서 돌아온 뒤 토큰을 받는다. 처음 온 사람은 409로 답하므로 약관 동의를 받아 다시 부른다.
+export const finishLogin = (agreed: string[]) =>
+  request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login/finish', { body: { agreed } })
+export const logOut = (token: string) => request('/logout', { token, method: 'POST' })
+export const leaveService = (token: string) => request('/me', { token, method: 'DELETE' })

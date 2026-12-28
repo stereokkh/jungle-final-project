@@ -56,15 +56,16 @@ class VideoPage(BaseModel):
     next_page: int | None
 
 
-# 공개된 영상만 보내요. raw_key와 flags는 서버 안에서만 써서 Video에 없어요.
-SELECT = """
+# raw_key와 flags는 서버 안에서만 써서 Video에 없어요.
+ALL_VIDEOS = """
 SELECT v.*,
        json_build_object('id', c.id, 'handle', c.handle, 'name', c.name) AS channel,
        json_build_object('description', v.description_status,
                          'captions', v.captions_status) AS tracks
 FROM videos v JOIN channels c ON c.id = v.channel_id
-WHERE v.status = 'published'
 """
+# 시청자에게는 공개된 영상만 보내요.
+SELECT = f"{ALL_VIDEOS} WHERE v.status = 'published'"
 
 
 @router.get("/videos")
