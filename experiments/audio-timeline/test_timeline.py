@@ -1,4 +1,10 @@
+import io
+import os
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -14,6 +20,33 @@ def table(**tracks):
     for name, (i, j, value) in tracks.items():
         scores[i:j, NAMES.index(name)] = value
     return sounds.find_sounds(scores, NAMES, 5.0)
+
+
+class Listen(unittest.TestCase):
+    def listen(self, gpus, komix):
+        used = []
+
+        def fake(wav, device, compute_type):
+            used.append(device)
+            return komix(device)
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ), \
+                patch.object(timeline, "CUDA", Path(folder)), patch.object(timeline, "komix_words", fake), \
+                patch("ctranslate2.get_cuda_device_count", return_value=gpus), redirect_stderr(io.StringIO()):
+            (Path(folder) / "cublas64_12.dll").touch()
+            return timeline.korean_words(None), used
+
+    def test_uses_gpu_when_there_is_one(self):
+        self.assertEqual(self.listen(1, lambda device: [device]), (["cuda"], ["cuda"]))
+        self.assertEqual(self.listen(0, lambda device: [device]), (["cpu"], ["cpu"]))
+
+    def test_falls_back_to_cpu_when_gpu_fails(self):
+        def komix(device):
+            if device == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return [device]
+
+        self.assertEqual(self.listen(1, komix), (["cpu"], ["cuda", "cpu"]))
 
 
 class Sounds(unittest.TestCase):

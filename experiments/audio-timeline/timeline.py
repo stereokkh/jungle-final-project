@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -18,6 +19,8 @@ ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / ".cache" / "models"
 QWEN = MODELS / "qwen3-asr-0.6b-int8"
 KOREAN = MODELS / "whisper-small-komixv2"  # 한국어 영상에 쓴다. 다른 언어는 원래 small을 쓴다
+# 그래픽카드 계산에 쓰는 cublas64_12.dll이 있는 곳. 따로 받지 않고 frame-select의 PyTorch 것을 빌린다
+CUDA = Path(os.environ.get("CUDA_DLLS", ROOT.parent / "frame-select" / ".venv" / "Lib" / "site-packages" / "torch" / "lib"))
 SR = 16000
 NEAR = 0.5  # 화자 구간 밖의 단어는 이 초 안에 있는 가장 가까운 화자에게 준다
 PAUSE = 1.0  # 같은 화자라도 이만큼 쉬면 줄을 나눈다
@@ -38,6 +41,19 @@ def load_audio(path):
 
 
 def korean_words(wav):
+    """그래픽카드로 받아쓴다. 이 PC(MX450)에서 CPU보다 약 2.8배 빠르다. 쓸 수 없으면 CPU로 한다."""
+    import ctranslate2
+
+    if (CUDA / "cublas64_12.dll").is_file() and ctranslate2.get_cuda_device_count():
+        os.environ["PATH"] = f"{CUDA}{os.pathsep}{os.environ['PATH']}"
+        try:
+            return komix_words(wav, "cuda", "int8_float16")
+        except RuntimeError as e:  # 그래픽 메모리가 모자랄 때도 여기로 온다
+            print(f"그래픽카드로 받아쓰지 못해 CPU로 다시 합니다: {e}", file=sys.stderr)
+    return komix_words(wav, "cpu", "int8")
+
+
+def komix_words(wav, device, compute_type):
     """komixv2는 짧은 말 한 토막씩 배운 모델이라, 이어 붙여 주면 앞 대사를 통째로 빠뜨린다.
 
     그래서 말 구간마다 따로 받아쓴다. 구간 끝의 조용한 꼬리는 없는 말을 지어내므로 다시 받아쓰지 않는다.
@@ -45,7 +61,7 @@ def korean_words(wav):
     from faster_whisper import WhisperModel
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
-    whisper = WhisperModel(str(KOREAN), device="cpu", compute_type="int8", cpu_threads=4)
+    whisper = WhisperModel(str(KOREAN), device=device, compute_type=compute_type, cpu_threads=4)
     options = VadOptions(min_silence_duration_ms=500, speech_pad_ms=200, max_speech_duration_s=28)
     words = []
     for n, part in enumerate(get_speech_timestamps(wav, options)):

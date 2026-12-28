@@ -17,6 +17,8 @@ cd experiments\audio-timeline
 ..\live-narration\small\claude\.venv\Scripts\python timeline.py 영상.mp4
 ```
 
+한국어 받아쓰기는 NVIDIA 그래픽카드가 있으면 그래픽카드로, 없거나 실패하면 CPU로 한다. CUDA 파일은 `frame-select` 가상환경의 PyTorch 것을 빌려 쓰고, 다른 곳에 있으면 환경 변수 `CUDA_DLLS`로 알려 준다.
+
 결과는 `out/영상.json`과 `out/영상.txt`에 남는다. 사람 수를 알면 `--speakers 2`, 언어를 알면 `--language ko`를 붙인다.
 
 ## 화면으로 보기
