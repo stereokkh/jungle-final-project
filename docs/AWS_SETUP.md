@@ -33,18 +33,16 @@ GitHub → **Actions** → **AWS 배포** → **Run workflow** (branch: main). �
 gh api repos/stereokkh/jungle-final-project/actions/oidc/customization/sub
 ```
 
-## 나중에 도메인 달기
-서버와 화면 코드는 고치지 않아요. 화면은 자기 주소의 `/api`로 요청해서 주소가 바뀌어도 그대로 동작해요.
+## 도메인과 HTTPS
+`audivia.cloud`와 `www.audivia.cloud`는 Route 53에서 CloudFront `E30ZLUSHDV0KOB`로 연결돼요(2026-12-28). 원래 CloudFront 주소도 계속 열려요.
 
-1. AWS Certificate Manager에서 인증서를 만들어요. 리전은 꼭 **버지니아(us-east-1)**, 확인 방법은 DNS예요.
-2. 화면에 나온 CNAME을 도메인 산 곳에 넣고 "발급됨"이 될 때까지 기다려요.
-3. CloudFront 배포 `E30ZLUSHDV0KOB` → 설정 편집 → **대체 도메인 이름**에 도메인을 넣고 위 인증서를 골라요.
-4. 도메인 산 곳에서 도메인을 `d37m1dgm6lpvrj.cloudfront.net`으로 연결해요. (`www` 같은 앞부분이 있으면 CNAME, 없으면 Route 53의 별칭)
-5. `deploy.yml`의 `ALLOWED_ORIGINS`에 `,https://새도메인`을 더하고 `SITE_URL`을 새 주소로 바꿔요.
+CloudFront와 서버 사이는 `infra/setup-https.sh`로 HTTPS로 바꿨어요(2026-12-28). 서버를 새로 만들면 AWS CloudShell에서 다시 순서대로 실행해요.
 
-원래 주소도 계속 열려요.
+1. `server`: `origin.audivia.cloud` 인증서를 받고 서버의 443번을 켜요. 지금 서비스는 바뀌지 않아요.
+2. `switch`: CloudFront가 443번을 쓰게 바꿔요. 응답이 없으면 스스로 되돌려요.
+3. `close`: 80번 문을 닫아요.
 
-**로그인 기능을 켜기 전에** CloudFront와 서버 사이도 HTTPS로 바꿔요. 지금은 HTTP라서 꺼 뒀어요. 바꾼 뒤 `deploy.yml`의 `LOGIN_ENABLED`를 `'true'`로 고쳐 배포하면 켜져요.
+인증서는 서버가 매일 확인해서 끝나 가면 새로 받아요. 확인: 서버에서 `systemctl list-timers audivia-cert.timer`, `docker logs https`.
 
 ## 서버 CPU는 ARM이에요
 Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 수 있어요.
