@@ -53,3 +53,8 @@ export const fetchHistory = async (token: string) => (await request<Page<ApiHist
 // 보던 자리를 저장한다. 탭을 닫는 중에도 끝까지 보내도록 keepalive를 켠다.
 export const savePosition = (token: string, video_id: string, position_ms: number) =>
   request('/history', { token, body: { video_id, position_ms }, keepalive: true })
+
+// 규칙으로 알아듣지 못한 말을 AI에게 맡긴다(I6). AI를 쓰지 않는 서버면 503이 온다.
+export type VoiceAnswer = { commands: string[]; video_id: string | null; say: string }
+export const askVoice = (text: string, phrases: string[], watched: string[]) =>
+  request<VoiceAnswer>('/voice/ask', { body: { text, phrases, watched } })
