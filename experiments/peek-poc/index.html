@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PEEK 핵심 프레임</title>
+<style>
+  :root {
+    --line: #1c1f24; --soft: #d5d9e0; --muted: #5a6270; --bg: #f4f5f7; --accent: #1f5fd6;
+    --cell: 176px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--line);
+         font: 15px/1.5 system-ui, "Malgun Gothic", sans-serif; }
+  button, select, input { font: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1, h2 { margin: 0; font-size: 1rem; }
+
+  /* 영상 넣기 */
+  #input { max-width: 640px; margin: 0 auto; padding: 48px 20px; display: grid; gap: 24px; }
+  #input h1 { font-size: 1.5rem; }
+  #drop { display: grid; gap: 12px; justify-items: center; padding: 44px 20px; background: #fff;
+          border: 2px dashed #8a93a3; border-radius: 10px; text-align: center; cursor: pointer; }
+  #drop.over, #drop:hover { border-color: var(--accent); background: #eef3fd; }
+  #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #drop strong { font-size: 1.1rem; }
+  #file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .hint { color: var(--muted); }
+  select { padding: 6px 10px; border: 1px solid #8a93a3; border-radius: 6px; background: #fff; }
+  progress { width: 100%; height: 14px; accent-color: var(--accent); }
+  #error { padding: 12px 14px; background: #fdecec; color: #8f1414; border-radius: 8px; }
+  #recent ul { list-style: none; margin: 8px 0 0; padding: 0; background: #fff;
+               border: 1px solid var(--soft); border-radius: 8px; }
+  #recent li + li { border-top: 1px solid var(--soft); }
+  #recent a { display: flex; gap: 12px; justify-content: space-between; padding: 10px 14px;
+              color: inherit; text-decoration: none; }
+  #recent a:hover { background: #eef3fd; }
+  #recent a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #recent a span:last-child { flex: none; color: var(--muted); }
+
+  /* 확인 화면: 스케치와 같은 배치 */
+  #review { height: 100vh; min-height: 560px; padding: 12px 16px 16px; display: grid; gap: 10px;
+            grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  header { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .hint { flex: none; }
+  header a { flex: none; margin-left: auto; color: var(--accent); }
+  .top { display: grid; grid-template-columns: 6fr 5fr; gap: 20px; min-height: 0; }
+  .box { background: #fff; border: 2px solid var(--line); border-radius: 4px; min-width: 0; min-height: 0; }
+  #player { padding: 12px; display: grid; gap: 10px; grid-template-rows: minmax(0, 1fr) auto auto; }
+  .screen { position: relative; min-height: 0; background: #0d0f12; border-radius: 4px; overflow: hidden; }
+  video, #current { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .tag { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 4px;
+         background: rgb(0 0 0 / .72); color: #fff; font-size: .85rem; pointer-events: none; }
+  #unplayable { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px;
+                color: #fff; text-align: center; }
+  #seek { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .controls { display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
+  #play { width: 52px; height: 36px; display: grid; place-items: center; padding: 0; cursor: pointer;
+          background: #fff; border: 2px solid var(--line); border-radius: 6px; }
+  #play:hover { background: #eef3fd; }
+  #frame { padding: 12px; display: grid; }
+
+  .bottom h2 { margin-bottom: 4px; font-size: .95rem; }
+  #strip { display: flex; overflow-x: auto; scrollbar-width: none; padding: 8px 8px 0; position: relative; }
+  #strip::-webkit-scrollbar { display: none; }
+  .cell { flex: none; width: var(--cell); padding: 0; border: 0; background: none; color: inherit;
+          text-align: left; cursor: pointer; }
+  .cell:focus-visible { outline-offset: -3px; }
+  .cell img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0d0f12;
+              border: 3px solid #fff; }
+  .cell:hover img { border-color: #9db8ec; }
+  .cell[aria-current] img { border-color: var(--accent); }
+  .ruler { position: relative; display: block; height: 34px; border-top: 1px solid var(--line);
+           font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .ruler b { position: absolute; left: 0; top: 0; height: 100%; padding: 12px 0 0 5px; font-weight: 600;
+             border-left: 2px solid var(--line); }
+  .cell[aria-current] b { color: var(--accent); }
+  .ruler i { position: absolute; top: 0; width: 1px; height: 9px; background: var(--muted); }
+  #head { position: absolute; bottom: 0; width: 2px; height: 34px; background: #d11a1a; pointer-events: none; }
+  /* 스케치의 아래쪽 막대: 프레임 줄과 함께 움직이는 스크롤 막대 */
+  #bar { margin-top: 6px; overflow-x: scroll; overflow-y: hidden; }
+  #bar::-webkit-scrollbar { height: 24px; }
+  #bar::-webkit-scrollbar-track { background: #fff; }
+  #bar::-webkit-scrollbar-thumb { background: #8a93a3; border: 4px solid #fff; border-radius: 12px; }
+  #bar::-webkit-scrollbar-thumb:hover { background: #5a6270; }
+  #bar div { height: 1px; }
+
+  @media (max-width: 760px) {
+    #review { height: auto; }
+    header { flex-wrap: wrap; gap: 0 12px; }
+    header h1 { width: 100%; }
+    .top { grid-template-columns: 1fr; }
+    .screen { aspect-ratio: 16 / 9; }
+  }
+</style>
+
+<main id="input" hidden>
+  <div>
+    <h1>핵심 프레임 뽑기</h1>
+    <p class="hint">영상을 5fps로 줄인 뒤 PEEK이 고른 프레임만 보여 줍니다.</p>
+  </div>
+  <label>프레임 간격
+    <select id="interval">
+      <option value="1">1초마다 한 장</option>
+      <option value="2" selected>2초마다 한 장</option>
+      <option value="5">5초마다 한 장</option>
+      <option value="10">10초마다 한 장</option>
+    </select>
+  </label>
+  <label id="drop">
+    <strong>영상을 끌어다 놓거나 눌러서 고르세요</strong>
+    <span class="hint">mp4, mov, webm · 고르면 바로 시작합니다</span>
+    <input id="file" type="file" accept=".mp4,.m4v,.mov,.webm">
+  </label>
+  <div id="working" hidden>
+    <p id="status" role="status"></p>
+    <progress id="progress" max="1" aria-labelledby="status"></progress>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <section id="recent" hidden>
+    <h2>전에 뽑은 영상</h2>
+    <ul></ul>
+  </section>
+</main>
+
+<main id="review" hidden>
+  <header>
+    <h1 id="name"></h1>
+    <span id="summary" class="hint"></span>
+    <a href="#">다른 영상 넣기</a>
+  </header>
+  <div class="top">
+    <section id="player" class="box" aria-label="원본 영상">
+      <div class="screen">
+        <video id="video" playsinline preload="auto"></video>
+        <p id="unplayable" hidden>이 브라우저에서 재생할 수 없는 영상입니다.<br>아래 프레임은 볼 수 있습니다.</p>
+        <span class="tag">원본 영상</span>
+      </div>
+      <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="재생 위치">
+      <div class="controls">
+        <button id="play" aria-label="재생">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor"/></svg>
+        </button>
+        <span id="clock"></span>
+      </div>
+    </section>
+    <section id="frame" class="box" aria-label="지금 보고 있는 프레임">
+      <div class="screen">
+        <img id="current" alt="">
+        <span class="tag" id="current-time"></span>
+      </div>
+    </section>
+  </div>
+  <section class="bottom" aria-label="PEEK이 고른 프레임">
+    <h2>프레임</h2>
+    <div id="strip" class="box"></div>
+    <div id="bar" class="box" tabindex="-1" aria-hidden="true"><div></div></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const video = $('video'), strip = $('strip'), bar = $('bar'), seekBar = $('seek');
+const head = Object.assign(document.createElement('span'), { id: 'head' });
+let data = null;   // 지금 보는 결과
+let shown = -1;    // 지금 보고 있는 프레임 번호
+let now = 0;       // 지금 시각(초). 영상, 막대, 프레임이 모두 이 값을 따른다
+let left = 0;      // 프레임 줄과 스크롤 막대가 함께 쓰는 위치
+let opened = 0;    // 화면을 바꾸면 앞 화면의 확인 요청을 버린다
+
+const clock = (t) => {
+  const tenths = Math.floor(t * 10 + 1e-6);
+  const minutes = Math.floor(tenths / 600), rest = tenths % 600;
+  return `${minutes}:${String(Math.floor(rest / 10)).padStart(2, '0')}.${rest % 10}`;
+};
+const url = (path = '') => `/api/videos/${data.id}${path}`;
+
+async function getJson(path) {
+  const response = await fetch(path).catch(() => {
+    throw new Error('서버와 연결이 끊겼습니다. 서버가 켜져 있는지 확인해 주세요.');
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error);
+  return body;
+}
+
+/* ---------- 영상 넣기 ---------- */
+function fail(message) {
+  $('working').hidden = true;
+  $('drop').hidden = false;
+  $('error').hidden = false;
+  $('error').textContent = message;
+}
+
+function work(text, ratio) {
+  $('drop').hidden = true;
+  $('error').hidden = true;
+  $('recent').hidden = true;
+  $('working').hidden = false;
+  $('status').textContent = text;
+  if (ratio > 0) $('progress').value = ratio; else $('progress').removeAttribute('value');
+}
+
+function upload(file) {
+  if (!file || !$('working').hidden) return;
+  if (!/\.(mp4|m4v|mov|webm)$/i.test(file.name)) return fail('mp4, mov, webm 파일만 넣을 수 있습니다.');
+  const request = new XMLHttpRequest();
+  request.open('POST', `/api/videos?interval=${$('interval').value}`);
+  request.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+  request.upload.onprogress = (e) => work('영상을 올리는 중입니다', e.loaded / e.total);
+  request.onerror = () => fail('영상을 올리지 못했습니다. 파일 형식과 서버가 켜져 있는지 확인해 주세요.');
+  request.onload = () => {
+    const body = JSON.parse(request.responseText);
+    if (request.status === 201) location.hash = body.id; else fail(body.error);
+  };
+  work('영상을 올리는 중입니다', 0);
+  request.send(file);
+}
+
+$('file').onchange = (e) => { upload(e.target.files[0]); e.target.value = ''; };
+$('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = (e) => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  upload(e.dataTransfer.files[0]);
+};
+
+// 상자를 살짝 벗어나 놓으면 브라우저가 그 파일을 열어 버리므로 막는다
+window.ondragover = window.ondrop = (e) => e.preventDefault();
+
+async function showInput() {
+  $('input').hidden = false;
+  $('review').hidden = true;
+  $('working').hidden = true;
+  $('drop').hidden = false;
+  const videos = await getJson('/api/videos');
+  $('recent').hidden = !videos.length;
+  $('recent').querySelector('ul').replaceChildren(...videos.map((v) => {
+    const link = Object.assign(document.createElement('a'), { href: `#${v.id}` });
+    const label = `${v.interval}초마다 · ${v.count}장`;
+    for (const text of [v.name, label]) {
+      link.append(Object.assign(document.createElement('span'), { textContent: text }));
+    }
+    const item = document.createElement('li');
+    item.append(link);
+    return item;
+  }));
+}
+
+/* ---------- 화면 전환 ---------- */
+async function open() {
+  const mine = ++opened;
+  const id = location.hash.slice(1);
+  data = null;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  $('error').hidden = true;
+  if (!id) return showInput().catch((error) => fail(error.message));
+  $('input').hidden = false;
+  $('review').hidden = true;
+  $('recent').hidden = true;
+  try {
+    for (;;) {
+      const result = await getJson(`/api/videos/${id}`);
+      if (mine !== opened) return;
+      if (result.state === 'done') return showReview(result);
+      if (result.state === 'error') throw new Error(result.error);
+      work(result.waiting ? '앞에 넣은 영상이 끝나기를 기다리는 중입니다'
+        : `핵심 프레임을 뽑는 중입니다 (${Math.round(result.progress * 100)}%)`, result.progress);
+      await new Promise((done) => setTimeout(done, 500));
+      if (mine !== opened) return;
+    }
+  } catch (error) {
+    if (mine !== opened) return;
+    history.replaceState(null, '', location.pathname);
+    await showInput().catch(() => {});
+    if (mine === opened) fail(error.message);
+  }
+}
+
+/* ---------- 확인 화면 ---------- */
+function showReview(result) {
+  data = result;
+  shown = -1;
+  $('input').hidden = true;
+  $('review').hidden = false;
+  $('unplayable').hidden = true;
+  $('name').textContent = data.name;
+  $('summary').textContent =
+    `5fps ${data.sampled}장 중 ${data.frames.length}장 · ${data.interval}초마다 한 장`;
+  seekBar.max = data.duration;
+  strip.replaceChildren(...data.frames.map(makeCell), head);
+  const last = strip.children[data.frames.length - 1];
+  bar.firstElementChild.style.width = `${last.offsetLeft + last.offsetWidth + 8}px`;  // 8은 오른쪽 여백
+  scrollStrip(0);
+  video.src = url('/file');
+  drawPlay();
+  seek(0);
+}
+
+function makeCell(frame, i) {
+  const cell = document.createElement('button');
+  cell.className = 'cell';
+  cell.setAttribute('aria-label', `${clock(frame.time)} 프레임`);
+  const image = Object.assign(document.createElement('img'), {
+    loading: 'lazy', alt: '', src: url(`/frames/${frame.name}_s.jpg`),
+  });
+  const ruler = Object.assign(document.createElement('span'), { className: 'ruler' });
+  // 이 프레임부터 다음 프레임 사이의 1초 눈금. 프레임을 붙여 놓아서 칸마다 눈금 간격이 다르다
+  const end = nextTime(i);
+  for (let s = Math.ceil(frame.time); s < end; s++) {
+    const tick = document.createElement('i');
+    tick.style.left = `${(s - frame.time) / (end - frame.time) * 100}%`;
+    ruler.append(tick);
+  }
+  ruler.append(Object.assign(document.createElement('b'), { textContent: clock(frame.time) }));
+  cell.append(image, ruler);
+  cell.onclick = () => seek(frame.time);
+  return cell;
+}
+
+const nextTime = (i) => data.frames[i + 1]?.time ?? Math.max(data.duration, data.frames[i].time + 0.2);
+
+/** 프레임을 누르든 영상 막대를 옮기든 여기로 온다. */
+function seek(time) {
+  // 딱 그 시각으로 가면 소수 오차 때문에 앞 프레임이 보일 수 있어 1ms 뒤로 간다
+  video.currentTime = time + 0.001;
+  render(time, true);
+}
+
+/** 시각 하나로 영상 막대, 오른쪽 프레임, 아래 프레임 줄을 함께 맞춘다. */
+function render(time, moved = false) {
+  now = time;
+  seekBar.value = time;
+  seekBar.setAttribute('aria-valuetext', clock(time));
+  $('clock').textContent = `${clock(time)} / ${clock(data.duration)}`;
+
+  // 지금까지 지나온 프레임 중 마지막 것. 첫 프레임 앞에서는 첫 프레임을 보여 준다
+  let i = data.frames.findLastIndex((frame) => frame.time <= time + 0.002);
+  if (i < 0) i = 0;
+  const frame = data.frames[i], cell = strip.children[i];
+  const ratio = Math.min(1, Math.max(0, (time - frame.time) / (nextTime(i) - frame.time)));
+  head.style.left = `${cell.offsetLeft + ratio * cell.offsetWidth}px`;
+  if (i === shown) {
+    if (moved) reveal(cell);
+    return;
+  }
+  const before = strip.children[shown];
+  // 재생 중에 다른 곳을 훑어보고 있으면 끌어오지 않는다
+  if (moved || !before || visible(before)) reveal(cell);
+  before?.removeAttribute('aria-current');
+  cell.setAttribute('aria-current', 'true');
+  shown = i;
+  $('current').src = url(`/frames/${frame.name}.jpg`);
+  $('current').alt = `${clock(frame.time)}의 프레임`;
+  $('current-time').textContent = `프레임 ${clock(frame.time)}`;
+}
+
+const visible = (cell) => cell.offsetLeft >= strip.scrollLeft - 1
+  && cell.offsetLeft + cell.offsetWidth <= strip.scrollLeft + strip.clientWidth + 1;
+
+function reveal(cell) {
+  if (!visible(cell)) scrollStrip(cell.offsetLeft - (strip.clientWidth - cell.offsetWidth) / 2);
+}
+
+/** 프레임 줄과 스크롤 막대를 함께 옮긴다. */
+function scrollStrip(to) {
+  strip.scrollLeft = to;
+  left = bar.scrollLeft = strip.scrollLeft;
+}
+
+function drawPlay() {
+  $('play').setAttribute('aria-label', video.paused ? '재생' : '일시정지');
+  $('play').querySelector('path').setAttribute('d',
+    video.paused ? 'M4 2v16l14-8z' : 'M3 2h5v16H3zM12 2h5v16h-5z');
+}
+
+function follow() {
+  if (!data || video.paused) return;
+  if (!video.seeking) render(video.currentTime);
+  requestAnimationFrame(follow);
+}
+
+$('play').onclick = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+seekBar.oninput = () => seek(Number(seekBar.value));
+seekBar.onkeydown = (e) => {
+  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();  // 기본 이동은 0.01초라 눌러도 움직이지 않는 것처럼 보인다
+  seek(Math.min(data.duration, Math.max(0, now + step)));
+};
+video.onplay = () => { drawPlay(); follow(); };
+video.onpause = drawPlay;
+video.ontimeupdate = () => { if (data && !video.paused && !video.seeking) render(video.currentTime); };
+video.onended = () => { if (data) render(data.duration); };
+video.onerror = () => { if (data) $('unplayable').hidden = false; };
+video.onloadedmetadata = () => {
+  // 소리만 재생할 수 있는 영상은 오류 없이 검은 화면만 나온다
+  if (data && !video.videoWidth) $('unplayable').hidden = false;
+  // 읽기 전에 누른 위치가 있으면 그리로 간다
+  if (data && Math.abs(video.currentTime - now) > 0.01) video.currentTime = now + 0.001;
+};
+
+strip.onscroll = bar.onscroll = (e) => {
+  // 이벤트는 늦게 오므로 이미 맞춘 위치면 무시한다. 아니면 방금 옮긴 위치가 되돌아간다
+  if (Math.abs(e.target.scrollLeft - left) > 1) scrollStrip(e.target.scrollLeft);
+};
+strip.addEventListener('wheel', (e) => {
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  scrollStrip(strip.scrollLeft + e.deltaY);
+}, { passive: false });
+
+window.onhashchange = open;
+open();
+</script>
+</html>

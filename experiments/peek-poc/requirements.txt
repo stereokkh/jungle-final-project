@@ -1,0 +1,8 @@
+av==19.1.0
+numpy==2.5.5
+open_clip_torch==4.3.0
+pillow==13.0.0
+safetensors==0.8.0
+timm==1.0.32
+torch==2.8.0
+torchvision==0.23.0
