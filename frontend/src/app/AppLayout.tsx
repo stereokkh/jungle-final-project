@@ -24,7 +24,7 @@ const WIDE = '(width >= 82rem)' // 이보다 넓으면 왼쪽 메뉴를 펼쳐 �
 export default function AppLayout() {
   const mobile = useIsMobile()
   const wide = useMedia(WIDE)
-  const { support } = useSupport()
+  const { support, setVisual } = useSupport()
   const { pathname } = useLocation()
   const [dialog, setDialog] = useState<{ name: DialogName; anchor?: HTMLElement } | null>(null)
   const [loginReason, setLoginReason] = useState('') // 비어 있지 않으면 로그인 안내 창이 열린다
@@ -109,6 +109,14 @@ export default function AppLayout() {
   }, [])
 
   const focus = (id: string) => document.getElementById(id)?.focus()
+  // 첫 바로가기. 화면 낭독기 사용자는 사이트의 접근성 창을 잘 열지 않으므로, 한 번 누르면 바로 시각 지원이 켜진다.
+  // 켜고 나면 같은 자리가 [접근성 설정 바로가기]가 되어, 끄거나 다른 설정을 바꿀 때는 창을 연다. 홈에서 켜는 방법은 useVisualToggle과 같다.
+  function turnOnVisual() {
+    setVisual(true)
+    if (pathname !== '/') return
+    if (startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
+    else if (support.start === 'ask') app.openDialog('start')
+  }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다
   const visual = support.visual
   const supportBar = (pathname === '/' || pathname.startsWith('/login')) && !support.barClosed
@@ -117,7 +125,9 @@ export default function AppLayout() {
     <AppContext value={app}>
       <div className="layout">
         <div className="skip">
-          <button type="button" onClick={() => app.openDialog('quick')}>접근성 설정 바로가기</button>
+          {visual
+            ? <button type="button" onClick={() => app.openDialog('quick')}>접근성 설정 바로가기</button>
+            : <button type="button" onClick={turnOnVisual}>시각 지원 켜기</button>}
           <button type="button" onClick={() => focus('main')}>본문 바로가기</button>
           {visual && !start && <button type="button" onClick={() => focus('mic-button')}>마이크 바로가기</button>}
         </div>
