@@ -13,8 +13,8 @@ from src.errors import add_error_handlers
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 TABLES = """api_stats, aws_usage, server_stats, discord_message, ai_jobs,
-            watch_history, tokens, users, ai_calls, caption_tracks, videos,
-            channels"""
+            watch_history, login_tickets, consents, tokens, users, ai_calls,
+            caption_tracks, videos, channels"""
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
