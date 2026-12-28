@@ -36,7 +36,7 @@ const toVideo = (video: ApiVideo): Video => ({ ...video, live: null })
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
-export const fetchCaptions = (id: string) => get<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
+export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
 
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<{ items: ApiVideo[]; next_page: number | null }>(`/videos?page=${page}&size=100`)

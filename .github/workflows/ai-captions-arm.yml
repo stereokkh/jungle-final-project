@@ -11,6 +11,7 @@ on:
       - prototypes/junghyuk/ai-captions/measure_arm.py
       - prototypes/junghyuk/ai-captions/requirements.txt
       - backend/**
+      - frontend/**
       - infra/captions/**
 
 permissions:
@@ -86,3 +87,17 @@ jobs:
         run: docker run --rm --network none captions python -c "import src.modules.sound.worker as w; print(w.program().run)"
       - name: 한도 안에서 재기
         run: docker run --rm --network none --memory 900m --memory-swap 900m --cpus 1 -w /captions captions sh -c 'command -v taskset lscpu; python measure_arm.py'
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: LOGIN_ENABLED=true npm run build
