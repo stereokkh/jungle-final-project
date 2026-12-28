@@ -9,6 +9,7 @@
 | `watch.spec.ts` | 홈 → 영상 선택 → 재생 (마우스로 한 번, 키보드만으로 한 번) | #84 |
 | `support.spec.ts` | ① 시각 지원: 시각 지원 켜기 → 마이크 창으로 검색 → 말로 재생 → 해설<br>② 청각 지원: 대사와 소리 자막 켜기 → 영상 선택 → 자막 종류(대사와 소리, 대사만) 바꾸기 | #89 |
 | `live.spec.ts` | 라이브: 채팅 보내기 → 후원 창에서 금액 고르고 후원 → 채팅 목록에 후원 표시, 후원 창 Esc로 닫기 | #103 |
+| `a11y.spec.ts` | 접근성 1차 점검: 9개 화면(홈·검색·시청·라이브·구독·내 페이지·채널·설정·알림 설정)과 열린 메뉴·창 6개를 기본·시각 지원 화면에서 WCAG 2.2 AA 자동 검사(axe), Tab·Enter·Esc 키보드 확인 | #98 |
 | `errors.spec.ts` | AI 실패: 해설을 만들지 못한 영상에서 다시 만들기<br>오류 화면: 없는 영상, 없는 주소 | #103 |
 
 ## 2. 어떻게 돌아갑니까
@@ -43,6 +44,12 @@ npx playwright test
 ```powershell
 npx playwright test --headed
 npx playwright test --ui
+```
+
+접근성 점검만 따로 돌리려면 다음 명령을 씁니다. 오류가 있으면 실행 끝에 `[a11y]`로 시작하는 줄에 화면, 규칙, 개수가 나옵니다.
+
+```powershell
+npx playwright test a11y.spec.ts
 ```
 
 실패하면 `npx playwright show-report`로 실패한 순간의 화면과 기록을 볼 수 있습니다.
