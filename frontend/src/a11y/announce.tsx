@@ -1,7 +1,8 @@
 // 화면이 바뀐 사실을 스크린 리더에게 글로 알린다. 예) announce('구독했습니다.')
 // 대화 상자가 열려 있으면 스크린 리더가 그 바깥을 읽지 않으므로 대화 상자 안의 알림 영역에 쓴다.
+// 전체 화면일 때도 그 바깥은 읽지 않을 수 있어서, 전체 화면이 된 플레이어 안의 알림 영역에 쓴다.
 export function announce(text: string) {
-  const scope = document.querySelector('dialog[open]') ?? document
+  const scope = document.querySelector('dialog[open]') ?? document.fullscreenElement ?? document
   const region = scope.querySelector('[data-announce]')
   if (!region) return
   const line = document.createElement('p')

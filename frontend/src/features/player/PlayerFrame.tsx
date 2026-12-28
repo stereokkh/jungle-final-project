@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { announce } from '../../a11y/announce'
+import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
@@ -225,6 +225,7 @@ export default function PlayerFrame(props: FrameProps) {
       {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
       {props.overlay}
       {hud && <div className="hud" aria-hidden="true">{hud}</div>}
+      {real && <AnnounceRegion />}{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다(announce.tsx) */}
       <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
         {props.timeline}
