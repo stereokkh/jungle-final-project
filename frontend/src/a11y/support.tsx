@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useMedia } from '../app/useMedia'
+import { createStore } from '../shared/store'
 import { announce } from './announce'
 
 export type Size = 1 | 2 | 3
@@ -106,6 +107,17 @@ function useSupportState() {
   }
 }
 
+// 시각 지원에서 큰 버튼 시작 화면을 쓰고 있는지. 쓰는 동안에는 로고가 홈이 아니라 시작 화면으로 간다(TopBar).
+// 시작 화면을 큰 버튼으로 골랐거나, 이번에 큰 버튼 화면을 열었으면 참이다. 탭을 닫으면 잊는다.
+const USED_START_KEY = 'audivia.usedStart'
+const startStore = createStore((() => { try { return sessionStorage.getItem(USED_START_KEY) === '1' } catch { return false } })())
+export const usedStart = {
+  ...startStore,
+  set(used: boolean) {
+    startStore.set(used)
+    try { sessionStorage.setItem(USED_START_KEY, used ? '1' : '') } catch { /* 저장하지 못해도 이번 화면에서는 쓴다 */ }
+  },
+}
 export const startsWithButtons = ({ visual, start }: Support, mobile: boolean) => visual && (start === 'buttons' || (start === 'ask' && mobile))
 
 const SupportContext = createContext<ReturnType<typeof useSupportState> | null>(null)

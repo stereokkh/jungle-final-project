@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { useSupport } from '../a11y/support'
+import { startsWithButtons, usedStart, useSupport } from '../a11y/support'
 import { badgeOf, useNotices } from '../data/notices'
 import { useViewer } from '../data/ViewerProvider'
 import Icon from '../shared/Icon'
@@ -20,6 +20,12 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
   const { unread } = useNotices()
   const { pathname, state } = useLocation()
   const navigate = useNavigate()
+  const used = usedStart.use()
+  const toStart = startsWithButtons(support, mobile) || (support.visual && support.start !== 'home' && used)
+  // 큰 버튼 시작 화면을 쓰는 동안에는 로고가 시작 화면으로 돌아간다. 설정 등에 들어갔다가 처음 자리로 돌아오게 하려는 것이다
+  const logo = toStart
+    ? <Link to="/start" className="logo" aria-label="Audivia 시작 화면">Audivia</Link>
+    : <Link to="/" className="logo" aria-label="Audivia 홈">Audivia</Link>
   const canLogIn = !signedIn && !pathname.startsWith('/login') // 로그인 화면에서 또 누르면 로그인한 뒤 다시 로그인 화면으로 돌아온다
   const [searching, setSearching] = useState(state?.focusSearch === true)
 
@@ -45,7 +51,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
     }
     return (
       <header className={support.visual ? 'top-bar two-rows' : 'top-bar'}>
-        <Link to="/" className="logo" aria-label="Audivia 홈">Audivia</Link>
+        {logo}
         {support.visual && <div className="top-center"><SearchForm />{mic}</div>}
         <div className="top-actions">
           {!supportBar && <button type="button" className="icon-button quick" aria-label="접근성" onClick={() => openDialog('quick')}><Icon name="eye" /></button>}
@@ -66,7 +72,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
     <header className="top-bar">
       <div className="top-start">
         <button type="button" className="icon-button" aria-label="메뉴" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="menu" /></button>
-        <Link to="/" className="logo" aria-label="Audivia 홈">Audivia</Link>
+        {logo}
       </div>
       <div className="top-center"><SearchForm />{mic}</div>
       <div className="top-actions">
