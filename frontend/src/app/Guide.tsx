@@ -104,7 +104,7 @@ export default function Guide({ onMove }: { onMove?: () => void }) {
       ) : (
         <>
           <ul role="list">{[LIBRARY, SUBSCRIPTIONS].map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</ul>
-          {!pathname.startsWith('/login') && (
+          {!pathname.startsWith('/login') && pathname !== '/signup' && (
             <div className="guide-login">
               <p>로그인하면 채널을 구독하고 영상에 좋아요와 댓글을 남길 수 있습니다.</p>
               <Link to="/login" state={{ from: pathname }} className="button outline" onClick={onMove}><Icon name="person" />로그인</Link>

@@ -8,6 +8,8 @@ import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
 import { agreedWith } from '../data/terms'
 import { useViewer } from '../data/ViewerProvider'
 import AgreeForm from '../features/login/AgreeForm'
+import { enterWithEmail } from '../features/account/emailAccount'
+import { Field } from '../features/account/fields'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
 // 네이버는 초록 바탕에 흰 글자의 명암비가 낮아서(약 2.2:1) 흰 바탕에 초록 표시를 썼다(네이버 안내 확인 필요).
@@ -100,7 +102,7 @@ function Choose({ result }: { result: string | null }) {
     <div className="login">
       <p className="logo" aria-hidden="true">Audivia</p>
       <h1 ref={titleRef} tabIndex={-1}>로그인</h1>
-      <p className="sub">쓰던 계정으로 바로 시작합니다. 비밀번호를 새로 만들지 않습니다.</p>
+      <p className="sub">카카오, 네이버, Google 계정이나 이메일로 로그인합니다.</p>
       {result === 'cancelled' && <p role="status" className="box">로그인을 취소했습니다.</p>}
       {problem && <p role="alert" className="box">{problem}</p>}
       {!companies && !problem && <p role="status">로그인 방법을 불러오고 있습니다.</p>}
@@ -118,9 +120,59 @@ function Choose({ result }: { result: string | null }) {
         <span>이 기기에서 로그인 유지</span>
       </label>
       <p id="keep-note" className="hint">함께 쓰는 기기라면 꺼 주세요.</p>
+      <EmailLogin from={from} keep={keep} />
+      <p className="login-more">처음이신가요? <Link to="/signup" state={{ from }} className="login-skip">이메일로 회원가입</Link></p>
       <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
       <p className="hint">시각 지원, 해설, 자막은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
     </div>
+  )
+}
+
+// 이메일로 가입한 사람의 로그인(#248). 어느 칸이 틀렸는지 알려 주지 않는다. 가입한 이메일인지 남이 알 수 없게 하려는 것이다.
+function EmailLogin({ from, keep }: { from: string; keep: boolean }) {
+  const navigate = useNavigate()
+  const { toast } = useApp()
+  const [problem, setProblem] = useState('')
+  const [empty, setEmpty] = useState<'email' | 'password' | null>(null)
+  const [sending, setSending] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (sending) return
+    const email = emailRef.current!.value.trim()
+    const password = passwordRef.current!.value
+    setProblem('')
+    if (!email || !password) {
+      setEmpty(email ? 'password' : 'email')
+      return (email ? passwordRef : emailRef).current?.focus()
+    }
+    setEmpty(null)
+    setSending(true)
+    try {
+      const session = await enterWithEmail(email, password)
+      startSession(session, keep)
+      toast(`로그인했습니다. ${session.name}님, 반갑습니다.`)
+      navigate(from, { replace: true })
+    } catch (error) {
+      setSending(false)
+      const status = error instanceof ApiError ? error.status : 0
+      setProblem(status === 401
+        ? '이메일 또는 비밀번호가 맞지 않습니다.'
+        : [404, 405].includes(status) ? '아직 이메일로 로그인할 수 없습니다. 카카오, 네이버, Google 계정으로 로그인해 주세요.' : failureText(error))
+      passwordRef.current?.focus()
+    }
+  }
+
+  return (
+    <form className="email-login" noValidate onSubmit={submit} aria-labelledby="email-login-title">
+      <h2 id="email-login-title" className="divider">또는 이메일로 로그인</h2>
+      <Field ref={emailRef} id="login-email" label="이메일" type="email" autoComplete="email" inputMode="email" error={empty === 'email' ? '이메일을 입력해 주세요.' : undefined} onChange={() => setEmpty(null)} />
+      <Field ref={passwordRef} id="login-password" label="비밀번호" type="password" autoComplete="current-password" error={empty === 'password' ? '비밀번호를 입력해 주세요.' : undefined} onChange={() => setEmpty(null)} />
+      {problem && <p role="alert" className="box">{problem}</p>}
+      <button type="submit" className="button primary" aria-disabled={sending || undefined}>{sending ? '로그인하는 중' : '이메일로 로그인'}</button>
+    </form>
   )
 }
 

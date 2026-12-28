@@ -118,7 +118,7 @@ export default function AppLayout() {
   }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다
   const visual = support.visual
-  const supportBar = (pathname === '/' || pathname.startsWith('/login')) && !support.barClosed
+  const supportBar = (pathname === '/' || pathname.startsWith('/login') || pathname === '/signup') && !support.barClosed
 
   return (
     <AppContext value={app}>
