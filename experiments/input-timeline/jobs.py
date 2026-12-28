@@ -1,4 +1,4 @@
-"""화면에서 올린 영상을 저장하고, prepare.py로 하나씩 처리한다."""
+"""올린 영상을 저장하고, prepare.py로 하나씩 처리하고, 지운다."""
 
 import os
 import queue
@@ -120,6 +120,34 @@ class Jobs:
             self.jobs.append(job)
         self.queue.put(job)
 
+    def remove(self, name: str, frames: Path) -> None:
+        """올린 영상과 뽑은 결과를 지운다. 다 지우지 못하면 영상을 남겨서 다시 지울 수 있게 한다."""
+        with self.lock:
+            if any(j["name"] == name and j["state"] == "run" for j in self.jobs):
+                raise Refused(409, "처리하는 중이라 지울 수 없습니다. 끝난 뒤에 지워 주세요.")
+            video = self.library.uploads().get(name)
+            if not video:
+                raise Refused(404, "올린 영상이 아니거나 이미 지운 영상입니다.")
+            away = video.with_name(f".delete-{name}.part")
+            for left in reversed(range(10)):
+                try:
+                    video.replace(away)  # 재생 중인 영상이면 여기서 막히고, 결과는 그대로 남는다
+                    break
+                except PermissionError:
+                    if not left:
+                        raise Refused(409, "다른 화면에서 재생 중이라 지우지 못했습니다. 그 화면을 닫고 다시 해 주세요.") from None
+                    time.sleep(0.1)
+            try:
+                for path in self.library.results(name):
+                    path.unlink(missing_ok=True)
+                if frames.exists():
+                    shutil.rmtree(frames)
+                away.unlink()
+            except OSError:
+                away.replace(video)
+                raise Refused(500, "일부를 지우지 못했습니다. 다시 지워 주세요.") from None
+            self.jobs = [j for j in self.jobs if j["name"] != name]
+
     def view(self) -> list[dict]:
         with self.lock:
             return [{"name": j["name"], "state": j["state"], "step": j["step"], "error": j["error"],
@@ -129,7 +157,10 @@ class Jobs:
     def work(self) -> None:
         while True:
             job = self.queue.get()
-            job.update(state="run", started=time.monotonic())
+            with self.lock:
+                if not any(j is job for j in self.jobs):
+                    continue  # 기다리는 동안 지웠다
+                job.update(state="run", started=time.monotonic())
             try:
                 error = self.process(job)
             except Exception as e:  # 하나가 잘못돼도 다음 영상은 처리한다

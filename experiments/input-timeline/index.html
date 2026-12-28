@@ -3,39 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>입력 데이터 시간표</title>
+<link rel="stylesheet" href="/common.css">
 <style>
-  :root { --ink: #1d2329; --muted: #59636d; --line: #d9dde1; --edge: #b9c0c7; --blue: #1b66c9; --now: #fff1c2;
-          --speech: #1b66c9; --sound: #1a7f4b; --text: #9a3d0a; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; height: 100vh; min-height: 600px; display: grid; gap: 12px 16px; padding: 12px 16px;
-         grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
-         font: 15px/1.5 "Pretendard", "Malgun Gothic", sans-serif; color: var(--ink); background: #f5f6f7; }
-  h1, h2, p, pre { margin: 0; }
-  button, select { font: inherit; color: inherit; }
-  :focus-visible { outline: 3px solid var(--blue); outline-offset: -2px; }
-  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-  h1 { font-size: 17px; }
+  body { height: 100vh; min-height: 600px; display: grid; gap: 12px 16px; padding: 12px 16px;
+         grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
+  header { grid-column: 1 / -1; }
   header label { min-width: 0; max-width: 100%; }
-  select, .plain { padding: 5px 10px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; max-width: 100%; }
-  .plain { cursor: pointer; }
-  .plain:hover { background: #eef0f2; }
-  #info { color: var(--muted); }
-  #choose { margin-left: auto; font-weight: 700; }
-  #jobs { flex-basis: 100%; margin: 0; padding: 0; list-style: none; max-height: 20vh; overflow-y: auto; }
-  #jobs:empty { display: none; }
-  #jobs li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 3px 0; }
-  #jobs span { overflow-wrap: anywhere; }
-  #jobs .fail span { color: #a3161f; }
-  #jobs .plain { padding: 1px 9px; }
-  #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  body.drop::after { content: "여기에 놓으면 영상을 올립니다"; position: fixed; inset: 0; z-index: 2; display: grid; place-items: center;
-                     font-size: 22px; font-weight: 700; background: rgb(255 255 255 / .9); outline: 3px dashed var(--blue); outline-offset: -14px; }
   video { width: 100%; height: 100%; min-height: 0; background: #000; border-radius: 8px; object-fit: contain; }
   .panel { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); }
-  .bar h2 { font-size: 15px; }
-  .bar .plain { margin-left: auto; padding: 2px 9px; font-size: 14px; }
   .scroll { position: relative; overflow-y: auto; min-height: 0; flex: 1; }
   .time { font-variant-numeric: tabular-nums; color: var(--muted); }
 
@@ -65,10 +40,6 @@
   .speech b { color: var(--speech); } .sound b { color: var(--sound); } .text b { color: var(--text); }
   .cell small { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  dialog { width: min(900px, 94vw); max-height: 90vh; padding: 0; border: 1px solid var(--edge); border-radius: 10px; color: inherit; }
-  dialog[open] { display: flex; flex-direction: column; }
-  dialog::backdrop { background: rgb(0 0 0 / .45); }
-  dialog .bar { padding: 10px 14px; }
   #detail { overflow: auto; padding: 14px; display: grid; gap: 14px; }
   #detail img { max-width: 100%; max-height: 44vh; border-radius: 6px; }
   pre { padding: 10px 12px; background: #f5f6f7; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere;
@@ -86,14 +57,14 @@
 </style>
 <header>
   <h1>입력 데이터 시간표</h1>
+  <nav aria-label="페이지">
+    <a href="/" aria-current="page">시간표</a>
+    <a href="/videos">내 영상</a>
+  </nav>
   <label>영상 <select id="pick"></select></label>
   <label id="variants" hidden>소리 결과 <select id="variant"></select></label>
   <span id="info" role="status"></span>
   <button id="rest" class="plain" type="button" hidden>빠진 결과 뽑기</button>
-  <button id="choose" class="plain" type="button">영상 올리기</button>
-  <input id="file" type="file" multiple hidden accept=".mp4,.mov,.webm,.mkv">
-  <ul id="jobs" aria-label="올린 영상 진행 상태"></ul>
-  <p id="said" role="status"></p>
 </header>
 <video id="video" controls playsinline aria-label="원본 영상"></video>
 <section class="panel" aria-labelledby="side-title">
@@ -113,13 +84,13 @@
   </div>
   <div id="detail"></div>
 </dialog>
+<script src="/common.js"></script>
 <script>
-const $ = id => document.getElementById(id), video = $("video");
+const video = $("video");
 const SHOW = 4; // 이보다 길면 접고, 누르면 다 보여 준다
-const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const clock = t => { const n = Math.floor(t * 10 + .5); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`; };
 const path = (kind, rest = "") => `/${kind}/${encodeURIComponent(data.name)}${rest}`;
-let data, wanted, rows = [], blocks = [], shown = -1, order = 0;
+let data, rows = [], blocks = [], shown = -1, order = 0;
 
 function seek(t) {
   video.currentTime = Math.min(t + .01, video.duration || Infinity);
@@ -218,17 +189,13 @@ function sources() {
 
 async function open(name, variant) {
   const mine = ++order, same = data?.name === name;
-  wanted = name;
   $("info").textContent = "불러오는 중";
   try {
-    const answer = await fetch(`/item/${encodeURIComponent(name)}${variant ? "?audio=" + encodeURIComponent(variant) : ""}`);
-    if (!answer.ok) throw new Error(await answer.text());
-    const got = await answer.json();
+    const got = await get(`/item/${encodeURIComponent(name)}${variant ? "?audio=" + encodeURIComponent(variant) : ""}`);
     if (mine !== order) return; // 그 사이 다른 영상을 골랐다
     data = got;
   } catch (error) {
     if (mine !== order) return;
-    wanted = data?.name;
     $("info").textContent = `결과를 읽지 못했습니다: ${error.message}`;
     if (data) { $("pick").value = data.name; $("variant").value = data.sources.audio.variant; } // 화면에 남은 영상과 맞춘다
     return;
@@ -238,8 +205,10 @@ async function open(name, variant) {
   $("variants").hidden = audio.variants.length < 2;
   $("variant").replaceChildren(...audio.variants.map(v => new Option(v, v, false, v === audio.variant)));
   if (!same) video.src = path("video");
+  history.replaceState(null, "", viewer(name)); // 새로고침해도 보던 영상이 나온다
   $("info").textContent = sources();
-  showRest();
+  const { ocr, frames } = data.sources;
+  $("rest").hidden = (audio.done || audio.silent) && ocr.done && frames.done;
   drawRows();
   drawSide();
 }
@@ -274,138 +243,18 @@ let pressed; // 글을 끌어서 고르다가 바깥에서 놓아도 닫히지 �
 $("dialog").onpointerdown = e => { pressed = e.target; };
 $("dialog").onclick = e => { if (e.target === $("dialog") && pressed === e.target) $("dialog").close(); };
 
-// ---------- 영상 올리기: 올리는 일은 이 화면이, 처리 순서는 서버가 맡는다 ----------
-const uploads = []; // 올리는 중이거나 올리지 못한 것
-let jobs = [], polling = false, again = false, sending = false;
-const busy = name => jobs.some(j => j.name === name && (j.state === "wait" || j.state === "run"));
-
-function showRest() {
-  const { audio, ocr, frames } = data.sources;
-  $("rest").hidden = (audio.done || audio.silent) && ocr.done && frames.done || busy(data.name);
-}
-
-async function fillPick() {
-  const names = await (await fetch("/list")).json();
-  $("pick").replaceChildren(...names.map(v => new Option(v.ready === 3 ? v.name : `${v.name} (결과 ${v.ready}/3)`, v.name)));
-  if (wanted) $("pick").value = wanted;
-  return names;
-}
-
-function line(key, text, fail, action, act) {
-  let li = [...$("jobs").children].find(e => e.dataset.key === key);
-  if (!li) { li = make("li"); li.dataset.key = key; li.append(make("span")); $("jobs").append(li); }
-  li.className = fail ? "fail" : "";
-  if (li.firstChild.textContent !== text) li.firstChild.textContent = text;
-  // 1초마다 다시 그려도 누르려던 단추가 사라지지 않게 바뀔 때만 고친다
-  if ((li.children[1]?.textContent ?? "") !== (action ?? "")) {
-    li.children[1]?.remove();
-    if (action) { const b = make("button", "plain", action); b.type = "button"; li.append(b); }
-  }
-  if (action) li.children[1].onclick = act;
-}
-
-function drawJobs() {
-  const keys = new Set();
-  for (const u of uploads) {
-    keys.add(u.key);
-    line(u.key, `${u.file.name} · ${u.error ?? (u.started ? `올리는 중 ${u.percent}%` : "올리기를 기다리는 중")}`, u.error, u.error && "지우기",
-      () => { uploads.splice(uploads.indexOf(u), 1); drawJobs(); });
-  }
-  for (const j of jobs) {
-    const key = "job:" + j.name;
-    keys.add(key);
-    if (j.state === "wait") line(key, `${j.name} · 앞 영상이 끝나기를 기다리는 중`);
-    if (j.state === "run") line(key, `${j.name} · ${j.step ? `${j.step} 뽑는 중` : "준비 중"} · ${Math.floor(j.seconds / 60)}분 ${j.seconds % 60}초 지남`);
-    if (j.state === "done") line(key, `${j.name} · 다 됐습니다`, false, "보기", () => open(j.name));
-    if (j.state === "fail") line(key, j.error.startsWith(j.name) ? j.error : `${j.name}: ${j.error}`, true, "다시 하기", () => prepare(j.name));
-  }
-  for (const li of [...$("jobs").children]) if (!keys.has(li.dataset.key)) li.remove();
-}
-
-async function poll() {
-  if (polling) { again = true; return; } // 도는 중에 새로 들어온 영상도 놓치지 않게 한 번 더 본다
-  polling = true;
+$("rest").onclick = async () => {
   try {
-    for (;;) {
-      const before = new Map(jobs.map(j => [j.name, j.state]));
-      again = false;
-      jobs = await (await fetch("/jobs")).json();
-      drawJobs();
-      const ended = jobs.filter(j => (j.state === "done" || j.state === "fail") && ["wait", "run"].includes(before.get(j.name)));
-      if (ended.length) {
-        $("said").textContent = ended.map(j => `${j.name} ${j.state === "done" ? "처리가 끝났습니다" : "처리하지 못했습니다"}`).join(", ");
-        await fillPick();
-        if (!wanted) await open(ended[0].name); // 첫 영상
-        else if (ended.some(j => j.name === wanted)) await open(wanted, wanted === data?.name ? $("variant").value : "");
-      }
-      if (data) showRest();
-      if (!again && !jobs.some(j => j.state === "wait" || j.state === "run")) break;
-      await new Promise(done => setTimeout(done, 1000));
-    }
-  } catch {
-    $("info").textContent = "서버와 연결이 끊겼습니다. 서버를 켜고 새로고침해 주세요.";
-  }
-  polling = false;
-}
-
-async function prepare(name) {
-  try {
-    const answer = await fetch("/prepare?name=" + encodeURIComponent(name), { method: "POST" });
-    if (!answer.ok) throw new Error(await answer.text());
-    jobs = await (await fetch("/jobs")).json();
-    drawJobs();
-    if (data) showRest();
-    poll();
+    await get("/prepare?name=" + encodeURIComponent(data.name), { method: "POST" });
+    location.href = "/videos"; // 진행 상태는 내 영상에서 보여 준다
   } catch (error) { $("info").textContent = `시작하지 못했습니다: ${error.message}`; }
-}
-
-function send(u) {
-  return new Promise(done => {
-    const request = new XMLHttpRequest();
-    u.started = true;
-    request.open("POST", "/upload?name=" + encodeURIComponent(u.file.name));
-    request.upload.onprogress = e => { u.percent = Math.floor(e.loaded / e.total * 100); drawJobs(); };
-    request.onerror = () => { u.error = "올리지 못했습니다. 서버가 켜져 있는지 확인해 주세요."; done(); };
-    request.onload = () => {
-      if (request.status === 200) uploads.splice(uploads.indexOf(u), 1);
-      else u.error = request.responseText;
-      done();
-    };
-    request.send(u.file);
-  });
-}
-
-async function upload(files) {
-  for (const file of files) {
-    const bad = !/\.(mp4|mov|webm|mkv)$/i.test(file.name) ? "mp4, mov, webm, mkv 파일만 올릴 수 있습니다."
-      : file.size > 2 ** 31 ? "2GB보다 큰 파일은 올릴 수 없습니다." : undefined;
-    uploads.push({ key: "up:" + crypto.randomUUID(), file, percent: 0, started: false, error: bad });
-  }
-  drawJobs();
-  if (sending) return;
-  sending = true;
-  for (let u; (u = uploads.find(x => !x.started && !x.error));) {
-    await send(u);
-    drawJobs();
-    if (u.error) $("said").textContent = `${u.file.name} ${u.error}`;
-    else poll();
-  }
-  sending = false;
-}
-
-$("rest").onclick = () => prepare(data.name);
-$("choose").onclick = () => $("file").click();
-$("file").onchange = e => { upload([...e.target.files]); e.target.value = ""; };
-const dragging = e => e.dataTransfer?.types.includes("Files");
-window.ondragover = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.add("drop"); } };
-window.ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove("drop"); };
-window.ondrop = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); upload([...e.dataTransfer.files]); } };
-window.onbeforeunload = e => { if (sending) e.preventDefault(); }; // 올리는 중에 닫으면 끊긴다
+};
 
 (async () => {
-  const names = await fillPick();
-  if (names.length) open(names[0].name); else $("info").textContent = "아직 영상이 없습니다. 영상을 올려 주세요.";
-  poll();
-})().catch(() => { $("info").textContent = "서버와 연결이 끊겼습니다."; });
+  const names = await get("/list"), asked = new URLSearchParams(location.search).get("video");
+  if (!names.length) { $("info").textContent = "아직 영상이 없습니다. 내 영상에서 올려 주세요."; return; }
+  $("pick").replaceChildren(...names.map(v => new Option(v.ready === 3 ? v.name : `${v.name} (결과 ${v.ready}/3)`, v.name)));
+  open(names.some(v => v.name === asked) ? asked : names[0].name);
+})().catch(error => { $("info").textContent = error.message; });
 </script>
 </html>

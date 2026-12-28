@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 영상 - 입력 데이터 시간표</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  body { max-width: 1080px; margin: 0 auto; padding: 12px 16px 40px; }
+  #choose { margin-left: auto; padding: 7px 16px; font-weight: 700; color: #fff; background: var(--blue); border-color: var(--blue); }
+  main { margin-top: 16px; display: grid; gap: 12px; }
+  .fail { color: #a3161f; }
+  #empty { padding: 48px 16px; text-align: center; color: var(--muted); background: #fff; border: 2px dashed var(--edge); border-radius: 10px; }
+  body.drop::after { content: "여기에 놓으면 영상을 올립니다"; position: fixed; inset: 0; z-index: 2; display: grid; place-items: center;
+                     font-size: 22px; font-weight: 700; background: rgb(255 255 255 / .9); outline: 3px dashed var(--blue); outline-offset: -14px; }
+  #table { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #tools { display: flex; gap: 8px 16px; align-items: center; min-height: 48px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+  #go { margin-left: auto; }
+  #go, #sure { color: #fff; background: #b3261e; border-color: #b3261e; font-weight: 700; }
+  #list { margin: 0; padding: 0; list-style: none; }
+  #list li { display: grid; grid-template-columns: 18px 112px minmax(0, 1fr) 200px 116px; gap: 4px 14px; align-items: center; padding: 10px 14px; border-top: 1px solid #eceef0; }
+  #list li:first-child { border-top: 0; }
+  #list li.on { background: #eef4fc; }
+  input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+  .thumb { width: 112px; height: 63px; border-radius: 4px; background: #e6e9ec; object-fit: contain; display: block; }
+  .name { font-weight: 700; overflow-wrap: anywhere; }
+  .state, .facts { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .state.fail { color: #a3161f; }
+  progress { width: 100%; max-width: 280px; height: 6px; display: block; margin-top: 4px; accent-color: var(--blue); }
+  .acts { display: grid; gap: 4px; }
+  .acts > * { font-size: 14px; padding: 3px 10px; text-align: center; color: var(--ink); text-decoration: none; }
+  #ask { width: min(520px, 94vw); }
+  #ask > div { padding: 16px; display: grid; gap: 12px; min-height: 0; }
+  #names { margin: 0; padding-left: 20px; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
+  #answer { display: flex; gap: 8px; justify-content: flex-end; }
+  @media (max-width: 760px) {
+    #list li { grid-template-columns: 18px 88px minmax(0, 1fr); }
+    .thumb { width: 88px; height: 50px; }
+    .facts, .acts { grid-column: 3; }
+    .acts { display: flex; flex-wrap: wrap; }
+  }
+</style>
+<header>
+  <h1>내 영상</h1>
+  <nav aria-label="페이지">
+    <a href="/">시간표</a>
+    <a href="/videos" aria-current="page">내 영상</a>
+  </nav>
+  <button id="choose" class="plain" type="button">영상 올리기</button>
+  <input id="file" type="file" multiple hidden accept=".mp4,.mov,.webm,.mkv">
+</header>
+<main>
+  <p id="problem" class="fail" role="alert"></p>
+  <p id="said" class="hide" role="status"></p>
+  <p id="empty" hidden>영상을 올리거나 이 페이지에 끌어다 놓으세요.<br>mp4, mov, webm, mkv · 2GB까지 · 올리면 소리, 화면 글자, 프레임을 차례로 뽑습니다</p>
+  <div id="table" hidden>
+    <div id="tools">
+      <input id="all" type="checkbox" aria-label="모두 고르기">
+      <span id="count"></span>
+      <button id="go" class="plain" type="button" hidden>지우기</button>
+    </div>
+    <ul id="list" aria-label="영상 목록"></ul>
+  </div>
+</main>
+<dialog id="ask" aria-labelledby="ask-title">
+  <div>
+    <h2 id="ask-title"></h2>
+    <ul id="names"></ul>
+    <p>영상과 뽑은 결과(소리, 화면 글자, 프레임)가 함께 지워지고 되돌릴 수 없습니다. 올리기 전의 원래 파일은 그대로 있습니다.</p>
+    <div id="answer">
+      <button id="no" class="plain" type="button" autofocus>취소</button>
+      <button id="sure" class="plain" type="button">지우기</button>
+    </div>
+  </div>
+</dialog>
+<script src="/common.js"></script>
+<script>
+const uploads = []; // 올리는 중이거나 올리지 못한 것. 저장된 뒤에는 서버의 목록(videos)에 나온다
+const picked = new Set();
+let videos = [], asked = [], loaded = false, polling = false, sending = false, deleting = false, turn = 0, lost = "";
+const forget = u => { const i = uploads.indexOf(u); if (i >= 0) uploads.splice(i, 1); };
+const working = v => v.state === "run" || v.state === "wait";
+const free = v => v.mine && v.state !== "run"; // 처리하는 중인 영상은 끝난 뒤에 지운다
+const size = n => n < 1e6 ? `${Math.ceil(n / 1e3)}KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)}MB` : `${(n / 1e9).toFixed(1)}GB`;
+const length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function status(v) {
+  if (v.state === "wait") return "앞 영상이 끝나기를 기다리는 중";
+  if (v.state === "run") return `${v.step ? `${v.step} 뽑는 중` : "준비 중"} · ${Math.floor(v.seconds / 60)}분 ${v.seconds % 60}초 지남`;
+  if (v.missing.length) return v.state === "fail" ? v.error.replace(`${v.name}: `, "") : `아직 안 뽑은 것: ${v.missing.join(", ")}`;
+  return "다 됐습니다";
+}
+
+// 1초마다 다시 그려도 누르려던 단추와 초점이 사라지지 않게, 줄은 한 번만 만들고 바뀐 글자만 고친다
+const lines = new Map();
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+
+function newLine(key) {
+  const li = make("li"), box = make("input"), img = make("img", "thumb"), text = make("div"), acts = make("div", "acts");
+  const l = { li, box, img, name: make("div", "name"), state: make("div", "state"), bar: make("progress"), facts: make("div", "facts"),
+              see: make("a", "plain", "보기"), act: make("button", "plain") };
+  box.type = "checkbox";
+  img.alt = "";
+  l.bar.max = 100;
+  l.act.type = "button";
+  text.append(l.name, l.state, l.bar);
+  acts.append(l.see, l.act);
+  li.append(box, img, text, l.facts, acts);
+  lines.set(key, l);
+  return l;
+}
+
+function draw() {
+  const order = [];
+  for (const u of uploads) {
+    const l = lines.get(u.key) ?? newLine(u.key);
+    order.push([u.key, l]);
+    l.box.style.visibility = "hidden";
+    l.see.hidden = true;
+    put(l.name, u.file.name);
+    put(l.state, u.error ?? (!u.request ? "올리기를 기다리는 중" : u.percent < 100 ? `올리는 중 ${u.percent}%` : "파일을 확인하는 중"));
+    l.state.classList.toggle("fail", !!u.error);
+    l.bar.hidden = !!u.error || !u.request;
+    l.bar.value = u.percent;
+    l.bar.setAttribute("aria-label", `${u.file.name} 올리기`);
+    put(l.facts, size(u.file.size));
+    put(l.act, u.error ? "닫기" : "취소");
+    l.act.hidden = !u.error && u.percent === 100; // 다 보낸 뒤에는 서버가 저장하는 중이라 취소할 수 없다
+    l.act.onclick = () => { u.request?.abort(); forget(u); draw(); };
+  }
+  for (const v of videos) {
+    const key = "video:" + v.name, l = lines.get(key) ?? newLine(key);
+    order.push([key, l]);
+    l.box.style.visibility = v.mine ? "" : "hidden";
+    l.box.disabled = !free(v) || deleting;
+    l.box.checked = picked.has(v.name);
+    l.box.setAttribute("aria-label", `${v.name} 고르기`);
+    l.box.onchange = () => { if (l.box.checked) picked.add(v.name); else picked.delete(v.name); draw(); };
+    l.li.classList.toggle("on", picked.has(v.name));
+    const image = v.thumb ? `/frame/${encodeURIComponent(v.name)}/${v.thumb}_s?${v.added}-${v.size}` : ""; // 지우고 같은 이름으로 올려도 옛 그림이 남지 않게
+    if (image && l.img.getAttribute("src") !== image) l.img.src = image;
+    put(l.name, v.name);
+    put(l.state, status(v));
+    l.state.classList.toggle("fail", v.state === "fail" && v.missing.length > 0);
+    l.bar.hidden = true;
+    put(l.facts, [v.duration && length(v.duration), size(v.size), v.mine ? new Date(v.added * 1000).toLocaleDateString("ko-KR") : "다른 실험의 영상"].filter(Boolean).join(" · "));
+    l.see.href = viewer(v.name);
+    l.see.setAttribute("aria-label", `${v.name} 보기`);
+    l.act.hidden = working(v) || !v.missing.length;
+    put(l.act, v.state === "fail" ? "다시 하기" : "이어서 뽑기");
+    l.act.onclick = () => prepare(v.name);
+  }
+  for (const [key, l] of [...lines]) if (!order.some(([k]) => k === key)) { l.li.remove(); lines.delete(key); }
+  order.forEach(([, l], i) => { if ($("list").children[i] !== l.li) $("list").insertBefore(l.li, $("list").children[i] ?? null); });
+
+  const can = videos.filter(free).length;
+  $("table").hidden = !order.length;
+  $("empty").hidden = !loaded || order.length > 0;
+  $("all").disabled = !can || deleting;
+  $("all").checked = can > 0 && picked.size === can;
+  $("all").indeterminate = picked.size > 0 && picked.size < can;
+  put($("count"), picked.size ? `${picked.size}개 고름` : `영상 ${videos.length}개`);
+  $("go").hidden = !picked.size;
+  $("go").disabled = deleting;
+}
+
+async function refresh() {
+  const mine = ++turn;
+  try {
+    const got = await get("/uploads");
+    if (mine !== turn) return true; // 더 늦게 물은 답이 곧 온다
+    const before = new Map(videos.map(v => [v.name, working(v)]));
+    videos = got;
+    loaded = true;
+    if (lost && $("problem").textContent === lost) $("problem").textContent = ""; // 다시 연결됐다
+    lost = "";
+    for (const name of [...picked]) if (!videos.some(v => v.name === name && free(v))) picked.delete(name);
+    const ended = videos.filter(v => !working(v) && before.get(v.name));
+    if (ended.length) $("said").textContent = ended.map(v => `${v.name} ${v.missing.length ? "처리하지 못했습니다" : "처리가 끝났습니다"}`).join(", ");
+    draw();
+    return true;
+  } catch (error) { $("problem").textContent = lost = error.message; return false; }
+}
+
+// 처리하는 영상이 있는 동안만 1초마다 다시 묻는다
+async function poll() {
+  if (polling) return;
+  polling = true;
+  while (await refresh() && videos.some(working)) await new Promise(done => setTimeout(done, 1000));
+  polling = false;
+}
+
+async function prepare(name) {
+  $("problem").textContent = "";
+  try { await get("/prepare?name=" + encodeURIComponent(name), { method: "POST" }); await refresh(); poll(); }
+  catch (error) { $("problem").textContent = `시작하지 못했습니다: ${error.message}`; }
+}
+
+function send(u) {
+  return new Promise(done => {
+    const request = u.request = new XMLHttpRequest();
+    request.open("POST", "/upload?name=" + encodeURIComponent(u.file.name));
+    request.upload.onprogress = e => { u.percent = Math.floor(e.loaded / e.total * 100); draw(); };
+    request.onerror = () => { u.error = "올리지 못했습니다. 서버가 켜져 있는지 확인해 주세요."; done(); };
+    request.onabort = done;
+    request.onload = async () => {
+      if (request.status !== 200) u.error = request.responseText;
+      else { await refresh(); forget(u); poll(); }
+      done();
+    };
+    request.send(u.file);
+  });
+}
+
+async function upload(files) {
+  for (const file of files) {
+    const bad = !/\.(mp4|mov|webm|mkv)$/i.test(file.name) ? "mp4, mov, webm, mkv 파일만 올릴 수 있습니다."
+      : file.size > 2 ** 31 ? "2GB보다 큰 파일은 올릴 수 없습니다." : undefined;
+    uploads.push({ key: "up:" + crypto.randomUUID(), file, percent: 0, error: bad });
+  }
+  draw();
+  if (sending) return;
+  sending = true;
+  for (let u; (u = uploads.find(x => !x.request && !x.error));) {
+    await send(u);
+    draw();
+    if (u.error) $("said").textContent = `${u.file.name} ${u.error}`;
+  }
+  sending = false;
+}
+
+$("all").onchange = e => {
+  picked.clear();
+  if (e.target.checked) videos.filter(free).forEach(v => picked.add(v.name));
+  draw();
+};
+$("go").onclick = () => {
+  asked = [...picked]; // 확인 창에 보여 준 영상만 지운다
+  $("ask-title").textContent = `영상 ${asked.length}개를 지울까요?`;
+  $("names").replaceChildren(...asked.map(name => make("li", "", name)));
+  $("ask").showModal();
+};
+$("no").onclick = () => $("ask").close();
+$("sure").onclick = async () => {
+  $("ask").close();
+  deleting = true;
+  $("problem").textContent = "";
+  draw();
+  const failed = [];
+  for (const name of asked) {
+    try { await get("/delete?name=" + encodeURIComponent(name), { method: "POST" }); picked.delete(name); }
+    catch (error) { failed.push(`${name}: ${error.message}`); }
+  }
+  deleting = false;
+  await refresh();
+  draw();
+  poll();
+  $("said").textContent = `${asked.length - failed.length}개를 지웠습니다.`;
+  if (failed.length) $("problem").textContent = failed.join(" / ");
+  $("choose").focus();
+};
+
+$("choose").onclick = () => $("file").click();
+$("file").onchange = e => { upload([...e.target.files]); e.target.value = ""; };
+const dragging = e => e.dataTransfer?.types.includes("Files");
+window.ondragover = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.add("drop"); } };
+window.ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove("drop"); };
+window.ondrop = e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); upload([...e.dataTransfer.files]); } };
+window.onbeforeunload = e => { if (sending) e.preventDefault(); }; // 올리는 중에 닫으면 끊긴다
+poll();
+</script>
+</html>

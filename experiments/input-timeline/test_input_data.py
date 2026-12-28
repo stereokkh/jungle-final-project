@@ -4,6 +4,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -180,7 +181,7 @@ def clip():
 
 def wait_for(site, name):
     for _ in range(100):
-        job = next(j for j in json.loads(site("/jobs")[1]) if j["name"] == name)
+        job = next(j for j in json.loads(site("/uploads")[1]) if j["name"] == name)
         if job["state"] in ("done", "fail"):
             return job
         time.sleep(0.02)
@@ -208,10 +209,90 @@ def test_full_disk_is_told_even_for_a_big_file(site, monkeypatch):
 
 def test_failed_job_can_be_tried_again(site, clip):
     name = json.loads(site("/upload?name=" + quote("실패.mp4"), clip)[1])["name"]
-    assert wait_for(site, name) == {"name": name, "state": "fail", "step": "", "error": "까닭", "seconds": 0}
+    job = wait_for(site, name)
+    assert (job["state"], job["error"], job["missing"]) == ("fail", "까닭", ["소리", "화면 글자", "프레임"])
     assert site("/prepare?name=" + quote(name), b"")[0] == 200
     assert wait_for(site, name)["state"] == "done"
-    assert len(json.loads(site("/jobs")[1])) == 1
+    assert len(json.loads(site("/uploads")[1])) == 1
+
+
+def results_of(tmp_path, stem):
+    """올린 영상에서 결과 세 가지를 뽑은 것처럼 만든다."""
+    for folder, key in (("audio-timeline", "file"), ("screen-text", "video")):
+        for ext in (".json", ".txt"):
+            (tmp_path / folder / "out" / (stem + ext)).write_text(json.dumps({key: stem + ".mp4"}), encoding="utf-8")
+    place = tmp_path / "out" / "frames" / (stem + ".mp4")
+    place.mkdir(parents=True)
+    (place / "frames.json").write_text('{"has_audio": true, "duration": 1, "frames": [{"name": "000000", "time": 0}]}', encoding="utf-8")
+
+
+def files(folder):
+    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+
+
+def test_delete_removes_only_that_video_and_its_results(site, clip, tmp_path):
+    before = files(tmp_path)
+    for name in ("지울 것.mp4", "남길 것.mp4"):
+        site("/upload?name=" + quote(name), clip)
+        wait_for(site, name)
+    results_of(tmp_path, "남길 것")
+    kept = files(tmp_path)
+    kept.remove(str(Path("videos") / "지울 것.mp4"))
+    results_of(tmp_path, "지울 것")
+    row = next(r for r in json.loads(site("/uploads")[1]) if r["name"] == "지울 것.mp4")
+    assert (row["mine"], row["missing"], row["thumb"]) == (True, [], "000000")
+    assert site("/delete?name=" + quote("지울 것.mp4"), b"")[0] == 200
+    assert files(tmp_path) == kept
+    assert site("/delete?name=" + quote("지울 것.mp4"), b"")[0] == 404
+    site("/delete?name=" + quote("남길 것.mp4"), b"")
+    assert files(tmp_path) == before
+    assert json.loads(site("/uploads")[1]) == []
+
+
+def test_delete_refuses(site, clip, tmp_path, monkeypatch):
+    before = files(tmp_path)
+    # 다른 실험 폴더의 영상, 바깥 경로, 다른 사이트에서 온 요청
+    for name in ("a.mp4", "../a.mp4", "..", ""):
+        assert site("/delete?name=" + quote(name, safe=""), b"")[0] == 404
+    assert files(tmp_path) == before
+    site("/upload?name=b.mp4", clip)
+    wait_for(site, "b.mp4")
+    assert site("/delete?name=b.mp4", b"", Origin="http://evil.example")[0] == 403
+    results_of(tmp_path, "b")
+    before = files(tmp_path)
+    if server.os.name == "nt":  # 재생하느라 열려 있으면 결과도 지우지 않는다
+        with (tmp_path / "videos" / "b.mp4").open("rb"):
+            assert site("/delete?name=b.mp4", b"")[0] == 409
+        assert files(tmp_path) == before
+    monkeypatch.setattr(jobs.shutil, "rmtree", lambda path: (_ for _ in ()).throw(PermissionError()))
+    assert site("/delete?name=b.mp4", b"")[0] == 500
+    assert (tmp_path / "videos" / "b.mp4").exists()  # 다시 지울 수 있게 영상이 남는다
+
+
+def test_delete_while_processing(site, clip, monkeypatch):
+    """처리하는 중이면 막고, 기다리는 중이면 지우고 처리하지 않는다."""
+    go, seen = threading.Event(), []
+    monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: seen.append(job["name"]) or go.wait(5) and "")
+    for name in ("one.mp4", "two.mp4", "three.mp4"):
+        site("/upload?name=" + name, clip)
+    while not seen:
+        time.sleep(0.01)
+    assert site("/delete?name=one.mp4", b"")[0] == 409
+    assert site("/delete?name=two.mp4", b"")[0] == 200
+    go.set()
+    wait_for(site, "three.mp4")
+    assert seen == ["one.mp4", "three.mp4"]
+
+
+def test_list_skips_a_video_deleted_meanwhile(tmp_path):
+    item = {"path": tmp_path / "gone.mp4", "audio": {}, "ocr": None, "frames": None}
+    assert server.managed({"gone.mp4": item}, {"gone.mp4": item["path"]}, []) == []
+
+
+def test_pages(site):
+    for path in ("/", "/videos", "/common.css", "/common.js"):
+        assert site(path)[0] == 200
+    assert site("/videos/x")[0] == 404
 
 
 def test_bad_uploads_leave_no_file(site, clip, tmp_path):
@@ -220,7 +301,7 @@ def test_bad_uploads_leave_no_file(site, clip, tmp_path):
         assert site(path, body)[0] == status
     assert site("/upload?name=b.mp4", clip, Origin="http://evil.example")[0] == 403
     assert not (tmp_path / "videos").exists() or list((tmp_path / "videos").iterdir()) == []
-    assert json.loads(site("/jobs")[1]) == []
+    assert json.loads(site("/uploads")[1]) == []
 
 
 @pytest.mark.parametrize(("raw", "name"), [("C:\\x\\a.MP4", ("a", ".mp4")), ("con.mp4", ("_con", ".mp4")), ("t ..mp4", ("t", ".mp4")),

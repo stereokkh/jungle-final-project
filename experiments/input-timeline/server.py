@@ -1,6 +1,6 @@
 """합친 입력 데이터를 영상과 함께 보는 화면: python server.py  →  http://127.0.0.1:8800
 
-이 PC에서만 열린다. 화면에서 올린 영상은 videos/에 저장하고 prepare.py로 처리한다.
+이 PC에서만 열린다. 올린 영상은 videos/에 저장하고 prepare.py로 처리한다.
 """
 
 import argparse
@@ -16,6 +16,8 @@ from jobs import CHUNK, MAX_SIZE, Body, Jobs, Refused
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
+PAGES = {"": ("index.html", "text/html"), "videos": ("videos.html", "text/html"),
+         "common.css": ("common.css", "text/css"), "common.js": ("common.js", "text/javascript")}
 TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska"}
 
 
@@ -37,8 +39,9 @@ class Library:
 
     def __init__(self, experiments: Path) -> None:
         data = experiments / "narration-editor" / "data"
+        self.uploaded = HERE / "videos"
         self.video_dirs = [data / "samples", data / "mtg-ad", experiments / "audio-timeline" / "videos",
-                           experiments / "vlm-caption" / "out" / "clips", HERE / "videos"]
+                           experiments / "vlm-caption" / "out" / "clips", self.uploaded]
         self.audio_dir = experiments / "audio-timeline" / "out"
         self.ocr_dir = experiments / "screen-text" / "out"
 
@@ -71,6 +74,16 @@ class Library:
             items[name] = item
         return items
 
+    def uploads(self) -> dict[str, Path]:
+        """이 화면으로 넣은 영상. 다른 실험 폴더의 영상은 지우지 못하게 뺀다."""
+        return {name: path for name, path in self.videos().items() if path.parent == self.uploaded}
+
+    def results(self, name: str) -> list[Path]:
+        """이 영상에서 뽑은 소리와 화면 글자 파일. 이름이 비슷한 다른 영상의 것이 섞이지 않게 안에 적힌 이름을 본다."""
+        return [file for folder, key in ((self.audio_dir, "file"), (self.ocr_dir, "video"))
+                for path in folder.glob("*.json") if (read_json(path) or {}).get(key) == name
+                for file in (path, path.with_suffix(".txt"))]
+
     def used_stems(self) -> set[str]:
         return {Path(name).stem for name in self.videos()} | {
             path.stem for folder in (self.audio_dir, self.ocr_dir) for path in folder.glob("*.json")} | {
@@ -86,6 +99,25 @@ def listing(items: dict[str, dict]) -> list[dict]:
     rows = [{"name": n, "ready": bool(i["audio"] or silent(i)) + bool(i["ocr"]) + bool(i["frames"])}
             for n, i in items.items()]
     return sorted(rows, key=lambda r: -r["ready"])
+
+
+def managed(items: dict[str, dict], uploads: dict[str, Path], jobs: list[dict]) -> list[dict]:
+    """'내 영상' 목록. 다른 실험의 영상은 이 화면에서 처리시켰을 때만 넣는다. 처리 중인 것 다음에 최근에 올린 것이 온다."""
+    states, rows = {j["name"]: j for j in jobs}, []
+    for name, item in items.items():
+        if name not in uploads and name not in states:
+            continue
+        frames = item["frames"] or {}
+        try:
+            file = item["path"].stat()
+        except FileNotFoundError:
+            continue  # 목록을 만드는 사이에 지웠다
+        done = {"소리": item["audio"] or silent(item), "화면 글자": item["ocr"], "프레임": frames}
+        rows.append({"state": "", "step": "", "error": "", "seconds": 0, **states.get(name, {}),
+                     "name": name, "mine": name in uploads, "missing": [k for k, v in done.items() if not v],
+                     "size": file.st_size, "added": getattr(file, "st_birthtime", file.st_ctime),
+                     "duration": frames.get("duration"), "thumb": next((f["name"] for f in frames.get("frames", [])), None)})
+    return sorted(rows, key=lambda r: (r["state"] not in ("run", "wait"), -r["added"]))
 
 
 def assemble(name: str, item: dict, variant: str | None) -> dict:
@@ -142,13 +174,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, "text/plain; charset=utf-8", "이 PC에서만 열 수 있습니다".encode())
         url = urlsplit(self.path)
         kind, _, rest = url.path.strip("/").partition("/")
-        if not kind:
-            return self.send(200, "text/html; charset=utf-8", (HERE / "index.html").read_bytes())
-        if kind == "jobs":
-            return self.reply(self.jobs.view())
+        if kind in PAGES and not rest:
+            file, type_ = PAGES[kind]
+            return self.send(200, f"{type_}; charset=utf-8", Path(__file__).with_name(file).read_bytes())
         items = self.library.index()
         if kind == "list":
             return self.reply(listing(items))
+        if kind == "uploads":
+            return self.reply(managed(items, self.library.uploads(), self.jobs.view()))
         name, _, file = rest.partition("/")
         item = items.get(unquote(name))
         if not item:
@@ -175,6 +208,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(403, "이 화면에서 보낸 요청만 받습니다.")
             if url.path == "/upload":
                 return self.reply({"name": self.jobs.save(name, body, TYPES)})
+            if url.path == "/delete":
+                self.jobs.remove(name, frame_dir(Path(name)))
+                return self.reply({"name": name})
             video = self.library.videos().get(name)
             if url.path != "/prepare" or not video:
                 raise Refused(404, "없습니다")
@@ -243,7 +279,7 @@ def main():
     if a.peek:
         options += ["--peek", str(a.peek.resolve())]
     Handler.library = Library(experiments)
-    Handler.jobs = Jobs(Handler.library, HERE / "videos", options)
+    Handler.jobs = Jobs(Handler.library, Handler.library.uploaded, options)
     server = Server(("127.0.0.1", a.port), Handler)
     print(f"http://127.0.0.1:{a.port}", flush=True)
     server.serve_forever()
