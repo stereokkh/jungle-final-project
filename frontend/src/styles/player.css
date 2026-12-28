@@ -62,6 +62,7 @@
 .player.idle:not(:has(:focus-visible)) .caption-reset { opacity: 0; }
 /* 효과음 자막에서 움직이는 단어. 모양은 features/sound/motion.ts가 시각에 맞춰 바꾼다 */
 .moving { position: relative; display: inline-block; }
+.whole { display: inline-block; }
 .keep, .moving-word { display: inline-block; white-space: nowrap; }
 .moving-letter { display: inline-block; transform-origin: 50% 85%; }
 .shard { position: absolute; inset: 0; visibility: hidden; }

@@ -35,6 +35,7 @@ export type Cue = {
   important?: boolean
   urgent?: boolean
   words?: Word[]
+  beats?: number[] // 박자를 맞춰 친 박수의 때(영상 시작부터 ms). 그때마다 글씨가 커졌다 돌아온다
   turn?: boolean // 앞줄과 다른 사람이 말할 때 앞에 "- "를 붙인다
   song?: boolean // 노래 가사일 때 ♪로 감싼다
   original?: string // 옮기기 전의 원문

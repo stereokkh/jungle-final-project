@@ -72,7 +72,8 @@ def change(original: list[dict], now: list[dict], edits: list[Edit], version: in
         new = cue | {"text": text}
         new["version"] = (kept["version"] if kept else version) + 1
         if text != cue["text"]:
-            new.pop("words", None)  # 옛 단어의 시각과 움직임은 새 글에 맞지 않아요
+            for key in ("words", "beats"):
+                new.pop(key, None)  # 옛 시각과 움직임은 새 글에 맞지 않아요
         cues.append(new)
     return cues
 

@@ -70,6 +70,17 @@ export function flyMsOf(cue: Cue) {
   return span ? span.endMs - span.startMs : 0
 }
 
+// 박수 순간에 가장 크도록 조금 먼저 커지기 시작해, 다음 박까지 부드럽게 돌아온다
+const BEAT = { size: 0.2, rise: 70, fall: 330 } // 커지는 정도(1.2배), 커지는 시간과 돌아오는 시간(ms)
+export function beatScale(beats: number[], now: number) {
+  let most = 0
+  for (const beat of beats) {
+    const past = now - beat
+    if (past > -BEAT.rise && past < BEAT.fall) most = Math.max(most, past < 0 ? ease(1 + past / BEAT.rise) : 1 - ease(past / BEAT.fall))
+  }
+  return 1 + most * BEAT.size
+}
+
 // 줄 안의 단어를 now(ms)의 모양으로 그린다
 export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: number) {
   const time = (now - cue.startMs) / 1000

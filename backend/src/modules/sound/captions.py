@@ -75,12 +75,16 @@ class Cue(Span):
     original: str | None = None  # 번역하기 전의 말
     language: str | None = None  # original의 언어. 예: 영어
     music: Music | None = None
+    # 박자를 맞춰 친 박수의 때(영상 시작부터 ms). 화면이 그때마다 글씨를 키워요
+    beats: list[Ms] | None = None
     unsure: bool | None = None  # AI가 약하게 들은 소리예요. 검수 화면에만 보여요
 
     @model_validator(mode="after")
     def check_words(self):
         if self.music and self.music.endMs <= self.startMs:
             raise ValueError("음악이 줄보다 먼저 끝나요")
+        if any(not self.startMs <= beat < self.endMs for beat in self.beats or []):
+            raise ValueError("박자의 시각이 줄 밖이에요")
         for word in self.words or []:
             if word.startMs < self.startMs or word.endMs > self.endMs:
                 raise ValueError(f"단어의 시각이 줄 밖이에요: {word.text}")

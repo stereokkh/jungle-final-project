@@ -13,6 +13,7 @@ from src.db import connect
 from src.main import app
 from src.modules.sound import load_captions, review
 from src.modules.sound.captions import Captions, to_body, to_vtt
+from src.modules.sound.review import Edit, change
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 VIDEOS = """
@@ -309,3 +310,21 @@ def test_unsure_reaches_review_and_survives_edit():
     shown = review.show(row)["cues"]
     assert [cue["unsure"] for cue in shown] == [False, True]
     assert shown[1]["text"] == "[웃음]"
+
+
+def test_beats_stay_inside_the_line():
+    """박수의 박자가 저장되고, 줄 밖의 박자는 받지 않아요."""
+    line = {"cueType": "sfx", "startMs": 1000, "endMs": 3000, "text": "박수 소리"}
+    body = to_body({"cues": [line | {"beats": [1000, 1600, 2200]}]})
+    assert body["cues"][0]["beats"] == [1000, 1600, 2200]
+    with pytest.raises(ValidationError):
+        to_body({"cues": [line | {"beats": [3000]}]})
+
+
+def test_new_text_drops_beats():
+    """박수를 다른 글로 고치면 박자도 사라져요. 글이 그대로면 남아요."""
+    line = {"cueType": "sfx", "startMs": 1000, "endMs": 3000, "text": "박수 소리"}
+    cues = to_body({"cues": [line | {"beats": [1000, 1600]}]})["cues"]
+    new = change(cues, cues, [Edit(id=1, text="빗소리")], 1)
+    assert new[0]["text"] == "[빗소리]" and "beats" not in new[0]
+    assert change(cues, new, [Edit(id=1, text=cues[0]["text"])], 2)[0]["beats"]
