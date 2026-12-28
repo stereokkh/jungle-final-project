@@ -25,6 +25,7 @@ def test_health():
         ("GET", "/history"),
         ("POST", "/history"),
         ("GET", "/admin/costs"),
+        ("PUT", "/videos/a/vote"),
     ],
 )
 def test_login_apis_are_off_by_default(method, path):

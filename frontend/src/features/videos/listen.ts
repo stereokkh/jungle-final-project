@@ -11,8 +11,8 @@ export function listOf(what: string, videos: Video[], from = 1): string {
   return `${what} ${videos.length}개입니다. ${videos.map((video, index) => `${from + index}번. ${sentenceOf(video)}`).join(' ')} 듣고 싶은 번호를 말하거나 눌러 주세요.`
 }
 
-// "3번 재생"이라고 말하면 그 번호의 영상으로 간다
+// "3번 재생"이라고 말하면 그 번호의 영상으로 가서 바로 재생한다. 시각 지원의 시청 화면은 말로 재생을 요청했을 때만 저절로 재생한다(WatchPage).
 export function usePlayCommands(videos: Video[], from = 1): VoiceCommand[] {
   const navigate = useNavigate()
-  return videos.map((video, index) => ({ phrase: `${from + index}번 재생`, quiet: index > 0, run: () => { navigate(pathOf(video)) } }))
+  return videos.map((video, index) => ({ phrase: `${from + index}번 재생`, quiet: index > 0, run: () => { navigate(pathOf(video), { state: { play: true } }) } }))
 }
