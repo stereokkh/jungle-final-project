@@ -16,16 +16,17 @@ export class ApiError extends Error {
 export const failureText = (error: unknown) =>
   error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
 
-type Options = { token?: string; body?: object; keepalive?: boolean }
+type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'DELETE' }
 
-async function request<T>(path: string, { token, body, keepalive }: Options = {}): Promise<T> {
+async function request<T>(path: string, { token, body, keepalive, method }: Options = {}): Promise<T> {
   const response = await fetch(`${API}/api/v1${path}`, {
     signal: AbortSignal.timeout(15_000),
+    method: method ?? (body && 'POST'),
     headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
-    ...(body && { method: 'POST', body: JSON.stringify(body), keepalive }),
+    ...(body && { body: JSON.stringify(body), keepalive }),
   })
   if (!response.ok) throw new ApiError(response.status)
-  return response.json()
+  return response.status === 204 ? undefined as T : response.json()
 }
 
 // 서버의 영상에는 live와 like_count가 없다. 정해지면 그때 맞춘다.
@@ -53,6 +54,16 @@ export const fetchHistory = async (token: string) => (await request<Page<ApiHist
 // 보던 자리를 저장한다. 탭을 닫는 중에도 끝까지 보내도록 keepalive를 켠다.
 export const savePosition = (token: string, video_id: string, position_ms: number) =>
   request('/history', { token, body: { video_id, position_ms }, keepalive: true })
+
+// 회사 로그인(docs/interfaces/login.md). 회사 화면으로 가야 해서 fetch가 아니라 주소를 옮긴다.
+export type Company = 'kakao' | 'naver' | 'google'
+export const fetchCompanies = async () => (await request<{ companies: Company[] }>('/login')).companies
+export const companyLoginUrl = (company: Company) => `${API}/api/v1/login/${company}`
+// 회사에서 돌아온 뒤 토큰을 받는다. 처음 온 사람은 409로 답하므로 약관 동의를 받아 다시 부른다.
+export const finishLogin = (agreed: string[]) =>
+  request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login/finish', { body: { agreed } })
+export const logOut = (token: string) => request('/logout', { token, method: 'POST' })
+export const leaveService = (token: string) => request('/me', { token, method: 'DELETE' })
 
 // 규칙으로 알아듣지 못한 말을 AI에게 맡긴다(I6). AI를 쓰지 않는 서버면 503이 온다.
 export type VoiceAnswer = { commands: string[]; video_id: string | null; say: string }

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
@@ -17,19 +17,43 @@ export default function LibraryPage() {
   return <Library />
 }
 
+type List = { key: string; name: string; icon: IconName; videos: Video[] }
+
 function Library() {
+  const { saved, watched } = useViewer()
+  const { videos: all } = useVideos()
+  const lists: List[] = [
+    { key: 'history', name: '시청 기록', icon: 'history', videos: watched },
+    { key: 'playlist', name: '재생목록', icon: 'playlist', videos: PLAYLIST },
+    { key: 'saved', name: '나중에 볼 영상', icon: 'saved', videos: all.filter((video) => saved.includes(video.video_id)) },
+  ]
+  // 내 페이지 메뉴의 [시청 기록], [재생목록], [나중에 볼 영상]은 그 목록만 보여 준다(/library/history 등).
+  // 재생목록 하나(/library/playlist/아이디)는 재생목록 API가 생기기 전까지 예시 재생목록을 보여 준다.
+  const { list: key, id } = useParams()
+  const one = lists.find((list) => list.key === (id ? 'playlist' : key))
+  return one ? <OneList key={one.key} list={one} /> : <AllLists lists={lists} />
+}
+
+function OneList({ list: { name, videos } }: { list: List }) {
+  const titleRef = usePage(name)
+  const { support } = useSupport()
+  return (
+    <>
+      <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
+      {videos.length > 0 && <p>영상 {videos.length}개</p>}
+      <ListStatus />
+      {videos.length === 0
+        ? <p>담아 둔 영상이 없습니다.</p>
+        : support.visual ? <NumberedList videos={videos} more /> : <VideoGrid videos={videos} />}
+    </>
+  )
+}
+
+function AllLists({ lists }: { lists: List[] }) {
   const titleRef = usePage('보관함')
   const navigate = useNavigate()
   const { support } = useSupport()
-  const { saved, watched } = useViewer()
-  const { videos: all } = useVideos()
   useVoiceCommands(CONTINUE.slice(0, 1).map(({ video }) => ({ phrase: '1번 이어서 재생', run: () => navigate(pathOf(video)) })))
-
-  const lists: { name: string; icon: IconName; videos: Video[] }[] = [
-    { name: '시청 기록', icon: 'history', videos: watched },
-    { name: '재생목록', icon: 'playlist', videos: PLAYLIST },
-    { name: '나중에 볼 영상', icon: 'saved', videos: all.filter((video) => saved.includes(video.video_id)) },
-  ]
 
   return (
     <>
