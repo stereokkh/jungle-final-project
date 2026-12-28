@@ -1,4 +1,4 @@
-"""말 속의 시리즈 이름과 회차로 영상을 찾아요. 뜻으로는 21회와 22회를 구별 못 해요."""
+"""말 속의 시리즈 이름과 회차, 채널 이름으로 영상을 찾아요."""
 
 import difflib
 import re
@@ -19,6 +19,13 @@ NUMBER = (
 EPISODE = re.compile(
     r"(?P<series>.*?\S)\s*(?!(?:한|두|세|네)\s?편|한강)"
     rf"(?P<number>{NUMBER})\s?(?:번째|[회화편부강])차?(?:[를을은는도만]|부터)?(?![가-힣])"
+)
+
+# '집밥연구소 채널 틀어 줘'처럼 채널만 말했을 때예요.
+# '집밥연구소 채널에서 김장 찾아 줘'는 찾는 것이 따로 있어서 뜻으로 찾아요.
+CHANNEL = re.compile(
+    r"(?P<name>.+)채널(?:의|에|에서)?(?:영상|동영상)?(?:들)?(?:을|를)?"
+    r"(?:틀어|보여|찾아|열어|들려|재생|검색)?(?:해)?(?:줘|줘요|주세요)?[.?!]?"
 )
 
 
@@ -67,3 +74,19 @@ def find_episode(words: str) -> list[tuple[str, float]] | None:
         for row in rows
         if flat(row["series_title"]) == known[0] and row["episode"] == number
     ]
+
+
+def find_channel(words: str) -> list[tuple[str, float]] | None:
+    """그 채널의 새 영상부터 (video_id, 1.0) 20개. 채널만 말한 것이 아니면 None."""
+    said = CHANNEL.fullmatch(flat(words))
+    if not said:
+        return None
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT v.video_id FROM videos v JOIN channels c ON c.id = v.channel_id
+               WHERE v.status = 'published'
+                 AND lower(regexp_replace(c.name, '[[:space:]]', '', 'g')) = %s
+               ORDER BY v.published_at DESC, v.video_id LIMIT 20""",
+            [said["name"]],
+        ).fetchall()
+    return [(row["video_id"], 1.0) for row in rows] or None

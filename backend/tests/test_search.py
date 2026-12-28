@@ -201,3 +201,22 @@ def test_not_an_episode(q):
 )
 def test_numbers(word, number):
     assert to_int(word) == number
+
+
+@pytest.mark.parametrize(
+    "q", ["소리공방 채널", "소리 공방 채널 틀어 줘", "소리공방 채널 영상 보여 줘"]
+)
+def test_channel_newest_first(videos, q):
+    conn, _ = videos
+    conn.execute(
+        """UPDATE videos SET published_at = now() + interval '1 hour'
+           WHERE video_id = 'b'"""
+    )
+    index.refresh()
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b", "a"]
+
+
+@pytest.mark.parametrize("q", ["소리공방 채널에서 비 찾아 줘", "없는 채널 비 틀어 줘"])
+def test_topic_or_unknown_channel_uses_meaning(videos, q):
+    index.refresh()
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b"]
