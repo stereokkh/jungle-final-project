@@ -222,6 +222,26 @@ def finish(conn: psycopg.Connection, video: dict) -> None:
         request(conn, video["video_id"], type)
 
 
+def delete_files(video_ids: list[str]) -> None:
+    """올린 영상의 원본과 변환한 파일을 모두 지워요."""
+    if not video_ids:
+        return
+    client = aws("s3")
+    for video_id in video_ids:
+        keys = [f"raw/upload/{video_id}"]
+        pages = client.get_paginator("list_objects_v2").paginate(
+            Bucket=settings.media_bucket, Prefix=f"hls/{video_id}/"
+        )
+        keys += [item["Key"] for page in pages for item in page.get("Contents", [])]
+        for i in range(0, len(keys), 1000):  # 한 번에 1,000개까지 지울 수 있어요
+            objects = [{"Key": key} for key in keys[i : i + 1000]]
+            done = client.delete_objects(
+                Bucket=settings.media_bucket, Delete={"Objects": objects, "Quiet": True}
+            )
+            if done.get("Errors"):
+                raise RuntimeError(f"파일을 지우지 못했어요: {done['Errors'][0]}")
+
+
 def reject(conn: psycopg.Connection, video_id: str, reason: str) -> None:
     conn.execute(
         "UPDATE videos SET status = 'failed', fail_reason = %s WHERE video_id = %s",

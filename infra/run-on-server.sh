@@ -13,6 +13,10 @@ export DATABASE_URL ADMIN_PASSWORD
 DATABASE_URL=$(secret database-url) || echo "DB 주소를 읽지 못했어요. DB를 쓰는 API는 500이 나와요."
 ADMIN_PASSWORD=$(secret admin-password) || echo "관리자 비밀번호를 읽지 못했어요. 비용 화면에 로그인할 수 없어요."
 
+# 회사 로그인 키(JSON). 없으면 회사 로그인만 꺼져요. 넣는 방법: docs/AWS_SETUP.md
+export LOGIN_KEYS
+LOGIN_KEYS=$(secret login-keys) || LOGIN_KEYS='{}'
+
 # 영상 올리기. 역할 주소에는 계정 번호가 있어서 저장소에 적지 않고 여기서 만들어요.
 export MEDIA_BUCKET MEDIA_URL=https://d1vj7lxk8dtcnh.cloudfront.net CONVERT_ROLE
 MEDIA_BUCKET=$(secret media-bucket) || echo "영상 버킷을 읽지 못했어요. 영상을 올릴 수 없어요. create-upload.sh를 실행해요."
@@ -20,7 +24,7 @@ CONVERT_ROLE=arn:aws:iam::$(aws sts get-caller-identity --query Account --output
 
 start() {
   docker rm -f api >/dev/null 2>&1
-  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD -e LOGIN_ENABLED \
+  docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD -e LOGIN_ENABLED -e SITE_URL -e LOGIN_KEYS \
     -e MEDIA_BUCKET -e MEDIA_URL -e CONVERT_ROLE \
     --log-opt max-size=10m --log-opt max-file=3 "$1" >/dev/null
   for _ in $(seq 30); do

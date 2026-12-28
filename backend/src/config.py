@@ -1,4 +1,10 @@
+from pydantic import BaseModel
 from pydantic_settings import BaseSettings
+
+
+class LoginKey(BaseModel):
+    id: str
+    secret: str
 
 
 class Settings(BaseSettings):
@@ -10,6 +16,11 @@ class Settings(BaseSettings):
     admin_password: str = ""
     # 로그인, 시청 기록, 관리자 비용 API를 열지 정해요. 배포 값은 deploy.yml에 있어요.
     login_enabled: bool = False
+    # 회사 로그인을 마치고 돌아올 화면 주소. 회사에 등록한 주소와 같아야 해요.
+    site_url: str = "http://localhost:5173"
+    # 회사 로그인 키. 환경 변수로만 넣어요.
+    # 예) {"kakao": {"id": "...", "secret": "..."}}
+    login_keys: dict[str, LoginKey] = {}
     # 영상 올리기: S3 버킷, 영상 CDN 주소, MediaConvert가 쓸 역할.
     # 비어 있으면 올릴 수 없어요.
     media_bucket: str = ""

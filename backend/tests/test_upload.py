@@ -1,12 +1,15 @@
 import json
 
 import boto3
+import psycopg
 import pytest
 from botocore.stub import Stubber
+from psycopg.rows import dict_row
 from test_users_history import client, db, error, headers  # noqa: F401
 
 from src.config import settings
 from src.modules.upload import convert, router
+from src.modules.users.auth import new_token
 
 URL = "/api/v1/studio/videos"
 NEW = {"title": " 김치찌개 ", "category": "요리", "size_bytes": 1000}
@@ -43,6 +46,22 @@ def job(status):
     return {"Job": {"Id": "job-1", "Status": status, **settings}}
 
 
+def member(number):
+    """회사 계정으로 로그인한 사람"""
+    with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
+        user = conn.execute(
+            """INSERT INTO users (account, name) VALUES (%s, %s)
+               ON CONFLICT (account) DO UPDATE SET name = excluded.name RETURNING *""",
+            [f"kakao:{number}", f"회원 {number}"],
+        ).fetchone()
+        return {"Authorization": f"Bearer {new_token(conn, user).token}"}
+
+
+def test_demo_accounts_cannot_upload(aws):
+    res = client.post(URL, json=NEW, headers=headers("demo1"))
+    assert error(res) == (403, "forbidden")
+
+
 def upload(aws, who):
     """파일을 다 올려서 processing이 된 영상"""
     video_id = client.post(URL, json=NEW, headers=who).json()["video_id"]
@@ -63,7 +82,7 @@ def mine(who, video_id):
 
 
 def test_upload_convert_edit_and_publish(db, aws):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     video_id = upload(aws, who)
     convert_all(aws, probe())
     assert mine(who, video_id)["status"] == "processing"
@@ -98,8 +117,8 @@ def test_upload_convert_edit_and_publish(db, aws):  # noqa: F811
 
 
 def test_only_the_owner_can_see_and_change(db, aws):  # noqa: F811
-    video_id = upload(aws, headers("demo1"))
-    other = headers("demo2")
+    video_id = upload(aws, member(1))
+    other = member(2)
     for method, path in [
         ("GET", ""), ("PATCH", ""), ("POST", "/uploaded"), ("POST", "/publish"),
     ]:  # fmt: skip
@@ -111,16 +130,16 @@ def test_only_the_owner_can_see_and_change(db, aws):  # noqa: F811
         )
         assert client.request(method, url, json=body).status_code == 401
     assert client.get(URL, headers=other).json()["items"] == []
-    items = client.get(URL, headers=headers("demo1")).json()["items"]
+    items = client.get(URL, headers=member(1)).json()["items"]
     assert [v["video_id"] for v in items] == [video_id]
     assert "raw_key" not in items[0] and "convert_job" not in items[0]
 
 
 def test_five_a_day(db, aws):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     codes = [client.post(URL, json=NEW, headers=who).status_code for _ in range(6)]
     assert codes == [201] * 5 + [429]
-    assert client.post(URL, json=NEW, headers=headers("demo2")).status_code == 201
+    assert client.post(URL, json=NEW, headers=member(2)).status_code == 201
     db.execute("UPDATE videos SET created_at = now() - interval '25 hours'")
     assert client.post(URL, json=NEW, headers=who).status_code == 201
 
@@ -138,7 +157,7 @@ def test_five_a_day(db, aws):  # noqa: F811
     ],
 )
 def test_wrong_input_is_422(db, aws, change):  # noqa: F811
-    res = client.post(URL, json=NEW | change, headers=headers("demo1"))
+    res = client.post(URL, json=NEW | change, headers=member(1))
     assert error(res) == (422, "invalid_request")
 
 
@@ -146,13 +165,13 @@ def test_upload_address_goes_straight_to_seoul(db, aws, monkeypatch):  # noqa: F
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
     monkeypatch.setattr(router, "aws", REAL_AWS)
-    body = client.post(URL, json=NEW, headers=headers("demo1")).json()
+    body = client.post(URL, json=NEW, headers=member(1)).json()
     assert body["url"] == "https://s3.ap-northeast-2.amazonaws.com/bucket"
     assert body["fields"]["key"] == f"raw/upload/{body['video_id']}"
 
 
 def test_missing_file_and_early_publish(db, aws):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     video_id = client.post(URL, json=NEW, headers=who).json()["video_id"]
     aws["s3"].add_client_error("head_object", "403", http_status_code=403)
     res = client.post(f"{URL}/{video_id}/uploaded", headers=who)
@@ -169,7 +188,7 @@ def test_missing_file_and_early_publish(db, aws):  # noqa: F811
     ],
 )
 def test_bad_files_are_not_converted(db, aws, info, reason):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     video_id = upload(aws, who)
     aws["mediaconvert"].add_response("probe", info)
     convert.check()  # create_job을 부르면 준비한 응답이 없어서 실패해요
@@ -178,7 +197,7 @@ def test_bad_files_are_not_converted(db, aws, info, reason):  # noqa: F811
 
 
 def test_daily_limit_and_job_error(db, aws, monkeypatch):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     first, second = upload(aws, who), upload(aws, who)
     monkeypatch.setattr(convert, "MAX_DAY_MS", 100_000)
     aws["mediaconvert"].add_response("probe", probe())
@@ -192,7 +211,7 @@ def test_daily_limit_and_job_error(db, aws, monkeypatch):  # noqa: F811
 
 
 def test_aws_trouble_is_retried(db, aws):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     video_id = upload(aws, who)
     aws["mediaconvert"].add_client_error("probe", "TooManyRequestsException")
     convert.check()
@@ -202,7 +221,7 @@ def test_aws_trouble_is_retried(db, aws):  # noqa: F811
 
 
 def test_abandoned_upload_fails(db, aws):  # noqa: F811
-    who = headers("demo1")
+    who = member(1)
     video_id = client.post(URL, json=NEW, headers=who).json()["video_id"]
     db.execute("UPDATE videos SET created_at = now() - interval '4 hours'")
     convert.check()

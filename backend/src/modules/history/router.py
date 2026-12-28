@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Path, Query, Response
 from pydantic import BaseModel, Field
 
 from src.db import connect
@@ -49,6 +49,24 @@ def save_history(body: Position, user: CurrentUser) -> SavedPosition:
     if row is None:
         raise ApiError(404, "video_not_found", "없거나 아직 공개하지 않은 영상입니다.")
     return SavedPosition(**row)
+
+
+@router.delete("/history", status_code=204)
+def delete_all(user: CurrentUser) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM watch_history WHERE user_id = %s", [user.id])
+
+
+@router.delete("/history/{video_id}", status_code=204)
+def delete_one(
+    video_id: Annotated[str, Path(pattern=r"^[^\x00]+$")], user: CurrentUser
+) -> None:
+    """기록이 없어도 204예요. 두 번 눌러도 괜찮아요."""
+    with connect() as conn:
+        conn.execute(
+            "DELETE FROM watch_history WHERE user_id = %s AND video_id = %s",
+            [user.id, video_id],
+        )
 
 
 @router.get("/history")
