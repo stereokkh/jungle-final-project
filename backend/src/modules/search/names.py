@@ -67,7 +67,8 @@ def find_episode(words: str) -> list[tuple[str, float]] | None:
     # 앞에 다른 말이 붙어도 찾아요. 잘못 들은 이름('저택에 비밀')은 비슷한 것을 찾아요.
     known = sorted((n for n in names if series.endswith(n)), key=len)[-1:]
     # 자음과 모음으로 풀어 비교해야 '저태계 비밀'도 '저택의 비밀'과 비슷해요.
-    letters = {unicodedata.normalize("NFD", name): name for name in names}
+    # 두 글자 이름은 '화학'과 '과학'처럼 한 글자만 달라도 다른 말이라 똑같아야 찾아요.
+    letters = {unicodedata.normalize("NFD", n): n for n in names if len(n) > 2}
     heard = unicodedata.normalize("NFD", series)
     known = known or [
         letters[n] for n in difflib.get_close_matches(heard, letters, 1, 0.77)
