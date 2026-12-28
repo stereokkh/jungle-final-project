@@ -118,12 +118,6 @@
 .timeline input.held::-webkit-slider-thumb { opacity: 0; }
 .timeline input.held::-moz-range-thumb { opacity: 0; }
 .timeline-tip { position: absolute; bottom: calc(100% + 0.25rem); padding: 0.125rem 0.5rem; border-radius: 0.375rem; background: rgb(0 0 0 / 0.8); font-size: 0.8125rem; font-weight: 500; translate: -50% 0; pointer-events: none; }
-.mark { position: absolute; z-index: 2; top: 0; display: flex; align-items: center; justify-content: center; width: 0.875rem; height: 1.5rem; margin-left: -0.4375rem; }
-.mark::before { content: ''; width: 4px; height: 0.75rem; border-radius: 2px; background: #ffffff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
-.mark.important::before { height: 1.25rem; background: #ffd54a; }
-.mark span { position: absolute; bottom: 1.75rem; display: none; padding: 0.375rem 0.75rem; border-radius: 0.5rem; background: rgb(0 0 0 / 0.85); color: #ffffff; font-size: 0.875rem; white-space: nowrap; }
-.mark span b { display: block; }
-.mark:hover span { display: block; }
 
 /* 톱니바퀴로 여는 설정 */
 .player-settings { position: absolute; z-index: 4; right: 0.75rem; bottom: calc(var(--pill) + 1.5rem); width: 18rem; max-height: calc(100% - var(--pill) - 2.25rem); padding: 0.5rem; border-radius: 0.75rem; background: rgb(20 20 20 / 0.92); font-size: 0.875rem; overflow: auto; }

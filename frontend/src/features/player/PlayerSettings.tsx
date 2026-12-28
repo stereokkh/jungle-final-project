@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
 import Icon from '../../shared/Icon'
+import { setCaptionKind, useCaptionKind } from './captionKind'
 import { setSleep, sleep, SLEEP_CHOICES } from './sleep'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
@@ -57,7 +58,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
   onClose: () => void
 }) {
-  const { support, change, toggle, setCaptions } = useSupport()
+  const { support, change, toggle } = useSupport()
   const rate = usePlayerState(player, (state) => state.rate)
   const qualities = usePlayerState(player, (state) => state.qualities)
   const quality = usePlayerState(player, (state) => state.quality)
@@ -78,9 +79,11 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
     next?.focus()
   }, [view])
 
-  const captions = captionsOn ? support.captionKind : 'off'
+  const kind = useCaptionKind(player)
+  const captions = captionsOn ? kind : 'off'
+  // 자막 종류와 켜고 끄기는 이 영상을 보는 동안만 바꾼다. 자막 모양(크기, 색, 배경)은 다음 영상에도 이어지도록 저장한다.
   function chooseCaptions(value: 'off' | 'speech' | 'all') {
-    setCaptions(value === 'off' ? null : value)
+    if (value !== 'off') setCaptionKind(player, value)
     player.setCaptions(value !== 'off')
   }
 

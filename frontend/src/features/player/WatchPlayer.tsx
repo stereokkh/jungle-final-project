@@ -6,12 +6,12 @@ import { useApp } from '../../app/AppContext'
 import { clock, hueOf, spokenTime } from '../../data/format'
 import { CAN_MAKE, makeTrack, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
-import { SOUND_MARKS } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
 import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
+import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { watching } from './mini'
 import type { Player } from './types'
@@ -48,7 +48,7 @@ export default function WatchPlayer(props: Props) {
 
   // 대사만 켜면 대사만, 대사와 소리를 켜면 말하는 사람과 효과음, 음악까지 보여 준다
   const cues = useCues(player)
-  const withSounds = support.captionKind === 'all'
+  const withSounds = useCaptionKind(player) === 'all'
   const speech = captionsOn ? cues.filter((cue) => cue.cueType === 'dialogue') : []
   const sounds = captionsOn && withSounds ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
   const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
@@ -102,6 +102,7 @@ export default function WatchPlayer(props: Props) {
       label="영상 플레이어"
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
+      video={element}
       status={statusOf()}
       overlay={
         <>
@@ -125,7 +126,7 @@ export default function WatchPlayer(props: Props) {
           {speech.map((cue) => <span key={cue.startMs} className="speech">{withSounds && <b>{cue.speaker}: </b>}{cue.text}</span>)}
         </>
       }
-      timeline={<Timeline video={video} player={player} time={time} duration={duration} chapters={chapters} marks={captionsOn && withSounds} />}
+      timeline={<Timeline video={video} player={player} time={time} duration={duration} chapters={chapters} />}
       time={`${clock(time)} / ${clock(duration)}`}
       chapter={chapter && <button type="button" className="player-text chapter" aria-label={`챕터: ${chapter.title}. 모두 보기`} onClick={props.onOpenChapters}><span>{chapter.title}</span><Icon name="right" /></button>}
       onChapter={chapters.length > 0 ? toChapter : undefined}
@@ -187,7 +188,7 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   )
 }
 
-function Timeline({ video, player, time, duration, chapters, marks }: { video: Video; chapters: Chapter[]; player: Player; time: number; duration: number; marks: boolean }) {
+function Timeline({ video, player, time, duration, chapters }: { video: Video; chapters: Chapter[]; player: Player; time: number; duration: number }) {
   const [spoken, setSpoken] = useState(time) // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때만 바꾼다
   // 키보드나 화면 낭독기로 초점을 둔 동안에는 값(value)도 멈춘다. 읽는 글(aria-valuetext)이 같아도 값이 1초마다 바뀌면
   // 내레이터와 NVDA가 같은 시각을 계속 다시 읽는다. 재생한 만큼 차오르는 막대(--played)는 그대로 움직인다.
@@ -226,20 +227,6 @@ function Timeline({ video, player, time, duration, chapters, marks }: { video: V
         </span>
       )}
       {chapters.slice(1).map(({ at }) => <span key={at} className="chapter-gap" aria-hidden="true" style={{ left: `${(at / duration) * 100}%` }} />)}
-      {/* 마우스로 고르는 소리 표시. 키보드와 스크린 리더는 같은 내용을 대본에서 고른다 */}
-      {marks && SOUND_MARKS.filter((mark) => mark.at < duration).map((mark) => (
-        <button
-          key={mark.at}
-          type="button"
-          tabIndex={-1}
-          aria-hidden="true"
-          className={mark.important ? 'mark important' : 'mark'}
-          style={{ left: `${(mark.at / duration) * 100}%` }}
-          onClick={() => go(mark.at)}
-        >
-          <span><b>{clock(mark.at)}</b>[{mark.text}]</span>
-        </button>
-      ))}
     </div>
   )
 }

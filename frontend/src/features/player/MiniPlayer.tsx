@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { useApp } from '../../app/AppContext'
-import { useSupport } from '../../a11y/support'
 import { spokenTime } from '../../data/format'
 import { pathOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { Picture } from '../videos/cards'
 import { aroundInQueue, closeMini, mini, playInMini, queue, type Held } from './mini'
 import { useSleep } from './sleep'
+import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { useKeepPosition } from './useKeepPosition'
 import { usePlayerState } from './usePlayerState'
@@ -24,9 +24,9 @@ function Player({ video, player, element }: Held) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { toast } = useApp()
-  const { support } = useSupport()
   const { paused, currentMs, durationMs, captionsOn } = usePlayerState(player)
-  const cues = useCues(player).filter((cue) => captionsOn && cue.cueType !== 'description' && (cue.cueType === 'dialogue' || support.captionKind === 'all'))
+  const kind = useCaptionKind(player)
+  const cues = useCues(player).filter((cue) => captionsOn && cue.cueType !== 'description' && (cue.cueType === 'dialogue' || kind === 'all'))
   const list = queue.use()
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)

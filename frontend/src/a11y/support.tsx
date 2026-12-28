@@ -118,6 +118,9 @@ export const usedStart = {
     try { sessionStorage.setItem(USED_START_KEY, used ? '1' : '') } catch { /* 저장하지 못해도 이번 화면에서는 쓴다 */ }
   },
 }
+// 저장된 설정. 리액트 밖에서 만드는 플레이어(소형 플레이어의 다음 영상)가 처음 값을 정할 때 쓴다.
+export const savedSupport = (): Support => load()
+
 export const startsWithButtons = ({ visual, start }: Support, mobile: boolean) => visual && (start === 'buttons' || (start === 'ask' && mobile))
 
 const SupportContext = createContext<ReturnType<typeof useSupportState> | null>(null)
