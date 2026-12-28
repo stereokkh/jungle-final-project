@@ -17,12 +17,20 @@ class Span(BaseModel):
         return self
 
 
-class Fly(BaseModel):
+class Spot(BaseModel):
+    x: Ratio
+    y: Ratio
+
+
+class Fly(Spot):
     """소리가 난 물건에서 튀어나올 글자. x와 y는 영상 화면 전체를 1로 본 자리예요."""
 
     text: str
-    x: Ratio
-    y: Ratio
+    to: Spot | None = None  # 떨어지는 글자가 닿을 자리
+    # 물건이 움직이는 길 [ms, x, y]. ms는 글자가 튀어나온 때(startMs)부터 세요.
+    path: Annotated[list[tuple[Ms, Ratio, Ratio]], Field(min_length=1)] | None = None
+    startMs: Ms | None = None
+    lastMs: Ms | None = None  # 장면이 바뀌어 글자가 사라져야 하는 때
 
 
 class Word(Span):
@@ -30,9 +38,22 @@ class Word(Span):
     fontKey: str | None = None
     # effect와 fly는 효과음에서 움직일 단어 하나에만 있어요.
     effect: (
-        Literal["slam", "hit", "ring", "shatter", "scream", "far", "fear", "sad"] | None
+        Literal[
+            *("slam", "hit", "ring", "shatter", "scream", "far", "fear", "sad"),
+            *("laugh", "clap", "cheer", "whistle", "breath"),
+        ]
+        | None
     ) = None
     fly: Fly | None = None
+
+
+class Music(BaseModel):
+    """음악이 흐르는 동안 보여 줄 막대. stepMs마다 숫자 다섯 개(낮은 소리부터)예요."""
+
+    endMs: Ms  # 음악이 꺼지는 때. 줄이 먼저 끝날 수 있어요
+    stepMs: Annotated[int, Field(gt=0, strict=True)]
+    bars: Annotated[str, Field(pattern=r"^([0-9]{5})*$")]
+    corner: Literal["lt", "rt", "lb", "rb"]
 
 
 class Cue(Span):
@@ -49,9 +70,16 @@ class Cue(Span):
     motionPreset: str | None = None
     motion: dict | None = None
     words: list[Word] | None = None
+    turn: bool | None = None  # 앞줄과 다른 사람이 말해요. 화면이 앞에 "- "를 붙여요
+    song: bool | None = None  # 노래 가사예요
+    original: str | None = None  # 번역하기 전의 말
+    language: str | None = None  # original의 언어. 예: 영어
+    music: Music | None = None
 
     @model_validator(mode="after")
     def check_words(self):
+        if self.music and self.music.endMs <= self.startMs:
+            raise ValueError("음악이 줄보다 먼저 끝나요")
         for word in self.words or []:
             if word.startMs < self.startMs or word.endMs > self.endMs:
                 raise ValueError(f"단어의 시각이 줄 밖이에요: {word.text}")
