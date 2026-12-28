@@ -22,3 +22,19 @@ INSERT INTO users (account, name, is_admin) VALUES
     ('demo5', '체험 5', false),
     ('admin', '관리자', true)
 ON CONFLICT (account) DO NOTHING;
+
+-- 회사 로그인을 마치고 돌아온 사람. 토큰을 주거나 1시간이 지나면 지워요.
+CREATE TABLE IF NOT EXISTS login_tickets (
+    ticket_hash text PRIMARY KEY,
+    account     text NOT NULL, -- 회사:계정번호. 예) kakao:123
+    name        text NOT NULL,
+    expires_at  timestamptz NOT NULL
+);
+
+-- 누가 어떤 약관에 언제 동의했는지. 약관 id는 화면의 terms.ts와 같아요.
+CREATE TABLE IF NOT EXISTS consents (
+    user_id   bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    term      text NOT NULL,
+    agreed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, term)
+);

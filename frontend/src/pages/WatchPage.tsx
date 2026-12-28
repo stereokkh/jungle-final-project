@@ -47,8 +47,12 @@ export default function WatchPage() {
 
 function FindVideo({ id }: { id: string }) {
   const { video, status, retry } = useVideo(id)
+  const { support } = useSupport()
+  const { state } = useLocation()
   // 주소를 직접 열었을 때는 저절로 재생하지 않는다. 영상 정보를 기다리는 동안 키를 눌러도 마찬가지다.
-  const [autoplay] = useState(() => navigator.userActivation?.hasBeenActive ?? false)
+  // 시각 지원에서는 카드를 눌러 들어와도 저절로 재생하지 않는다. 화면 낭독기가 제목을 읽는 동안 영상 소리와 해설이 겹치기 때문이다
+  // (KWCAG 5.4.2, 팀 접근성 기준 6장). "1번 재생"처럼 말로 재생을 요청했을 때만 바로 재생한다(state.play).
+  const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (!support.visual || state?.play === true))
   if (status === 'loading') return <Loading />
   if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" onRetry={retry} />
   if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />
@@ -56,7 +60,7 @@ function FindVideo({ id }: { id: string }) {
 }
 
 function Loading() {
-  const titleRef = usePage('영상을 불러오고 있습니다')
+  const titleRef = usePage('영상을 불러오고 있습니다', { moveFocus: false }) // 영상이 오면 시청 화면의 제목으로 한 번만 옮긴다
   const { support } = useSupport()
   return (
     <>
@@ -84,7 +88,7 @@ const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
   const video = useMadeTracks(found)
   const titleRef = usePage(video.title)
-  const { support, change, setCaptions } = useSupport()
+  const { support } = useSupport()
   const { dialog, toast } = useApp()
   const { positions, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
@@ -106,7 +110,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     if (start === 0 || taken) return
     remote.seekTo(start)
     // 화면을 보지 않으면 중간부터 나오는 것을 알기 어려우므로 알려 준다
-    if (support.visual) toast(`${spokenTime(Math.floor(start / 1000))}부터 이어서 재생합니다.`, { label: '처음부터 재생', run: () => { remote.seekTo(0); void remote.play() } })
+    if (support.visual) toast(`${spokenTime(Math.floor(start / 1000))}부터 이어서 ${autoplay ? '재생합니다' : '봅니다. 재생을 누르면 시작합니다'}.`, { label: '처음부터 재생', run: () => { remote.seekTo(0); void remote.play() } })
   }, [remote, start, taken])
   useKeepPosition(found, remote)
   useEffect(() => {
@@ -114,9 +118,20 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     return () => watching.set(null)
   }, [found])
 
-  // 자막과 해설을 켠 상태는 다음 영상에도 이어진다
-  useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
-  useEffect(() => remote.setDescription(support.description), [remote, support.description])
+  // 새 영상은 설정 화면에 저장된 자막과 해설 값으로 시작한다. 시청 중에 CC, AD로 바꾼 값은 이 영상에만 남는다
+  // 처음에는 저장된 설정을 따르고, 그 뒤에는 설정이 바뀔 때만 따른다. 소형 플레이어에서 넘겨받은 영상은 보던 동안 바꾼 값을 그대로 둔다.
+  const savedCaptions = useRef<boolean | undefined>(taken ? support.captions : undefined)
+  const savedDescription = useRef<boolean | undefined>(taken ? support.description : undefined)
+  useEffect(() => {
+    if (savedCaptions.current === support.captions) return
+    savedCaptions.current = support.captions
+    remote.setCaptions(support.captions)
+  }, [remote, support.captions])
+  useEffect(() => {
+    if (savedDescription.current === support.description) return
+    savedDescription.current = support.description
+    remote.setDescription(support.description)
+  }, [remote, support.description])
 
   // 보기 시작하면 시청 기록에 남는다. 홈의 추천이 이 기록으로 바뀐다.
   useEffect(() => {
@@ -137,14 +152,13 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     if (speaking && line) speak(line.text)
   }, [speaking, time])
 
+  // CC와 AD는 이 영상을 보는 동안만 바꾼다. 저장된 설정(설정 화면)은 덮어쓰지 않는다(#153 완료 기준 2).
   function toggleCaptions() {
     remote.setCaptions(!captionsOn)
-    setCaptions(captionsOn ? null : support.captionKind)
     announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
   }
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
-    change({ description: !descriptionOn })
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '해설을 껐습니다.' : '해설을 켰습니다.')
   }
@@ -287,9 +301,10 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {owner}
         {description}
         {panels}
+        <SkipToNext />
         <VisualComments videoId={video.video_id} />
         <section className="visual-next" aria-label="다음 영상">
-          <h2>다음 영상</h2>
+          <h2 id="next-videos" tabIndex={-1}>다음 영상</h2>
           <ListStatus />
           <ShowMore videos={nextVideos} step={12}>{(some) => <NumberedList videos={some} more />}</ShowMore>
         </section>
@@ -305,6 +320,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {title}
         {owner}
         {description}
+        <SkipToNext />
         <Comments videoId={video.video_id} last={video.duration_ms / 1000} onSeek={seekAndPlay} />
       </div>
       <div className="watch-next">
@@ -317,6 +333,11 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
 }
 
 // 다음 영상. 위에서 같은 채널이나 같은 주제만 골라 볼 수 있다.
+// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 보인다.
+function SkipToNext() {
+  return <button type="button" className="button skip-inline" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button>
+}
+
 function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
   const [filter, setFilter] = useState('전체')
   const tests: [name: string, test: (video: Video) => boolean][] = [
@@ -328,7 +349,7 @@ function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
   const shown = videos.filter(tests.find(([name]) => name === filter)![1])
   return (
     <section aria-label="다음 영상">
-      <h2 className="sr-only">다음 영상</h2>
+      <h2 id="next-videos" tabIndex={-1} className="sr-only">다음 영상</h2>
       <ListStatus shape="compact" />
       {filters.length > 1 && (
         <div className="chips" role="group" aria-label="다음 영상 골라 보기">

@@ -15,6 +15,18 @@
 }
 .skip button:not(:focus) { clip-path: inset(50%); }
 
+/* 본문 안의 건너뛰기(예: 댓글 건너뛰기). 평소에는 숨어 있다가 Tab으로 닿으면 그 자리에 나타난다 */
+.skip-inline:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-inline:focus { margin: 0.75rem 0; }
+
 .support-bar {
   display: flex;
   flex-wrap: wrap;

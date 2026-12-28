@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef } from 'react'
 import type { Video } from '../data/types'
 
-export type DialogName = 'mic' | 'quick' | 'create' | 'notices' | 'account' | 'shortcuts' | 'start' | 'explore'
+export type DialogName = 'mic' | 'quick' | 'create' | 'notices' | 'account' | 'shortcuts' | 'start' | 'explore' | 'barClosed'
 // 마이크로 할 수 있는 말. 알아들은 말에 맞는 run을 부른다(features/voice/match.ts).
 // quiet은 예시로 보여 주지 않는 말이다. 예) 2번 재생, 3번 재생
 export type VoiceCommand = { phrase: string; run: () => void; quiet?: boolean }
