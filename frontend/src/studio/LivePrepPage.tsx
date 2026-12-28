@@ -49,7 +49,7 @@ export default function LivePrepPage() {
             <h2 id="how-title">방송 시작하는 방법</h2>
             <div className="notice-box" id="live-now">
               <Icon name="flag" />
-              <p><b>방송 프로그램(OBS)에서 [방송 시작]을 누르면 바로 공개됩니다.</b> 누른 뒤에 미리 보거나 취소하는 단계는 없으니, 화면과 소리를 먼저 확인해 주세요.</p>
+              <p><b>방송 프로그램(OBS)에서 [방송 시작]을 누르면 바로 공개됩니다.</b>누른 뒤에 미리 보거나 취소하는 단계는 없습니다. 화면과 소리를 먼저 확인해 주세요.</p>
             </div>
             <ol className="steps">
               <li><b>이 화면에서 제목과 방송 설정을 확인합니다</b>
@@ -81,20 +81,28 @@ export default function LivePrepPage() {
           <section className="panel" aria-labelledby="obs-title">
             <h2 id="obs-title">방송 프로그램(OBS) 연결하기</h2>
             <p className="hint">OBS는 내 화면과 소리를 Audivia로 보내는 무료 프로그램입니다. 컴퓨터에 설치해서 씁니다. 아래 값은 예시입니다.</p>
-            <label className="field-label" htmlFor="live-server">서버 주소</label>
-            <div className="copy-row">
-              <input id="live-server" className="field" readOnly value={SERVER} />
-              <button type="button" className="button" onClick={() => copy(SERVER, '서버 주소')}>복사</button>
-            </div>
-            <label className="field-label" htmlFor="live-key">스트림 키</label>
-            <div className="copy-row">
-              <input id="live-key" className="field" readOnly type={showKey ? 'text' : 'password'} value={KEY} autoComplete="off" aria-describedby="key-hint" />
-              <button type="button" className="icon-button" aria-label="스트림 키 보기" aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>
-                <Icon name="eye" />
-              </button>
-              <button type="button" className="button" onClick={() => copy(KEY, '스트림 키')}>복사</button>
-            </div>
-            <p className="hint" id="key-hint">다른 사람이 알면 내 채널로 방송할 수 있습니다. 방송 화면에 보이지 않게 해 주세요.</p>
+            <ol className="steps">
+              <li>
+                <label className="field-label" htmlFor="live-server">서버 주소 붙여 넣기</label>
+                <div className="copy-row">
+                  <input id="live-server" className="field" readOnly value={SERVER} />
+                  <button type="button" className="button" onClick={() => copy(SERVER, '서버 주소')}>복사</button>
+                </div>
+              </li>
+              <li>
+                <label className="field-label" htmlFor="live-key">스트림 키 붙여 넣기</label>
+                <div className="copy-row">
+                  <input id="live-key" className="field" readOnly type={showKey ? 'text' : 'password'} value={KEY} autoComplete="off" aria-describedby="key-hint" />
+                  <button type="button" className="icon-button" aria-label="스트림 키 보기" aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>
+                    <Icon name="eye" />
+                  </button>
+                  <button type="button" className="button" onClick={() => copy(KEY, '스트림 키')}>복사</button>
+                </div>
+                <p className="hint" id="key-hint">다른 사람이 알면 내 채널로 방송할 수 있습니다. 방송 화면에 보이지 않게 해 주세요.</p>
+              </li>
+              <li><b>키프레임 간격을 2초로 바꾸기</b>
+                <p className="hint">OBS의 [설정] → [출력]에서 출력 방식을 [고급]으로 바꾸면 [방송]에 나옵니다. 2초로 맞추면 시청자가 더 빨리 봅니다.</p></li>
+            </ol>
             <button type="button" className="button outline" onClick={() => setHelp(true)}>OBS 연결 방법 보기</button>
           </section>
 

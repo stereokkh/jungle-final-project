@@ -1,15 +1,20 @@
 /* 스튜디오(방송하는 사람의 화면). 색과 크기는 base.css의 이름만 쓴다 */
 .studio-page { max-width: 72rem; }
 .studio-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+.studio-title h1 { font-size: 2rem; line-height: 2.75rem; }
 .tag { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.6rem; border-radius: 0.4rem; background: var(--face); font-size: 0.875rem; font-weight: 700; }
 
-.studio-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; gap: 1rem; }
-.panel { margin-bottom: 1rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: 0.75rem; }
-.panel h2 { margin-top: 0; }
+/* 왼쪽(안내와 방송 정보)을 넓게, 오른쪽(연결과 설정)을 좁게 둔다. 좁은 화면에서는 한 줄로 */
+.studio-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(20rem, 1fr); align-items: start; gap: 1.5rem; }
+@media (max-width: 75em) { .studio-columns { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
+.panel { margin-bottom: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; }
+.panel h2 { margin: 0 0 1rem; font-size: 1.125rem; line-height: 1.625rem; }
+@media (max-width: 47.5em) { .panel { margin-bottom: 1rem; padding: 1.25rem 1rem; } .studio-title h1 { font-size: 1.5rem; line-height: 2.125rem; } }
 
-/* 송출하면 바로 공개된다는 안내는 놓치면 안 되므로 색과 굵기, 그림을 함께 쓴다 */
-.notice-box { display: flex; gap: 0.625rem; margin-bottom: 0.875rem; padding: 0.75rem 0.875rem; border-left: 4px solid var(--accent); border-radius: 0.5rem; background: var(--notice); }
-.notice-box .icon { margin-top: 0.125rem; }
+/* 송출하면 바로 공개된다는 안내는 놓치면 안 되므로 경고색 테두리와 굵은 글자, 그림을 함께 쓴다 */
+.notice-box { display: flex; gap: 0.75rem; margin-bottom: 1.25rem; padding: 1rem; border: 2px solid var(--danger); border-radius: 0.75rem; }
+.notice-box .icon { color: var(--danger); }
+.notice-box b { display: block; font-size: 1.125rem; line-height: 1.625rem; }
 
 .steps { display: grid; gap: 0.625rem; padding-left: 1.375rem; }
 .steps .hint { margin-top: 0.125rem; }
@@ -25,3 +30,4 @@
 .setting-row > div { flex: 1; }
 .setting-row .tag { margin-left: auto; }
 .modal .steps { margin-bottom: 1rem; }
+.steps .field-label:first-child { margin-top: 0; }
