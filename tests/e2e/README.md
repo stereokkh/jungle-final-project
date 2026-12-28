@@ -1,0 +1,49 @@
+# E2E 테스트
+
+이 폴더는 오디비아 화면을 실제 브라우저(Chromium)로 열어 사용자의 흐름을 처음부터 끝까지 확인하는 E2E 테스트를 담습니다. 도구는 팀 기술 스택 초안 3.5절에서 정한 Playwright입니다.
+
+## 1. 무엇을 확인합니까
+
+| 파일 | 흐름 | 관련 이슈 |
+| --- | --- | --- |
+| `watch.spec.ts` | 홈 → 영상 선택 → 재생 (마우스로 한 번, 키보드만으로 한 번) | #84 |
+
+## 2. 어떻게 돌아갑니까
+
+- 테스트를 시작하면 `frontend`의 개발 서버(`npm run dev`)를 5188번 포트로 띄우고, 끝나면 닫습니다.
+- 화면은 **예시 모드**로 돌아갑니다. 예시 모드는 서버 주소(`VITE_API_URL`)가 없을 때 켜지며, 서버 없이 예시 영상으로 재생합니다.
+- 로그인한 시청자로 시작하도록 예시 계정을 브라우저에 미리 넣어 둡니다(`fixtures.ts`).
+
+## 3. 실행 방법 (Windows PowerShell)
+
+처음 한 번만 설치합니다.
+
+```powershell
+cd jungle-final-project\frontend
+npm install
+cd ..\tests\e2e
+npm install
+npx playwright install chromium
+```
+
+테스트를 실행합니다.
+
+```powershell
+cd jungle-final-project\tests\e2e
+npx playwright test
+```
+
+브라우저 화면을 보면서 한 단계씩 확인하려면 다음 명령을 씁니다.
+
+```powershell
+npx playwright test --headed
+npx playwright test --ui
+```
+
+실패하면 `npx playwright show-report`로 실패한 순간의 화면과 기록을 볼 수 있습니다.
+
+## 4. 주의할 점
+
+- `frontend\.env.local`에 `VITE_API_URL`이 적혀 있으면 예시 모드가 꺼져 테스트가 실패할 수 있습니다. 테스트할 때는 그 줄을 잠시 지우거나 주석으로 막아 주십시오.
+- 이미 5188번 포트에서 개발 서버를 띄워 두었다면 그 서버를 그대로 씁니다.
+- CI에 연결하는 일은 #101에서 다룹니다.
