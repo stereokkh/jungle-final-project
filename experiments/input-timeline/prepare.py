@@ -103,10 +103,10 @@ def main() -> None:
     p.add_argument("--redo-frames", action="store_true", help="프레임을 다시 고른다")
     a = p.parse_args()
     experiments = a.experiments.resolve()
-    library = Library(experiments)
+    peek = (a.peek or experiments / "peek-poc").resolve()
+    library = Library(experiments, peek)
     python = experiments / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
     env = {**os.environ, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"}
-    peek = (a.peek or experiments / "peek-poc").resolve()
     failed = []
 
     def run_tool(folder: str, script: str, video: Path) -> None:

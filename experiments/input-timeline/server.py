@@ -4,6 +4,8 @@
 """
 
 import argparse
+import filecmp
+import hashlib
 import json
 import os
 import re
@@ -34,15 +36,21 @@ def read_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def same(a: Path, b: Path) -> bool:
+    return a.stat().st_size == b.stat().st_size and filecmp.cmp(a, b, shallow=False)
+
+
 class Library:
     """영상 파일 이름을 열쇠로 세 실험의 결과를 모은다."""
 
-    def __init__(self, experiments: Path) -> None:
-        data = experiments / "narration-editor" / "data"
+    def __init__(self, experiments: Path, peek: Path) -> None:
+        self.editor = data = experiments / "narration-editor" / "data"
+        self.peek_out, self.pick_out = peek / "out", experiments / "frame-select" / "out"
+        self.wav_dir = experiments / "audio-timeline" / "videos"
         self.uploaded = HERE / "videos"
         # 영상이 있는 폴더 → 그 영상을 함께 쓰는 실험
         self.video_dirs = {data / "samples": "해설 고치기와 소리 시간표", data / "mtg-ad": "해설 고치기와 소리 시간표",
-                           experiments / "audio-timeline" / "videos": "소리 시간표",
+                           self.wav_dir: "소리 시간표",
                            experiments / "vlm-caption" / "out" / "clips": "VLM 캡션", self.uploaded: ""}
         self.audio_dir = experiments / "audio-timeline" / "out"
         self.ocr_dir = experiments / "screen-text" / "out"
@@ -81,6 +89,51 @@ class Library:
         return [file for folder, key in ((self.audio_dir, "file"), (self.ocr_dir, "video"))
                 for path in folder.glob("*.json") if (read_json(path) or {}).get(key) == name
                 for file in (path, path.with_suffix(".txt"))]
+
+    def namesake(self, video: Path) -> Path | None:
+        """다른 폴더에 있는, 이름만 같고 내용이 다른 영상. 결과는 이름으로 저장되므로 누구 것인지 알 수 없다."""
+        return next((other for folder in self.video_dirs if (other := folder / video.name) != video
+                     and other.is_file() and not same(other, video)), None)
+
+    def made_from(self, name: str) -> list[Path]:
+        """이 영상에서 나온 파일과 폴더. 영상을 지울 때 함께 지운다."""
+        videos = self.videos()
+        video = videos.pop(name)
+        found = [*self.results(name), frame_dir(video), video.with_suffix(".json")]  # json은 샘플에 딸린 해설
+        found += [p.parent for p in self.pick_out.glob("*/result.json") if (read_json(p) or {}).get("video") == name]
+        # 나눈 소리는 이름으로만 알 수 있다. a.mp4와 a.mov가 다 있으면 누구 것인지 몰라 남긴다
+        if all(other.stem != video.stem for other in videos.values()):
+            wav = re.compile(re.escape(video.stem) + r" \((?:[^()]+ )?(?:대사|음악|효과음)\)\.wav")
+            for path in self.wav_dir.glob("*.wav"):
+                if wav.fullmatch(path.name):
+                    found += [*self.results(path.name), path]
+        # PEEK와 해설 고치기는 영상을 복사해 둔다. 이름이 같아도 다른 영상일 수 있어 내용을 견준다
+        twin = any(same(video, other) for other in videos.values())  # 똑같은 영상이 또 있으면 이름까지 같아야 이 영상의 것이다
+        for path in self.peek_out.glob("*/result.json"):
+            data = read_json(path) or {}
+            copy = path.parent / data.get("video", "")
+            if copy.is_file() and same(copy, video) and (not twin or data.get("name") == name):
+                found.append(path.parent)
+        with video.open("rb") as f:
+            project = self.editor / "projects" / f"{hashlib.file_digest(f, 'sha256').hexdigest()[:16]}.json"
+        if project.exists() and (not twin or (read_json(project) or {}).get("name") == name):
+            found += [*(self.editor / "videos").glob(f"{project.stem}.*"), project]
+        return [path for path in found if path.exists()]
+
+    def untrain(self, gone: set[str]) -> None:
+        """해설 고치기의 학습 파일에서 지울 작업의 줄을 뺀다. 작업이 있으면 다시 만들 수 있는 줄이다."""
+        file = self.editor / "train.jsonl"
+        if not gone or not file.exists():
+            return
+        rows = [row for row in file.read_text(encoding="utf-8").split("\n") if row and json.loads(row)["id"] not in gone]
+        temp = file.with_suffix(".part")
+        try:
+            temp.write_text("".join(row + "\n" for row in rows), encoding="utf-8", newline="\n")
+            os.replace(temp, file)
+        except PermissionError:
+            raise Refused(409, "해설 고치기의 train.jsonl이 다른 프로그램에서 열려 있습니다. 닫고 다시 해 주세요.") from None
+        finally:
+            temp.unlink(missing_ok=True)
 
     def used_stems(self) -> set[str]:
         return {Path(name).stem for name in self.videos()} | {
@@ -198,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/upload":
                 return self.reply({"name": self.jobs.save(name, body, TYPES)})
             if url.path == "/delete":
-                self.jobs.remove(name, frame_dir(Path(name)))
+                self.jobs.remove(name)
                 return self.reply({"name": name})
             video = self.library.videos().get(name)
             if url.path != "/prepare" or not video:
@@ -264,10 +317,9 @@ def main():
     p.add_argument("--peek", type=Path, help="peek-poc 폴더 (기본: experiments/peek-poc)")
     a = p.parse_args()
     experiments = a.experiments.resolve()
-    options = ["--experiments", str(experiments)]
-    if a.peek:
-        options += ["--peek", str(a.peek.resolve())]
-    Handler.library = Library(experiments)
+    peek = (a.peek or experiments / "peek-poc").resolve()
+    options = ["--experiments", str(experiments), "--peek", str(peek)]
+    Handler.library = Library(experiments, peek)
     Handler.jobs = Jobs(Handler.library, Handler.library.uploaded, options)
     server = Server(("127.0.0.1", a.port), Handler)
     print(f"http://127.0.0.1:{a.port}", flush=True)

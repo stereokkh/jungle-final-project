@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import shutil
@@ -85,7 +86,7 @@ def site(tmp_path, monkeypatch):
                                                    "duration": 10.0, "frames": FRAMES}), encoding="utf-8")
     monkeypatch.setattr(server, "OUT", tmp_path / "out")
     monkeypatch.setattr(server, "HERE", tmp_path)
-    monkeypatch.setattr(server.Handler, "library", server.Library(tmp_path), raising=False)
+    monkeypatch.setattr(server.Handler, "library", server.Library(tmp_path, tmp_path / "peek-poc"), raising=False)
     tries = []  # 이름에 "실패"가 든 영상은 처음 한 번만 실패한다
     monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: tries.append(job["name"]) or (
         "까닭" if "실패" in job["name"] and tries.count(job["name"]) == 1 else ""))
@@ -254,6 +255,110 @@ def test_delete_removes_only_that_video_and_its_results(site, clip, tmp_path):
     assert [(r["name"], r["shared"], r["missing"]) for r in json.loads(site("/manage")[1])] == [("a.mp4", "소리 시간표", [])]
     assert site("/delete?name=a.mp4", b"")[0] == 200
     assert files(tmp_path) == [str(Path("audio-timeline") / "out" / "broken.json")]
+
+
+def test_delete_takes_everything_made_from_the_video(site, tmp_path, monkeypatch):
+    """이름이 비슷하거나 같아도 다른 영상에서 나온 것은 남는다."""
+    def put(path, data=b""):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode())
+        return str(Path(path))
+
+    def extras(name, copied, video, tag):
+        """영상 하나로 여러 실험을 돌린 것처럼 만든다."""
+        stem, project = Path(name).stem, hashlib.sha256(video).hexdigest()[:16]
+        return [put(f"audio-timeline/videos/{stem} (분리 대사).wav"), put(f"audio-timeline/videos/{stem} (효과음).wav"),
+                put(f"audio-timeline/out/{stem} (분리 대사).json", {"file": f"{stem} (분리 대사).wav"}),
+                put(f"audio-timeline/out/{stem} (분리 대사).txt"),
+                put(f"frame-select/out/{tag}/result.json", {"video": name}), put(f"frame-select/out/{tag}/graph.png"),
+                put(f"peek-poc/out/{tag}/result.json", {"name": copied, "video": "video.mp4"}),
+                put(f"peek-poc/out/{tag}/video.mp4", video), put(f"peek-poc/out/{tag}/frames/0.jpg"),
+                put(f"narration-editor/data/projects/{project}.json", {"name": copied}),
+                put(f"narration-editor/data/videos/{project}.mp4", video)]
+
+    samples = "narration-editor/data/samples"
+    put(f"{samples}/s.mp4", b"sample"), put(f"{samples}/s.json", [{"start": 0, "text": "해설"}])
+    put(f"{samples}/s (2).mp4", b"other!"), put(f"{samples}/s (2).json", [])
+    put("vlm-caption/results/final/s.json", {})
+    extras("s.mp4", "올리기 전 이름.mp4", b"sample", "one")  # 복사본의 이름이 달라도 내용이 같으면 이 영상의 것이다
+    kept = extras("s (2).mp4", "s.mp4", b"other!", "two")  # 이름은 s.mp4지만 내용이 다르다
+    ids = [hashlib.sha256(video).hexdigest()[:16] for video in (b"sample", b"other!")]
+    rows = [json.dumps({"id": i, "text": "줄\u2028바꿈"}, ensure_ascii=False) + "\n" for i in ids]
+    put("narration-editor/data/train.jsonl", "".join(rows).encode())
+    before = files(tmp_path)
+
+    # 중간에 막히면 영상이 남고, 다시 지우면 남은 것까지 모두 지운다
+    send, project = jobs.recycle, f"{ids[0]}.json"
+    monkeypatch.setattr(jobs, "recycle", lambda paths: paths[0].name != project and send(paths))
+    assert site("/delete?name=s.mp4", b"")[0] == 500
+    assert (tmp_path / samples / "s.mp4").exists()
+    monkeypatch.setattr(jobs, "recycle", send)
+    assert site("/delete?name=s.mp4", b"")[0] == 200
+    left = files(tmp_path)
+    assert set(kept) <= set(left)
+    assert [f for f in left if Path(f).name in ("s.mp4", "s.json")] == [str(Path("vlm-caption/results/final/s.json"))]
+    assert not [f for f in left if "one" in Path(f).parts or Path(f).stem == ids[0] or Path(f).name.startswith("s (분리")]
+    assert len(before) - len(left) == 13
+    assert (tmp_path / "narration-editor/data/train.jsonl").read_text(encoding="utf-8") == rows[1]
+
+    assert site("/delete?name=" + quote("s (2).mp4"), b"")[0] == 200
+    assert not set(kept) & set(files(tmp_path))
+    assert (tmp_path / "narration-editor/data/train.jsonl").read_text(encoding="utf-8") == ""
+
+
+def test_delete_leaves_what_may_belong_to_another_video(site, tmp_path):
+    folder, copy = tmp_path / "audio-timeline" / "videos", tmp_path / "peek-poc" / "out" / "one"
+    (folder / "a.mov").write_bytes(b"0123456789")  # a.mp4와 내용도, 확장자를 뺀 이름도 같다
+    (folder / "a (분리 대사).wav").write_bytes(b"")
+    copy.mkdir(parents=True)
+    (copy / "video.mp4").write_bytes(b"0123456789")
+    (copy / "result.json").write_text(json.dumps({"name": "a.mov", "video": "video.mp4"}), encoding="utf-8")
+    assert site("/delete?name=a.mp4", b"")[0] == 200
+    assert (folder / "a (분리 대사).wav").exists() and copy.exists()
+    assert site("/delete?name=a.mov", b"")[0] == 200
+    assert not (folder / "a (분리 대사).wav").exists() and not copy.exists()
+
+
+def test_delete_stops_when_results_may_be_of_another_video(site, tmp_path):
+    clips = tmp_path / "vlm-caption" / "out" / "clips"
+    clips.mkdir(parents=True)
+    (clips / "a.mp4").write_bytes(b"other")  # 이름만 같다
+    before = files(tmp_path)
+    assert site("/delete?name=a.mp4", b"")[0] == 409
+    assert files(tmp_path) == before
+    (clips / "a.mp4").write_bytes(b"0123456789")  # 똑같은 영상이면 지운다
+    assert site("/delete?name=a.mp4", b"")[0] == 200
+
+
+def test_delete_waits_for_the_training_file(site, tmp_path):
+    data = tmp_path / "narration-editor" / "data"
+    (data / "projects").mkdir(parents=True)
+    project = hashlib.sha256(b"0123456789").hexdigest()[:16]
+    (data / "projects" / f"{project}.json").write_text('{"name": "a.mp4"}', encoding="utf-8")
+    (data / "train.jsonl").write_text(json.dumps({"id": project}) + "\n", encoding="utf-8")
+    before = files(tmp_path)
+    if server.os.name == "nt":
+        with (data / "train.jsonl").open("rb"):
+            assert site("/delete?name=a.mp4", b"")[0] == 409
+        assert files(tmp_path) == before
+    assert site("/delete?name=a.mp4", b"")[0] == 200
+    assert (data / "train.jsonl").read_text(encoding="utf-8") == ""
+
+
+def test_prepare_starts(tmp_path, clip, monkeypatch, capsys):
+    """처리 전체를 돌리지 않고, 단계마다 부르는 곳까지 간다."""
+    monkeypatch.setattr(server, "HERE", tmp_path)
+    monkeypatch.setattr(server, "OUT", tmp_path / "out")
+    (tmp_path / "videos").mkdir()
+    (tmp_path / "videos" / "b.mp4").write_bytes(clip)
+    ran = []
+    monkeypatch.setattr(prepare.subprocess, "run", lambda command, **_: ran.append(command[1]))
+    monkeypatch.setattr(prepare, "pick_frames", lambda video, peek, *_: ran.append(peek.name))
+    monkeypatch.setattr(prepare.sys, "argv", ["prepare.py", str(tmp_path / "videos" / "b.mp4"), "--experiments", str(tmp_path)])
+    monkeypatch.setattr(prepare.sys.stdout, "reconfigure", lambda **_: None, raising=False)
+    prepare.main()
+    assert ran[-2:] == ["screen_text.py", "peek-poc"]
 
 
 def test_delete_refuses(site, clip, tmp_path, monkeypatch):

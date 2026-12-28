@@ -142,14 +142,16 @@ class Jobs:
             self.jobs.append(job)
         self.queue.put(job)
 
-    def remove(self, name: str, frames: Path) -> None:
-        """영상과 뽑은 결과를 휴지통으로 보낸다."""
+    def remove(self, name: str) -> None:
+        """영상과 거기서 나온 것을 모두 휴지통으로 보낸다."""
         with self.lock:
             if any(j["name"] == name and j["state"] == "run" for j in self.jobs):
                 raise Refused(409, "처리하는 중이라 지울 수 없습니다. 끝난 뒤에 지워 주세요.")
             video = self.library.videos().get(name)
             if not video:
                 raise Refused(404, "이미 지운 영상입니다.")
+            if other := self.library.namesake(video):
+                raise Refused(409, f"이름이 같은 다른 영상이 있어 결과를 구별할 수 없습니다. 한쪽 이름을 바꿔 주세요: {other}")
             for left in reversed(range(10)):
                 try:
                     video.replace(video)  # 재생 중인 영상이면 여기서 막히고, 결과도 그대로 남는다
@@ -159,9 +161,12 @@ class Jobs:
                         raise Refused(409, "다른 화면에서 재생 중이라 지우지 못했습니다. 그 화면을 닫고 다시 해 주세요.") from None
                     time.sleep(0.1)
             # 결과를 먼저 보낸다. 중간에 막히면 영상이 목록에 남아 다시 지울 수 있다
-            paths = [path for path in (*self.library.results(name), frames) if path.exists()]
-            if not (all(recycle([path]) for path in paths) and recycle([video])):
-                raise Refused(500, "일부를 휴지통으로 보내지 못했습니다. 다시 지워 주세요.")
+            paths = self.library.made_from(name)
+            self.library.untrain({path.stem for path in paths if path.parent.name == "projects"})
+            if not all(recycle([path]) for path in paths):
+                raise Refused(500, "일부를 휴지통으로 보내지 못했습니다. 다른 화면에서 이 영상을 닫고 다시 지워 주세요.")
+            if not recycle([video]):
+                raise Refused(500, "영상을 휴지통으로 보내지 못했습니다. 다시 지워 주세요.")
             self.jobs = [j for j in self.jobs if j["name"] != name]
 
     def view(self) -> list[dict]:
