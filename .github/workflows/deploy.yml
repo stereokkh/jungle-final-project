@@ -26,7 +26,7 @@ env:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm   # 서버(t4g.medium)와 같은 ARM CPU예요
     timeout-minutes: 10
     environment: production   # main 브랜치에서만 쓸 수 있는 환경
     steps:
