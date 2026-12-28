@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
+import { ApiError, failureText, leaveService, logOut } from '../data/api'
 import { LIVES } from '../data/sample'
 import { pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
@@ -103,20 +104,71 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
 }
 
 export function AccountDialog({ onClose }: Props) {
-  const { signOut } = useViewer()
+  const { account, signOut } = useViewer()
   const { soon, toast } = useApp()
   const navigate = useNavigate()
+  const [leaving, setLeaving] = useState(false) // [회원 탈퇴]를 누른 뒤
+  const [name] = useState(account?.name ?? '내 계정') // 로그아웃하는 동안 제목이 바뀌지 않게 한다
+  const token = account?.token
+  function exit() {
+    if (token) logOut(token).catch(() => {}) // 실패해도 이 기기에서는 로그아웃한다. 토큰은 7일 뒤에 끝난다.
+    signOut()
+    toast('로그아웃했습니다.')
+    navigate('/')
+  }
+  if (leaving && token) return <LeaveDialog token={token} onClose={onClose} />
   return (
-    <Modal title="예시 계정" onClose={onClose}>
+    <Modal title={name} onClose={onClose}>
       {(close) => (
         <>
           <div className="menu">
             <button type="button" onClick={() => { close(); soon('내 채널') }}><Icon name="person" />내 채널</button>
             <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
             <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
-            <button type="button" onClick={() => { close(); signOut(); toast('로그아웃했습니다.'); navigate('/') }}><Icon name="next" />로그아웃</button>
+            <button type="button" onClick={() => { close(); exit() }}><Icon name="next" />로그아웃</button>
+            {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+function LeaveDialog({ token, onClose }: { token: string } & Props) {
+  const { signOut } = useViewer()
+  const { toast } = useApp()
+  const navigate = useNavigate()
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function leave(close: () => void) {
+    if (sending) return
+    setSending(true)
+    setProblem('')
+    try {
+      await leaveService(token)
+    } catch (error) {
+      setSending(false)
+      const status = error instanceof ApiError ? error.status : 0
+      setProblem(status === 409 ? '변환 중인 영상이 있습니다. 변환이 끝난 뒤 다시 해 주세요.'
+        : status === 401 ? '로그인한 지 오래됐습니다. 로그아웃하고 다시 로그인해 주세요.' : failureText(error))
+      return
+    }
+    close()
+    signOut()
+    toast('탈퇴했습니다.')
+    navigate('/')
+  }
+  return (
+    <Modal title="회원 탈퇴" onClose={onClose}>
+      {(close) => (
+        <>
+          <p>계정, 시청 기록, 동의 기록, 올린 영상을 모두 지웁니다. 되돌릴 수 없습니다.</p>
+          {problem && <p role="alert" className="box">{problem}</p>}
+          <div className="row">
+            <button type="button" className="button" autoFocus onClick={close}>취소</button>
+            <button type="button" className="button primary" aria-disabled={sending} onClick={() => void leave(close)}>탈퇴하기</button>
+          </div>
         </>
       )}
     </Modal>

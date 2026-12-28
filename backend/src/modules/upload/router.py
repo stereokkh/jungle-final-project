@@ -92,6 +92,10 @@ def read(conn, user_id: int, video_id: str) -> StudioVideo:
 
 @router.post("", status_code=201)
 def create(body: NewVideo, user: CurrentUser, response: Response) -> Upload:
+    if user.account.startswith("demo"):
+        # 체험 계정은 비밀번호가 없어서, 막지 않으면 아무나 영상을 공개할 수 있어요.
+        message = "체험 계정으로는 영상을 올릴 수 없습니다."
+        raise ApiError(403, "forbidden", message)
     if not settings.media_bucket:
         raise ApiError(503, "service_unavailable", "지금은 영상을 올릴 수 없습니다.")
     video_id = f"v_{secrets.token_hex(8)}"
