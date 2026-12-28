@@ -27,6 +27,8 @@ NEAR = 7  # 예상한 때에서 이만큼(0.07초) 안의 가장 센 때를 박�
 TRUST = 0.7  # 찾은 때들의 사이가 이 비율 넘게 고를 때만 박자로 본다. 뒤섞인 농구장 박수는 0.22와 0.4, 맞춰 친 공연 박수는 0.79 이상이었다 (2026-12-28)
 LEAST = 6  # 이만큼은 이어져야 박자로 본다. 네다섯 번은 우연히 고를 수 있다
 FILL = 6  # 한 박자가 이어지다 이만큼까지 빠진 박은 그 사이의 센 때로 채운다
+LONG = 6  # 고른 창이 이만큼(약 10초) 이어질 때만 바뀌는 박자를 따라간다. 더 짧게 하면 박수가 아닌 곳의 헛박자가 27에서 38토막으로 늘었다 (2026-12-29)
+TIGHT = 60  # 따라갈 때 간격을 지키는 힘. 클수록 간격이 고르고, 작을수록 센 자리를 밟는다
 CALM = 450  # 커지는 사이를 이보다 좁히지 않는다(ms). 초당 약 2번이다. 더 빠른 박수는 두 번이나 세 번에 한 번만 커진다
 
 
@@ -62,6 +64,17 @@ def beats(pcm) -> list[int]:
         return []
     spans = [(a, min(a + WIN, len(rise))) for a in range(0, max(1, len(rise) - WIN + STEP), STEP)]
     found = [(a, b, *period(rise[a:b])) for a, b in spans if b - a >= 200]
+    sure, more = steady(rise, found), fill(rise, found)
+    new = []
+    for i, t in enumerate(more):  # steady가 이미 찾은 박과 겹치는 것은 버린다
+        gap = min(abs(t - more[j]) for j in (i - 1, i + 1) if 0 <= j < len(more))
+        if all(abs(t - k) >= gap * 0.6 for k in sure):
+            new.append(t)
+    return [int(k) * HOP for k in sorted(sure + new)]
+
+
+def steady(rise, found: list[tuple]) -> list[int]:
+    """간격이 거의 바뀌지 않는 박(칸). 창마다 가장 센 자리를 고르고, 앞뒤 간격이 고른 것만 남긴다"""
     good = [f[3] >= EVEN for f in found]
     out: list[int] = []
     for i, (a, b, gap, _) in enumerate(found):
@@ -95,7 +108,55 @@ def beats(pcm) -> list[int]:
                 for k in range(1, n):
                     low = round(x + (y - x) * k / n) - NEAR
                     done.append(low + int(np.argmax(rise[low : low + 2 * NEAR + 1])))
-    return [int(k) * HOP for k in sorted(done)]
+    return sorted(int(k) for k in done)
+
+
+def follow(rise, gaps) -> list[int]:
+    """센 자리를 밟으면서 간격이 gaps(칸마다 바라는 간격)와 가깝도록 한 줄로 잇는다. 간격이 조금씩 바뀌어도 따라간다"""
+    push = rise / (rise.std() + 1e-9)
+    best, back = push.copy(), np.full(len(push), -1)
+    for t, gap in enumerate(gaps):
+        k = np.arange(max(0, t - round(gap * 1.4)), t - round(gap * 0.7) + 1)
+        if t < round(gap * 1.4) or not len(k):
+            continue
+        score = best[k] - TIGHT * np.log((t - k) / gap) ** 2
+        j = int(np.argmax(score))
+        if score[j] > 0:
+            best[t], back[t] = push[t] + score[j], k[j]
+    tail = min(len(push), round(gaps[-1]))
+    t, out = len(push) - tail + int(np.argmax(best[-tail:])), []
+    while t >= 0:
+        out.append(t)
+        t = int(back[t])
+    return out[::-1]
+
+
+def fill(rise, found: list[tuple]) -> list[int]:
+    """고른 창이 LONG개 넘게 이어지는 곳의 박(칸). 박자가 느려지거나 빨라지면 steady는 간격이 어긋난 것으로 보고 버리므로 여기서 채운다"""
+    runs: list[list[tuple]] = []
+    for before, f in pairwise([None, *found]):
+        if f[3] < EVEN:
+            continue
+        if before and before[3] >= EVEN and abs(before[2] - f[2]) <= min(before[2], f[2]) * SAME:
+            runs[-1].append(f)
+        else:
+            runs.append([f])
+    out: list[int] = []
+    for run in runs:
+        a, b = max(run[0][0], out[-1] + 1 if out else 0), run[-1][1]
+        if len(run) < LONG or b - a < 200:
+            continue
+        gaps = np.interp(np.arange(a, b), [(x + y) / 2 for x, y, *_ in run], [f[2] for f in run])
+        hits = [a + t for t in follow(rise[a:b], gaps)]
+        weak = np.median(rise[hits]) * 0.4
+        while hits and rise[hits[0]] < weak:
+            hits.pop(0)
+        while hits and rise[hits[-1]] < weak:
+            hits.pop()
+        hits = [t for t in hits if not out or t - out[-1] >= run[0][2] * 0.7]
+        if len(hits) >= LEAST and (rise[hits] >= rise[a:b].mean()).mean() >= TRUST:
+            out += hits
+    return out
 
 
 def calm(times: list[int]) -> list[int]:

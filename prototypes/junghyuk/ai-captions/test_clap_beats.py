@@ -24,6 +24,9 @@ even = [300 + 600 * i for i in range(16)]
 got = B.beats(claps(even, 10))
 assert len(got) >= 14 and all(min(abs(g - e) for e in even) <= 30 for g in got), got
 assert B.beats(claps(sorted(r.uniform(0, 10_000, 150)), 10)) == []  # 여럿이 제각각 치는 박수
+turn = np.cumsum([300] + [500] * 24 + np.linspace(540, 900, 20).tolist()).tolist()  # 0.5초 간격이다가 0.9초까지 느려진다
+got = B.beats(claps(turn, 28))
+assert np.mean([min(abs(g - e) for g in got) <= 40 for e in turn[4:-3]]) >= 0.9, got
 part = [12_000 + 500 * i for i in range(16)]  # 제각각 치다가 12~20초에만 박자를 맞춘다
 got = B.beats(claps(sorted(list(r.uniform(0, 11_500, 170)) + part), 20))
 assert len(got) >= 12 and all(g >= 9000 for g in got), got  # 창이 5초라 경계는 2.5초까지 번진다
