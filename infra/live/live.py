@@ -70,7 +70,9 @@ def began(path):
 def whole(piece):
     """바로 이어지는 조각이 있으면 온전해요. 연결이 끊기거나 서버가 꺼지면 조각이 중간에 잘려요."""
     end = began(piece.path) + piece.duration
-    return any(abs(began(p) - end) < 0.5 for p in piece.path.parent.glob("*.ts"))
+    # 0.5초보다 짧게 잘린 조각은 자기 자신을 다음 조각으로 착각할 수 있어서 빼고 찾아요.
+    others = (p for p in piece.path.parent.glob("*.ts") if p != piece.path)
+    return any(abs(began(p) - end) < 0.5 for p in others)
 
 
 def playlist(rows, sequence, ended):
