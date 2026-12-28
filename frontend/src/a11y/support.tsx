@@ -4,7 +4,7 @@ import { announce } from './announce'
 
 export type Size = 1 | 2 | 3
 export type CaptionKind = 'speech' | 'all' // 대사만, 대사와 소리
-export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green'
+export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'pink' | 'violet' | 'blue'
 export type Theme = 'auto' | 'light' | 'dark'
 // 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
 export type Start = 'ask' | 'home' | 'buttons'
@@ -32,16 +32,22 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'speech', captionSize: 1, captionColor: 'white', captionBack: 75,
+  captions: false, captionKind: 'speech', captionSize: 2, captionColor: 'white', captionBack: 75,
   autoplay: true, barClosed: false, whileWatching: 'gather', daily: false,
 }
 
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
 const STORAGE_KEY = 'audivia.support'
+const CAPTION_SIZE_KEY = 'audivia.captionSizes' // 자막 글자 크기 이름을 바꾼 뒤에 저장한 값인지
 
 function load(): Support {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    // 12월 28일에 자막 글자 크기를 보통·크게·아주 크게에서 작게·보통·크게로 바꾸었다. 그 전에 저장한 값은 한 칸 올려 같은 크기에 가깝게 둔다
+    if (localStorage.getItem(CAPTION_SIZE_KEY) !== '2') {
+      if (typeof saved.captionSize === 'number') saved.captionSize = Math.min(3, saved.captionSize + 1)
+      localStorage.setItem(CAPTION_SIZE_KEY, '2')
+    }
     // 종류가 다른 값은 버린다. 예전에 저장한 값이 화면을 깨뜨리지 않게 하려는 것이다.
     const valid = Object.entries(DEFAULTS).filter(([name, value]) => typeof saved[name] === typeof value)
     return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])) }

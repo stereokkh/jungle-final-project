@@ -8,18 +8,18 @@ import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
-import { CAPTION_COLORS } from '../features/player/PlayerFrame'
+import { CAPTION_COLORS, CAPTION_SIZES } from '../features/player/PlayerFrame'
 import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_SIZE_CHOICES } from '../features/player/PlayerSettings'
 import NotFoundPage from './NotFoundPage'
 import SettingsFrame, { GROUPS, useSplitSettings, type Group } from './SettingsFrame'
 
-const TEXT_SIZES: { value: Size; label: string }[] = CAPTION_SIZE_CHOICES
+// 화면 글자 크기. 자막 글자 크기(작게, 보통, 크게)와 이름이 달라서 따로 둔다. 이름을 바꿀지는 멘토링 뒤에 정한다
+const TEXT_SIZES: { value: Size; label: string }[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
 ]
 const MOTIONS = [{ value: 'auto', label: '기기 설정대로' }, { value: 'less', label: '항상 줄이기' }]
 const STARTS: { value: Start; label: string }[] = [{ value: 'home', label: '홈' }, { value: 'buttons', label: '큰 버튼' }]
-const CAPTION_PIXELS = { 1: 22, 2: 28, 3: 34 }
 
 // 어려운 말에는 한 줄 설명을 글자로 붙인다
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -73,7 +73,7 @@ function useSections() {
   }])
 
   const preview = {
-    fontSize: CAPTION_PIXELS[support.captionSize],
+    fontSize: CAPTION_SIZES[support.captionSize],
     color: CAPTION_COLORS[support.captionColor],
     background: `rgb(8 8 8 / ${support.captionBack}%)`,
   } satisfies CSSProperties

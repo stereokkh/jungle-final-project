@@ -12,9 +12,11 @@ type Choice<T> = { value: T; label: string }
 export const CAPTION_CHOICES: Choice<'off' | 'speech' | 'all'>[] = [
   { value: 'off', label: '끄기' }, { value: 'speech', label: '대사만' }, { value: 'all', label: '대사와 소리' },
 ]
-export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
+// 자막 글자 크기. 보통(2)이 처음 값이고, 화면 글자 크기(설정의 보기)와는 따로 고른다.
+export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '작게' }, { value: 2, label: '보통' }, { value: 3, label: '크게' }]
 export const CAPTION_COLOR_CHOICES: Choice<CaptionColor>[] = [
-  { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
+  { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'orange', label: '주황색' }, { value: 'pink', label: '분홍색' },
+  { value: 'violet', label: '연보라색' }, { value: 'blue', label: '연파란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
 ]
 export const CAPTION_BACK_CHOICES: Choice<number>[] = [
   { value: 0, label: '없음' }, { value: 50, label: '연하게' }, { value: 75, label: '보통' }, { value: 100, label: '진하게' },

@@ -8,8 +8,11 @@ import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 
-const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
-export const CAPTION_COLORS: Record<CaptionColor, string> = { white: '#ffffff', yellow: '#ffe14d', cyan: '#7fe3ff', green: '#9bf08a' }
+export const CAPTION_SIZES = { 1: 18, 2: 22, 3: 28 } // 작게, 보통, 크게(px). 보통은 예전의 처음 크기와 같다
+// 자막 글자색. 모두 밝은 색이라 검은 자막 배경 위에서 대비가 4.5:1을 넘는다(배경 없음을 고르면 영상에 따라 달라진다)
+export const CAPTION_COLORS: Record<CaptionColor, string> = {
+  white: '#ffffff', yellow: '#ffe14d', orange: '#ffb35c', pink: '#ffa3d1', violet: '#cdb4ff', blue: '#a8ccff', cyan: '#7fe3ff', green: '#9bf08a',
+}
 const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
 const SEEK = 5
 const JUMP = 10
@@ -115,6 +118,16 @@ export default function PlayerFrame(props: FrameProps) {
       last.focus({ preventScroll: true })
     }
   }, [filled])
+
+  // 자막과 재생 설정은 유튜브처럼 바깥(플레이어 밖이나 영상 화면)을 누르면 닫힌다. 영상 화면을 누른 것은 아래 press가 닫는다.
+  useEffect(() => {
+    if (!settings) return
+    const away = (event: globalThis.PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setSettings(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [settings])
 
   // 마우스는 눌러서 멈추고 잇는다. 손가락으로 누르면 버튼이 나오거나 숨고, 멈추는 것은 가운데 버튼으로 한다.
   const touched = useRef(false)
