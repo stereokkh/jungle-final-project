@@ -126,6 +126,15 @@ def test_ai_failure_is_503_and_logged(ai):
     assert conn.execute("SELECT ok FROM ai_calls").fetchall() == [(False,)]
 
 
+def test_commands_survive_a_later_ai_failure(ai):
+    replies, sent, _ = ai
+    call = use("run_command", {"phrase": "볼륨 크게"})
+    replies += [{"tool_calls": [call]}, TimeoutError()]
+    body = {"commands": ["볼륨 크게"], "video_id": None, "say": ""}
+    assert ask(phrases=["볼륨 크게"]).json() == body
+    assert len(sent) == 2
+
+
 def test_daily_limit(ai, monkeypatch):
     replies, sent, _ = ai
     monkeypatch.setattr(voice, "DAILY_LIMIT", 1)

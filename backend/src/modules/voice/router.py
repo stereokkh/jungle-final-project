@@ -165,7 +165,12 @@ def ask(body: Ask) -> Answer:
         left = end - time.monotonic()
         if left < 1:
             break
-        message = ask_llm(messages, left)
+        try:
+            message = ask_llm(messages, left)
+        except ApiError:
+            if answer.commands:  # 알아들은 명령은 버리지 않고 돌려줘요
+                break
+            raise
         calls = message.get("tool_calls")
         if not calls:
             answer.say = (message.get("content") or "").strip()[:200]
