@@ -12,6 +12,7 @@ const PATHS = {
   queue: 'M3 6h12M3 11h12M3 16h7M14 14v7l6-3.500z',
   addTo: 'M3 6h13M3 11h13M3 16h8M18 13v8M14 17h8',
   mini: 'M3 5h18v14H3zM12 12h7v5h-7z',
+  pip: 'M21 11V5H3v14h8M14 14h8v6h-8z', // 작은 창으로 보기
   expand: 'M14 4h6v6M20 4l-8 8M10 20H4v-6M4 20l8-8',
   block: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 10-7.7M15 16l6 6M21 16l-6 6',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',

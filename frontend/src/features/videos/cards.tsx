@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link } from 'react-router'
 import { useApp, type MenuOptions } from '../../app/AppContext'
 import { ago, countOf, hueOf, lengthOf, sentenceOf, viewsOf } from '../../data/format'
@@ -29,7 +29,8 @@ export function Thumbnail({ video, watched: given, number }: { video: Video; wat
 
 // 기본 화면의 카드에서 채널로 가는 곳. 아이콘은 이름과 같은 곳으로 가므로 마우스와 터치로만 누르고, 키보드와 스크린 리더는 이름만 쓴다.
 const ChannelIcon = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-icon" tabIndex={-1} aria-hidden="true"><Avatar name={name} /></Link>
-const ChannelName = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-name">{name}</Link>
+// 기본 화면 카드의 채널 이름. 채널은 제목 링크의 문장에 들어 있으므로, Tab이 카드마다 한 번만 멈추게 마우스와 터치로만 누른다.
+const CardChannelName = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-name" tabIndex={-1} aria-hidden="true">{name}</Link>
 
 // 조회수와 올린 때. 눈으로는 그림과 숫자만 보이고, 스크린 리더는 "조회수 33만회"로 읽는다.
 const Views = ({ video }: { video: Video }) => (video.live
@@ -44,11 +45,14 @@ const glowOf = (video: Video) => ({
 
 type CardProps = { video: Video; note?: string; row?: boolean; watched?: number; own?: boolean; feed?: boolean; remove?: MenuOptions['remove'] } // watched: 본 만큼(0~1), own: 채널 화면이라 채널을 되풀이하지 않는다, feed: 추천이라 [관심 없음]을 누르면 그 자리에 알린다
 
-const MoreButton = ({ video, remove }: { video: Video; remove?: MenuOptions['remove'] }) => {
+// [더보기]는 기본 화면에서 Tab 순서에 넣지 않는다. 키보드로는 카드 링크에서 Shift+F10이나 메뉴 키로 열고, 화면 낭독기는 읽기 모드로 닿는다.
+// 시각 지원 목록(NumberedList)은 큰 버튼으로 두므로 Tab 순서에 넣는다(inTabOrder).
+const MoreButton = ({ video, remove, inTabOrder = false }: { video: Video; remove?: MenuOptions['remove']; inTabOrder?: boolean }) => {
   const { openVideoMenu } = useApp()
   return (
     <button
       type="button"
+      tabIndex={inTabOrder ? undefined : -1}
       className="icon-button card-more"
       aria-label={`${video.title} 더보기`}
       onClick={(event) => openVideoMenu(video, event.currentTarget, { remove })}
@@ -57,6 +61,19 @@ const MoreButton = ({ video, remove }: { video: Video; remove?: MenuOptions['rem
     </button>
   )
 }
+
+// 카드 링크에서 Shift+F10이나 메뉴 키를 누르면 [더보기] 메뉴를 연다
+function useMenuKeys(video: Video, remove?: MenuOptions['remove']) {
+  const { openVideoMenu } = useApp()
+  return (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    event.preventDefault()
+    openVideoMenu(video, event.currentTarget, { remove })
+  }
+}
+
+// 카드 링크의 이름: 제목, 채널, 길이, 조회수를 한 문장으로 읽는다(시각 지원 목록과 같다). 보이는 제목으로 시작한다.
+const nameOf = (video: Video, note?: string) => `${sentenceOf(video)}${note ? ` ${note}.` : ''}`
 
 // 추천에서 뺀 영상의 자리. 바로 되돌릴 수 있다.
 function Removed({ text, undo }: { text: string; undo: () => void }) {
@@ -70,6 +87,7 @@ function Removed({ text, undo }: { text: string; undo: () => void }) {
 
 export function VideoCard({ video, note, row = false, watched, own = false, feed = false, remove }: CardProps) {
   const { hidden, blocked, toggle } = useViewer()
+  const menuKeys = useMenuKeys(video, remove)
   if (row) return <ResultCard video={video} remove={remove} />
   if (feed && hidden.includes(video.video_id)) return <Removed text="이 영상을 추천하지 않습니다." undo={() => toggle('hidden', video.video_id)} />
   if (feed && blocked.includes(video.channel.name)) return <Removed text={`${video.channel.name} 채널을 추천하지 않습니다.`} undo={() => toggle('blocked', video.channel.name)} />
@@ -81,8 +99,8 @@ export function VideoCard({ video, note, row = false, watched, own = false, feed
         <div className="card-text">
           {!own && <ChannelIcon name={video.channel.name} />}
           <span>
-            <h3><Link to={pathOf(video)}>{video.title}</Link></h3>
-            {!own && <span className="card-channel"><ChannelName name={video.channel.name} /></span>}
+            <h3><Link to={pathOf(video)} aria-label={nameOf(video, note)} onKeyDown={menuKeys}>{video.title}</Link></h3>
+            {!own && <span className="card-channel"><CardChannelName name={video.channel.name} /></span>}
             <span className="views">{note ?? <Views video={video} />}</span>
           </span>
         </div>
@@ -94,14 +112,15 @@ export function VideoCard({ video, note, row = false, watched, own = false, feed
 
 // 검색 결과 한 줄: 큰 그림 옆에 제목, 조회수, 채널, 설명
 function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['remove'] }) {
+  const menuKeys = useMenuKeys(video, remove)
   return (
     <div className="card result">
       <div className="card-main">
         <Thumbnail video={video} />
         <div className="result-text">
-          <h3><Link to={pathOf(video)}>{video.title}</Link></h3>
+          <h3><Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</Link></h3>
           <span className="views"><Views video={video} /></span>
-          <span className="result-channel"><ChannelIcon name={video.channel.name} /><ChannelName name={video.channel.name} /></span>
+          <span className="result-channel"><ChannelIcon name={video.channel.name} /><CardChannelName name={video.channel.name} /></span>
           <span className="result-about">{video.description}</span>
         </div>
       </div>
@@ -112,9 +131,10 @@ function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['rem
 
 // 시청 화면 옆의 작은 카드. 유튜브처럼 채널 이름을 눌러도 영상이 열린다.
 export function CompactCard({ video }: { video: Video }) {
+  const menuKeys = useMenuKeys(video)
   return (
     <div className="card compact glow" {...glowOf(video)}>
-      <Link to={pathOf(video)}>
+      <Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>
         <Thumbnail video={video} />
         <span className="compact-text">
           <h3>{video.title}</h3>
@@ -154,7 +174,7 @@ export function NumberedList({ videos, from = 1, notes, more = false, rows = fal
               </span>
             </span>
           </Link>
-          {more && <MoreButton video={video} />}
+          {more && <MoreButton video={video} inTabOrder />}
         </li>
       ))}
     </ul>

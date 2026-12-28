@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
 import Icon from '../../shared/Icon'
+import { setCaptionKind, useCaptionKind } from './captionKind'
 import { setSleep, sleep, SLEEP_CHOICES } from './sleep'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
@@ -12,9 +13,11 @@ type Choice<T> = { value: T; label: string }
 export const CAPTION_CHOICES: Choice<'off' | 'speech' | 'all'>[] = [
   { value: 'off', label: '끄기' }, { value: 'speech', label: '대사만' }, { value: 'all', label: '대사와 소리' },
 ]
-export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
+// 자막 글자 크기. 보통(2)이 처음 값이고, 화면 글자 크기(설정의 보기)와는 따로 고른다.
+export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '작게' }, { value: 2, label: '보통' }, { value: 3, label: '크게' }]
 export const CAPTION_COLOR_CHOICES: Choice<CaptionColor>[] = [
-  { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
+  { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'orange', label: '주황색' }, { value: 'pink', label: '분홍색' },
+  { value: 'violet', label: '연보라색' }, { value: 'blue', label: '연파란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
 ]
 export const CAPTION_BACK_CHOICES: Choice<number>[] = [
   { value: 0, label: '없음' }, { value: 50, label: '연하게' }, { value: 75, label: '보통' }, { value: 100, label: '진하게' },
@@ -45,16 +48,17 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onShortcuts, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
   hasCaptions: boolean
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
+  onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
   onClose: () => void
 }) {
-  const { support, change, toggle, setCaptions } = useSupport()
+  const { support, change, toggle } = useSupport()
   const rate = usePlayerState(player, (state) => state.rate)
   const qualities = usePlayerState(player, (state) => state.qualities)
   const quality = usePlayerState(player, (state) => state.quality)
@@ -75,9 +79,11 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
     next?.focus()
   }, [view])
 
-  const captions = captionsOn ? support.captionKind : 'off'
+  const kind = useCaptionKind(player)
+  const captions = captionsOn ? kind : 'off'
+  // 자막 종류와 켜고 끄기는 이 영상을 보는 동안만 바꾼다. 자막 모양(크기, 색, 배경)은 다음 영상에도 이어지도록 저장한다.
   function chooseCaptions(value: 'off' | 'speech' | 'all') {
-    setCaptions(value === 'off' ? null : value)
+    if (value !== 'off') setCaptionKind(player, value)
     player.setCaptions(value !== 'off')
   }
 
@@ -109,6 +115,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           {!live && row('rate', '재생 속도', rateName(rate))}
           {!live && !support.visual && row('quality', '화질', qualityName, qualities.length === 0)}
           {!live && onOff('자동재생', support.autoplay, () => toggle('autoplay'))}
+          {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
+          {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}><span>키보드 단축키</span><small>?</small></button>}
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
         </>
       )}

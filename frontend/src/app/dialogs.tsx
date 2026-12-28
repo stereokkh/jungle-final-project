@@ -7,7 +7,8 @@ import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
 import { channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
-import { endSession } from '../data/session'
+import { ApiError, failureText, leaveService, logOut } from '../data/api'
+import { endSession, session } from '../data/session'
 import { useViewer } from '../data/ViewerProvider'
 import { addToQueue, mini, playInMini, watching } from '../features/player/mini'
 import Icon, { type IconName } from '../shared/Icon'
@@ -50,6 +51,35 @@ export function QuickSettingsDialog({ onClose }: Props) {
   )
 }
 
+// 홈 맨 위의 보기 지원 줄을 닫으면 뜨는 안내. 다시 켜는 곳을 알려 주고, 바로 되돌릴 수도 있다.
+// 닫은 X 버튼은 사라졌으므로, 확인을 누르면 같은 일을 하는 머리글의 [접근성] 버튼으로 초점을 보낸다.
+export function BarClosedDialog({ onClose }: Props) {
+  const { change } = useSupport()
+  const undo = useRef(false)
+  function closed() {
+    onClose()
+    const quick = document.querySelector<HTMLElement>('.top-bar .quick')
+    if (!undo.current && quick) quick.focus()
+    else document.querySelector<HTMLElement>('.support-bar button')?.focus()
+  }
+  return (
+    <Modal title="보기 지원 줄을 닫았습니다" describedBy="bar-closed-text" onClose={closed}>
+      {(close) => (
+        <>
+          <div id="bar-closed-text">
+            <p>시각 지원과 대사와 소리 자막은 맨 위의 [접근성] 버튼에서 언제든 켜고 끌 수 있습니다.</p>
+            <p>이 줄을 다시 보려면 설정의 [나머지]에서 [보기 지원 줄]을 켜세요.</p>
+          </div>
+          <div className="row">
+            <button type="button" className="button" onClick={() => { undo.current = true; change({ barClosed: false }); close() }}>다시 보이기</button>
+            <button type="button" className="button primary" autoFocus onClick={close}>확인</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
 const CREATE: { name: string; icon: IconName }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '라이브 시작', icon: 'live' }]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
@@ -69,16 +99,20 @@ export function CreateDialog({ anchor, onClose }: Menu) {
 }
 
 // PC에서 시각 지원을 처음 켤 때 한 번만 묻는다. 고르지 않고 닫으면 홈으로 정하고 다시 묻지 않는다.
+// 시각 지원을 처음 켤 때 한 번 묻는다. 보기 지원 줄, 빠른 설정, 첫 바로가기 어디서 켜든 같은 기록(start)을 쓰므로 한 곳에서 고르면 다시 묻지 않는다.
+// 홈에서 큰 버튼을 고르면 바로 큰 버튼 화면으로 간다. 다른 화면(시청, 설정 등)에서는 보던 것을 끊지 않도록 그 자리에 두고, 알림의 [지금 열기]로 갈 수 있게 한다.
 export function StartDialog({ onClose }: Props) {
   const { change } = useSupport()
   const { toast } = useApp()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const choice = useRef<'home' | 'buttons'>('home')
   function closed() {
     change({ start: choice.current })
     onClose()
-    if (choice.current === 'buttons') navigate('/start')
-    else toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (choice.current === 'home') return toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (pathname === '/') return void navigate('/start')
+    toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } })
   }
   return (
     <Modal title="어떤 화면으로 시작할까요?" onClose={closed}>
@@ -128,7 +162,13 @@ export function AccountDialog({ anchor, onClose }: Menu) {
   const navigate = useNavigate()
   const [choosing, setChoosing] = useState(false) // [화면 색]의 다음 쪽
   const themeRef = useRef<HTMLButtonElement>(null)
-  const leave = (close: () => void) => { close(); endSession(); toast('로그아웃했습니다.'); navigate('/') }
+  const [leaving, setLeaving] = useState(false) // [회원 탈퇴]를 누른 뒤
+  const token = session.get()?.token
+  const leave = (close: () => void) => {
+    if (token) logOut(token).catch(() => {}) // 실패해도 이 기기에서는 로그아웃한다. 토큰은 7일 뒤에 끝난다.
+    close(); endSession(); toast('로그아웃했습니다.'); navigate('/')
+  }
+  if (leaving && token) return <LeaveDialog token={token} onClose={onClose} />
   return (
     <Modal title={name} anchor={anchor} onClose={onClose}>
       {(close) => (
@@ -148,6 +188,7 @@ export function AccountDialog({ anchor, onClose }: Menu) {
                 <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
+              {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
               <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
               <hr />
@@ -170,6 +211,46 @@ export function AccountDialog({ anchor, onClose }: Menu) {
 type Item = { name: string; icon: IconName; run: () => void }
 
 // 영상 카드와 시청 화면의 [더보기]. 유튜브처럼 어디에서 열었는지에 따라 항목이 다르다.
+// 회원 탈퇴. 서버 계정이 있을 때만 [계정] 창에서 연다.
+function LeaveDialog({ token, onClose }: { token: string } & Props) {
+  const { toast } = useApp()
+  const navigate = useNavigate()
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function leave(close: () => void) {
+    if (sending) return
+    setSending(true)
+    setProblem('')
+    try {
+      await leaveService(token)
+    } catch (error) {
+      setSending(false)
+      const status = error instanceof ApiError ? error.status : 0
+      setProblem(status === 409 ? '변환 중인 영상이 있습니다. 변환이 끝난 뒤 다시 해 주세요.'
+        : status === 401 ? '로그인한 지 오래됐습니다. 로그아웃하고 다시 로그인해 주세요.' : failureText(error))
+      return
+    }
+    close()
+    endSession()
+    toast('탈퇴했습니다.')
+    navigate('/')
+  }
+  return (
+    <Modal title="회원 탈퇴" onClose={onClose}>
+      {(close) => (
+        <>
+          <p>계정, 시청 기록, 동의 기록, 올린 영상을 모두 지웁니다. 되돌릴 수 없습니다.</p>
+          {problem && <p role="alert" className="box">{problem}</p>}
+          <div className="row">
+            <button type="button" className="button" autoFocus onClick={close}>취소</button>
+            <button type="button" className="button primary" aria-disabled={sending} onClick={() => void leave(close)}>탈퇴하기</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
 export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Video; options?: MenuOptions } & Menu) {
   const { saved, hidden, blocked, toggle } = useViewer()
   const { share, saveTo, soon, toast } = useApp()
@@ -342,10 +423,10 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
 const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
   { name: '재생', keys: [
     ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
-    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['느리게', '<'], ['빠르게', '>'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
+    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
   ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M']] },
-  { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
+  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키']] },
+  { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
   { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
 ]
 export function ShortcutsDialog({ onClose }: Props) {
@@ -354,6 +435,11 @@ export function ShortcutsDialog({ onClose }: Props) {
       {(close) => (
         <div className="shortcuts">
           <p className="hint">마이크를 뺀 나머지는 플레이어를 누르거나 Tab으로 들어간 뒤에 쓸 수 있습니다.</p>
+          {/* 화면 낭독기의 읽기 모드는 글자 키를 먼저 가져가므로(내레이터 스캔 모드의 K는 다음 링크, F는 다음 입력칸) 쓰는 법을 함께 알린다 */}
+          <section className="hint" aria-labelledby="shortcuts-reader">
+            <h3 id="shortcuts-reader">화면 낭독기를 쓸 때</h3>
+            <p>읽기 모드에서는 단축키가 플레이어에 닿지 않습니다. 내레이터는 Caps Lock+Space로 스캔 모드를 끄고, NVDA는 NVDA+Space로 포커스 모드로 바꾼 뒤 누르세요.</p>
+          </section>
           <div tabIndex={0} role="region" aria-label="단축키 목록">
             {SHORTCUTS.map(({ name, keys }) => (
               <section key={name}><h3>{name}</h3><dl>{keys.map(([what, key]) => <div key={what}><dt>{what}</dt><dd>{key}</dd></div>)}</dl></section>
