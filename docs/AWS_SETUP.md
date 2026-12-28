@@ -52,6 +52,14 @@ Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 �
 - **서버에 직접 올릴 이미지를 PC에서 만들 때:** `docker build --platform linux/arm64`를 써요.
 - **x86 PC에서 ARM 이미지를 시험할 때:** `-e OPENBLAS_CORETYPE=NEOVERSEN1`을 붙여요. 없으면 numpy가 CPU를 잘못 알아봐서 검색 벡터가 `NaN`이 돼요(2026-12-28 확인).
 
+## 회사 로그인 키 넣기
+키를 넣은 회사의 버튼만 화면에 나와요. 키는 저장소에 적지 않아요.
+
+1. 카카오 디벨로퍼스, 네이버 개발자 센터, Google Cloud에 앱을 등록해요. 돌아올 주소는 `https://audivia.cloud/api/v1/login/회사/callback`이에요(회사: `kakao`, `naver`, `google`).
+2. AWS 콘솔 → Parameter Store → `/audivia/login-keys`를 **SecureString**으로 만들고 이 모양으로 넣어요. 쓰지 않는 회사는 빼요.
+   `{"kakao": {"id": "...", "secret": "..."}, "naver": {"id": "...", "secret": "..."}, "google": {"id": "...", "secret": "..."}}`
+3. 배포(Run workflow)를 한 번 하면 켜져요. 모양이 틀리면 새 서버가 켜지지 않고 이전 버전으로 돌아가요.
+
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.
 
@@ -74,6 +82,15 @@ API 호출과 서버 상태는 90일 동안 보관해요. 디스코드 메시지
 aws iam put-role-policy --role-name audivia-server --policy-name usage-read --policy-document \
   '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ce:GetCostAndUsage","cloudwatch:GetMetricData"],"Resource":"*"}]}'
 ```
+
+## 자동 재시작과 알림
+서버 안에서 `audivia-watch`가 5초마다 API를 확인해요. 꺼지면 도커가 바로 다시 켜고, 켜져 있는데 3번 연달아 응답이 없으면 `audivia-watch`가 다시 켜요. 두 경우 모두 디스코드로 알려요(5분에 한 번만).
+
+- **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
+- **디스코드 연결:** `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+- **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
+- **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
+- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
 
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
