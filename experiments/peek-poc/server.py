@@ -22,6 +22,7 @@ from extract import INTERVALS, Peek, Scorer, extract
 
 HERE = Path(__file__).resolve().parent
 MAX_UPLOAD = 4 << 30
+METHODS = ("peek", "even")  # even은 PEEK 없이 일정한 간격
 TYPES = {
     ".mp4": "video/mp4",
     ".m4v": "video/mp4",
@@ -59,11 +60,11 @@ class Library:
         items = [json.loads(path.read_text(encoding="utf-8")) for path in results]
         return [
             {key: item[key] for key in ("id", "name", "interval", "duration")}
-            | {"count": len(item["frames"])}
+            | {"method": item.get("method", "peek"), "count": len(item["frames"])}
             for item in items
         ]
 
-    def add(self, name: str, interval: int, source, size: int) -> dict:
+    def add(self, name: str, interval: int, method: str, source, size: int) -> dict:
         suffix = Path(name).suffix.lower()
         if suffix not in TYPES:
             raise BadInput(f"{', '.join(TYPES)} 파일만 넣을 수 있습니다.")
@@ -83,7 +84,7 @@ class Library:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         job = {"id": video_id, "name": name, "interval": interval, "state": "running"}
-        job |= {"progress": 0, "waiting": True}
+        job |= {"method": method, "progress": 0, "waiting": True}
         self.jobs[video_id] = job
         threading.Thread(target=self.run, args=(job, video), daemon=True).start()
         return dict(job)
@@ -97,10 +98,10 @@ class Library:
                     video,
                     folder / "frames",
                     job["interval"],
-                    self.scorer,
+                    self.scorer if job["method"] == "peek" else None,
                     lambda ratio: job.update(progress=ratio),
                 )
-            head = {key: job[key] for key in ("id", "name", "interval")}
+            head = {key: job[key] for key in ("id", "name", "interval", "method")}
             data = {**head, "state": "done", "video": video.name, **result}
             temporary = folder / "result.tmp"
             temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -192,6 +193,9 @@ class Handler(BaseHTTPRequestHandler):
         interval = query.get("interval", [""])[0]
         if interval not in map(str, INTERVALS):
             raise BadInput("간격이 잘못됐습니다.")
+        method = query.get("method", ["peek"])[0]
+        if method not in METHODS:
+            raise BadInput("고르는 방법이 잘못됐습니다.")
         length = self.headers.get("Content-Length", "")
         size = int(length) if length.isdecimal() else 0
         if not size:
@@ -199,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         if size > MAX_UPLOAD:
             raise BadInput(f"너무 큽니다. {MAX_UPLOAD >> 30}GB까지 넣을 수 있습니다.")
         name = Path(unquote(self.headers.get("X-File-Name", ""))).name
-        self.reply(201, self.library.add(name, int(interval), self.rfile, size))
+        self.reply(201, self.library.add(name, int(interval), method, self.rfile, size))
 
     def send_video(self, path: Path) -> None:
         """재생 위치를 옮길 수 있게 파일의 일부만 달라는 요청(Range)을 받는다."""

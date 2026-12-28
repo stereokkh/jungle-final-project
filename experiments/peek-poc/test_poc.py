@@ -81,6 +81,19 @@ def test_interval_decides_count(tmp_path, interval, count):
     assert len(extract(video, tmp_path / "f", interval, Bright())["frames"]) == count
 
 
+def test_even_takes_first_frame_of_each_second(tmp_path):
+    video = make_video(tmp_path / "a.mp4", 12.6, bright=lambda t: int(t * 10) % 10 * 20)
+    result = extract(video, tmp_path / "f", 1, None)
+    assert [f["time"] for f in result["frames"]] == list(range(13))
+    assert result["sampled"] == 63
+
+
+def test_even_skips_empty_seconds(tmp_path):
+    video = make_video(tmp_path / "a.mp4", 23, shown=lambda t: t < 2.5 or t >= 20.4)
+    times = [f["time"] for f in extract(video, tmp_path / "f", 1, None)["frames"]]
+    assert times == [0, 1, 2, 20.4, 21, 22]
+
+
 def test_late_start_keeps_browser_time(tmp_path):
     video = make_video(tmp_path / "a.webm", 8, shown=lambda t: t >= 5)
     with av.open(str(video)) as container:
@@ -159,6 +172,16 @@ def test_upload_to_result(site, tmp_path):
 
     listed = json.loads(site("GET", "/api/videos")[1])
     assert [(v["id"], v["count"]) for v in listed] == [(video_id, 2)]
+
+
+def test_upload_without_peek(site, tmp_path):
+    body = make_video(tmp_path / "a.mp4", 4).read_bytes()
+    _, content = site("POST", "/api/videos?interval=1&method=even", body, {"X-File-Name": "a.mp4"})
+    view = wait(site, json.loads(content)["id"])
+    assert (view["state"], view["method"]) == ("done", "even")
+    assert [f["time"] for f in view["frames"]] == [0, 1, 2, 3]
+    assert site("POST", "/api/videos?interval=1&method=x")[0].status == 400
+    assert json.loads(site("GET", "/api/videos")[1])[0]["method"] == "even"
 
 
 def test_bad_video_reports_and_leaves_nothing(site, tmp_path):

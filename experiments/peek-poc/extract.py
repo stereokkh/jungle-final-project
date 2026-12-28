@@ -2,6 +2,7 @@
 
 순서: 5fps 후보 → 10초씩 끊기 → MobileCLIP2-S0 특징 → PEEK 점수
       → 같은 길이의 구간마다 점수가 가장 높은 한 장(공식 stratified_argmax)
+비교용으로 PEEK 없이 구간마다 첫 장을 고를 수도 있다.
 """
 
 import io
@@ -120,14 +121,23 @@ def pick(samples: Sequence[Sample], scorer: Scorer, interval: int) -> list[tuple
     return picked
 
 
+def pick_evenly(samples: Sequence[Sample], interval: int) -> list[tuple[Sample, None]]:
+    """PEEK 없이 interval초 구간마다 처음 나오는 한 장을 고른다."""
+    sections = groupby(samples, lambda sample: sample.tick // (interval * FPS))
+    return [(next(section), None) for _, section in sections]
+
+
 def extract(
     video: Path,
     out_dir: Path,
     interval: int,
-    scorer: Scorer,
+    scorer: Scorer | None,
     on_progress: Callable[[float], None] = lambda ratio: None,
 ) -> dict:
-    """고른 프레임을 out_dir에 저장하고 시각 목록을 돌려준다."""
+    """고른 프레임을 out_dir에 저장하고 시각 목록을 돌려준다.
+
+    scorer가 None이면 PEEK 없이 일정한 간격으로 고른다.
+    """
     if interval not in INTERVALS:
         raise ValueError(f"간격은 {INTERVALS} 중 하나여야 합니다.")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -139,7 +149,11 @@ def extract(
             samples = list(group)
             sampled += len(samples)
             end = samples[-1].time
-            for sample, score in pick(samples, scorer, interval):
+            if scorer is None:
+                picked = pick_evenly(samples, interval)
+            else:
+                picked = pick(samples, scorer, interval)
+            for sample, score in picked:
                 name = f"{sample.tick:06d}"
                 (out_dir / f"{name}.jpg").write_bytes(sample.jpeg)
                 with Image.open(io.BytesIO(sample.jpeg)) as image:
