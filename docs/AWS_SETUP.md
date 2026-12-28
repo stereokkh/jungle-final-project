@@ -9,7 +9,7 @@ GitHub Actions가 AWS에 배포할 수 있게 연결하는 방법이에요.
 ## 지금 준비된 것
 
 - **주소:** https://d37m1dgm6lpvrj.cloudfront.net (화면은 `/`, 서버는 `/api/*`)
-- **서버:** 서울 EC2 `t3.small` 1대. Docker로 `api`를 돌려요. CloudFront에서만 들어올 수 있고 SSH는 닫혀 있어요.
+- **서버:** 서울 EC2 `t4g.medium`(ARM, 메모리 4GB) 1대. Docker로 `api`를 돌려요. CloudFront에서만 들어올 수 있고 SSH는 닫혀 있어요.
 - **만든 방법:** `infra/create-server.sh` (2026-12-22에 한 번 실행했어요. 다시 실행하지 않아요)
 - **배포:** main에 합쳐지면 `.github/workflows/deploy.yml`이 `infra/deploy.sh`를 실행해요. 새 서버가 응답하지 않으면 이전 버전으로 되돌려요.
 - GitHub 환경 `production`: **main 브랜치에서만** 쓸 수 있어요. 다른 브랜치에서는 AWS 권한을 받을 수 없어요.
@@ -45,6 +45,14 @@ gh api repos/stereokkh/jungle-final-project/actions/oidc/customization/sub
 원래 주소도 계속 열려요.
 
 **로그인 기능을 켜기 전에** CloudFront와 서버 사이도 HTTPS로 바꿔요. 지금은 HTTP라서 꺼 뒀어요. 바꾼 뒤 `deploy.yml`의 `LOGIN_ENABLED`를 `'true'`로 고쳐 배포하면 켜져요.
+
+## 서버 CPU는 ARM이에요
+Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 수 있어요.
+
+- **파이썬 패키지:** PR을 올리면 CI(`backend`)가 ARM에서 설치하고 시험해요. 여기서 통과하면 돼요.
+- **실행 파일이나 Docker 이미지**(FFmpeg 등): `linux/arm64`용이 있는지 확인하고 넣어요.
+- **서버에 직접 올릴 이미지를 PC에서 만들 때:** `docker build --platform linux/arm64`를 써요.
+- **x86 PC에서 ARM 이미지를 시험할 때:** `-e OPENBLAS_CORETYPE=NEOVERSEN1`을 붙여요. 없으면 numpy가 CPU를 잘못 알아봐서 검색 벡터가 `NaN`이 돼요(2026-12-28 확인).
 
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.
