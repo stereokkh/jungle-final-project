@@ -57,3 +57,13 @@ export function mineOf(account = 'guest') {
   stores.set(account, store)
   return store
 }
+
+// 탈퇴한 계정이 이 브라우저에 남긴 것을 지운다
+export function forgetMine(account: string) {
+  stores.delete(account)
+  try {
+    localStorage.removeItem(`audivia.mine.${account}`)
+  } catch {
+    // 저장한 것이 없다
+  }
+}

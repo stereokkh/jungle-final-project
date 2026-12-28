@@ -1,6 +1,6 @@
 import { createSavedStore } from '../shared/store'
 
-// 처음 로그인하는 사람에게 보여 주는 약관. 수와 내용은 아직 정하지 않은 초안이다(#194).
+// 처음 로그인하는 사람에게 보여 주는 약관. 문구는 초안이다(#194). id는 서버와 같아야 한다(docs/interfaces/login.md).
 export type Term = { id: string; name: string; short: string; required: boolean; details: { name: string; text: string }[] }
 
 export const TERMS: Term[] = [
@@ -15,9 +15,9 @@ export const TERMS: Term[] = [
     ],
   },
   {
-    id: 'privacy', name: '개인정보 수집과 이용', short: '로그인을 확인하고 본 영상과 설정을 저장하는 데 씁니다.', required: true, details: [
-      { name: '쓰는 곳', text: '로그인 확인, 구독과 시청 기록 저장, 접근성 설정 저장' },
-      { name: '받는 정보', text: '로그인한 회사가 알려 주는 계정 번호와 이름' },
+    id: 'privacy', name: '개인정보 수집과 이용', short: '로그인을 확인하고 본 영상을 저장하는 데 씁니다.', required: true, details: [
+      { name: '쓰는 곳', text: '로그인 확인, 시청 기록 저장' },
+      { name: '받는 정보', text: '로그인한 회사가 알려 주는 계정 번호와 이름, 시청 기록(영상, 마지막 위치, 본 시각)' },
       { name: '보관하는 기간', text: '탈퇴할 때까지' },
       { name: '동의하지 않으면', text: '로그인할 수 없습니다. 영상, 해설, 자막은 로그인하지 않아도 그대로 쓸 수 있습니다.' },
     ],
@@ -27,5 +27,5 @@ export const TERMS: Term[] = [
   },
 ]
 
-// 이미 동의한 계정. 서버(#83)가 알려 주기 전까지는 이 브라우저에 저장한다.
+// 이미 동의한 계정. 서버 없이 보는 예시에서만 쓴다. 진짜 동의는 서버에 저장한다.
 export const agreedWith = createSavedStore<string[]>('audivia.agreed', [])

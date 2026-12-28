@@ -3,8 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { announce } from '../a11y/announce'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
+import { ApiError, failureText, finishLogin, USE_SAMPLE } from '../data/api'
 import { mineOf } from '../data/mine'
-import { SAMPLE_SESSION, startSession } from '../data/session'
+import { SAMPLE_SESSION, startSession, type Session } from '../data/session'
 import { agreedWith, TERMS, type Term } from '../data/terms'
 
 const REQUIRED = TERMS.filter((term) => term.required)
@@ -25,6 +26,8 @@ function Agree({ service, keep, from = '/' }: Coming) {
   const { toast } = useApp()
   const [agreed, setAgreed] = useState<string[]>([])
   const [checked, setChecked] = useState(false) // 한 번이라도 [동의하고 시작하기]를 눌렀는지
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
   const missing = REQUIRED.filter(({ id }) => !agreed.includes(id))
 
@@ -36,18 +39,32 @@ function Agree({ service, keep, from = '/' }: Coming) {
     setAgreed([...agreed.filter((id) => OPTIONAL.some((term) => term.id === id)), ...(all ? REQUIRED.map(({ id }) => id) : [])])
     announce(all ? `필수 ${REQUIRED.length}개에 모두 동의했습니다.` : `필수 ${REQUIRED.length}개의 동의를 풀었습니다.`)
   }
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
+    if (sending) return
     setChecked(true)
     if (missing.length > 0) {
       // 빠뜨린 첫 항목으로 초점을 옮긴다. 까닭은 그 항목의 설명으로 함께 읽힌다.
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(`#term-${missing[0].id}`)?.focus())
       return
     }
-    agreedWith.set([...agreedWith.get(), service])
-    const mine = mineOf(SAMPLE_SESSION.account)
+    let next: Session = SAMPLE_SESSION
+    if (USE_SAMPLE) agreedWith.set([...agreedWith.get(), service])
+    else {
+      setSending(true)
+      setProblem('')
+      try {
+        const { token, expires_at, user } = await finishLogin(agreed)
+        next = { account: user.account, name: user.name, token, expiresAt: expires_at }
+      } catch (error) {
+        setSending(false)
+        setProblem(error instanceof ApiError && error.status === 401 ? '로그인을 확인하는 시간이 지났습니다. 로그인 화면에서 처음부터 다시 해 주세요.' : failureText(error))
+        return
+      }
+    }
+    const mine = mineOf(next.account)
     mine.set({ ...mine.get(), noticeOptions: { ...mine.get().noticeOptions, news: agreed.includes('news') } })
-    startSession(SAMPLE_SESSION, keep)
+    startSession(next, keep)
     toast('가입을 마치고 로그인했습니다.')
     navigate(/^\/(watch|live)\/./.test(from) ? from : '/', { replace: true })
   }
@@ -78,7 +95,7 @@ function Agree({ service, keep, from = '/' }: Coming) {
     <form ref={formRef} className="login agree" noValidate onSubmit={submit}>
       <p className="logo" aria-hidden="true">Audivia</p>
       <h1 ref={titleRef} tabIndex={-1} aria-describedby="agree-note">약관 동의</h1>
-      <p id="agree-note" className="sub">{service} 계정을 확인했습니다. 필수 {REQUIRED.length}개에 동의하면 로그인이 끝납니다. 시간 제한은 없습니다.</p>
+      <p id="agree-note" className="sub">{service} 계정을 확인했습니다. 필수 {REQUIRED.length}개에 동의하면 로그인이 끝납니다. {USE_SAMPLE ? '시간 제한은 없습니다.' : '1시간 안에 마쳐 주세요.'}</p>
       <label className="check check-all">
         <input type="checkbox" checked={missing.length === 0} onChange={toggleRequired} />
         <span><b>필수 {REQUIRED.length}개 모두 동의</b></span>
@@ -88,7 +105,9 @@ function Agree({ service, keep, from = '/' }: Coming) {
       <h2>선택</h2>
       <p className="hint">동의하지 않아도 모든 기능을 쓸 수 있습니다.</p>
       <ul role="list">{OPTIONAL.map(row)}</ul>
-      <div className="agree-end"><button type="submit" className="button primary">동의하고 시작하기</button></div>
+      <p role="status">{sending && '가입하고 있습니다.'}</p>
+      {problem && <p role="alert" className="form-error">{problem} <Link to="/login" state={{ from }}>로그인 화면으로 가기</Link></p>}
+      <div className="agree-end"><button type="submit" className="button primary" aria-disabled={sending}>동의하고 시작하기</button></div>
       <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
     </form>
   )

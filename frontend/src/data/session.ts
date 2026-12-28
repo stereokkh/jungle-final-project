@@ -7,6 +7,28 @@ export const BROWSER_SESSION: Session = { account: 'browser', name: '내 계정'
 
 const KEY = 'audivia.session'
 
+// 회사 화면에 다녀오는 동안 기억할 것. 화면이 통째로 바뀌어서 이 탭에 적어 둔다.
+export type Trip = { service: string; keep: boolean; from: string }
+const TRIP = 'audivia.login-trip'
+
+export function saveTrip(trip: Trip) {
+  try {
+    sessionStorage.setItem(TRIP, JSON.stringify(trip))
+  } catch {
+    // 저장이 막혔으면 돌아와서 처음 값(유지하지 않음, 홈)을 쓴다
+  }
+}
+
+export function readTrip(): Trip {
+  try {
+    const text = sessionStorage.getItem(TRIP)
+    if (text) return JSON.parse(text)
+  } catch {
+    // 아래의 처음 값을 쓴다
+  }
+  return { service: '회사', keep: false, from: '/' }
+}
+
 function read(): Session | null {
   try {
     const text = sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY)
