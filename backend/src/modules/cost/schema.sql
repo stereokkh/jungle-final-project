@@ -17,3 +17,5 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 
     CHECK (cached_input_amount <= input_amount)
 );
+
+CREATE INDEX IF NOT EXISTS ai_calls_created ON ai_calls (created_at);

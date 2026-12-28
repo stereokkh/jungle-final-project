@@ -57,6 +57,26 @@ Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 �
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.
 
+## 현황 보기 (디스코드, `/admin.html`)
+API 호출, 오류, 응답 시간, AI 비용, AWS 비용, 메인 서버와 라이브 서버의 상태를 봐요.
+
+- **디스코드:** 현황 채널을 열면 돼요. 라이브 서버, 메인 서버, 전체 카드가 있고 1분마다 바뀌어요. "마지막 갱신"이 3분 넘게 멈췄으면 메인 서버를 확인해요.
+- **웹(`/admin.html`):** 기간과 서버를 골라 더 자세히 봐요. 로그인(`LOGIN_ENABLED`)을 켜야 열려요. 비밀번호는 CloudShell에서 `aws ssm get-parameter --name /audivia/admin-password --with-decryption --query Parameter.Value --output text`로 봐요.
+
+**처음 한 번 준비하기** (CloudShell, 저장소 폴더에서)
+1. `bash infra/connect-db.sh`로 표를 만들고 배포해요(Actions → Run workflow). API 호출은 이때부터 세요.
+2. 디스코드에서 현황만 띄울 채널을 만들고 **채널 편집 → 연동 → 웹후크**에서 주소를 복사해요. `bash infra/status/setup-status.sh discord`를 실행하고 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+3. `bash infra/status/setup-status.sh install`: 서버에 상태 기록기를 켜요. 1분 안에 디스코드에 현황이 나타나요. 라이브 서버는 `live-server.sh on`이 알아서 켜요.
+
+API 호출과 서버 상태는 90일 동안 보관해요. 디스코드 메시지는 상태 기록기가 보내서 API가 죽어도 바뀌어요. 문제가 있으면 서버에서 `sudo docker logs status`를 봐요.
+
+- **AWS 비용 켜기:** 서버에 읽기 권한을 줘요. 하루에 한 번만 물어봐서 한 달에 약 $0.3이에요(Cost Explorer 한 번에 $0.01).
+
+```bash
+aws iam put-role-policy --role-name audivia-server --policy-name usage-read --policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ce:GetCostAndUsage","cloudwatch:GetMetricData"],"Resource":"*"}]}'
+```
+
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
 - 결제 알림(Billing alarm)을 먼저 설정해 두세요.
