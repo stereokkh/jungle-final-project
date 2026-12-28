@@ -12,7 +12,8 @@ from src.config import settings
 from src.errors import add_error_handlers
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = """api_stats, aws_usage, server_stats, discord_message, ai_jobs,
+TABLES = """video_views, video_votes, subscriptions,
+            api_stats, aws_usage, server_stats, discord_message, ai_jobs,
             watch_history, login_tickets, consents, tokens, users, ai_calls,
             caption_tracks, videos, channels"""
 VIDEOS = """
