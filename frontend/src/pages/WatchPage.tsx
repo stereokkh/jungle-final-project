@@ -56,7 +56,7 @@ function FindVideo({ id }: { id: string }) {
 }
 
 function Loading() {
-  const titleRef = usePage('영상을 불러오고 있습니다')
+  const titleRef = usePage('영상을 불러오고 있습니다', { moveFocus: false }) // 영상이 오면 시청 화면의 제목으로 한 번만 옮긴다
   const { support } = useSupport()
   return (
     <>
@@ -272,9 +272,10 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {owner}
         {description}
         {panels}
+        <SkipToNext />
         <VisualComments videoId={video.video_id} />
         <section className="visual-next" aria-label="다음 영상">
-          <h2>다음 영상</h2>
+          <h2 id="next-videos" tabIndex={-1}>다음 영상</h2>
           <ListStatus />
           <ShowMore videos={nextVideos} step={12}>{(some) => <NumberedList videos={some} more />}</ShowMore>
         </section>
@@ -290,6 +291,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {title}
         {owner}
         {description}
+        <SkipToNext />
         <Comments videoId={video.video_id} last={video.duration_ms / 1000} onSeek={seekAndPlay} />
       </div>
       <div className="watch-next">
@@ -302,6 +304,11 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
 }
 
 // 다음 영상. 위에서 같은 채널이나 같은 주제만 골라 볼 수 있다.
+// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 보인다.
+function SkipToNext() {
+  return <button type="button" className="button skip-inline" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button>
+}
+
 function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
   const [filter, setFilter] = useState('전체')
   const tests: [name: string, test: (video: Video) => boolean][] = [
@@ -313,7 +320,7 @@ function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
   const shown = videos.filter(tests.find(([name]) => name === filter)![1])
   return (
     <section aria-label="다음 영상">
-      <h2 className="sr-only">다음 영상</h2>
+      <h2 id="next-videos" tabIndex={-1} className="sr-only">다음 영상</h2>
       <ListStatus shape="compact" />
       {filters.length > 1 && (
         <div className="chips" role="group" aria-label="다음 영상 골라 보기">
