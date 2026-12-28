@@ -84,7 +84,9 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "OUT", tmp_path / "out")
     monkeypatch.setattr(server, "HERE", tmp_path)
     monkeypatch.setattr(server.Handler, "library", server.Library(tmp_path), raising=False)
-    monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: "까닭" if "실패" in job["name"] else "")
+    tries = []  # 이름에 "실패"가 든 영상은 처음 한 번만 실패한다
+    monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: tries.append(job["name"]) or (
+        "까닭" if "실패" in job["name"] and tries.count(job["name"]) == 1 else ""))
     monkeypatch.setattr(server.Handler, "jobs", jobs.Jobs(server.Handler.library, tmp_path / "videos", []), raising=False)
     web = server.Server(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=web.serve_forever, daemon=True).start()
@@ -191,15 +193,24 @@ def test_upload_saves_and_processes(site, clip, tmp_path):
     assert (tmp_path / "videos" / "새 영상_.mp4").read_bytes() == clip
     assert wait_for(site, "새 영상_.mp4")["state"] == "done"
     assert {"name": "새 영상_.mp4", "ready": 0} in json.loads(site("/list")[1])
+    # 영상과 다른 결과를 지웠어도 남은 프레임이 새 영상에 붙지 않는다
+    (tmp_path / "out" / "frames" / "옛 영상.mp4").mkdir()
+    assert json.loads(site("/upload?name=" + quote("옛 영상.mp4"), clip)[1]) == {"name": "옛 영상 (2).mp4"}
     # 확장자가 달라도 결과 이름이 겹치므로 번호를 붙인다
     assert json.loads(site("/upload?name=A.mov", clip)[1]) == {"name": "A (2).mov"}
+
+
+def test_full_disk_is_told_even_for_a_big_file(site, monkeypatch):
+    monkeypatch.setattr(jobs, "SPARE", 1 << 60)
+    status, body = site("/upload?name=b.mp4", bytes(5 << 20))
+    assert (status, body.decode()) == (507, "디스크에 남은 공간이 모자랍니다.")
 
 
 def test_failed_job_can_be_tried_again(site, clip):
     name = json.loads(site("/upload?name=" + quote("실패.mp4"), clip)[1])["name"]
     assert wait_for(site, name) == {"name": name, "state": "fail", "step": "", "error": "까닭", "seconds": 0}
     assert site("/prepare?name=" + quote(name), b"")[0] == 200
-    wait_for(site, name)
+    assert wait_for(site, name)["state"] == "done"
     assert len(json.loads(site("/jobs")[1])) == 1
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import input_data
-from jobs import CHUNK, Body, Jobs, Refused
+from jobs import CHUNK, MAX_SIZE, Body, Jobs, Refused
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
@@ -73,7 +73,8 @@ class Library:
 
     def used_stems(self) -> set[str]:
         return {Path(name).stem for name in self.videos()} | {
-            path.stem for folder in (self.audio_dir, self.ocr_dir) for path in folder.glob("*.json")}
+            path.stem for folder in (self.audio_dir, self.ocr_dir) for path in folder.glob("*.json")} | {
+            Path(folder.name).stem for folder in (OUT / "frames").glob("*")}
 
 
 def silent(item: dict) -> bool:
@@ -163,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.connection.settimeout(60)  # 보내다 멈춘 연결을 붙들고 있지 않는다
-        self.close_connection = True  # 본문을 다 읽지 않고 답할 때가 있다
+        self.close_connection = True
         length = self.headers.get("Content-Length", "")
         body = Body(self.rfile, int(length) if re.fullmatch(r"[0-9]{1,15}", length) else 0)
         hosts = [f"{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost")]
@@ -180,15 +181,22 @@ class Handler(BaseHTTPRequestHandler):
             self.jobs.add(video)
             self.reply({"name": name})
         except Refused as error:
-            if body.left <= CHUNK:
-                body.read()  # 작은 본문은 마저 읽어야 브라우저가 답을 받는다
-            self.send(error.status, "text/plain; charset=utf-8", str(error).encode())
+            self.refuse(body, error.status, str(error))
         except TimeoutError:
             pass
         except OSError as error:
             if isinstance(error, ConnectionError):
                 return
-            self.send(500, "text/plain; charset=utf-8", f"저장하지 못했습니다: {error.strerror}".encode())
+            self.refuse(body, 500, f"저장하지 못했습니다: {error.strerror}")
+
+    def refuse(self, body, status, text):
+        """본문을 마저 읽고 버려야 브라우저가 까닭을 받는다. 안 읽고 끊으면 연결 오류로만 보인다."""
+        try:
+            while 0 < body.left <= MAX_SIZE and body.read():
+                pass
+            self.send(status, "text/plain; charset=utf-8", text.encode())
+        except OSError:
+            pass  # 브라우저가 먼저 끊었다
 
     def video(self, path):
         """영상의 원하는 곳으로 건너뛸 수 있게 요청한 부분만 보낸다."""

@@ -119,7 +119,7 @@ const SHOW = 4; // 이보다 길면 접고, 누르면 다 보여 준다
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const clock = t => { const n = Math.floor(t * 10 + .5); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`; };
 const path = (kind, rest = "") => `/${kind}/${encodeURIComponent(data.name)}${rest}`;
-let data, rows = [], blocks = [], shown = -1, order = 0;
+let data, wanted, rows = [], blocks = [], shown = -1, order = 0;
 
 function seek(t) {
   video.currentTime = Math.min(t + .01, video.duration || Infinity);
@@ -218,6 +218,7 @@ function sources() {
 
 async function open(name, variant) {
   const mine = ++order, same = data?.name === name;
+  wanted = name;
   $("info").textContent = "불러오는 중";
   try {
     const answer = await fetch(`/item/${encodeURIComponent(name)}${variant ? "?audio=" + encodeURIComponent(variant) : ""}`);
@@ -227,6 +228,7 @@ async function open(name, variant) {
     data = got;
   } catch (error) {
     if (mine !== order) return;
+    wanted = data?.name;
     $("info").textContent = `결과를 읽지 못했습니다: ${error.message}`;
     if (data) { $("pick").value = data.name; $("variant").value = data.sources.audio.variant; } // 화면에 남은 영상과 맞춘다
     return;
@@ -274,7 +276,7 @@ $("dialog").onclick = e => { if (e.target === $("dialog") && pressed === e.targe
 
 // ---------- 영상 올리기: 올리는 일은 이 화면이, 처리 순서는 서버가 맡는다 ----------
 const uploads = []; // 올리는 중이거나 올리지 못한 것
-let jobs = [], polling = false, sending = false;
+let jobs = [], polling = false, again = false, sending = false;
 const busy = name => jobs.some(j => j.name === name && (j.state === "wait" || j.state === "run"));
 
 function showRest() {
@@ -285,7 +287,7 @@ function showRest() {
 async function fillPick() {
   const names = await (await fetch("/list")).json();
   $("pick").replaceChildren(...names.map(v => new Option(v.ready === 3 ? v.name : `${v.name} (결과 ${v.ready}/3)`, v.name)));
-  if (data) $("pick").value = data.name;
+  if (wanted) $("pick").value = wanted;
   return names;
 }
 
@@ -321,21 +323,23 @@ function drawJobs() {
 }
 
 async function poll() {
-  if (polling) return;
+  if (polling) { again = true; return; } // 도는 중에 새로 들어온 영상도 놓치지 않게 한 번 더 본다
   polling = true;
   try {
     for (;;) {
       const before = new Map(jobs.map(j => [j.name, j.state]));
+      again = false;
       jobs = await (await fetch("/jobs")).json();
       drawJobs();
       const ended = jobs.filter(j => (j.state === "done" || j.state === "fail") && ["wait", "run"].includes(before.get(j.name)));
       if (ended.length) {
         $("said").textContent = ended.map(j => `${j.name} ${j.state === "done" ? "처리가 끝났습니다" : "처리하지 못했습니다"}`).join(", ");
         await fillPick();
-        if (ended.some(j => j.name === data?.name)) await open(data.name, $("variant").value);
+        if (!wanted) await open(ended[0].name); // 첫 영상
+        else if (ended.some(j => j.name === wanted)) await open(wanted, wanted === data?.name ? $("variant").value : "");
       }
       if (data) showRest();
-      if (!jobs.some(j => j.state === "wait" || j.state === "run")) break;
+      if (!again && !jobs.some(j => j.state === "wait" || j.state === "run")) break;
       await new Promise(done => setTimeout(done, 1000));
     }
   } catch {

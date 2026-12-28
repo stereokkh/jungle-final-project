@@ -10,7 +10,7 @@
 
 ## 실행
 
-다른 실험 폴더(`audio-timeline`, `screen-text`, `peek-poc`, `narration-editor`, `live-narration`)의 코드와 결과를 쓴다. 옆에 없으면 `--experiments 폴더`로 알려 준다. 파이썬은 `peek-poc`를 돌리는 환경을 쓴다.
+다른 실험 폴더(`audio-timeline`, `screen-text`, `peek-poc`, `narration-editor`, `live-narration`)의 코드와 결과를 쓴다. 옆에 없으면 `--experiments 폴더`로 알려 준다. **이 폴더들은 아직 dev에 없고 각자 브랜치에 있다**(`feat/#187-audio-timeline`, `feat/#187-screen-text`, `feat/#188-peek-poc`). `live-narration`의 파이썬 환경은 PC에만 있어서, 지금은 다른 PC에서 영상을 처리할 수 없다. 파이썬은 `peek-poc`를 돌리는 환경을 쓴다.
 
 ```powershell
 python server.py
