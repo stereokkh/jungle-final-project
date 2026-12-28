@@ -923,8 +923,9 @@
     .settings-open { overflow: visible; }
   }
 }
-/* 옆으로 눕힌 휴대폰처럼 높이가 낮으면 영상을 위에 붙여 두지 않는다 */
-@media (height <= 30rem) { :root[data-visual] { .watch-player, .chips-top { position: static; } } }
+/* 옆으로 눕힌 휴대폰이나 400%로 확대한 화면처럼 높이가 낮으면 머리글, 조건 칩, 영상을 위에 붙여 두지 않는다.
+   붙여 두면 고정된 것만으로 화면이 차서 본문이 보이지 않는다(WCAG 1.4.10). 시각 지원 화면의 같은 규칙(visual.css)을 기본 화면에도 쓴다. */
+@media (height <= 30rem) { :root[data-visual] { .top-bar, .watch-player, .chips-top { position: static; } } }
 
 /* 재생하는 동안 가만히 있으면 버튼을 숨긴다. 키보드 초점이 안에 있으면 숨기지 않는다 */
 :root[data-visual] {
