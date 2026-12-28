@@ -12,6 +12,7 @@ import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
+import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { watching } from './mini'
 import type { Player } from './types'
@@ -48,7 +49,7 @@ export default function WatchPlayer(props: Props) {
 
   // 대사만 켜면 대사만, 대사와 소리를 켜면 말하는 사람과 효과음, 음악까지 보여 준다
   const cues = useCues(player)
-  const withSounds = support.captionKind === 'all'
+  const withSounds = useCaptionKind(player) === 'all'
   const speech = captionsOn ? cues.filter((cue) => cue.cueType === 'dialogue') : []
   const sounds = captionsOn && withSounds ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
   const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
