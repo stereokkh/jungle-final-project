@@ -75,6 +75,15 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
   '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ce:GetCostAndUsage","cloudwatch:GetMetricData"],"Resource":"*"}]}'
 ```
 
+## 자동 재시작과 알림
+서버 안에서 `audivia-watch`가 5초마다 API를 확인해요. 꺼지면 도커가 바로 다시 켜고, 켜져 있는데 3번 연달아 응답이 없으면 `audivia-watch`가 다시 켜요. 두 경우 모두 디스코드로 알려요(5분에 한 번만).
+
+- **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
+- **디스코드 연결:** `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+- **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
+- **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
+- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
+
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
 - 결제 알림(Billing alarm)을 먼저 설정해 두세요.
