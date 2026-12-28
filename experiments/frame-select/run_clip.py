@@ -1,5 +1,5 @@
 from pathlib import Path
-import os,sys,json,time
+import sys,json,time
 import cv2 as cv
 import numpy as np
 root=Path.cwd()
