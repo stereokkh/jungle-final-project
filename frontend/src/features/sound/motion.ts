@@ -14,7 +14,10 @@ const RING: Frames = [[0, 24, 0.35, 0], [0.18, -4, 1.12, 1], [0.3, 0, 1, 1], [1.
 // 끝날 때 말이 사라지는 움직임: [움직이는 초, 읽을 시간까지 넣은 초]
 const LEAVE: Partial<Record<Effect, [number, number]>> = { scream: [0.72, 1.5], shatter: [1.2, 1.7] }
 // 화면에서 튀어나온 글자가 떠 있는 초. 줄이 먼저 끝나도 다 보여 준다
-const FLYING: Partial<Record<Effect, number>> = { slam: 2.45, ring: 2.35, scream: 1.5 }
+const FLYING: Partial<Record<Effect, number>> = {
+  slam: 2.45, hit: 2.45, ring: 2.35, scream: 1.5,
+  laugh: 2.35, clap: 2.35, cheer: 2.35, whistle: 2.35, sad: 2.35,
+}
 
 // 부서질 때의 조각: 자르는 모양, 날아가는 방향(도), 거리(px), 도는 각도
 export const SHARDS: [string, number, number, number][] = [
@@ -51,10 +54,20 @@ export function moveOf(cue: Cue): Move | null {
   return { effect: short ? 'hit' : effect, at, tokens }
 }
 
+// 화면 속 물건에서 튀어나오는 글자가 떠 있는 구간(ms). 튀어나오지 않는 줄은 null이다.
+export function flySpanOf(cue: Cue): { startMs: number; endMs: number } | null {
+  const word = cue.words?.find((item) => item.effect && item.fly)
+  const stay = word ? (FLYING[word.effect!] ?? 0) * 1000 : 0
+  if (!word?.fly || !stay) return null
+  const startMs = word.fly.startMs ?? cue.startMs
+  const endMs = word.fly.lastMs ? Math.min(startMs + stay, word.fly.lastMs) : startMs + stay
+  return endMs > startMs ? { startMs, endMs } : null
+}
+
 // 화면 속 물건에서 튀어나오는 글자가 떠 있는 시간(ms). 튀어나오지 않는 줄은 0이다.
 export function flyMsOf(cue: Cue) {
-  const word = cue.words?.find((item) => item.effect)
-  return word?.fly ? (FLYING[word.effect!] ?? 0) * 1000 : 0
+  const span = flySpanOf(cue)
+  return span ? span.endMs - span.startMs : 0
 }
 
 // 줄 안의 단어를 now(ms)의 모양으로 그린다
@@ -74,6 +87,29 @@ export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: numb
     if (effect === 'ring') {
       y = -ringing(time, index) * 0.12
       turn = ringing(time, index) * 6
+    }
+    if (effect === 'laugh') {
+      const hop = time - index * 0.08
+      if (hop > 0 && hop < 0.36) y = -Math.sin((Math.PI * hop) / 0.36) * 0.22
+    }
+    if (effect === 'clap' && time > 0 && time < 0.48) {
+      const beat = Math.abs(Math.sin(2 * Math.PI * (time / 0.48)))
+      wide = 1 + beat * 0.18
+      tall = 1 - beat * 0.1
+    }
+    if (effect === 'cheer' && time > 0 && time < 0.8) {
+      const swell = Math.sin((Math.PI * time) / 0.8) * 0.2
+      wide = 1 + swell
+      tall = 1 + swell
+      y = -swell * 0.4
+    }
+    if (effect === 'whistle') {
+      const wave = time - index * 0.09
+      if (wave > 0 && wave < 0.5) y = -Math.sin((Math.PI * wave) / 0.5) * 0.2
+    }
+    if (effect === 'breath' && time > 0 && time < 1.6) {
+      const spread = Math.sin((Math.PI * time) / 1.6)
+      x = (index - (letters.length - 1) / 2) * spread * 0.12
     }
     letter.style.transform = `translate(${x}em,${y}em) rotate(${turn}deg) scale(${wide},${tall})`
   })
@@ -101,37 +137,53 @@ export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: numb
   })
 }
 
+// 물건의 움직임 경로(path)가 있으면 elapsed(ms)에 맞춰 자리를 보간한다
+function spotAt(fly: NonNullable<NonNullable<Cue['words']>[number]['fly']>, elapsedMs: number): [number, number] {
+  const points = fly.path
+  if (!points?.length) return [fly.x, fly.y]
+  const next = points.findIndex((point) => point[0] > elapsedMs)
+  if (next === 0) return [points[0][1], points[0][2]]
+  if (next < 0) return [points.at(-1)![1], points.at(-1)![2]]
+  const [from, to] = [points[next - 1], points[next]]
+  const share = ease((elapsedMs - from[0]) / (to[0] - from[0]))
+  return [from[1] + (to[1] - from[1]) * share, from[2] + (to[2] - from[2]) * share]
+}
+
 // 물건에서 튀어나온 글자를 now(ms)의 모양으로 그린다. box는 영상 그림이 놓인 자리다.
 export function paintFly(node: HTMLElement, cue: Cue, now: number, box: DOMRect) {
-  const time = (now - cue.startMs) / 1000
   const { effect, fly } = cue.words!.find((word) => word.fly)!
+  const elapsedMs = now - (fly!.startMs ?? cue.startMs)
+  const time = elapsedMs / 1000
+  const [rawX, rawY] = spotAt(fly!, elapsedMs)
   const half = Math.min(0.5, (node.offsetWidth * 0.9) / box.width)
-  const x = Math.max(half, Math.min(1 - half, fly!.x)) // 끝에 있는 물건이면 글자가 잘리지 않을 만큼 안으로 들인다
+  const clampX = (val: number) => Math.max(half, Math.min(1 - half, val))
+  const x = clampX(rawX) // 끝에 있는 물건이면 글자가 잘리지 않을 만큼 안으로 들인다
   const put = (left: number, top: number, opacity: number, transform: string) => {
     node.style.left = `${box.left + left * box.width}px`
     node.style.top = `${box.top + top * box.height}px`
     node.style.opacity = String(opacity)
     node.style.transform = `translate(-50%,-50%) ${transform}`
   }
-  if (effect === 'slam') {
-    // 튀어나와 0.5초부터 영상 맨 아래까지 점점 빠르게 떨어지고 한 번 작게 튄다
+  if (effect === 'slam' || effect === 'hit') {
+    // 튀어나와 0.5초부터 바닥(또는 fly.to)까지 점점 빠르게 떨어지고 한 번 작게 튄다
     const [wide, tall, turn, opacity] = between(DROP, time)
-    const floor = 1 - (node.offsetHeight / 2 + 4) / box.height
+    const floor = fly!.to ? fly!.to.y : 1 - (node.offsetHeight / 2 + 4) / box.height
+    const landX = fly!.to ? clampX(fly!.to.x) : x
     const fall = part((time - 0.5) / 0.42) ** 2
     const hop = time > 0.92 && time < 1.2 ? Math.sin((Math.PI * (time - 0.92)) / 0.28) * 0.05 : 0
-    put(x, fly!.y + Math.max(0, floor - fly!.y) * fall - hop, opacity, `rotate(${turn}deg) scale(${wide},${tall})`)
-  } else if (effect === 'ring') {
-    const [up, size, opacity] = between(RING, time)
-    put(x, Math.max(0.14, fly!.y - 0.16) + up / box.height, opacity, `scale(${size})`)
-    node.querySelectorAll<HTMLElement>('.moving-letter').forEach((letter, index) => {
-      const wave = ringing(time, index)
-      letter.style.transform = `translateY(${-wave * 0.13}em) rotate(${wave * 6}deg)`
-    })
-  } else {
+    put(x + (landX - x) * fall, rawY + Math.max(0, floor - rawY) * fall - hop, opacity, `rotate(${turn}deg) scale(${wide},${tall})`)
+  } else if (effect === 'scream') {
     // 0.78초는 읽게 두고, 먼 쪽 끝으로 날아가 화면을 나간다
     const go = part((Math.max(0, time - 0.78) / 0.72 - 0.36) / 0.61)
     const way = x > 0.5 ? -1 : 1
     const size = Math.min(1, 0.5 + time * 4)
-    put(x + way * go * go * 1.2, fly!.y - go * go * 0.05, 1, `skewX(${-way * go * 24}deg) scale(${size * (1 + go * 0.62)},${size * (1 - go * 0.2)})`)
+    put(x + way * go * go * 1.2, rawY - go * go * 0.05, 1, `skewX(${-way * go * 24}deg) scale(${size * (1 + go * 0.62)},${size * (1 - go * 0.2)})`)
+  } else {
+    const [up, size, opacity] = between(RING, time)
+    put(x, Math.max(0.14, rawY - 0.16) + up / box.height, opacity, `scale(${size})`)
+    node.querySelectorAll<HTMLElement>('.moving-letter').forEach((letter, index) => {
+      const wave = effect === 'ring' ? ringing(time, index) : 0
+      letter.style.transform = wave ? `translateY(${-wave * 0.13}em) rotate(${wave * 6}deg)` : ''
+    })
   }
 }

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { followPlayer } from '../player/followPlayer'
 import type { Player } from '../player/types'
 import { useCues } from '../player/useCues'
-import { flyMsOf, paintFly } from './motion'
+import { flySpanOf, paintFly } from './motion'
 import type { Cue } from './types'
 import { useStill } from './useStill'
 
@@ -17,7 +17,13 @@ function pictureOf(video: HTMLVideoElement, player: Element) {
 
 // 소리 난 물건에서 튀어나오는 글자. 한 번에 하나만 띄운다. 같은 소리가 자막에도 있어서 스크린 리더에는 숨긴다.
 export default function FlyingWord({ cues, player, element }: { cues: Cue[]; player: Player; element: HTMLVideoElement }) {
-  const flying = useMemo(() => cues.filter(flyMsOf).map((cue) => ({ cue, startMs: cue.startMs, endMs: cue.startMs + flyMsOf(cue) })), [cues])
+  const flying = useMemo(
+    () => cues.flatMap((cue) => {
+      const span = flySpanOf(cue)
+      return span ? [{ cue, ...span }] : []
+    }),
+    [cues],
+  )
   const cue = useCues(player, flying).at(-1)?.cue
   const still = useStill()
   const ref = useRef<HTMLSpanElement>(null)

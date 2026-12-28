@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { clock } from '../../data/format'
 import { SCRIPT } from '../../data/sample'
-import type { Cue } from '../sound/types'
+import { languageTags, type Cue } from '../sound/types'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 
 type Line = { key: string; startMs: number; text: string }
 // 해설(#80)이 생기면 그것으로 바꾼다
 const SCENES: Line[] = SCRIPT.filter((line) => line.cueType === 'description').map((line) => ({ key: `scene-${line.startMs}`, startMs: line.startMs, text: `[해설] ${line.text}` }))
-const toLine = (cue: Cue): Line => ({ key: `${cue.id}`, startMs: cue.startMs, text: cue.speaker ? `${cue.speaker}: ${cue.text}` : cue.text })
+function toLine(cue: Cue, language?: string): Line {
+  const head = [cue.turn && '-', cue.speaker && `${cue.speaker}:`, language && `[${language}]`].filter(Boolean).join(' ')
+  const body = cue.song ? `♪ ${cue.text} ♪` : cue.text
+  return { key: `${cue.id}`, startMs: cue.startMs, text: head ? `${head} ${body}` : body }
+}
 
 // 대본: 지금 줄을 강조하고, 줄을 누르면 그 장면으로 간다
 export default function Transcript({ cues, player, onSeek, onClose }: { cues: Cue[]; player: Player; onSeek: (ms: number) => void; onClose: () => void }) {
   const listRef = useRef<HTMLUListElement>(null)
-  const lines = useMemo(() => [...cues.map(toLine), ...SCENES].sort((a, b) => a.startMs - b.startMs), [cues])
+  const lines = useMemo(() => {
+    const languages = languageTags(cues)
+    return [...cues.map((cue) => toLine(cue, languages.get(cue.id))), ...SCENES].sort((a, b) => a.startMs - b.startMs)
+  }, [cues])
   const current = usePlayerState(player, (state) => lines.findLast((line) => line.startMs <= state.currentMs)?.key ?? '')
 
   // 목록 안에서만 움직인다. scrollIntoView는 화면 전체를 움직인다

@@ -72,9 +72,9 @@ def db(monkeypatch):
         yield conn
 
 
-def load(video_id="a", track=TRACK):
+def load(video_id="a", track=TRACK, *, replace=False):
     with connect() as conn:
-        return load_captions.load(conn, video_id, track)
+        return load_captions.load(conn, video_id, track, replace=replace)
 
 
 def get(video_id="a", query="", **headers):
@@ -250,6 +250,24 @@ def test_loading_again_changes_nothing(db, monkeypatch):
     assert get().text == before.text
     rows = db.execute("SELECT method_version, is_public FROM caption_tracks ORDER BY 1")
     assert rows.fetchall() == [(1, True), (2, False)]
+
+
+def test_replace_updates_unreviewed_and_keeps_reviewed(db):
+    load()
+    first_tag = get().headers["etag"]
+    cue = {"startMs": 500, "endMs": 2000, "cueType": "dialogue", "text": "새 자막"}
+    assert load(track={"cues": [cue]}, replace=True) == "바꿨어요"
+    res = get()
+    assert res.status_code == 200
+    assert res.headers["etag"] != first_tag
+    assert res.json()["version"] == 2
+    assert [c["text"] for c in res.json()["cues"]] == ["새 자막"]
+
+    # 검수를 마쳤거나, 마치기 전이라도 사람이 고쳤으면 지우지 않아요.
+    for touched in ("original = body", "original = NULL, reviewed = true"):
+        db.execute(f"UPDATE caption_tracks SET {touched} WHERE video_id = 'a'")
+        assert "바꾸지 않았어요" in load(track={"cues": []}, replace=True)
+        assert [c["text"] for c in get().json()["cues"]] == ["새 자막"]
 
 
 @pytest.mark.parametrize("video_id", ["none", "silent"])

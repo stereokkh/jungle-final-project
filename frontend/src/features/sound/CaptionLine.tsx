@@ -6,7 +6,17 @@ import type { Cue } from './types'
 import { useStill } from './useStill'
 
 // 자막 한 줄. 움직이거나 한 글자씩 나오는 줄도 스크린 리더에는 한 문장으로 읽힌다.
-export default function CaptionLine({ cue, player, letterByLetter }: { cue: Cue; player: Player; letterByLetter: boolean }) {
+export default function CaptionLine({
+  cue,
+  player,
+  letterByLetter,
+  language,
+}: {
+  cue: Cue
+  player: Player
+  letterByLetter: boolean
+  language?: string
+}) {
   const ref = useRef<HTMLSpanElement>(null)
   const still = useStill()
   const move = still || cue.cueType !== 'sfx' ? null : moveOf(cue)
@@ -23,15 +33,26 @@ export default function CaptionLine({ cue, player, letterByLetter }: { cue: Cue;
     })
   }, [player, cue, effect, typing])
 
-  const speaker = cue.speaker && <b>[{cue.speaker}]</b>
+  const tags = cue.cueType === 'dialogue' ? [cue.speaker, language].filter((tag): tag is string => Boolean(tag)) : []
+  const prefix = (
+    <>
+      {cue.turn && '- '}
+      {tags.map((tag) => <b key={tag}>[{tag}] </b>)}
+    </>
+  )
+  const spoken = cue.song ? `♪ ${cue.text} ♪` : cue.text
   const className = cue.cueType === 'dialogue' ? 'speech' : 'sound'
-  if (!move && !typing) return <span className={className}>{speaker} {cue.text}</span>
+  if (!move && !typing) return <span className={className}>{prefix}{spoken}</span>
 
   return (
     <span ref={ref} className={className}>
-      {speaker} <span className="sr-only">{cue.text}</span>
+      {prefix}<span className="sr-only">{spoken}</span>
       <span aria-hidden="true" className="moving">
-        <span className="whole">{move ? <Moving at={move.at} tokens={move.tokens} /> : <Typed cue={cue} />}</span>
+        <span className="whole">
+          {cue.song && '♪ '}
+          {move ? <Moving at={move.at} tokens={move.tokens} /> : <Typed cue={cue} />}
+          {cue.song && ' ♪'}
+        </span>
         {effect === 'shatter' && SHARDS.map(([clipPath]) => <span key={clipPath} className="shard" style={{ clipPath }}>{cue.text}</span>)}
       </span>
     </span>

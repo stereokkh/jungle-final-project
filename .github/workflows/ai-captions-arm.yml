@@ -11,6 +11,7 @@ on:
       - prototypes/junghyuk/ai-captions/measure_arm.py
       - prototypes/junghyuk/ai-captions/requirements.txt
       - backend/**
+      - infra/captions/**
 
 permissions:
   contents: read
@@ -72,3 +73,16 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: pytest
+
+  # 서버에 올릴 이미지를 만들고, 서버에서 줄 한도(CPU 1개, 램 900MB)로 돌려 봐요.
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t captions -f infra/captions/Dockerfile .
+      - run: docker image ls captions
+      - name: 자막 코드와 처리 프로그램 불러오기
+        run: docker run --rm --network none captions python -c "import src.modules.sound.worker as w; print(w.program().run)"
+      - name: 한도 안에서 재기
+        run: docker run --rm --network none --memory 900m --memory-swap 900m --cpus 1 -w /captions captions sh -c 'command -v taskset lscpu; python measure_arm.py'

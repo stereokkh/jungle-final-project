@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { useState, type CSSProperties, type MouseEvent } from 'react'
+import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import { showsCaption, useSupport } from '../../a11y/support'
 import { useIsMobile } from '../../app/useIsMobile'
@@ -10,7 +10,7 @@ import Icon from '../../shared/Icon'
 import CaptionBox, { type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
 import FlyingWord from '../sound/FlyingWord'
-import { isSound, type Cue } from '../sound/types'
+import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { CaptionToggles, PlayerButton } from './PlayerFrame'
 import { useCues } from './useCues'
 import type { Player } from './types'
@@ -47,6 +47,7 @@ export default function WatchPlayer(props: Props) {
   const mobile = useIsMobile()
 
   // 자막 전체가 켜져 있고 그 종류도 켜져 있을 때만 보여 준다
+  const languages = useMemo(() => languageTags(props.cues), [props.cues])
   const cues = useCues(player, props.cues)
   const scenes = useCues(player, SCENES)
   const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
@@ -97,7 +98,9 @@ export default function WatchPlayer(props: Props) {
       captions={
         captionsOn && (
           <CaptionBox spot={spot} onMove={setSpot}>
-            {[...sounds, ...speech].map((cue) => <CaptionLine key={cue.id} cue={cue} player={player} letterByLetter={support.letterByLetter} />)}
+            {[...sounds, ...speech].map((cue) => (
+              <CaptionLine key={cue.id} cue={cue} player={player} letterByLetter={support.letterByLetter} language={languages.get(cue.id)} />
+            ))}
           </CaptionBox>
         )
       }
