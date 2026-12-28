@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from src.config import Settings
@@ -15,6 +16,19 @@ def test_health():
     res = client.get("/api/v1/health")
     assert res.status_code == 200
     assert res.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    "method, path",
+    [
+        ("POST", "/login"),
+        ("GET", "/history"),
+        ("POST", "/history"),
+        ("GET", "/admin/costs"),
+    ],
+)
+def test_login_apis_are_off_by_default(method, path):
+    assert client.request(method, f"/api/v1{path}", json={}).status_code == 404
 
 
 def test_cors_allows_only_our_origin():

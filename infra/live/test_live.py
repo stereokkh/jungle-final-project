@@ -1,0 +1,198 @@
+"""python -m pytest test_live.py — S3 없이 이어받기, 버퍼, 끊김, 이름 검사를 확인해요."""
+
+import os
+import re
+from types import SimpleNamespace
+
+import pytest
+from botocore.exceptions import ClientError
+
+os.environ.setdefault("BUCKET", "test")
+import live
+import mpegts
+
+
+class FakeS3:
+    def __init__(self):
+        self.saved, self.down = {}, False
+
+    def head_object(self, Bucket, Key):
+        if Key not in self.saved:
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        return {"Metadata": self.saved[Key][1], "ETag": str(id(self.saved[Key]))}
+
+    def put_object(self, Key, Body, Metadata, IfNoneMatch=None, IfMatch=None, **_):
+        if self.down:
+            raise OSError
+        if IfNoneMatch and Key in self.saved or IfMatch and IfMatch != str(id(self.saved[Key])):
+            raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
+        self.saved[Key] = (Body, Metadata)
+
+    def get_paginator(self, _):
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        return [{"Contents": [{"Key": k} for k in self.saved if k.startswith(Prefix)]}]
+
+
+def packet(pts, picture):
+    """화면 하나가 든 MPEG-TS 패킷 (PCR, PTS, DTS 포함)."""
+    clock = (pts >> 1).to_bytes(4, "big") + bytes([(pts & 1) << 7 | 0x7E, 0])
+    head = b"\x47\x41\x00\x30" + bytes([7, 0x10]) + clock
+    times = bytearray(b"\x31\0\0\0\0\x11\0\0\0\0")
+    mpegts.set_time(times, 0, pts)
+    mpegts.set_time(times, 5, pts)
+    body = b"\0\0\1\xe0\0\0\x80\xc0\x0a" + bytes(times) + picture.encode()
+    return (head + body).ljust(188, b"\xff")
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """두 서버가 같은 방송을 받는 모습. 메인 서버의 시각은 5초(450000) 늦게 시작해요."""
+    now, s3 = [1000.0], FakeS3()
+    monkeypatch.setattr(live.time, "time", lambda: now[0])
+    servers = {"live": (live.Stream(s3, "a"), 0, 0), "main": (live.Stream(s3, "a"), 3, 450000)}
+
+    def send(k, *names, cut=False):
+        for name in names:
+            stream, _, late = servers[name]
+            folder = tmp_path / name
+            folder.mkdir(exist_ok=True)
+            length = 1.4 if cut else 2.0
+            file = folder / f"{int(now[0])}-000000.ts"
+            file.write_bytes(packet(900000 + k * 180000 - late, f"화면{k}"))
+            if not cut:  # 온전한 조각 뒤에는 다음 조각이 바로 시작돼요.
+                (folder / f"{int(now[0]) + 2}-000000.ts").touch()
+            stream.pending.append(live.read(f"seg live/a {file} {length}")[1])
+            stream.last = now[0]
+
+    def run(seconds, *names):
+        for _ in range(int(seconds * 2)):
+            now[0] += 0.5
+            for name in names:
+                monkeypatch.setattr(live, "WAIT", servers[name][1])
+                servers[name][0].tick()
+
+    def pictures():
+        return [v[1]["picture"] for k, v in sorted(s3.saved.items()) if k.endswith(".ts")]
+
+    def text():
+        return s3.saved.get("hls/live/a/index.m3u8", (b"",))[0].decode()
+
+    return SimpleNamespace(s3=s3, send=send, run=run, text=text, pictures=pictures, servers=servers)
+
+
+def names(text):
+    return re.findall(r"^(\d+)\.ts$", text, re.M)
+
+
+def test_main_fills_when_live_dies_and_live_comes_back(world):
+    for k in range(30):
+        alive = ["main"] if 8 <= k < 18 else ["live", "main"]
+        if k == 18:  # 라이브 서버가 새로 켜진 것처럼 아무것도 모르는 상태로 돌아와요.
+            world.servers["live"] = (live.Stream(world.s3, "a"), 0, 777)
+        world.send(k, *alive)
+        world.run(2, *alive)
+    world.run(40, "live", "main")
+    # 빠지거나 겹친 조각이 없고, 끊김 표시도 없어요.
+    assert len(set(world.pictures())) == len(world.pictures()) == 30
+    assert names(world.text()) == [f"{n:06}" for n in range(30)]
+    assert "#EXT-X-DISCONTINUITY\n" not in world.text() and "GAP" not in world.text()
+    assert world.text().endswith("#EXT-X-ENDLIST\n")
+    # 누가 올렸든 시각은 2초씩 이어져요.
+    bodies = [v[0] for k, v in sorted(world.s3.saved.items()) if k.endswith(".ts")]
+    times = [mpegts.first_picture(b)[0] for b in bodies]
+    assert {b - a for a, b in zip(times, times[1:])} == {180000}
+
+
+def test_piece_cut_by_shutdown_is_not_used(world):
+    world.send(0, "live", "main")
+    world.run(2, "live", "main")
+    world.send(1, "live", cut=True)  # 라이브 서버가 정상 종료되면서 마지막 조각을 잘라요.
+    world.send(1, "main")
+    world.run(2, "live", "main")
+    world.send(2, "main", cut=True)  # 방송이 끝날 때의 마지막 조각은 원래 짧아요.
+    world.run(10, "live", "main")
+    lengths = [v[1]["duration"] for k, v in sorted(world.s3.saved.items()) if k.endswith(".ts")]
+    assert lengths == ["2.0", "2.0", "1.4"]
+
+
+def test_playlist_waits_for_the_buffer(world):
+    for k in range(3):
+        world.send(k, "live")
+        world.run(2, "live")
+    world.run(live.DELAY - 3, "live")
+    assert world.text() == ""  # 세 번째 조각이 버퍼를 채울 때까지 공개하지 않아요.
+    world.run(3, "live")
+    assert names(world.text()) == ["000000", "000001", "000002"]
+    assert "ENDLIST" not in world.text()
+
+
+def test_window_moves_while_live(world):
+    for k in range(30):
+        world.send(k, "live", "main")
+        world.run(2, "live", "main")
+    assert len(names(world.text())) == live.WINDOW
+
+
+def test_main_starts_earlier_than_live(world):
+    world.send(0, "main")
+    world.run(2, "live", "main")
+    for k in range(1, 8):
+        world.send(k, "live", "main")
+        world.run(2, "live", "main")
+    world.run(10, "live", "main")
+    assert len(set(world.pictures())) == len(world.pictures()) >= 7
+
+
+def test_main_alone_is_enough(world):
+    for k in range(5):
+        world.send(k, "main")
+        world.run(2, "main")
+    world.run(60, "main")
+    assert len(names(world.text())) == 5 and "ENDLIST" in world.text()
+
+
+def test_reconnect_marks_one_break(world):
+    for k in (0, 1, 2, 50, 51, 52):
+        if k == 50:
+            for name in ("live", "main"):
+                world.servers[name][0].pending.append(None)
+        world.send(k, "live", "main")
+        world.run(2, "live", "main")
+    world.run(60, "live", "main")
+    assert len(names(world.text())) == 6
+    assert world.text().count("#EXT-X-DISCONTINUITY\n") == 1
+
+
+def test_piece_nobody_could_save_is_a_gap(world):
+    for k in range(4):
+        world.s3.down = k == 1
+        world.send(k, "live")
+        world.run(live.DELAY, "live")
+    assert world.text().count("#EXT-X-GAP") == 1 and names(world.text())[1] == "000001"
+
+
+def test_server_without_input_does_not_end_the_broadcast(world):
+    for k in range(25):
+        world.send(k, *(["live", "main"] if k < 3 else ["main"]))
+        world.run(2, "live", "main")
+    assert "ENDLIST" not in world.text()
+
+
+def test_same_still_picture_keeps_the_order(world):
+    for k in range(8):
+        world.send(0, "main")
+        world.run(2, "main")
+    world.run(10, "main")
+    assert len(world.pictures()) == 8
+
+
+def test_time_wraps_around():
+    moved = mpegts.move_time(packet(mpegts.WRAP - 1, "끝"), 180001)
+    assert mpegts.first_picture(moved)[0] == 180000
+
+
+def test_bad_names_are_ignored():
+    for line in ("start live/../raw", "start other/a", "start live/a/b", "", "seg", "bye live/a"):
+        assert live.read(line) is None

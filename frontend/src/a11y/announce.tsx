@@ -1,0 +1,16 @@
+// 화면이 바뀐 사실을 스크린 리더에게 글로 알린다. 예) announce('구독했습니다.')
+// 대화 상자가 열려 있으면 스크린 리더가 그 바깥을 읽지 않으므로 대화 상자 안의 알림 영역에 쓴다.
+export function announce(text: string) {
+  const scope = document.querySelector('dialog[open]') ?? document
+  const region = scope.querySelector('[data-announce]')
+  if (!region) return
+  const line = document.createElement('p')
+  line.textContent = text
+  region.append(line)
+  setTimeout(() => line.remove(), 5000)
+}
+
+// 알림 영역은 글이 들어오기 전부터 화면에 있어야 읽힌다. 그래서 빈 채로 미리 그려 둔다.
+export function AnnounceRegion() {
+  return <div className="sr-only" role="status" data-announce />
+}

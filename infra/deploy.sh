@@ -1,8 +1,10 @@
 #!/bin/bash
 # 서버와 화면을 AWS에 올려요. GitHub Actions(deploy.yml)가 실행해요.
 # 필요한 값: TAG(커밋), WEB_BUCKET(화면 버킷), ALLOWED_ORIGINS(허용할 화면 주소, 쉼표로 구분)
+# LOGIN_ENABLED가 true면 로그인 API와 관리자 화면도 올려요. 없으면 꺼져요.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export LOGIN_ENABLED="${LOGIN_ENABLED:-false}"
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
 
 echo "1. 서버 이미지 만들기"
@@ -14,8 +16,8 @@ docker push -q "$REPO:$TAG"
 echo "2. 서버 바꾸기"
 ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
   --query 'Reservations[0].Instances[0].InstanceId' --output text)
-PARAMS=$(jq -n --rawfile s infra/run-on-server.sh --arg i "$REPO:$TAG" --arg o "$ALLOWED_ORIGINS" \
-  '{commands: (["#!/bin/bash", "export IMAGE=\($i|@sh) ALLOWED_ORIGINS=\($o|@sh)"] + ($s | split("\n")))}')
+PARAMS=$(jq -n --rawfile s infra/run-on-server.sh --arg i "$REPO:$TAG" --arg o "$ALLOWED_ORIGINS" --arg l "$LOGIN_ENABLED" \
+  '{commands: (["#!/bin/bash", "export IMAGE=\($i|@sh) ALLOWED_ORIGINS=\($o|@sh) LOGIN_ENABLED=\($l|@sh)"] + ($s | split("\n")))}')
 CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --comment "deploy $TAG" \
   --parameters "$PARAMS" --query Command.CommandId --output text)
 OK=1

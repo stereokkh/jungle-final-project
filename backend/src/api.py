@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
 from src.modules.history.router import router as history
 from src.modules.search.router import router as search
@@ -16,5 +17,10 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (videos, users, history, description, search, voice, sound):
+for module in (videos, description, search, voice, sound):
     api.include_router(module)
+
+# 비밀번호나 토큰을 쓰는 API. LOGIN_ENABLED=true일 때만 main.py가 열어요.
+login_api = APIRouter(prefix="/api/v1")
+for module in (users, history, cost):
+    login_api.include_router(module)
