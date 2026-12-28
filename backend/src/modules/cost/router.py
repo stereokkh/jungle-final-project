@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from src.db import connect
 from src.modules.users.auth import require_admin
@@ -37,10 +37,13 @@ class CostPage(BaseModel):
 
 SUMS = """sum(cost_usd) AS cost_usd, count(*) AS calls,
           count(*) FILTER (WHERE cost_usd IS NULL) AS unknown_calls"""
+RECENT = "created_at >= coalesce(%s, '-infinity'::timestamptz)"
 # ROLLUP은 파트별 합계 뒤에 전체 합계(part가 NULL인 줄)를 하나 더해 줘요.
-BY_PART = f"SELECT part, {SUMS} FROM ai_calls GROUP BY ROLLUP (part) ORDER BY part"
+BY_PART = f"""SELECT part, {SUMS} FROM ai_calls WHERE {RECENT}
+GROUP BY ROLLUP (part) ORDER BY part"""
 BY_VIDEO = f"""
-WITH p AS (SELECT video_id, part, {SUMS} FROM ai_calls GROUP BY video_id, part)
+WITH p AS (SELECT video_id, part, {SUMS} FROM ai_calls WHERE {RECENT}
+           GROUP BY video_id, part)
 SELECT p.video_id, v.title, sum(p.cost_usd) AS cost_usd, sum(p.calls) AS calls,
        sum(p.unknown_calls) AS unknown_calls,
        json_agg(json_build_object('part', p.part, 'cost_usd', p.cost_usd::text,
@@ -58,10 +61,11 @@ def list_costs(
     response: Response,
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
+    since: AwareDatetime | None = None,  # 안 넘기면 처음부터 전부
 ) -> CostPage:
     with connect() as conn:
-        *parts, total = conn.execute(BY_PART).fetchall()
-        rows = conn.execute(BY_VIDEO, [size + 1, (page - 1) * size]).fetchall()
+        *parts, total = conn.execute(BY_PART, [since]).fetchall()
+        rows = conn.execute(BY_VIDEO, [since, size + 1, (page - 1) * size]).fetchall()
     response.headers["Cache-Control"] = "no-store"
     return CostPage(
         total=total,

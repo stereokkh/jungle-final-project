@@ -1,20 +1,29 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { USE_SAMPLE } from './api'
-import { CHANNELS, HISTORY } from './sample'
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { ApiError, fetchHistory, savePosition } from './api'
+import { mineOf, type Bell, type ListName, type Mine, type NoticeOption, type Playlist, type Vote } from './mine'
+import type { Comment } from './sample'
+import { endSession, expired, session } from './session'
 import type { Video } from './types'
+import { useVideos } from './videos'
 
-type Notice = 'new' | 'dismissed' | 'read'
-type ListName = 'subscribed' | 'favorites' | 'saved' | 'hidden'
-
-type Viewer = Record<ListName, string[]> & {
-  signedIn: boolean
-  watched: Video[] // 최근에 본 것부터. 홈의 추천은 이 목록으로 정한다
-  notice: Notice // 예시 알림 1개의 상태
-  signIn: () => void
-  signOut: () => void
+type Changes = {
   watch: (video: Video) => void
+  keepPosition: (id: string, ms: number) => void
+  forget: (id?: string) => void // 시청 기록에서 하나 또는 전부를 지운다
+  toggleHistory: () => void
   toggle: (list: ListName, id: string) => void
-  setNotice: (notice: Notice) => void
+  addSearch: (words: string) => void
+  setNotice: (notice: Mine['notice']) => void
+  setBell: (channel: string, bell: Bell) => void
+  toggleNoticeOption: (name: NoticeOption) => void
+  changePlaylists: (change: (old: Playlist[]) => Playlist[]) => void
+  setVote: (id: string, vote: Vote | null) => void
+  setComments: (videoId: string, comments: Comment[]) => void
+}
+type Viewer = Mine & Changes & {
+  signedIn: boolean
+  name: string // 계정 이름
+  watched: Video[] // 최근에 본 것부터. 홈의 추천은 이 목록으로 정한다
 }
 
 const ViewerContext = createContext<Viewer | null>(null)
@@ -25,53 +34,81 @@ export function useViewer() {
   return value
 }
 
-const LOGIN_KEY = 'audivia.sample-login'
-const SIGNED_OUT: Record<ListName, string[]> = { subscribed: [], favorites: [], saved: [], hidden: [] }
-const SAMPLE = !USE_SAMPLE ? SIGNED_OUT : {
-  subscribed: CHANNELS.map((channel) => channel.name),
-  favorites: ['집밥연구소', '소리공방'],
-  saved: ['v3'],
-  hidden: [] as string[], // 관심 없다고 한 영상
+const without = <T,>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id))
+
+// 토큰이 끝났으면 로그아웃하고 알려 준다. 다른 실패는 이 브라우저에 저장한 것으로 계속 쓴다.
+function onFailure(error: unknown) {
+  if (!(error instanceof ApiError && error.status === 401) || !session.get()) return
+  endSession()
+  expired.set(expired.get() + 1)
 }
 
-function readLogin() {
-  try {
-    return sessionStorage.getItem(LOGIN_KEY) === 'on'
-  } catch {
-    return false
+// 서버의 시청 기록을 이 브라우저의 기록과 합친다. 같은 영상이면 나중에 본 쪽을 쓴다.
+function mergeHistory(old: Mine, items: Awaited<ReturnType<typeof fetchHistory>>): Mine {
+  const watchedAt = { ...old.watchedAt }
+  const positions = { ...old.positions }
+  for (const { video: { video_id: id }, position_ms, watched_at } of items) {
+    const at = Date.parse(watched_at)
+    if (at <= Math.max(old.clearedAt, old.forgotten[id] ?? 0, watchedAt[id] ?? 0)) continue
+    watchedAt[id] = at
+    positions[id] = position_ms
+  }
+  return { ...old, watchedAt, positions }
+}
+
+function changesOf(account: string | undefined, token: string | undefined): Changes {
+  const store = mineOf(account)
+  const save = (changes: Partial<Mine>) => store.set({ ...store.get(), ...changes })
+  const recording = () => account !== undefined && store.get().historyOn
+  return {
+    watch({ video_id }) {
+      if (recording()) save({ watchedAt: { ...store.get().watchedAt, [video_id]: Date.now() } })
+    },
+    keepPosition(id, ms) {
+      if (!recording()) return
+      save({ positions: { ...store.get().positions, [id]: ms } })
+      if (token) savePosition(token, id, Math.round(ms)).catch(onFailure)
+    },
+    forget(id) {
+      const { watchedAt, positions, forgotten } = store.get()
+      if (id) save({ watchedAt: without(watchedAt, id), positions: without(positions, id), forgotten: { ...forgotten, [id]: Math.max(Date.now(), watchedAt[id] ?? 0) } })
+      else save({ watchedAt: {}, positions: {}, forgotten: {}, clearedAt: Math.max(Date.now(), ...Object.values(watchedAt)) })
+    },
+    toggleHistory: () => save({ historyOn: !store.get().historyOn }),
+    toggle(list, id) {
+      const old = store.get()[list]
+      save({ [list]: old.includes(id) ? old.filter((item) => item !== id) : [...old, id] })
+    },
+    addSearch: (words) => save({ searches: [words, ...store.get().searches.filter((item) => item !== words)].slice(0, 20) }),
+    setNotice: (notice) => save({ notice }),
+    setBell: (channel, bell) => save({ bells: { ...store.get().bells, [channel]: bell } }),
+    toggleNoticeOption: (name) => save({ noticeOptions: { ...store.get().noticeOptions, [name]: !store.get().noticeOptions[name] } }),
+    changePlaylists: (change) => save({ playlists: change(store.get().playlists) }),
+    setVote: (id, vote) => save({ votes: vote ? { ...store.get().votes, [id]: vote } : without(store.get().votes, id) }),
+    setComments: (videoId, comments) => save({ comments: { ...store.get().comments, [videoId]: comments } }),
   }
 }
 
-// 예시 계정의 구독, 시청 기록 등. 새로 고침하면 처음으로 돌아간다. 사용자 API(#83)가 생기면 서버에 저장한다.
+// 로그인한 사람의 구독, 시청 기록 등
 export function ViewerProvider({ children }: { children: ReactNode }) {
-  const [signedIn, setSignedIn] = useState(readLogin)
-  const [lists, setLists] = useState(SAMPLE)
-  const [watched, setWatched] = useState(HISTORY)
-  const [notice, setNotice] = useState<Notice>(USE_SAMPLE ? 'new' : 'read')
+  const { account, name = '', token } = session.use() ?? {}
+  const mine = mineOf(account).use()
+  const { videos } = useVideos()
+  const changes = useMemo(() => changesOf(account, token), [account, token])
 
-  const watch = useCallback((video: Video) => setWatched((old) => [video, ...old.filter((item) => item.video_id !== video.video_id)]), [])
+  useEffect(() => {
+    if (!token) return
+    let current = true
+    fetchHistory(token).then((items) => {
+      const store = mineOf(account)
+      if (current) store.set(mergeHistory(store.get(), items))
+    }).catch((error) => { if (current) onFailure(error) })
+    return () => { current = false }
+  }, [account, token])
 
-  const value: Viewer = useMemo(() => {
-    const setLogin = (on: boolean) => {
-      setSignedIn(on)
-      try {
-        sessionStorage.setItem(LOGIN_KEY, on ? 'on' : 'off')
-      } catch {
-        // 저장이 막힌 브라우저에서는 새로 고칠 때까지만 유지한다
-      }
-    }
-    return {
-      ...(signedIn ? lists : SIGNED_OUT),
-      signedIn,
-      watched: signedIn ? watched : [],
-      notice: signedIn ? notice : 'read',
-      signIn: () => setLogin(true),
-      signOut: () => setLogin(false),
-      watch,
-      toggle: (list, id) => setLists((old) => ({ ...old, [list]: old[list].includes(id) ? old[list].filter((item) => item !== id) : [...old[list], id] })),
-      setNotice,
-    }
-  }, [signedIn, lists, watched, notice, watch])
+  const { watchedAt } = mine
+  const watched = useMemo(() => videos.filter(({ video_id }) => watchedAt[video_id]).sort((a, b) => watchedAt[b.video_id] - watchedAt[a.video_id]), [videos, watchedAt])
 
+  const value: Viewer = useMemo(() => ({ ...mine, ...changes, signedIn: account !== undefined, name, watched }), [mine, changes, account, name, watched])
   return <ViewerContext value={value}>{children}</ViewerContext>
 }

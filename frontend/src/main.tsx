@@ -1,11 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
+// 라이선스(OFL-1.1): public/licenses/Pretendard-OFL.txt
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import App from './App'
 import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
 import './styles/player.css'
+import './styles/basic.css'
+import './styles/visual.css'
 import './styles/studio.css'
 
 // 주소에 #이 붙는 방식(HashRouter)을 쓴다. 지금 배포 설정(CloudFront + S3)에는 /live 같은 주소를 index.html로
