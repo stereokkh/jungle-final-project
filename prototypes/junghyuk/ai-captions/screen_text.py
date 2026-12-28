@@ -62,13 +62,24 @@ def photos(video: Path, cues: list[dict]) -> Iterator[tuple[dict, bytes]]:
             while n < len(want) and f.time >= want[n][0] - 0.02:
                 _, i, k = want[n]
                 if small is None:
-                    small = f.reformat(WIDE, WIDE * f.height // f.width // 2 * 2, "rgb24").to_ndarray()
+                    small = photo(f, WIDE)
                 tiles.setdefault(i, {})[k] = small
                 n += 1
                 if len(tiles[i]) == len(times(cues[i]["startMs"], cues[i]["endMs"])):
                     yield cues[i], png([x for _, x in sorted(tiles.pop(i).items())])
             if n == len(want):
                 return
+
+
+def photo(f, wide: int):
+    """화면 한 장을 너비 wide의 그림으로. 휴대전화로 돌려 찍은 영상은 누운 그림에 "이만큼 돌려서 보여 줘"라는 값만 붙어 있어서, 여기서 바로 세운다."""
+    import numpy as np
+
+    turn = round((getattr(f, "rotation", 0) or 0) / 90) % 4  # 90도 단위. 값이 양수면 시계 반대 방향이다
+    w, h = (f.height, f.width) if turn % 2 else (f.width, f.height)
+    high = wide * h // w // 2 * 2
+    flat = f.reformat(*((high, wide) if turn % 2 else (wide, high)), "rgb24").to_ndarray()
+    return np.ascontiguousarray(np.rot90(flat, turn))
 
 
 def question(text: str, photo: bytes) -> dict:

@@ -13,17 +13,18 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
-import onnxruntime as ort
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # onnxruntime 1.32에는 마이크로소프트로 사용 정보를 보내는 기능이 있다. 부르기 전에 끈다 (2026-12-25)
+import numpy as np  # noqa: E402
+import onnxruntime as ort  # noqa: E402
 
 sys.dont_write_bytecode = True  # 팀 저장소 폴더에 파일을 남기지 않는다
 import classify as C  # noqa: E402
 import labels as L  # noqa: E402
 
 WORKERS = min(4, os.cpu_count() or 1)  # 창을 나눠 듣는 갈래 수. CPU가 하나면 나누지 않는다. 창마다 따로 계산해서 점수는 같다
-DATA = Path(os.environ.get("CAPTION_DATA") or Path(__file__).parent / ".cache")  # 모델을 두는 곳. .cache는 git에 올라가지 않는다
-MODEL = DATA / "yamnet_wave15600.onnx"
-SPLIT = DATA / "yamnet" / "split.onnx"  # 가중치를 옆의 split.bin으로 뺀 것. 여는 순간의 램이 17MB 적다
+FOLDER = Path(os.environ.get("CAPTION_MODEL") or Path(__file__).parent / ".cache/yamnet")  # 서버에서는 환경 변수로 정한다
+MODEL = FOLDER / "yamnet_wave15600.onnx"  # https://huggingface.co/bragigmbh/yamnet-onnx (Apache-2.0). 받은 파일은 classify.py의 MODEL_SHA256과 견준다
+SPLIT = FOLDER / "split.onnx"  # 가중치를 옆의 split.bin으로 뺀 것. 여는 순간의 램이 17MB 적다
 
 
 def check() -> None:
@@ -52,16 +53,18 @@ def load() -> ort.InferenceSession:
     return ort.InferenceSession(str(SPLIT if SPLIT.exists() else MODEL), o, providers=["CPUExecutionProvider"])
 
 
-GROUPS = {g: sorted(ids) for g, (_, ids) in L.GROUPS.items()}
+GROUPS = {g: sorted(ids) for g, (_, ids) in L.GROUPS.items()} | {"eat": [49, 50], "music": [132], "speech": [0]}  # eat는 씹거나 베어 무는 소리. 먹방을 알아보는 데만 쓴다. music과 speech는 음악 자막에만 쓴다
+
+SONG = {"sing": list(range(24, 32)), "talk": [0, 1, 2, 3], "music": [132]}  # dialogue.py가 가사를 가리는 데 쓴다. 노래, 합창, 랩 / 말, 대화, 해설 / 음악
 
 
-def window(model: ort.InferenceSession, pcm: bytes) -> dict[str, float] | None:
+def window(model: ort.InferenceSession, pcm: bytes, groups: dict[str, list[int]] | None = None) -> dict[str, float] | None:
     """창 하나(0.975초)의 묶음별 점수. 너무 조용하면 None"""
     wav = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
     if np.sqrt(np.mean(wav**2)) < C.MIN_RMS:
         return None
     row = model.run(["scores"], {model.get_inputs()[0].name: wav})[0][0]
-    return {g: round(float(row[ids].max()), 4) for g, ids in GROUPS.items()}
+    return {g: round(float(row[ids].max()), 4) for g, ids in (groups or GROUPS).items()}
 
 
 def listen(sound: Path) -> dict[str, list]:
@@ -84,4 +87,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "--split":
         split()
     else:
+        if "--song" in sys.argv:
+            GROUPS = SONG
         print(json.dumps(listen(Path(sys.argv[1]))))

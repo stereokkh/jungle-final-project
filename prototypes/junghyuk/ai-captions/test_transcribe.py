@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import random
+import os
 import sys
 import tempfile
 import threading
@@ -15,8 +16,10 @@ import wave
 from array import array
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
+os.environ.pop("GEMINI_API_KEY", None)  # 컴퓨터에 키가 정해져 있어도 시험은 가짜 키 파일을 읽는다
 import gemini as G  # noqa: E402
 import transcribe as W  # noqa: E402
 
@@ -94,8 +97,9 @@ with tempfile.TemporaryDirectory() as folder:
     # 짧은 줄은 늘리되 다음 줄과 겹치지 않는다
     assert W.to_lines([say("응?", 0, 200, "1"), say("어", 600, 700, "2")]) == [(0, 600, "응?"), (600, 1600, "어")]
     # 이름 뒤의 "야", "아"는 붙인다. 문장 부호 뒤, 다른 사람, 받침이 안 맞는 말, "근데" 뒤는 붙이지 않는다
-    for said, want in (("민아 야.", ["민아야."]), ("수고해, 민아 야, 가자", ["수고해, 민아야, 가자"]), ("민식 아, 왔니?", ["민식아, 왔니?"]), ("뭐 야?", ["뭐야?"]), ("응? 야, 같이", ["응?", "야, 같이"]),
-                       ("진짜, 야 이거", ["진짜, 야 이거"]), ("근데 야, 이거", ["근데 야, 이거"]), ("민식 야", ["민식 야"]), ("민아 아", ["민아 아"]), ("민아 야구", ["민아 야구"]), ("민아한테 가", ["민아한테 가"])):
+    for said, want in (("민아 야.", ["민아야."]), ("수고해, 민아 야, 가자", ["수고해, 민아야, 가자"]), ("길동 아, 왔니?", ["길동아, 왔니?"]), ("뭐 야?", ["뭐야?"]), ("응? 야, 같이", ["응?", "야, 같이"]),
+                       ("진짜, 야 이거", ["진짜, 야 이거"]), ("근데 야, 이거", ["근데 야, 이거"]), ("길동 야", ["길동 야"]), ("민아 아", ["민아 아"]), ("민아 야구", ["민아 야구"]), ("민아한테 가", ["민아한테 가"]),
+                       ("하늘 님 왔네.", ["하늘님 왔네."]), ("민아 님도, 왔네", ["민아님도, 왔네"]), ("네, 님아 가자", ["네, 님아 가자"]), ("그래. 님 봤어", ["그래.", "님 봤어"]), ("민아 씨 왔네", ["민아 씨 왔네"])):
         got = W.to_lines([say(t, i * 300, i * 300 + 300) for i, t in enumerate(said.split())])
         assert [t for *_, t in got] == want, got
     assert [t for *_, t in W.to_lines([say("민아", 0, 300, "1"), say("야,", 300, 600, "2")])] == ["민아", "야,"]
@@ -149,15 +153,23 @@ for spans, want in (
     ([(0, 500), (1300, 1401), (2300, 2700)], []),  # 0.1초보다 길면 남긴다
     ([(0, 500), (5000, 5020)], [1]),
 ):
-    some = [{"startMs": a, "endMs": b} for a, b in spans]
+    some = [{"startMs": a, "endMs": b, "text": "네"} for a, b in spans]
     assert [i for i in range(len(some)) if W.is_ghost(some, i)] == want, spans
+
+# 개 짖는 소리에 구글이 적은 "개 짖는 소리"는 다섯 글자가 0.12초다. 덩어리째 뺀다. 사람이 말할 수 있는 빠르기이거나 다른 말과 이어지면 남긴다
+bark = lambda end, *more: [{"startMs": 0, "endMs": 24, "text": "개"}, {"startMs": 24, "endMs": 72, "text": "짖는"}, {"startMs": 72, "endMs": end, "text": "소리."}, *more]  # noqa: E731
+for some, want in ((bark(120), 3), (bark(400), 0), (bark(120, {"startMs": 500, "endMs": 1500, "text": "들려?"}), 0), (bark(120, {"startMs": 920, "endMs": 1500, "text": "들려?"}), 3)):
+    assert sum(W.is_ghost(some, i) for i in range(len(some))) == want, some
+long = [{"startMs": i * 200, "endMs": i * 200 + 200, "text": "말이"} for i in range(5000)]  # 쉬지 않는 말 5,000단어도 금방 끝난다
+begin = time.perf_counter()
+assert not any(W.is_ghost(long, i) for i in range(len(long))) and time.perf_counter() - begin < 1
 
 # 나눠 보내기: 100초 소리는 셋으로 나뉜다. 35초와 70초만 조용하다
 real_ask = G.ask
 with tempfile.TemporaryDirectory() as folder:
     G.DATA, G.KEY_FILE = Path(folder), Path(folder, "k.env")
     G.KEY_FILE.write_text("GEMINI_API_KEY=abc", encoding="utf-8")
-    pcm, srt = Path(folder, "sampleVideo.pcm"), Path(folder, "sampleVideo.transcribe.srt")
+    pcm, srt = Path(folder, "demo-drama.pcm"), Path(folder, "demo-drama.transcribe.srt")
     pcm.write_bytes(b"".join(array("h", [0 if s in (35, 70) else 3000, 0 if s in (35, 70) else -3000] * (G.SR // 2)).tobytes() for s in range(100)))
     parts = W.cut(pcm)
     assert len(parts) == 3 and parts[0][0] == 0 and parts[2][1] == 100_000 and parts[0][1] == parts[1][0] and parts[1][1] == parts[2][0]
@@ -189,6 +201,11 @@ with tempfile.TemporaryDirectory() as folder:
         assert "3개 중 1개 실패" in str(e) and not srt.exists()
     pcm.write_bytes(bytes(G.SR * 2 * 59))
     assert W.cut(pcm) == [(0, 59_000)]  # 짧은 영상은 나누지 않는다
+    loud, G.loudness = G.loudness, lambda sound: [1.0] * (3943 * 20)  # 65분 43초
+    pcm.write_bytes(b"")
+    parts = W.cut(pcm)
+    G.loudness = loud
+    assert len(parts) == 10 and max(b - a for a, b in parts[:-1]) < 460_000  # 긴 영상은 7분 남짓으로 더 잘게 나눈다. 7분 40초가 넘으면 구글이 받지 않는다
 G.ask = real_ask
 
 # 영상에서 소리 꺼내기: 화면이 h264인 영상. mp2는 sound.SOUND_ONLY에 없지만 그래도 꺼내져야 한다
@@ -227,6 +244,10 @@ with tempfile.TemporaryDirectory() as folder:
             raise SystemExit("빈 소리 파일을 받아들였다")
     except ValueError:
         pass
+assert "아무거나" in G.MAY_SEND  # 2026-12-24에 사용자가 모든 영상을 풀었다
+# 말하는 사람이 바뀐 줄. 조각이 바뀌는 자리(1- → 2-)와 번호가 없는 말은 알 수 없다
+said = [{"startMs": i * 1000, "speaker": who} for i, who in enumerate(["1-spk:0", "1-spk:0", "1-spk:1", "1-spk:0", "2-spk:1", "2-None", "2-spk:1"])]
+assert W.turns(said, [(w["startMs"], w["startMs"] + 900, "말") for w in said]) == [False, False, True, True, False, False, False]
+assert W.turns([], []) == []
 
-assert "아무거나" in G.MAY_SEND
 print("모두 통과")

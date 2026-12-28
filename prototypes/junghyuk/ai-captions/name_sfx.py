@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 import gemini as G
-from gemini import MAY_SEND, GeminiError, ask, read_key
+from gemini import MAY_SEND, GeminiError, ask, read_key  # find_place.py도 여기서 가져다 쓴다
 
 sys.dont_write_bytecode = True  # 팀 저장소 폴더에 파일을 남기지 않는다
 import labels as L  # noqa: E402
@@ -96,6 +96,15 @@ for _old, _new in (
 ):
     assert LIVE_PROMPT.count(_old) == 1, _old
     LIVE_PROMPT = LIVE_PROMPT.replace(_old, _new)
+
+
+def __getattr__(name: str):
+    """find_place.py와 시험이 쓰는 N.T. 부르면 numpy와 모델 도구까지 따라와서, 찾을 때만 부른다."""
+    if name == "T":
+        import train_sfx
+
+        return train_sfx
+    raise AttributeError(name)
 
 
 def read_srt(path: Path) -> list[dict]:

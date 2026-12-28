@@ -8,8 +8,8 @@ import base64
 import hashlib
 import http.client  # urllib.request는 압축 도구까지 불러 2MB를 더 쓴다
 import json
-import os
 import math
+import os
 import re
 import struct
 import threading
@@ -23,20 +23,19 @@ from urllib.parse import urlsplit
 from sound import SR, save_sound
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-DATA = Path(os.environ.get("CAPTION_DATA") or Path(__file__).parent / ".cache")  # 키, 모델, 받은 답을 두는 곳. .cache는 git에 올라가지 않는다
-DATA.mkdir(parents=True, exist_ok=True)
-KEY_FILE = DATA / "gemini.env"
+DATA = Path(os.environ.get("CAPTION_DATA") or Path(__file__).parent / ".cache")  # 서버에서는 환경 변수로 정한다
+KEY_FILE = DATA / "gemini.env"  # 바탕화면은 OneDrive에 올라가서 그 밖에 둔다
 CACHE = DATA / "gemini"
 
 
 class Any:
-    """모든 영상을 받는다. 시험용이라 막지 않는다. 서비스에 넣을 때는 보내도 되는 영상을 다시 정해야 한다."""
+    """모든 영상을 받는다. 2026-12-24에 사용자가 시험할 때마다 허락하기 번거롭다고 해서 풀었다."""
 
     def __contains__(self, _):
         return True
 
 
-# 무료 등급은 보낸 내용이 구글 제품 개선에 쓰인다. 다시 막으려면 {"sampleVideo", "otherVideo1", "oldMovie-01"}로 바꾼다
+# 무료 등급은 보낸 내용이 구글 제품 개선에 쓰인다. 다시 막으려면 {"demo-drama", "demo-sport", "demo-movie"}로 바꾼다
 MAY_SEND = Any()
 TIMEOUT = 300
 WAITS = (5, 20)  # 바쁘다고 하면 이만큼 쉬고 다시 보낸다
@@ -45,6 +44,33 @@ BLOCK = 48 * 1024  # 한 번에 램에 올리는 소리
 
 class GeminiError(RuntimeError):
     """Gemini에서 답을 받지 못했다. 소리가 없다는 답과 구분하려고 따로 둔다."""
+
+
+class Stop(SystemExit):
+    """자막을 만들지 못한 까닭. 손으로 돌릴 때는 SystemExit처럼 글만 보이고 끝난다. 서버는 code와 again을 보고 다시 할지 정한다.
+
+    code는 팀 작업 규칙(I4)의 error.code에 넣을 이름이고, again이 False면 다시 해도 똑같이 실패하는 것이다.
+    """
+
+    def __init__(self, text: str, code: str, again: bool):
+        super().__init__(text)
+        self.code, self.again = code, again  # SystemExit의 code를 덮어써도 글은 str()에 남는다
+
+
+DAILY = re.compile(r"per[ _]?day|daily", re.I)
+log: Callable | None = None  # 구글에 보낼 때마다 부른다: log(모델, 토큰 사용량 또는 None, 됐는지). 서버가 비용을 적는 데 쓴다. 저장된 답을 다시 쓰면 부르지 않는다
+
+
+def spent(model: str, reply: dict | None) -> None:
+    if log:
+        log(model, (reply or {}).get("usage"), reply is not None)
+
+
+def stop_for(text: str, errors: list[str]) -> Stop:
+    """구글이 답하지 않은 까닭들로 만든 Stop. 하루 한도는 1분 뒤 다시 해도 소용없어서 가른다."""
+    if any(DAILY.search(e) for e in errors):
+        return Stop(f"구글의 하루 한도를 다 썼습니다. {errors[0]}", "ai_daily_limit", again=False)
+    return Stop(text, "ai_unavailable", again=True)
 
 
 class Clip:  # dataclass는 부르는 데만 1.6MB를 써서 직접 적었다
@@ -57,11 +83,11 @@ class Clip:  # dataclass는 부르는 데만 1.6MB를 써서 직접 적었다
 def read_key() -> str:
     text = KEY_FILE.read_text(encoding="utf-8-sig") if KEY_FILE.exists() else ""
     found = re.search(r"^\s*GEMINI_API_KEY\s*=[ \t]*(.*)$", text, re.M)
-    key = found.group(1).strip().strip("\"'") if found else ""
+    key = os.environ.get("GEMINI_API_KEY", "").strip() or (found.group(1).strip().strip("\"'") if found else "")  # 서버는 환경 변수로 준다
     if not key:
-        raise SystemExit(f"API 키가 없습니다. {KEY_FILE}의 GEMINI_API_KEY= 뒤에 붙여 넣고 저장하세요.")
+        raise Stop(f"API 키가 없습니다. {KEY_FILE}의 GEMINI_API_KEY= 뒤에 붙여 넣고 저장하세요.", "server_setup", again=False)
     if not re.fullmatch(r"[\x21-\x7e]+", key):
-        raise SystemExit("API 키에 띄어쓰기나 한글이 섞여 있습니다. 키만 다시 붙여 넣으세요.")
+        raise Stop("API 키에 띄어쓰기나 한글이 섞여 있습니다. 키만 다시 붙여 넣으세요.", "server_setup", again=False)
     return key
 
 
@@ -81,11 +107,11 @@ def sound_file(source: Path):
         yield out
 
 
-def loudness(sound: Path) -> list[float]:
-    """0.05초마다 소리의 세기"""
+def loudness(sound: Path, rate: int = 20) -> list[float]:
+    """1초에 rate번 잰 소리의 세기"""
     loud = []
     with sound.open("rb") as f:
-        while block := array("h", f.read(SR // 20 * 2)):
+        while block := array("h", f.read(SR // rate * 2)):
             loud.append(math.sumprod(block, block) / len(block))
     return loud
 
@@ -211,8 +237,11 @@ def ask(body: dict, key: str, read, got: Callable[[str], None] | None = None, li
             text = reply.read()
             if reply.status == 200:
                 answer = {"reply": json.loads(text), "seconds": time.perf_counter() - start}
+                spent(body["model"], answer["reply"])
                 break
+            spent(body["model"], None)
         except (OSError, ValueError, http.client.HTTPException) as e:
+            spent(body["model"], None)
             if not again or wait is None:
                 raise GeminiError(type(e).__name__) from None
             again -= 1
@@ -220,7 +249,7 @@ def ask(body: dict, key: str, read, got: Callable[[str], None] | None = None, li
             continue
         finally:
             line.close()
-        if reply.status not in (429, 500, 503) or wait is None:
+        if reply.status not in (429, 500, 503) or wait is None or DAILY.search(text.decode("utf-8", "replace")):
             why = text[:2000].decode("utf-8", "replace").replace(key, "(키)")
             raise GeminiError(f"HTTP {reply.status}: {' '.join(why.split())[:300]}")
         print(f"HTTP {reply.status}, {wait}초 쉬고 다시 보냄", flush=True)
