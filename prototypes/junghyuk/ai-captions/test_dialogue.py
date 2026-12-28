@@ -62,6 +62,24 @@ assert short[0]["endMs"] == 1200 and "turn" not in short[0], short
 said = [{"text": "가" * 9, "startMs": i * 900, "endMs": i * 900 + 900} for i in range(3)]
 parts = D.fold([cue(0, 2700, " ".join(["가" * 9] * 3), words=said, speaker="목소리", turn=True)])
 assert [(c["startMs"], c["endMs"], c.get("speaker"), len(c["words"])) for c in parts] in ([(0, 900, "목소리", 1), (900, 2700, None, 2)], [(0, 1800, "목소리", 2), (1800, 2700, None, 1)]), parts
+# 뒤가 비어 있으면 2초까지 남긴다. 말이 그치고 1.5초를 넘기지 않고, 나오는 때는 그대로다
+def line(start, end, text="네", **more):
+    return cue(start, end, text, words=[{"text": text, "startMs": start, "endMs": end}], **more)
+
+
+def left(*cues):
+    D.linger(list(cues))
+    return [(c["startMs"], c["endMs"], c.get("turn", False)) for c in cues]
+
+
+assert left(line(0, 1000), line(9000, 9300)) == [(0, 2000, False), (9000, 10800, False)]
+assert left(line(0, 1000, "가" * 16), line(9000, 10000)) == [(0, 2286, False), (9000, 11000, False)]  # 긴 줄은 더 오래
+assert left(line(0, 3000), line(3000, 4000)) == [(0, 3000, False), (3000, 5000, False)]  # 이미 긴 줄은 그대로
+assert left(line(0, 1000), line(1000, 2000), line(1500, 2500)) == [(0, 1500, False), (1000, 3000, False), (1500, 3500, False)]  # 세 번째 줄이 나오면 첫 줄은 사라진다
+assert left(line(0, 1000, "가" * 20), line(1000, 2000)) == [(0, 1000, False), (1000, 3000, False)]  # 합쳐서 두 줄을 넘으면 함께 두지 않는다
+assert left(line(0, 1000), line(1000, 2000, turn=True)) == [(0, 2000, True), (1000, 3000, True)]  # 다른 사람의 말과 함께 보이면 둘 다 "- "
+assert left(line(0, 1000), line(1000, 2000), line(2500, 3500, turn=True)) == [(0, 1000, False), (1000, 3000, True), (2500, 4500, True)]  # 같은 사람의 앞줄은 "- " 줄과 함께 두지 않는다
+assert left() == []
 # 빠른 말은 읽을 만큼 더 두되, 말이 그치고 1초를 넘기지 않는다
 fast = [cue(0, 1000, "가" * 28)]
 D.settle(fast, [word(0, 900)])

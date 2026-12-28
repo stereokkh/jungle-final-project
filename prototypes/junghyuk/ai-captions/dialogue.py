@@ -27,6 +27,7 @@ G = Q.G
 FAST = 14  # 1초에 읽을 수 있는 너비. 넷플릭스 한국어 청각장애인용 자막 기준의 어른 프로그램 값이다 (2026-12-26 확인)
 LEAST, STAY = 1000, 1000  # 줄을 보여 주는 가장 짧은 시간과, 말이 그친 뒤 남겨 두는 가장 긴 시간(ms)
 WAIT = 500  # 앞 자막을 마저 읽도록 다음 자막을 늦추는 가장 긴 시간(ms)
+AIM, EASY, LATE = 2000, 7, 1500  # 뒤에 자리가 있으면 줄을 남겨 두는 시간(ms), 1초에 편하게 읽는 너비, 말이 그친 뒤 가장 늦게까지 남기는 시간(ms). LEAST와 FAST는 넘으면 안 되는 한계라, 그것만 지키면 절반이 1.5초도 안 보였다 (2026-12-28)
 NEAR = 500  # 앞사람의 말이 그치고 이 안에 다음 사람이 말하면 주고받는 말로 보고 두 줄을 함께 보여 준다(ms)
 
 # 하나씩 끄고 켜며 재려고 나눠 둔 고침들. 재는 프로그램만 바꾼다
@@ -141,6 +142,25 @@ def spread(cues: list[dict]) -> None:
             del c["turn"]
         if after.get("turn") and not after.get("both") and not c.get("turn") and c["endMs"] > after["startMs"]:
             c["turn"] = c["both"] = True
+
+
+def linger(cues: list[dict]) -> None:
+    """말이 그친 뒤에도 자막을 AIM까지 남긴다. 다음 대사가 나오면 두 줄 안에서 함께 보이고, 세 번째 대사가 나오면 사라진다.
+
+    나오는 때는 바꾸지 않고, 이미 정한 끝보다 일찍 끝내지도 않는다. 이름표와 번역이 줄의 너비를 바꾸므로 내보내기 바로 전에 한 번만 부른다.
+    """
+    size, ends = widths(cues), [c["endMs"] for c in cues]
+    rows = [math.ceil(w / (WIDEST / 2)) for w in size]
+    starts = [c["startMs"] for c in cues] + [math.inf] * 2
+    for i, c in enumerate(cues):
+        room = starts[i + 2] if i + 1 < len(cues) and rows[i] + rows[i + 1] <= 2 else starts[i + 1]
+        said = c["words"][-1]["endMs"] if c.get("words") else c["endMs"]
+        c["endMs"] = max(c["endMs"], min(c["startMs"] + max(AIM, round(size[i] / EASY * 1000)), said + LATE, room))
+    for i, (c, after) in enumerate(zip(cues, cues[1:])):
+        if after.get("turn") and not c.get("turn") and c["endMs"] > after["startMs"]:
+            c["turn"] = True  # 함께 보이는 두 사람의 말에는 둘 다 "- "를 붙인다
+            if i:  # 같은 사람이 이어 말한 앞줄까지 함께 보이면 "- "가 다른 사람처럼 읽힌다. 앞줄은 늘리지 않는다
+                cues[i - 1]["endMs"] = max(ends[i - 1], min(cues[i - 1]["endMs"], c["startMs"]))
 
 
 def within(cues: list[dict]) -> None:

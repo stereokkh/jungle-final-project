@@ -60,8 +60,9 @@ export default function CaptionBox({ spot, onMove, children }: { spot: Spot | nu
   const drop = () => { grab.current = null }
   function key(event: KeyboardEvent) {
     const way = ARROWS[event.key]
-    if (!way) return
+    if (!way || event.ctrlKey || event.altKey || event.metaKey) return
     event.preventDefault()
+    event.stopPropagation() // 플레이어의 화살표 단축키(이동, 음량)가 함께 눌리지 않게 한다
     const { x, y } = center()
     moveTo(x + way[0] * STEP, y + way[1] * STEP)
   }

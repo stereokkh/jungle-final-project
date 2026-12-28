@@ -4,6 +4,7 @@ import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import { ApiError, companyLoginUrl, failureText, fetchCompanies, finishLogin, USE_SAMPLE, type Company } from '../data/api'
 import { TERMS } from '../data/terms'
+import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
 import { useViewer } from '../data/ViewerProvider'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
@@ -48,7 +49,6 @@ function Choose({ result }: { result: string | null }) {
   const [companies, setCompanies] = useState<Company[] | undefined>(USE_SAMPLE ? [] : undefined)
   const [problem, setProblem] = useState(result === 'failed' ? '로그인하지 못했습니다. 다시 시도해 주세요.' : '')
   const { toast } = useApp()
-  const { signIn } = useViewer()
 
   useEffect(() => {
     if (USE_SAMPLE) return
@@ -68,7 +68,7 @@ function Choose({ result }: { result: string | null }) {
       location.href = companyLoginUrl(id)
       return
     }
-    signIn()
+    startSession(USE_SAMPLE ? SAMPLE_SESSION : BROWSER_SESSION, false) // 회사 로그인이 꺼진 서버에서는 이 브라우저에만 저장하는 계정으로 들어간다
     toast(`예시 계정으로 로그인했습니다. ${name} 연결은 준비 중입니다.`)
     navigate(from, { replace: true })
   }
@@ -101,7 +101,6 @@ function Finish() {
   const titleRef = usePage('로그인')
   const navigate = useNavigate()
   const { toast } = useApp()
-  const { signIn } = useViewer()
   const [step, setStep] = useState<'wait' | 'agree'>('wait')
   const [problem, setProblem] = useState('')
   const sending = useRef(false) // 한 번만 쓸 수 있는 확인이라 두 번 보내지 않는다
@@ -112,7 +111,7 @@ function Finish() {
     setProblem('')
     try {
       const { token, expires_at, user } = await finishLogin(agreed)
-      signIn({ name: user.name, token, expiresAt: expires_at })
+      startSession({ account: user.account, name: user.name, token, expiresAt: expires_at }, true) // 로그인은 토큰이 끝날 때(7일)까지 남는다
       toast('로그인했습니다.')
       navigate(readFrom(), { replace: true })
     } catch (error) {

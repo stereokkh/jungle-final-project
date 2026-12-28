@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import vod_captions as V
-from dialogue import within
+from dialogue import linger, within
 
 G, D = V.G, V.D
 PATIENCE = 600  # 다듬는 단계 하나를 기다리는 가장 긴 시간(초). 보통 1~3분이다
@@ -49,6 +49,7 @@ def polish(video: Path, out: Path) -> None:
 def read(out: Path) -> dict:
     """내보낼 자막. 파일은 고치지 않는다. dialogue.py가 단어의 원래 시각으로 말한 사람을 찾기 때문이다."""
     track = json.loads(out.read_text(encoding="utf-8"))
+    linger([c for c in track["cues"] if c["cueType"] == "dialogue"])
     within(track["cues"])
     return track
 

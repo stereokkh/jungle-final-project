@@ -17,13 +17,21 @@ const SAMPLE: Cue[] = SCRIPT.flatMap((line, index) => line.cueType === 'descript
   text: line.cueType === 'dialogue' ? line.text : `[${line.text}]`,
 }])
 
+function start(made: boolean): Captions {
+  if (!made) return { cues: [], status: 'missing' }
+  return USE_SAMPLE ? { cues: SAMPLE, credit: 'AI가 만든 자막 (검수 전)', status: 'ready' } : { cues: [], status: 'loading' }
+}
+
 // 영상의 자막. 만들어 둔 자막이 있을 때만 받는다. 다른 영상으로 가면 화면을 새로 그린다(WatchPage의 key).
 export function useCaptions(video: Video) {
   const made = hasCaptions(video)
-  const [captions, setCaptions] = useState<Captions>(() => {
-    if (!made) return { cues: [], status: 'missing' }
-    return USE_SAMPLE ? { cues: SAMPLE, credit: 'AI가 만든 자막 (검수 전)', status: 'ready' } : { cues: [], status: 'loading' }
-  })
+  const [captions, setCaptions] = useState(() => start(made))
+  // 보는 동안 자막이 다 만들어지면 그때 받는다
+  const [wasMade, setWasMade] = useState(made)
+  if (made !== wasMade) {
+    setWasMade(made)
+    setCaptions(start(made))
+  }
   const loading = captions.status === 'loading'
   useEffect(() => {
     if (!loading) return

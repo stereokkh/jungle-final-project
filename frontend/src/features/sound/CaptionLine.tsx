@@ -1,24 +1,26 @@
 import { useLayoutEffect, useRef } from 'react'
+import { useSupport } from '../../a11y/support'
 import { followPlayer } from '../player/followPlayer'
 import type { Player } from '../player/types'
 import { moveOf, paintWord, SHARDS } from './motion'
 import type { Cue } from './types'
-import { useStill } from './useStill'
 
 // 자막 한 줄. 움직이거나 한 글자씩 나오는 줄도 스크린 리더에는 한 문장으로 읽힌다.
 export default function CaptionLine({
   cue,
   player,
   letterByLetter,
+  withSpeaker,
   language,
 }: {
   cue: Cue
   player: Player
   letterByLetter: boolean
+  withSpeaker: boolean // 말하는 사람도 적을지
   language?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const still = useStill()
+  const { lessMotion: still } = useSupport()
   const move = still || cue.cueType !== 'sfx' ? null : moveOf(cue)
   const effect = move?.effect
   // 단어와 글이 서로 맞을 때만 한 글자씩 보여 준다
@@ -33,15 +35,15 @@ export default function CaptionLine({
     })
   }, [player, cue, effect, typing])
 
-  const tags = cue.cueType === 'dialogue' ? [cue.speaker, language].filter((tag): tag is string => Boolean(tag)) : []
   const prefix = (
     <>
       {cue.turn && '- '}
-      {tags.map((tag) => <b key={tag}>[{tag}] </b>)}
+      {withSpeaker && cue.speaker && <b>{cue.speaker}: </b>}
+      {language && <b>[{language}] </b>}
     </>
   )
   const spoken = cue.song ? `♪ ${cue.text} ♪` : cue.text
-  const className = cue.cueType === 'dialogue' ? 'speech' : 'sound'
+  const className = cue.cueType === 'dialogue' ? 'speech' : cue.important ? 'sound important' : 'sound'
   if (!move && !typing) return <span className={className}>{prefix}{spoken}</span>
 
   return (

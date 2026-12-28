@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type Ref } from 'react'
+import Icon from '../../shared/Icon'
 import { clock } from '../../data/format'
 import { SCRIPT } from '../../data/sample'
 import { languageTags, type Cue } from '../sound/types'
@@ -15,7 +16,13 @@ function toLine(cue: Cue, language?: string): Line {
 }
 
 // 대본: 지금 줄을 강조하고, 줄을 누르면 그 장면으로 간다
-export default function Transcript({ cues, player, onSeek, onClose }: { cues: Cue[]; player: Player; onSeek: (ms: number) => void; onClose: () => void }) {
+export default function Transcript({ cues, player, onSeek, onClose, ref }: {
+  cues: Cue[]
+  player: Player
+  onSeek: (ms: number) => void
+  onClose?: () => void
+  ref?: Ref<HTMLElement>
+}) {
   const listRef = useRef<HTMLUListElement>(null)
   const lines = useMemo(() => {
     const languages = languageTags(cues)
@@ -31,8 +38,8 @@ export default function Transcript({ cues, player, onSeek, onClose }: { cues: Cu
   }, [current])
 
   return (
-    <section className="panel accent" aria-label="대본">
-      <h2>대본 <button type="button" className="button" onClick={onClose}>대본 닫기</button></h2>
+    <section ref={ref} tabIndex={-1} className="panel script" aria-label="대본">
+      {onClose && <h2>대본 <button type="button" className="icon-button" aria-label="대본 닫기" onClick={onClose}><Icon name="close" /></button></h2>}
       <ul ref={listRef} role="list" className="transcript">
         {lines.map((line) => (
           <li key={line.key}>

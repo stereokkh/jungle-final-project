@@ -35,7 +35,7 @@ export default function Editor({ track, token, busy, run, onSaved, onClose }: Pr
     if (!track.playbackUrl) return
     const stop = new AbortController()
     const fail = () => setBroken(true)
-    attachHls(videoRef.current!, track.playbackUrl)(stop.signal, fail).catch(fail)
+    attachHls(videoRef.current!, track.playbackUrl)(stop.signal, fail, () => {}).catch(fail) // 화질은 고르지 않는다
     return () => stop.abort()
   }, [track.playbackUrl])
   useEffect(() => {

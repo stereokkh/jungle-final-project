@@ -1,10 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useSupport } from '../../a11y/support'
 import { followPlayer } from '../player/followPlayer'
 import type { Player } from '../player/types'
 import { useCues } from '../player/useCues'
 import { flySpanOf, paintFly } from './motion'
 import type { Cue } from './types'
-import { useStill } from './useStill'
 
 // 영상에서 그림이 실제로 놓인 자리. 위아래나 옆의 검은 부분은 뺀다. 플레이어의 왼쪽 위가 (0, 0)이다.
 function pictureOf(video: HTMLVideoElement, player: Element) {
@@ -25,7 +25,7 @@ export default function FlyingWord({ cues, player, element }: { cues: Cue[]; pla
     [cues],
   )
   const cue = useCues(player, flying).at(-1)?.cue
-  const still = useStill()
+  const { lessMotion: still } = useSupport()
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     if (!cue || still) return
