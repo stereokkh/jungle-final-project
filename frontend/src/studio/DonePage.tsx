@@ -23,7 +23,7 @@ export default function DonePage() {
             <h2 id="done-video">{title}</h2>
             <p className="row-tags">
               <span className="state state-ready"><Icon name="check" /><span>누구나 볼 수 있음</span></span>
-              <span className="state state-ready"><Icon name="check" /><span>{reviewed ? '해설·자막 검수 완료' : '해설·자막 자동 공개'}</span></span>
+              <span className="state state-ready"><Icon name="check" /><span>{reviewed ? '해설⁠·⁠자막 검수 완료' : '해설⁠·⁠자막 자동 공개'}</span></span>
             </p>
           </div>
         </div>

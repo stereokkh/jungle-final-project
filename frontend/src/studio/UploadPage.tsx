@@ -6,7 +6,7 @@ import { usePage } from '../a11y/usePage'
 import Icon from '../shared/Icon'
 import { StudioTitle } from './Parts'
 
-const CATEGORIES = ['요리', '게임', '음악', '여행', '연예·일상', '교육', '스포츠', '뉴스', '다큐', '드라마', '기타']
+const CATEGORIES = ['요리', '게임', '음악', '여행', '연예⁠·⁠일상', '교육', '스포츠', '뉴스', '다큐', '드라마', '기타']
 type Step = 'none' | 'uploading' | 'making' | 'ready'
 
 // 영상 올리기(Figma v0.7). 파일과 정보를 넣고 [올리기]를 누르면 올리고, AI가 해설과 자막을 만든다.
@@ -118,7 +118,7 @@ export default function UploadPage() {
               <p><b>AI가 해설과 자막을 자동으로 만듭니다.</b></p>
               <p className="hint">해설은 대사가 없는 곳에 화면을 설명하고, 자막은 말과 소리를 글자로 보여 줍니다.</p>
             </div>
-            <p className="hint after-box">올리기가 끝나면 AI가 만든 해설·자막을 검수할지, 바로 게시할지 고릅니다.</p>
+            <p className="hint after-box">올리기가 끝나면 AI가 만든 해설⁠·⁠자막을 검수할지, 바로 게시할지 고릅니다.</p>
           </section>
           <section className="panel" aria-labelledby="open-title">
             <h2 id="open-title">공개 범위</h2>
@@ -131,14 +131,14 @@ export default function UploadPage() {
       </form>
 
       {asking && (
-        <Modal title="AI가 만든 해설·자막을 검수할까요?" describedBy="ask-text" onClose={() => setAsking(false)}>
+        <Modal title="AI가 만든 해설⁠·⁠자막을 검수할까요?" describedBy="ask-text" onClose={() => setAsking(false)}>
           {(close) => (
             <>
               <div id="ask-text" className="ask-text">
                 <p>「{title.trim()}」의 해설과 자막을 다 만들었습니다.</p>
                 <ul className="ask-list">
-                  <li><b>검수하기:</b> 한 줄씩 보고 고치거나 승인합니다. 승인한 해설·자막만 공개됩니다.</li>
-                  <li><b>바로 게시:</b> AI가 만든 해설·자막을 영상과 함께 바로 공개합니다.</li>
+                  <li><b>검수하기:</b> 한 줄씩 보고 고치거나 승인합니다. 승인한 해설⁠·⁠자막만 공개됩니다.</li>
+                  <li><b>바로 게시:</b> AI가 만든 해설⁠·⁠자막을 영상과 함께 바로 공개합니다.</li>
                 </ul>
               </div>
               <div className="row">

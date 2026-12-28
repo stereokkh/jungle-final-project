@@ -3,6 +3,9 @@ import { announce } from '../a11y/announce'
 import Icon from '../shared/Icon'
 import { type MakeState, STATE_TEXT } from './sample'
 
+// 화면 글자에서 「해설·자막」처럼 가운뎃점으로 이은 낱말은 가운뎃점 양옆에 보이지 않는 글자(U+2060, 줄바꿈 막기)를 넣어
+// 「해설·」에서 줄이 끊기지 않게 했다. 화면 낭독기는 이 글자를 읽지 않는다.
+
 // 스튜디오 화면 위쪽의 제목 줄: 제목 · 상태 · 오른쪽 끝 버튼
 export function StudioTitle({ title, titleRef, tag, children, describedBy }: {
   title: string

@@ -18,7 +18,7 @@ export default function DashboardPage() {
 
       <div className="card-grid">
         <section className="panel" aria-labelledby="state-title">
-          <h2 id="state-title">해설·자막 상태</h2>
+          <h2 id="state-title">해설⁠·⁠자막 상태</h2>
           <p className="hint">손볼 영상과 만드는 중인 영상 {fix.length}개</p>
           <ul className="row-list">
             {fix.map((video) => (
@@ -65,7 +65,7 @@ export default function DashboardPage() {
         </section>
 
         <section className="panel" aria-labelledby="watched-title">
-          <h2 id="watched-title">해설·자막으로 본 사람</h2>
+          <h2 id="watched-title">해설⁠·⁠자막으로 본 사람</h2>
           <p className="hint">이번 주</p>
           <dl className="stats">
             <div><dt>해설로 본 사람</dt><dd>{WATCHED_WITH.description}명</dd><dd className="hint">지난주보다 {WATCHED_WITH.description - WATCHED_WITH.descriptionBefore}명 많음</dd></div>

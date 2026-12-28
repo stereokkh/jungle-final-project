@@ -19,7 +19,7 @@ export default function ReviewPage() {
   const navigate = useNavigate()
   const video = VIDEOS.find((item) => item.id === id)
   const title = video?.title ?? (state?.title as string | undefined) ?? '새 영상'
-  const titleRef = usePage('해설·자막 검수')
+  const titleRef = usePage('해설⁠·⁠자막 검수')
   const [kind, setKind] = useState<Kind>('description')
   const [checks, setChecks] = useState<Record<string, Check>>({})
   const [editing, setEditing] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export default function ReviewPage() {
 
   return (
     <div className="studio-page">
-      <StudioTitle title="해설·자막 검수" titleRef={titleRef} />
+      <StudioTitle title="해설⁠·⁠자막 검수" titleRef={titleRef} />
       <p className="studio-sub">{title}</p>
 
       <div className="studio-columns">
