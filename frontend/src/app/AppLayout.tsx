@@ -8,7 +8,7 @@ import type { Video } from '../data/types'
 import MiniPlayer from '../features/player/MiniPlayer'
 import MicDialog from '../features/voice/MicDialog'
 import { AppContext, type DialogName, type MenuOptions, type ToastAction, type VoiceCommand } from './AppContext'
-import { AccountDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
+import { AccountDialog, BarClosedDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
 import Guide, { GuideMini, GuideTabs } from './Guide'
 import Notices from './Notices'
 import SupportBar from './SupportBar'
@@ -164,6 +164,7 @@ export default function AppLayout() {
       )}
       {dialog?.name === 'mic' && <MicDialog commands={Object.values(commands).flat()} onClose={closeDialog} />}
       {dialog?.name === 'quick' && <QuickSettingsDialog onClose={closeDialog} />}
+      {dialog?.name === 'barClosed' && <BarClosedDialog onClose={closeDialog} />}
       {dialog?.name === 'create' && <CreateDialog anchor={dialog.anchor} onClose={closeDialog} />}
       {dialog?.name === 'notices' && (visual || !dialog.anchor ? <VisualNotices onClose={closeDialog} /> : <Notices anchor={dialog.anchor} onClose={closeDialog} />)}
       {dialog?.name === 'start' && <StartDialog onClose={closeDialog} />}

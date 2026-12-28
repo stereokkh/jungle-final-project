@@ -7,8 +7,9 @@ import { useSupport } from './support'
 // anchor를 주면 그 버튼 옆에 붙은 작은 메뉴로 열린다(휴대폰은 화면 아래).
 // 유튜브처럼 창 바깥을 누르면 닫힌다. 가운데에 뜨는 큰 창도 같다. 닫히면 연 버튼으로 초점이 돌아간다.
 // 시각 지원 화면은 작은 메뉴 없이 늘 가운데에 큰 창으로 연다.
-export default function Modal({ title, onClose, anchor: button, drawer = false, children }: {
+export default function Modal({ title, onClose, anchor: button, drawer = false, describedBy, children }: {
   title: string
+  describedBy?: string // 창이 열릴 때 제목과 함께 읽을 안내 글의 id
   onClose: () => void
   anchor?: HTMLElement | null
   drawer?: boolean // 왼쪽에서 나오는 메뉴
@@ -55,7 +56,7 @@ export default function Modal({ title, onClose, anchor: button, drawer = false, 
   }
 
   return (
-    <dialog ref={ref} className={anchor ? 'modal popup' : drawer ? 'modal drawer' : 'modal'} aria-label={title} onClose={closed} onPointerDown={(event) => { downOutside.current = outside(event) }} onClick={pressed}>
+    <dialog ref={ref} className={anchor ? 'modal popup' : drawer ? 'modal drawer' : 'modal'} aria-label={title} aria-describedby={describedBy} onClose={closed} onPointerDown={(event) => { downOutside.current = outside(event) }} onClick={pressed}>
       <h2>{title}</h2>
       {children(() => ref.current!.close())}
       <AnnounceRegion />

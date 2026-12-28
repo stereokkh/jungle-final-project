@@ -50,6 +50,35 @@ export function QuickSettingsDialog({ onClose }: Props) {
   )
 }
 
+// 홈 맨 위의 보기 지원 줄을 닫으면 뜨는 안내. 다시 켜는 곳을 알려 주고, 바로 되돌릴 수도 있다.
+// 닫은 X 버튼은 사라졌으므로, 확인을 누르면 같은 일을 하는 머리글의 [접근성] 버튼으로 초점을 보낸다.
+export function BarClosedDialog({ onClose }: Props) {
+  const { change } = useSupport()
+  const undo = useRef(false)
+  function closed() {
+    onClose()
+    const quick = document.querySelector<HTMLElement>('.top-bar .quick')
+    if (!undo.current && quick) quick.focus()
+    else document.querySelector<HTMLElement>('.support-bar button')?.focus()
+  }
+  return (
+    <Modal title="보기 지원 줄을 닫았습니다" describedBy="bar-closed-text" onClose={closed}>
+      {(close) => (
+        <>
+          <div id="bar-closed-text">
+            <p>시각 지원과 대사와 소리 자막은 맨 위의 [접근성] 버튼에서 언제든 켜고 끌 수 있습니다.</p>
+            <p>이 줄을 다시 보려면 설정의 [나머지]에서 [보기 지원 줄]을 켜세요.</p>
+          </div>
+          <div className="row">
+            <button type="button" className="button" onClick={() => { undo.current = true; change({ barClosed: false }); close() }}>다시 보이기</button>
+            <button type="button" className="button primary" autoFocus onClick={close}>확인</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
 const CREATE: { name: string; icon: IconName }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '라이브 시작', icon: 'live' }]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
