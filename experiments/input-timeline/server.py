@@ -1,6 +1,6 @@
 """합친 입력 데이터를 영상과 함께 보는 화면: python server.py  →  http://127.0.0.1:8800
 
-이 PC에서만 열린다. 다른 실험 폴더의 결과를 읽기만 하고, LLM은 부르지 않는다.
+이 PC에서만 열린다. 다른 실험 폴더의 결과를 읽기만 한다.
 """
 
 import argparse
@@ -9,7 +9,7 @@ import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import input_data
 
@@ -33,7 +33,7 @@ def read_json(path: Path) -> dict | None:
 
 
 class Library:
-    """영상 파일 이름을 열쇠로 네 실험의 결과를 모은다."""
+    """영상 파일 이름을 열쇠로 세 실험의 결과를 모은다."""
 
     def __init__(self, experiments: Path) -> None:
         data = experiments / "narration-editor" / "data"
@@ -41,7 +41,6 @@ class Library:
                            experiments / "vlm-caption" / "out" / "clips", HERE / "videos"]
         self.audio_dir = experiments / "audio-timeline" / "out"
         self.ocr_dir = experiments / "screen-text" / "out"
-        self.caption_dir = experiments / "vlm-caption" / "results" / "final"
 
     def videos(self) -> dict[str, Path]:
         found = {}
@@ -63,13 +62,12 @@ class Library:
 
     def index(self) -> dict[str, dict]:
         audio, ocr = self.by_video(self.audio_dir, "file"), self.by_video(self.ocr_dir, "video")
-        captions = self.by_video(self.caption_dir, "video")
         items = {}
         for name, path in self.videos().items():
             stem = path.stem
             frames = read_json(frame_dir(path) / "frames.json")
             item = {"path": path, "audio": audio.get(name, {}), "ocr": ocr.get(name, {}).get(stem),
-                    "frames": frames, "caption": captions.get(name, {}).get(stem)}
+                    "frames": frames}
             if item["audio"] or item["ocr"] or frames:
                 items[name] = item
         return items
@@ -86,8 +84,8 @@ def listing(items: dict[str, dict]) -> list[dict]:
     return sorted(rows, key=lambda r: -r["ready"])
 
 
-def assemble(name: str, item: dict, variant: str | None) -> tuple[dict, dict]:
-    """(화면에 보낼 값, 실제 요청 본문)"""
+def assemble(name: str, item: dict, variant: str | None) -> dict:
+    """화면에 보낼 값"""
     variants = list(item["audio"])
     if variant not in variants:
         stem = item["path"].stem
@@ -97,26 +95,17 @@ def assemble(name: str, item: dict, variant: str | None) -> tuple[dict, dict]:
     duration = next((s["duration"] for s in (picked, audio, ocr) if s and s.get("duration")), 0.0)
     events, fixed = input_data.read_events(audio, ocr)
     sections = input_data.make_sections((picked or {}).get("frames", []), events, duration)
-    request = input_data.build_request(sections, duration, fixed, frame_dir(item["path"]))
-    images = sum(p["type"] == "image" for p in request["input"])
-    view = {
-        "name": name, "duration": duration, "fixed": fixed, "sections": sections,
+    return {
+        "name": name, "sections": sections, "fixed_count": len(fixed), "fixed_text": input_data.fixed_text(fixed),
         "texts": [input_data.section_text(s) for s in sections],
         "sources": {
             "audio": {"done": bool(audio), "silent": silent(item),
-                      "variants": variants, "variant": variant, "model": (audio or {}).get("model")},
+                      "variants": variants, "variant": variant},
             "ocr": {"done": bool(ocr)},
             "frames": {"done": bool(picked), "method": (picked or {}).get("method"),
                        "interval": (picked or {}).get("interval")},
         },
-        "request": input_data.shorten(request),
-        "size": {"images": images, "chars": sum(len(p.get("text", "")) for p in request["input"]),
-                 "image_tokens": images * input_data.IMAGE_TOKENS,
-                 "bytes": len(json.dumps(request, ensure_ascii=False).encode()),
-                 "limit": input_data.MAX_REQUEST_BYTES},
-        "caption": item["caption"],
     }
-    return view, request
 
 
 class Server(ThreadingHTTPServer):
@@ -139,8 +128,8 @@ class Handler(BaseHTTPRequestHandler):
     def missing(self):
         self.send(404, "text/plain; charset=utf-8", "없습니다".encode())
 
-    def reply(self, data, extra=()):
-        self.send(200, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode(), extra)
+    def reply(self, data):
+        self.send(200, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode())
 
     def do_GET(self):
         # 다른 사이트가 도메인을 이 PC로 돌려 영상을 읽어 가지 못하게 한다
@@ -162,16 +151,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "frame" and re.fullmatch(r"\d{6}(_s)?", file):
             path = frame_dir(item["path"]) / f"{file}.jpg"
             return self.send(200, "image/jpeg", path.read_bytes()) if path.is_file() else self.missing()
-        if kind in ("item", "request"):
-            try:
-                view, request = assemble(unquote(name), item, parse_qs(url.query).get("audio", [None])[0])
-            except FileNotFoundError:
-                text = "프레임 파일이 빠져 있습니다. prepare.py를 --redo-frames로 다시 실행해 주세요."
-                return self.send(500, "text/plain; charset=utf-8", text.encode())
-            if kind == "item":
-                return self.reply(view)
-            save_as = quote(item["path"].stem + ".request.json", safe="")
-            return self.reply(request, [("Content-Disposition", f"attachment; filename*=UTF-8''{save_as}")])
+        if kind == "item":
+            return self.reply(assemble(unquote(name), item, parse_qs(url.query).get("audio", [None])[0]))
         self.missing()
 
     def video(self, path):

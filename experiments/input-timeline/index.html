@@ -11,7 +11,7 @@
   body { margin: 0; height: 100vh; min-height: 600px; display: grid; gap: 12px 16px; padding: 12px 16px;
          grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
          font: 15px/1.5 "Pretendard", "Malgun Gothic", sans-serif; color: var(--ink); background: #f5f6f7; }
-  h1, h2, h3, p, pre { margin: 0; }
+  h1, h2, p, pre { margin: 0; }
   button, select { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--blue); outline-offset: -2px; }
   header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
@@ -19,22 +19,17 @@
   header label { min-width: 0; max-width: 100%; }
   select, .plain { padding: 5px 10px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; max-width: 100%; }
   .plain { cursor: pointer; }
-  a.plain { color: inherit; text-decoration: none; }
   .plain:hover { background: #eef0f2; }
-  .muted, #info { color: var(--muted); }
-  .warn { color: #a3161f; }
+  #info { color: var(--muted); }
   video { width: 100%; height: 100%; min-height: 0; background: #000; border-radius: 8px; object-fit: contain; }
   .panel { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); }
   .bar h2 { font-size: 15px; }
-  .bar .muted { font-size: 13px; }
-  .bar .end { margin-left: auto; display: flex; gap: 6px; }
-  .bar .plain { padding: 2px 9px; font-size: 14px; }
-  .plain[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .bar .plain { margin-left: auto; padding: 2px 9px; font-size: 14px; }
   .scroll { position: relative; overflow-y: auto; min-height: 0; flex: 1; }
   .time { font-variant-numeric: tabular-nums; color: var(--muted); }
 
-  /* 오른쪽 위: LLM에 보내는 글 */
+  /* 오른쪽 위: 구간별로 합친 글 */
   .block { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 10px; width: 100%; padding: 7px 10px; border: 0;
            border-bottom: 1px solid #eceef0; background: none; text-align: left; cursor: pointer; }
   .block:hover { background: #eef0f2; }
@@ -42,8 +37,6 @@
   .block > span { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
   .block em { font-style: normal; color: var(--blue); text-decoration: underline; }
   .block img { width: 72px; border-radius: 3px; }
-  .said { padding: 8px 10px; border-bottom: 1px solid #eceef0; cursor: pointer; width: 100%; border-width: 0 0 1px; background: none; text-align: left; }
-  .said.now { background: var(--now); }
 
   /* 아래: 시각별 표 */
   #rows { grid-column: 1 / -1; }
@@ -68,7 +61,6 @@
   dialog .bar { padding: 10px 14px; }
   #detail { overflow: auto; padding: 14px; display: grid; gap: 14px; }
   #detail img { max-width: 100%; max-height: 44vh; border-radius: 6px; }
-  #detail h3 { font-size: 14px; margin-bottom: 4px; }
   pre { padding: 10px 12px; background: #f5f6f7; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere;
         font: 13px/1.55 Consolas, "D2Coding", "Malgun Gothic", monospace; }
   .empty { padding: 14px; color: var(--muted); }
@@ -91,12 +83,7 @@
 <video id="video" controls playsinline aria-label="원본 영상"></video>
 <section class="panel" aria-labelledby="side-title">
   <div class="bar">
-    <h2 id="side-title">LLM에 보내는 내용</h2>
-    <span id="size" class="muted"></span>
-    <span class="end">
-      <button id="swap" class="plain" type="button" aria-pressed="false" hidden>받은 캡션</button>
-      <button id="whole" class="plain" type="button">전체 JSON</button>
-    </span>
+    <h2 id="side-title">시간순으로 합친 글</h2>
   </div>
   <div id="side" class="scroll"></div>
 </section>
@@ -107,10 +94,7 @@
 <dialog id="dialog" aria-labelledby="dialog-title">
   <div class="bar">
     <h2 id="dialog-title"></h2>
-    <span class="end">
-      <a id="save" class="plain" hidden>이미지까지 든 파일 받기</a>
-      <button id="close" class="plain" type="button">닫기</button>
-    </span>
+    <button id="close" class="plain" type="button">닫기</button>
   </div>
   <div id="detail"></div>
 </dialog>
@@ -120,8 +104,7 @@ const SHOW = 4; // 이보다 길면 접고, 누르면 다 보여 준다
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const clock = t => { const n = Math.floor(t * 10 + .5); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`; };
 const path = (kind, rest = "") => `/${kind}/${encodeURIComponent(data.name)}${rest}`;
-const query = () => $("variants").hidden ? "" : "?audio=" + encodeURIComponent($("variant").value);
-let data, rows = [], blocks = [], said = [], shown = -1, order = 0;
+let data, rows = [], blocks = [], shown = -1, order = 0;
 
 function seek(t) {
   video.currentTime = Math.min(t + .01, video.duration || Infinity);
@@ -179,65 +162,41 @@ function drawRows() {
 }
 
 function drawSide() {
-  const caption = $("swap").getAttribute("aria-pressed") === "true";
-  $("size").hidden = caption;
-  $("side-title").textContent = caption ? "받은 캡션" : "LLM에 보내는 내용";
-  blocks = []; said = [];
-  if (caption) {
-    const note = make("p", "empty", "전에 소리와 글자 없이 화면만 보내서 받은 캡션입니다. 지금 보이는 요청의 답이 아닙니다.");
-    said = data.caption.segments.map(s => {
-      const b = make("button", "said"); b.type = "button";
-      b.append(make("span", "time", `${clock(s.start_seconds)}~${clock(s.end_seconds)}`), make("br"), s.caption);
-      b.onclick = () => seek(s.start_seconds);
-      return b;
-    });
-    $("side").replaceChildren(note, ...said);
-  } else {
-    const first = make("button", "block"); first.type = "button";
-    first.append(folded("지시문\n" + data.request.input[0].text));
-    first.onclick = () => openText("지시문", [["보내는 글", data.request.input[0].text], ["답의 모양 (JSON 스키마)", JSON.stringify(data.request.response_format.schema, null, 2)]]);
-    blocks = data.texts.map((text, i) => {
-      const b = make("button", "block"), frame = data.sections[i].frame; b.type = "button";
-      b.append(folded(text));
-      if (frame) { const img = picture(frame, true); img.className = ""; img.alt = "함께 보내는 화면"; b.append(img); }
-      b.onclick = () => openSection(i);
-      return b;
-    });
-    $("side").replaceChildren(first, ...blocks);
+  blocks = data.texts.map((text, i) => {
+    const b = make("button", "block"), frame = data.sections[i].frame; b.type = "button";
+    b.append(folded(text));
+    if (frame) { const img = picture(frame, true); img.className = ""; img.alt = "이 구간의 화면"; b.append(img); }
+    b.onclick = () => openSection(i);
+    return b;
+  });
+  const first = [];
+  if (data.fixed_text) {
+    const b = make("button", "block"); b.type = "button";
+    b.append(folded(data.fixed_text));
+    b.onclick = () => openText("오래 떠 있는 글자", data.fixed_text);
+    first.push(b);
   }
-  $("side").scrollTop = 0;
+  $("side").replaceChildren(...first, ...blocks);
   paint(true);
 }
 
-function openText(title, parts, image) {
+function openText(title, text, image) {
   $("dialog-title").textContent = title;
-  $("save").hidden = true;
-  $("detail").replaceChildren(...image ? [image] : [], ...parts.map(([name, text]) => {
-    const box = make("div"); box.append(make("h3", "", name), make("pre", "", text)); return box;
-  }));
+  $("detail").replaceChildren(...image ? [image] : [], make("pre", "", text));
   $("dialog").showModal();
   $("detail").scrollTop = 0;
 }
 
 function openSection(i) {
   const s = data.sections[i];
-  // 요청의 첫 칸은 지시문이고, 그 뒤로 구간마다 글 하나와 (있으면) 화면 하나가 온다
-  const at = 1 + data.sections.slice(0, i).reduce((n, x) => n + (x.frame ? 2 : 1), 0);
-  const parts = data.request.input.slice(at, at + (s.frame ? 2 : 1));
-  openText(`${clock(s.start)}~${clock(s.end)}`, [["보내는 글", data.texts[i]], ["보내는 JSON", JSON.stringify(parts, null, 2)]], s.frame && picture(s.frame));
-}
-
-function openWhole() {
-  openText("LLM에 보내는 요청 전체", [["요청 본문 (이미지 데이터는 줄여서 표시)", JSON.stringify(data.request, null, 2)]]);
-  $("save").href = path("request", query());
-  $("save").hidden = false;
+  openText(`${clock(s.start)}~${clock(s.end)}`, data.texts[i], s.frame && picture(s.frame));
 }
 
 function sources() {
   const { audio, ocr, frames } = data.sources, count = kind => data.sections.reduce((n, s) => n + s.events.filter(e => e.kind === kind).length, 0);
   return [
     audio.done ? `말 ${count("speech")}줄 · 소리 ${count("sound")}개` : audio.silent ? "소리가 없는 영상" : "소리 아직 안 뽑음",
-    ocr.done ? `화면 글자 ${count("text")}개${data.fixed.length ? ` (오래 떠 있는 글자 ${data.fixed.length}개는 지시문에)` : ""}` : "화면 글자 아직 안 뽑음",
+    ocr.done ? `화면 글자 ${count("text")}개${data.fixed_count ? ` (오래 떠 있는 글자 ${data.fixed_count}개 따로)` : ""}` : "화면 글자 아직 안 뽑음",
     frames.done ? `프레임 ${data.sections.filter(s => s.frame).length}장 (${frames.method === "even" ? "일정하게" : "PEEK"} ${frames.interval}초마다)` : "프레임 아직 안 뽑음",
   ].join(" · ");
 }
@@ -261,12 +220,8 @@ async function open(name, variant) {
   $("pick").value = name;
   $("variants").hidden = audio.variants.length < 2;
   $("variant").replaceChildren(...audio.variants.map(v => new Option(v, v, false, v === audio.variant)));
-  if (!same) { video.src = path("video"); $("swap").setAttribute("aria-pressed", "false"); }
-  $("swap").hidden = !data.caption;
+  if (!same) video.src = path("video");
   $("info").textContent = sources();
-  const { size } = data, over = size.bytes > size.limit;
-  $("size").textContent = `이미지 ${size.images}장(약 ${size.image_tokens.toLocaleString()}토큰) · 글 ${size.chars.toLocaleString()}자 · ${(size.bytes / 1e6).toFixed(1)}MB${over ? " · 한 번에 보낼 수 있는 20MB를 넘음" : ""}`;
-  $("size").classList.toggle("warn", over);
   drawRows();
   drawSide();
 }
@@ -280,15 +235,7 @@ const seen = (box, item) => !item || item.offsetTop < box.scrollTop + box.client
 
 function paint(force) {
   if (!data) return;
-  const t = video.currentTime + .02, find = (list, start) => list.findLastIndex(s => s[start] <= t);
-  const i = find(data.sections, "start");
-  if (said.length) {
-    const j = find(data.caption.segments, "start_seconds");
-    const follow = force || said.last !== j && seen($("side"), said[said.last]);
-    said.forEach((b, n) => b.classList.toggle("now", n === j));
-    if (follow && said[j]) center($("side"), said[j]);
-    said.last = j;
-  }
+  const t = video.currentTime + .02, i = data.sections.findLastIndex(s => s.start <= t);
   if (i === shown && !force) return;
   const before = shown;
   shown = i;
@@ -297,15 +244,13 @@ function paint(force) {
     const follow = force || seen(box, list[before]);
     list.forEach((e, n) => e.classList.toggle("now", n === i));
     if (!follow) continue;
-    if (i > 0) center(box, list[i]); else box.scrollTop = 0; // 처음에는 맨 위의 지시문이 보이게 한다
+    if (i > 0) center(box, list[i]); else box.scrollTop = 0; // 처음에는 맨 위의 오래 떠 있는 글자가 보이게 한다
   }
 }
 
 video.ontimeupdate = video.onseeked = () => paint();
 $("pick").onchange = e => open(e.target.value);
 $("variant").onchange = e => open(data.name, e.target.value);
-$("swap").onclick = e => { e.target.setAttribute("aria-pressed", e.target.getAttribute("aria-pressed") !== "true"); drawSide(); };
-$("whole").onclick = () => data && openWhole();
 $("close").onclick = () => $("dialog").close();
 let pressed; // 글을 끌어서 고르다가 바깥에서 놓아도 닫히지 않게, 누른 곳도 바깥일 때만 닫는다
 $("dialog").onpointerdown = e => { pressed = e.target; };

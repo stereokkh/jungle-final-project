@@ -1,4 +1,3 @@
-import base64
 import json
 import threading
 import urllib.error
@@ -56,20 +55,13 @@ def test_clock(t, text):
 def test_section_text():
     events, _ = input_data.read_events(AUDIO, OCR)
     section = input_data.make_sections(FRAMES, events, 10.0)[1]
-    assert input_data.section_text(section) == "[0:04.0~0:08.0]\n말(화자 B) 0:04.0~0:05.0: 안녕\n화면 0:04.0:"
+    assert input_data.section_text(section) == "[0:04.0~0:08.0]\n말(화자 B) 0:04.0~0:05.0: 안녕\n프레임 0:04.0"
 
 
-def test_request_keeps_text_and_image_together(tmp_path):
-    for f in FRAMES:
-        (tmp_path / f"{f['name']}.jpg").write_bytes(f["name"].encode())
-    events, fixed = input_data.read_events(AUDIO, OCR)
-    request = input_data.build_request(input_data.make_sections(FRAMES, events, 10.0), 10.0, fixed, tmp_path)
-    assert [p["type"] for p in request["input"]] == ["text"] + ["text", "image"] * 3
-    assert "0:00.2~0:10.0: 로고" in request["input"][0]["text"]
-    assert base64.b64decode(request["input"][4]["data"]) == b"000020"
-    short = input_data.shorten(request)
-    assert "생략" in short["input"][4]["data"]
-    assert "생략" not in request["input"][4]["data"]
+def test_long_lasting_text_is_written_once_with_its_time():
+    _, fixed = input_data.read_events(AUDIO, OCR)
+    assert input_data.fixed_text(fixed) == "오래 떠 있는 글자(로고 등)\n0:00.2~0:10.0: 로고"
+    assert input_data.fixed_text([]) == ""
 
 
 @pytest.fixture
@@ -109,11 +101,10 @@ def test_server(site):
     assert json.loads(site("/list")[1]) == [{"name": "a.mp4", "ready": 3}]
     view = json.loads(site("/item/a.mp4")[1])
     assert view["sources"]["audio"]["variant"] == "a"
-    assert view["size"]["images"] == 3
     assert len(view["texts"]) == len(view["sections"]) == 3
     other = json.loads(site("/item/a.mp4?audio=" + quote("a (다른 모델)"))[1])
     assert other["sources"]["audio"]["variant"] == "a (다른 모델)"
-    assert "생략" not in site("/request/a.mp4")[1].decode()
+    assert "로고" in view["fixed_text"]
     assert site("/frame/a.mp4/000004") == (200, b"jpeg")
     assert site("/video/a.mp4", Range="bytes=2-4") == (206, b"234")
 
@@ -122,13 +113,6 @@ def test_server_refuses(site):
     for path in ("/item/b.mp4", "/frame/a.mp4/..%2Fframes.json", "/frame/a.mp4/999999", "/video/..%2Fa.mp4"):
         assert site(path)[0] == 404
     assert site("/list", Host="evil.example")[0] == 403
-
-
-def test_missing_frame_file_is_explained(site, tmp_path):
-    (tmp_path / "out" / "frames" / "a.mp4" / "000020.jpg").unlink()
-    status, body = site("/item/a.mp4")
-    assert status == 500
-    assert "--redo-frames" in body.decode()
 
 
 def test_prepare_refuses_to_overwrite_another_video(site, tmp_path):

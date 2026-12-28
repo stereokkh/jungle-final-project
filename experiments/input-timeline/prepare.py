@@ -16,7 +16,7 @@ from pathlib import Path
 
 from server import HERE, OUT, TYPES, Library, frame_dir, read_json
 
-FRAME_WIDTH = 640  # vlm-caption이 모델에 보내는 너비와 같다
+FRAME_WIDTH = 640
 
 
 def shrink(folder: Path) -> None:
@@ -49,7 +49,8 @@ def pick_frames(video: Path, peek: Path, weights: Path, interval: int, method: s
         made = extract(video, work, interval, Peek(weights) if method == "peek" else None)
         shrink(work)
         info = {"video": video.name, "method": method, "interval": interval, "has_audio": sound,
-                "duration": made["duration"], "frames": made["frames"]}
+                "duration": made["duration"],
+                "frames": [{"name": f["name"], "time": f["time"]} for f in made["frames"]]}
         (work / "frames.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
         place, old = frame_dir(video), work.with_name(work.name + "-old")
         if place.exists():
