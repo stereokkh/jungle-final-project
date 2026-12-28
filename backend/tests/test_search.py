@@ -83,6 +83,30 @@ def test_nothing_found(videos):
     assert response.json()["items"] == []
 
 
+@pytest.mark.parametrize(
+    "q", ["김장", "김장 영상 찾아 줘", "비 오는날 김장 틀어 주세요"]
+)
+def test_words_in_the_title_are_found_whatever_the_score(videos, q):
+    conn, _ = videos
+    # d는 점수가 1이지만 제목에 없어요. 제목에 있는 a가 앞에 나와요.
+    conn.execute(ADD, ("d", "겨울 반찬", "published"))
+    conn.execute("UPDATE videos SET description = '김장' WHERE video_id = 'd'")
+    index.refresh()
+    assert search(q).json()["items"][0]["video_id"] == "a"
+
+
+def test_words_in_the_channel_name_are_found(videos):
+    index.refresh()
+    found = {v["video_id"] for v in search("소리 공방").json()["items"]}
+    assert found == {"a", "b"}
+
+
+@pytest.mark.parametrize("q", ["영상 틀어 줘", "소"])
+def test_too_short_to_match_a_title(videos, q):
+    index.refresh()
+    assert search(q).json()["items"] == []
+
+
 def test_only_changed_videos_are_computed_again(videos):
     conn, asked = videos
     index.refresh()
