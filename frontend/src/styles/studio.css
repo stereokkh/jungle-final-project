@@ -11,7 +11,11 @@
   :root[data-visual] .guide.studio-guide { position: static; align-self: stretch; width: auto; height: auto; padding: 0; border-bottom: 1px solid var(--line); }
   :root[data-visual] .guide.studio-guide > ul { display: flex; padding: 0.25rem 0.5rem; }
   .studio-guide li > a { width: auto; }
-  :root[data-visual] .top-bar.studio-bar { padding-right: 0.75rem; }
+  /* 시각 지원 휴대폰의 머리글 여백은 시청 화면의 첫 줄(two-rows)과 같게 둔다 */
+  :root[data-visual='on'] .top-bar.studio-bar { padding: 0 0.75rem; }
+  :root[data-visual='on'] .studio-bar .top-actions { margin: 0 -0.5rem 0 auto; }
+  /* 시각 지원 휴대폰의 시청 화면은 검색창 때문에 위쪽 줄이 두 줄이다. 스튜디오는 검색창이 없어 한 줄 높이로 둔다 */
+  :root[data-visual='on'] .layout:has(.studio-bar) { --bar: 4rem; }
 }
 .studio-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
 .studio-title h1 { font-size: 2rem; line-height: 2.75rem; }
