@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import Modal from '../../a11y/Modal'
-import { stopSpeaking } from '../../a11y/speech'
+import { speak, stopSpeaking } from '../../a11y/speech'
 import { useApp, type VoiceCommand } from '../../app/AppContext'
 import { useMember } from '../../app/useMember'
 import { pathOf } from '../../data/types'
+import { useVideos } from '../../data/videos'
 import { useViewer } from '../../data/ViewerProvider'
 import Icon from '../../shared/Icon'
 import { listen } from './listen'
@@ -31,6 +32,7 @@ export default function MicDialog({ commands, onClose }: Props) {
   const afterClose = useRef<() => void>(undefined)
   // 창이 사라진 뒤에 움직인다. 먼저 움직이면 "멈춰 줘"로 멈춘 영상을 창이 닫히면서 다시 재생한다(usePlayer의 held).
   function closed() {
+    stopSpeaking()
     onClose()
     setTimeout(() => afterClose.current?.())
   }
@@ -44,7 +46,8 @@ export default function MicDialog({ commands, onClose }: Props) {
 function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => void) => void }) {
   const navigate = useNavigate()
   const { openDialog, toast } = useApp()
-  const { watched } = useViewer()
+  const { watched, subscribed, saved, signedIn } = useViewer()
+  const { videos } = useVideos()
   const member = useMember()
   const inputRef = useRef<HTMLInputElement>(null)
   const [empty, setEmpty] = useState(false)
@@ -52,6 +55,7 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   const [status, setStatus] = useState('마이크를 켜고 있습니다.')
   const [on, setOn] = useState(true) // 마이크를 켜고 있거나 듣는 중
   const [heard, setHeard] = useState('')
+  const [answer, setAnswer] = useState('')
   const stopRef = useRef(() => {})
 
   const places: [test: RegExp, to: string][] = [
@@ -62,6 +66,22 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
     if (watched[0]) navigate(pathOf(watched[0]))
     else toast('아직 본 영상이 없습니다.')
   })
+  // 묻는 말에는 창을 닫지 않고 답을 읽어 준다. 영상이 멈춰 있어서 소리가 겹치지 않고, 이어서 말할 수 있다.
+  const names = (what: string, items: string[]) => (items.length > 0 ? `${what} ${items.length}개입니다. ${items.slice(0, 5).join('. ')}.` : `${what}이 없습니다.`)
+  const WHAT = '(?:뭐있어|뭐있지|읽어줘|알려줘|들려줘)$'
+  const questions: [test: RegExp, answer: () => string][] = [
+    [/^(도움말|(뭐|무슨말)(을|를)?할수있어|명령어(알려줘|뭐있어)?)$/, () => `이렇게 말할 수 있습니다. ${[...commands.filter(({ phrase }) => !/^([2-9]|\d\d+)번/.test(phrase)).map(({ phrase }) => phrase), LAST].join(', ')}`],
+    [new RegExp(`^(?:내가)?구독(?:한|하는|중인)?(?:채널|목록)(?:이|은|에)?${WHAT}`), () => names('구독한 채널', subscribed)],
+    [new RegExp(`^(?:내가)?(?:구독한(?:데서|채널에서|채널에)?)?(?:새로올라온|새|최신)영상(?:이|은)?${WHAT}`), () => names('구독한 채널의 새 영상', videos.filter((video) => subscribed.includes(video.channel.name)).sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, 5).map(({ title }) => title))],
+    [new RegExp(`^(?:내)?나중에볼(?:영상|목록)(?:이|은|에|에는)?${WHAT}`), () => names('나중에 볼 영상', videos.filter(({ video_id }) => saved.includes(video_id)).map(({ title }) => title))],
+    [new RegExp(`^(?:내)?(?:시청기록|최근(?:에)?본(?:영상|거))(?:이|은)?${WHAT}|^(?:내가)?(?:최근에|요즘)(?:내가)?(?:뭐|무슨영상)(?:을)?봤(?:어|지|더라)$`), () => names('최근에 본 영상', watched.map(({ title }) => title))],
+  ]
+  function answerOf(words: string) {
+    const said = words.replace(/[\s?.!,]/g, '')
+    const index = questions.findIndex(([test]) => test.test(said))
+    if (index < 0) return undefined
+    return index > 0 && !signedIn ? '로그인하면 들을 수 있습니다.' : questions[index][1]()
+  }
   function run(words: string) {
     const known = findCommand([...commands, { phrase: LAST, run: watchLast }], words)
     if (known) return known.run()
@@ -76,7 +96,16 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   const examples = [...commands.filter(({ quiet }) => !quiet).slice(0, 5).map(({ phrase }) => phrase), '김장 영상 찾아 줘', LAST, '설정 열어 줘']
 
   // 잘못 들었는지 알 수 있게 들은 말을 먼저 알린다
-  const start = (words: string) => onDone(() => { announce(`“${words}”`); run(words) })
+  function start(words: string) {
+    const said = answerOf(words)
+    if (!said) return onDone(() => { announce(`“${words}”`); run(words) })
+    stopRef.current()
+    setOn(false)
+    setHeard('')
+    setStatus(`“${words}”`)
+    setAnswer(said)
+    speak(said)
+  }
   // 듣는 동안 화면이 등록한 말이 바뀔 수 있어서, 다 들은 때의 것을 쓴다
   const latest = useRef(start)
   useEffect(() => { latest.current = start })
@@ -106,6 +135,7 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   }
   function again() {
     setEmpty(false)
+    setAnswer('')
     setOn(true)
     setStatus('마이크를 켜고 있습니다.')
     setTurn(turn + 1)
@@ -123,6 +153,7 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
       <div className="mic-mark"><Icon name="mic" /></div>
       <p role="status">{status}</p>
       <p className="heard">{heard && `“${heard}”`}</p>
+      {answer && <p>{answer}</p>}
       <button type="button" className="button primary" onClick={on ? stop : again}>{on ? '그만 듣기' : '다시 말하기'}</button>
       <form className="write" onSubmit={submit}>
         <input ref={inputRef} aria-label="할 말" aria-describedby="mic-error" aria-invalid={empty || undefined} placeholder="예) 김장 영상 찾아 줘" autoComplete="off" onChange={() => { setEmpty(false); if (on) stop() }} />
