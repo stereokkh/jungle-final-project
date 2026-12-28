@@ -4,9 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from psycopg_pool import ConnectionPool
 
 from src.config import settings
-from src.db import connect
+from src.db import MOST, connect
 
 
 @pytest.fixture
@@ -41,6 +42,38 @@ def test_saves_and_rolls_back(db):
             conn.execute("INSERT INTO pool_test VALUES (2)")
             1 / 0
     assert db.execute("SELECT n FROM pool_test").fetchall() == [(1,)]
+
+
+def leave_autocommit():
+    """모든 연결을 autocommit을 켠 채로 돌려줘요. search/index.py가 이렇게 써요."""
+    for _ in range(MOST * 2):
+        with connect() as conn:
+            conn.autocommit = True
+
+
+@pytest.mark.parametrize("alive", [True, False])
+def test_autocommit_does_not_leak(db, monkeypatch, alive):
+    leave_autocommit()
+    if not alive:  # 확인이 계속 실패해서 마지막에 그냥 빌려주는 길
+
+        def fail(conn):
+            raise psycopg.OperationalError
+
+        monkeypatch.setattr(ConnectionPool, "check_connection", staticmethod(fail))
+    for _ in range(MOST * 2):
+        with connect() as conn:
+            assert conn.autocommit is False
+
+
+def test_rolls_back_after_autocommit(db):
+    leave_autocommit()
+    for _ in range(MOST * 2):
+        with pytest.raises(ZeroDivisionError):
+            with connect() as conn:
+                conn.execute("INSERT INTO pool_test VALUES (1)")
+                conn.execute("INSERT INTO pool_test VALUES (2)")
+                1 / 0
+    assert db.execute("SELECT n FROM pool_test").fetchall() == []
 
 
 def test_survives_closed_connections(db):

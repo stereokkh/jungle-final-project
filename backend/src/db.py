@@ -43,15 +43,20 @@ def _borrow(pool: ConnectionPool) -> psycopg.Connection:
     """살아 있는 연결을 줘요. DB가 다시 켜지면 열어 둔 연결이 모두 끊겨 있어요.
 
     ConnectionPool의 check를 쓰면 끊긴 것마다 1초, 2초씩 쉬어서 3초를 넘겨요.
+    앞에서 켠 autocommit은 풀이 되돌리지 않아서 여기서 꺼요.
+    켜져 있으면 저장을 취소할 수 없어요.
     """
-    for _ in range(MOST):
+    for left in range(MOST, -1, -1):
         conn = pool.getconn()
         try:
-            pool.check_connection(conn)
+            if left:  # 마지막 한 번은 확인하지 않고 줘요
+                pool.check_connection(conn)
+            conn.autocommit = False
             return conn
         except psycopg.Error:
             pool.putconn(conn)  # 끊긴 연결은 풀이 버리고 새로 열어요
-    return pool.getconn()
+            if not left:
+                raise
 
 
 @contextmanager
