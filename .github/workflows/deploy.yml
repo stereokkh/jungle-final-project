@@ -17,12 +17,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SITE_URL: https://d37m1dgm6lpvrj.cloudfront.net
-  # API를 부를 수 있는 화면 주소. 도메인을 달면 쉼표 뒤에 새 주소를 더해요.
-  ALLOWED_ORIGINS: https://d37m1dgm6lpvrj.cloudfront.net
+  SITE_URL: https://audivia.cloud
+  # API를 부를 수 있는 화면 주소. 쉼표로 구분해요.
+  ALLOWED_ORIGINS: https://audivia.cloud,https://www.audivia.cloud,https://d37m1dgm6lpvrj.cloudfront.net
   WEB_BUCKET: audivia-web-77005b59
-  # 로그인, 시청 기록, 관리자 비용 화면. CloudFront와 서버 사이를 HTTPS로 바꾼 뒤에 'true'로 켜요.
-  LOGIN_ENABLED: 'false'
+  # 로그인, 시청 기록, 관리자 비용 화면. 문제가 생기면 'false'로 바꿔 배포하면 꺼져요.
+  LOGIN_ENABLED: 'true'
 
 jobs:
   deploy:

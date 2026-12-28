@@ -52,7 +52,7 @@ aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-confi
 aws s3api put-bucket-tagging --bucket "$BUCKET" --tagging 'TagSet=[{Key=Project,Value=audivia},{Key=Owner,Value=hyeseong}]'
 OAC=$(aws cloudfront create-origin-access-control --origin-access-control-config \
   "Name=$BUCKET,SigningProtocol=sigv4,SigningBehavior=always,OriginAccessControlOriginType=s3" --query OriginAccessControl.Id --output text)
-# shortcut: CloudFront와 서버 사이는 HTTP예요. 로그인을 넣기 전에 도메인을 달고 HTTPS로 바꿔요.
+# 여기서는 서버까지 HTTP로 만들어요. HTTPS로 바꾸는 것은 setup-https.sh가 해요.
 # 정책 ID는 AWS가 정한 값이에요: CachingOptimized, SecurityHeadersPolicy, CachingDisabled, AllViewerExceptHostHeader
 cat > /tmp/cf.json <<J
 {"CallerReference":"$BUCKET","Comment":"Audivia web + API","Enabled":true,"DefaultRootObject":"index.html","PriceClass":"PriceClass_200","HttpVersion":"http2and3",
