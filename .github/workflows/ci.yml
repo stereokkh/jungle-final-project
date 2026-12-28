@@ -17,7 +17,7 @@ concurrency:
 jobs:
   backend:
     name: backend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm   # 서버와 같은 ARM CPU예요. ARM에서 안 되는 패키지를 여기서 찾아요
     defaults:
       run:
         working-directory: backend

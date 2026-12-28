@@ -63,7 +63,8 @@ export const LIVES: Video[] = sampleOnly([
 ])
 
 const KIMCHI: Video[] = [
-  vod('k1', '처음 하는 김장, 순서대로', '집밥연구소', '12:34', 92_000, 5, '요리'),
+  // 출처가 있는 영상. 수집한 영상은 설명의 [더보기]를 펼쳐야 출처가 보이는 것을 확인할 때 쓴다. 출처와 채널은 지어낸 것이다.
+  { ...vod('k1', '처음 하는 김장, 순서대로', '집밥연구소', '12:34', 92_000, 5, '요리'), credit: '예시 출처: 김장일기 채널의 「우리 집 김장」(YouTube, CC BY 4.0)', license_url: 'https://creativecommons.org/licenses/by/4.0/deed.ko' },
   vod('k3', '김장 김치 보관하는 법', '살림노트', '8:05', 40_000, 365, '요리'),
   vod('k4', '김장 양념 비율 정리', '살림노트', '5:20', 110_000, 365, '요리'),
   vod('k5', '김장 배추 절이는 시간 비교', '실험실', '10:12', 21_000, 14, '요리'),
@@ -151,14 +152,6 @@ export const SCRIPT: ScriptLine[] = sampleOnly([
   { startMs: 318_000, endMs: 323_000, cueType: 'dialogue', speaker: '진행자', text: '접시에 담고 후추를 뿌리면 끝입니다.' },
   { startMs: 323_000, endMs: 329_000, cueType: 'sfx', text: '박수 소리' },
 ])
-
-// 재생 막대에 표시할 소리의 위치
-export const SOUND_MARKS: { at: number; text: string; important?: boolean }[] = [
-  { at: 42, text: '문 여는 소리' }, { at: 98, text: '물 트는 소리' }, { at: 151, text: '칼질 소리' },
-  { at: 203, text: '그릇 놓는 소리' }, { at: 252, text: '물 끓는 소리' }, { at: 286, text: '기름 튀는 소리', important: true },
-  { at: 352, text: '냉장고 닫는 소리' }, { at: 421, text: '믹서 소리' }, { at: 498, text: '초인종 소리', important: true },
-  { at: 571, text: '웃음소리' }, { at: 655, text: '박수 소리' },
-]
 
 export const LIVE_SCENE = '진행자가 배추에 양념을 바르고 있습니다.'
 export const LIVE_QUESTION = '양념 비율 알려 주세요'

@@ -8,7 +8,7 @@ import { useVisualToggle } from './useVisualToggle'
 // 다른 화면이나 이 줄을 닫은 뒤에는 [접근성] 버튼이 같은 일을 한다.
 export default function SupportBar({ mobile }: { mobile: boolean }) {
   const { support, setCaptions, change } = useSupport()
-  const { toast } = useApp()
+  const { openDialog } = useApp()
   const toggleVisual = useVisualToggle()
   const sounds = support.captions && support.captionKind === 'all'
 
@@ -16,10 +16,10 @@ export default function SupportBar({ mobile }: { mobile: boolean }) {
     setCaptions(sounds ? null : 'all')
     announce(sounds ? '자막을 껐습니다.' : '대사와 소리 자막을 켰습니다. 영상과 라이브에 처음부터 나옵니다.')
   }
+  // 닫으면 다시 켜는 곳을 알려 주는 창을 연다. 사라지는 안내(토스트)만으로는 놓치기 쉬워서 확인을 누를 때까지 둔다(BarClosedDialog).
   function close() {
     change({ barClosed: true })
-    toast('보기 지원 줄을 닫았습니다. 설정에서 다시 켤 수 있어요.')
-    requestAnimationFrame(() => document.querySelector('h1')?.focus()) // 누른 버튼이 사라지므로 화면 제목으로 보낸다
+    openDialog('barClosed')
   }
 
   // 켜짐/꺼짐 글자는 눈으로 보는 용도다. 스크린 리더는 aria-pressed로 상태를 읽는다.

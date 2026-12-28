@@ -1,4 +1,5 @@
 import type { Video } from '../../data/types'
+import { savedSupport } from '../../a11y/support'
 import { createStore } from '../../shared/store'
 import type { OwnedPlayer } from './createPlayer'
 import { createFor } from './usePlayer'
@@ -14,10 +15,15 @@ export function closeMini() {
   mini.get()?.player.destroy()
   mini.set(null)
 }
+// 소형 플레이어에서 새 영상을 열 때는 저장된 자막·해설 설정으로 시작한다. 시청 화면은 넘겨받은 플레이어의 값을 그대로 두므로(WatchPage) 여기서 넣어 둔다.
 export function playInMini(video: Video) {
   closeMini()
-  mini.set({ video, ...createFor(video) })
-  void mini.get()!.player.play()
+  const made = createFor(video)
+  const { captions, description } = savedSupport()
+  made.player.setCaptions(captions)
+  made.player.setDescription(description)
+  mini.set({ video, ...made })
+  void made.player.play()
 }
 
 // 이어서 볼 영상 목록. 카드의 [현재 재생목록에 추가]로 하나씩 넣거나, 재생목록의 [모두 재생]으로 한꺼번에 넣는다.

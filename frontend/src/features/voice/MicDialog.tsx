@@ -66,7 +66,7 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   const watchLast = () => member('보던 영상을 이어 보려면', () => {
     const now = watching.get()
     const last = watched.find(({ video_id }) => video_id !== now?.video_id)
-    if (last) navigate(pathOf(last))
+    if (last) navigate(pathOf(last), { state: { play: true } }) // 말로 틀어 달라고 했으니 시각 지원에서도 바로 재생한다
     else toast(now ? '이 영상 말고는 본 영상이 없습니다.' : '아직 본 영상이 없습니다.')
   })
   // 묻는 말에는 창을 닫지 않고 답을 읽어 준다. 영상이 멈춰 있어서 소리가 겹치지 않고, 이어서 말할 수 있다.

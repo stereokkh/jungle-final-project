@@ -18,7 +18,18 @@ export function createFor(video: Video) {
   element.playsInline = true
   element.preload = 'none'
   if (video.thumbnail_url) element.poster = video.thumbnail_url
+  keepOwnControls(element)
   return { player: createPlayer(element, attachHls(element, video.playback_url)), element }
+}
+
+// 브라우저 기본 컨트롤이 우리 컨트롤 위에 겹치지 않게 한다.
+// 크롬은 영상을 우클릭하면 [모든 제어 기능 표시]가 있어서, 켜면 controls가 붙어 재생·음량·전체 화면 버튼이 두 겹이 된다.
+// 영상 위의 우클릭 메뉴를 막고, 그래도 controls가 붙으면(확장 프로그램 등) 바로 뗀다.
+// 영상은 Tab으로 닿지 않고 조작은 모두 PlayerFrame의 버튼과 단축키가 맡으므로, 키보드와 스크린 리더 사용은 바뀌지 않는다.
+function keepOwnControls(element: HTMLVideoElement) {
+  element.controls = false
+  element.addEventListener('contextmenu', (event) => event.preventDefault())
+  new MutationObserver(() => { if (element.controls) element.controls = false }).observe(element, { attributes: true, attributeFilter: ['controls'] })
 }
 
 // 영상 하나의 플레이어. 다른 영상으로 가면 화면을 새로 그린다(WatchPage의 key).
