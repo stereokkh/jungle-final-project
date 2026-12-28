@@ -6,12 +6,20 @@ export const test = base.extend<{ signedIn: Page }>({
   signedIn: async ({ page }, use) => {
     await page.addInitScript(() => {
       localStorage.setItem('audivia.session', JSON.stringify({ account: 'sample', name: '예시 계정' }))
+      // 컴퓨터에 한국어 음성이 있으면 테스트 중에 소리가 난다. 음성이 없는 것으로 두면 화면은 읽을 말을
+      // 스크린 리더 알림 영역에 글로 쓰므로(a11y/speech.ts), 그 글로 해설과 안내를 확인할 수 있다.
+      if (window.speechSynthesis) window.speechSynthesis.getVoices = () => []
     })
     await use(page)
   },
 })
 
 export { expect }
+
+// 스크린 리더 알림 영역에 이 글이 나왔는지 본다. 알림 글은 5초 뒤에 지워진다(a11y/announce.tsx).
+export async function expectAnnounced(page: Page, text: string | RegExp, timeout = 10_000) {
+  await expect(page.locator('[data-announce] p', { hasText: text }).first()).toBeAttached({ timeout })
+}
 
 // 재생 위치 막대의 값(초). 영상이 흐르는지 볼 때 쓴다.
 export async function playedSeconds(page: Page) {
