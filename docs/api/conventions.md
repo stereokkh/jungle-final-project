@@ -16,6 +16,7 @@
 | `GET /videos/{video_id}` | 영상 1개 | I1, #79 |
 | `GET /videos/{video_id}/description` | 음성 해설 | I2, #76 |
 | `POST /videos/{video_id}/description-jobs` | 해설 만들기 시작 | I4, #76 |
+| `GET /videos/{video_id}/description-jobs` | 해설 작업 상태 보기 | I4, #76 |
 | `GET /videos/{video_id}/captions` | 소리 자막 | I3, #77 |
 | `GET /search?q=` | 검색 | I6, #78 |
 | `POST /voice/stt` | 음성을 글자로 바꾸기 | #78 |
@@ -230,7 +231,7 @@ raise ApiError(404, "captions_not_found", "이 영상에는 아직 자막이 없
 - [x] 혜성: 시청 기록과 관리자 비용 화면만 로그인이 필요하다.
 - [x] 준우: 검색 결과에 I1의 영상 정보를 모두 담는다. I6에 적는다. (12월 24일)
 - [x] 혜성: 오류 코드를 `backend/src/errors.py`로 넣는다. #156으로 `dev`에 들어갔다.
-- [ ] 건호: 이미 처리 중인 영상에 처리 시작을 다시 요청하면, `409`가 아니라 하던 작업을 돌려주는 것이 I4와 맞는가?
+- [x] 건호: 이미 처리 중인 영상에 처리 시작을 다시 요청하면, `409`가 아니라 하던 작업을 돌려주는 것이 I4와 맞는가? 맞다. (12월 28일)
 - [ ] 준우: 음성 파일은 몇 초, 몇 MB를 넘으면 `413`인가? STT 서비스를 정한 뒤에 답한다(#78). (확정 필요)
 
 ## 근거
