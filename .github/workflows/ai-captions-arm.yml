@@ -1,0 +1,48 @@
+# AI 자막 시제품이 서버와 같은 종류의 CPU(ARM)에서 도는지 보고, 얌넷의 시간과 램을 재요.
+# 구글 키를 쓰지 않아요. 결과는 실행 화면의 Summary에 표로 나와요.
+name: AI captions ARM
+
+on:
+  push:
+    branches: ['feat/#164-ai-captions']
+    paths:
+      - .github/workflows/ai-captions-arm.yml
+      - prototypes/junghyuk/ai-captions/measure_arm.py
+      - prototypes/junghyuk/ai-captions/requirements.txt
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: prototypes/junghyuk/ai-captions
+    env:
+      CAPTION_MODEL: ${{ github.workspace }}/.model
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt
+      - run: pip list
+      # --split이 받은 파일을 classify.py에 적힌 값과 견줘요. 다르면 여기서 멈춰요.
+      - name: 얌넷 모델 받기
+        run: |
+          mkdir -p "$CAPTION_MODEL"
+          curl -fsSL --retry 3 -o "$CAPTION_MODEL/yamnet_wave15600.onnx" https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_wave15600.onnx
+          python yamnet.py --split
+      - name: 시간과 램 재기
+        run: python measure_arm.py
+      - name: 시험
+        if: always()
+        run: |
+          bad=0
+          for f in test_*.py; do
+            if timeout 120 python "$f" > out.txt 2>&1; then echo "통과 $f"; else echo "실패 $f"; tail -5 out.txt; bad=1; fi
+          done
+          exit $bad
