@@ -98,16 +98,20 @@ export function CreateDialog({ anchor, onClose }: Menu) {
 }
 
 // PC에서 시각 지원을 처음 켤 때 한 번만 묻는다. 고르지 않고 닫으면 홈으로 정하고 다시 묻지 않는다.
+// 시각 지원을 처음 켤 때 한 번 묻는다. 보기 지원 줄, 빠른 설정, 첫 바로가기 어디서 켜든 같은 기록(start)을 쓰므로 한 곳에서 고르면 다시 묻지 않는다.
+// 홈에서 큰 버튼을 고르면 바로 큰 버튼 화면으로 간다. 다른 화면(시청, 설정 등)에서는 보던 것을 끊지 않도록 그 자리에 두고, 알림의 [지금 열기]로 갈 수 있게 한다.
 export function StartDialog({ onClose }: Props) {
   const { change } = useSupport()
   const { toast } = useApp()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const choice = useRef<'home' | 'buttons'>('home')
   function closed() {
     change({ start: choice.current })
     onClose()
-    if (choice.current === 'buttons') navigate('/start')
-    else toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (choice.current === 'home') return toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (pathname === '/') return void navigate('/start')
+    toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } })
   }
   return (
     <Modal title="어떤 화면으로 시작할까요?" onClose={closed}>

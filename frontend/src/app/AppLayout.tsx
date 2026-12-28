@@ -113,9 +113,8 @@ export default function AppLayout() {
   // 켜고 나면 같은 자리가 [접근성 설정 바로가기]가 되어, 끄거나 다른 설정을 바꿀 때는 창을 연다. 홈에서 켜는 방법은 useVisualToggle과 같다.
   function turnOnVisual() {
     setVisual(true)
-    if (pathname !== '/') return
-    if (startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
-    else if (support.start === 'ask') app.openDialog('start')
+    if (support.start === 'ask' && !mobile) app.openDialog('start') // 어느 화면에서 켜든 처음 한 번 묻는다
+    else if (pathname === '/' && startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
   }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다
   const visual = support.visual
