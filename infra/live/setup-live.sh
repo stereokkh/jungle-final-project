@@ -1,7 +1,8 @@
 #!/bin/bash
-# 메인 서버에 방송 받기를 더하는 명령이에요. AWS CloudShell에서 infra/live 폴더를 두고 실행해요.
+# 메인 서버와 (켜져 있으면) 라이브 서버에 방송 받기를 올려요. AWS CloudShell에서 실행해요.
 #   bash setup-live.sh <송출할 컴퓨터의 IP>
-# 새 서버를 만들지 않아서 고정 요금은 없어요. 방송 1개에 1시간 약 $0.02(S3 요청)가 들어요.
+# 새 서버를 만들지 않아서 고정 요금은 없어요. 방송 1개에 1시간 약 $0.03(S3 요청)이 들어요.
+# 라이브 서버는 live-server.sh로 켜요. 없으면 메인 서버 혼자 방송을 내보내요.
 # 다시 실행해도 괜찮아요. 되돌리기: 서버에서 docker rm -f live-in live-up, 보안 그룹에서 1935 규칙 삭제.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -16,9 +17,9 @@ NEW=$(jq -c '{Rules: (map(select(.ID != "live-7days")) + [{ID: "live-7days", Sta
   Filter: {Prefix: "hls/live/"}, Expiration: {Days: 7}}])}' <<<"$OLD")
 aws s3api put-bucket-lifecycle-configuration --bucket $BUCKET --lifecycle-configuration "$NEW" >/dev/null
 
-# 2. 서버는 hls/live/에만 쓸 수 있어요. 모아 둔 영상은 건드리지 못해요.
+# 2. 서버는 hls/live/에서만 읽고 쓸 수 있어요. 모아 둔 영상은 건드리지 못해요.
 aws iam put-role-policy --role-name audivia-server --policy-name live-upload --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
-{\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/hls/live/*\"},
+{\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/hls/live/*\"},
 {\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::$BUCKET\",\"Condition\":{\"StringLike\":{\"s3:prefix\":\"hls/live/*\"}}}]}"
 
 # 3. 송출 비밀번호. 처음 한 번만 만들고 화면에는 보여 주지 않아요.
@@ -31,17 +32,25 @@ aws ec2 authorize-security-group-ingress --group-id "$SG" \
   --ip-permissions "IpProtocol=tcp,FromPort=1935,ToPort=1935,IpRanges=[{CidrIp=$IP/32,Description=OBS}]" >/dev/null 2>&1 ||
   aws ec2 describe-security-groups --group-ids "$SG" --query 'SecurityGroups[0].IpPermissions[].IpRanges[].CidrIp' --output text | grep -qw "$IP/32"
 
-# 5. 서버에서 켜요.
-ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
-  --query 'Reservations[0].Instances[0].InstanceId' --output text)
-FILES=$(tar cz live.py Dockerfile run.sh | base64 -w0)
-jq -n --arg f "$FILES" --arg b "$BUCKET" --arg d "${DELAY:-20}" '{commands: ["set -eu", "export HOME=/root",
-  "mkdir -p /opt/audivia-live && cd /opt/audivia-live", "echo \($f) | base64 -d | tar xz",
-  "export BUCKET=\($b) DELAY=\($d)",
-  "export LIVE_PASS=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/live-pass --with-decryption --query Parameter.Value --output text)",
-  "bash run.sh", "sleep 4", "docker ps --format \"{{.Names}} {{.Status}}\"", "docker logs live-up 2>&1 | tail -3"]}' >/tmp/live.json
-CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters file:///tmp/live.json \
-  --query Command.CommandId --output text)
-aws ssm wait command-executed --command-id "$CMD" --instance-id "$ID" || true
-aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" \
-  --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+# 5. 서버마다 켜요. 라이브 서버는 바로 올리고, 메인 서버는 3초 기다렸다가 빈 번호만 채워요.
+FILES=$(tar cz live.py mpegts.py Dockerfile run.sh | base64 -w0)
+deploy() { # 이름, 기다리는 시간
+  local id cmd
+  id=$(aws ec2 describe-instances --filters Name=tag:Name,Values="$1" Name=instance-state-name,Values=running \
+    --query 'Reservations[0].Instances[0].InstanceId' --output text)
+  [[ $id == i-* ]] || { echo "$1: 꺼져 있어서 건너뛰어요."; return 0; }
+  jq -n --arg f "$FILES" --arg b "$BUCKET" --arg d "${DELAY:-20}" --arg w "$2" '{commands: ["set -eu", "export HOME=/root",
+    "cloud-init status --wait >/dev/null || true", "mkdir -p /opt/audivia-live && cd /opt/audivia-live", "echo \($f) | base64 -d | tar xz",
+    "export BUCKET=\($b) DELAY=\($d) WAIT=\($w)",
+    "export LIVE_PASS=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/live-pass --with-decryption --query Parameter.Value --output text)",
+    "bash run.sh", "sleep 4", "docker ps --format \"{{.Names}} {{.Status}}\"", "docker logs live-up 2>&1 | tail -3"]}' >"/tmp/$1.json"
+  cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript --parameters "file:///tmp/$1.json" \
+    --query Command.CommandId --output text)
+  # 새 서버는 Docker부터 설치해서 aws ssm wait의 한도(100초)를 넘어요.
+  until aws ssm list-commands --command-id "$cmd" --query 'Commands[0].Status' --output text | grep -qvE 'Pending|InProgress'; do sleep 3; done
+  aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" \
+    --query '[Status,StandardOutputContent,StandardErrorContent]' --output text | sed "s/^/$1: /"
+}
+deploy audivia-server 3 &
+deploy audivia-live 0 &
+wait

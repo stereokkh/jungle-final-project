@@ -1,0 +1,106 @@
+[
+  {
+    "startMs": 244,
+    "endMs": 4144,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9933,
+    "id": 1
+  },
+  {
+    "startMs": 4144,
+    "endMs": 8531,
+    "cueType": "sfx",
+    "detail": "Siren",
+    "confidence": 0.7618,
+    "id": 2
+  },
+  {
+    "startMs": 8531,
+    "endMs": 13406,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.8566,
+    "id": 3
+  },
+  {
+    "startMs": 13406,
+    "endMs": 17794,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.6959,
+    "id": 4
+  },
+  {
+    "startMs": 17794,
+    "endMs": 22181,
+    "cueType": "sfx",
+    "detail": "Animal",
+    "confidence": 0.8386,
+    "id": 5
+  },
+  {
+    "startMs": 22181,
+    "endMs": 26569,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9174,
+    "id": 6
+  },
+  {
+    "startMs": 27544,
+    "endMs": 31444,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9484,
+    "id": 7
+  },
+  {
+    "startMs": 31444,
+    "endMs": 35831,
+    "cueType": "sfx",
+    "detail": "Sewing machine",
+    "confidence": 0.3111,
+    "id": 8
+  },
+  {
+    "startMs": 35831,
+    "endMs": 40219,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.8833,
+    "id": 9
+  },
+  {
+    "startMs": 40219,
+    "endMs": 45094,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.8855,
+    "id": 10
+  },
+  {
+    "startMs": 45094,
+    "endMs": 49481,
+    "cueType": "sfx",
+    "detail": "Vehicle",
+    "confidence": 0.5433,
+    "id": 11
+  },
+  {
+    "startMs": 49481,
+    "endMs": 53869,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.8987,
+    "id": 12
+  },
+  {
+    "startMs": 53869,
+    "endMs": 66544,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.8718,
+    "id": 13
+  }
+]
