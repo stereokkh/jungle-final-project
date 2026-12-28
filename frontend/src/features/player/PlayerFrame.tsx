@@ -1,14 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { announce } from '../../a11y/announce'
+import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
+import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
 import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 
-const CAPTION_SIZES = { 1: 22, 2: 28, 3: 34 }
-export const CAPTION_COLORS: Record<CaptionColor, string> = { white: '#ffffff', yellow: '#ffe14d', cyan: '#7fe3ff', green: '#9bf08a' }
+export const CAPTION_SIZES = { 1: 18, 2: 22, 3: 28 } // 작게, 보통, 크게(px). 보통은 예전의 처음 크기와 같다
+// 자막 글자색. 모두 밝은 색이라 검은 자막 배경 위에서 대비가 4.5:1을 넘는다(배경 없음을 고르면 영상에 따라 달라진다)
+export const CAPTION_COLORS: Record<CaptionColor, string> = {
+  white: '#ffffff', yellow: '#ffe14d', orange: '#ffb35c', pink: '#ffa3d1', violet: '#cdb4ff', blue: '#a8ccff', cyan: '#7fe3ff', green: '#9bf08a',
+}
 const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
 const SEEK = 5
 const JUMP = 10
@@ -46,17 +50,25 @@ export default function PlayerFrame(props: FrameProps) {
   const { player, live = false, move } = props
   const { support, change } = useSupport()
   const mobile = useIsMobile()
+  const { openDialog } = useApp()
   const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
   const [real, setReal] = useState(false) // 브라우저의 전체 화면
+  const wasReal = useRef(false)
   const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
   const fullscreen = real || filled
   const [settings, setSettings] = useState(false)
   const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
 
   useEffect(() => {
-    const update = () => setReal(document.fullscreenElement !== null)
+    const update = () => {
+      const now = ref.current !== null && document.fullscreenElement === ref.current
+      setReal(now)
+      // 들어가고 나온 것을 알린다. 들어갔을 때는 플레이어 안의 알림 영역에 쓰는데, 그 영역은 미리 그려 두었다(아래 AnnounceRegion)
+      if (now !== wasReal.current) announce(now ? '전체 화면입니다. Esc 키로 끝냅니다.' : '전체 화면을 끝냈습니다.')
+      wasReal.current = now
+    }
     document.addEventListener('fullscreenchange', update)
     return () => document.removeEventListener('fullscreenchange', update)
   }, [])
@@ -83,6 +95,7 @@ export default function PlayerFrame(props: FrameProps) {
 
   function toggleFullscreen() {
     if (real) return void document.exitFullscreen()
+    // 브라우저가 전체 화면을 막으면(누른 것으로 치지 않은 경우 등) 창을 가득 채우는 것으로 대신한다
     if (!filled && document.fullscreenEnabled) return void ref.current!.requestFullscreen().catch(() => setFilled(true))
     setFilled(!filled)
   }
@@ -106,6 +119,16 @@ export default function PlayerFrame(props: FrameProps) {
     }
   }, [filled])
 
+  // 자막과 재생 설정은 유튜브처럼 바깥(플레이어 밖이나 영상 화면)을 누르면 닫힌다. 영상 화면을 누른 것은 아래 press가 닫는다.
+  useEffect(() => {
+    if (!settings) return
+    const away = (event: globalThis.PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setSettings(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [settings])
+
   // 마우스는 눌러서 멈추고 잇는다. 손가락으로 누르면 버튼이 나오거나 숨고, 멈추는 것은 가운데 버튼으로 한다.
   const touched = useRef(false)
   function press(event: MouseEvent) {
@@ -116,13 +139,25 @@ export default function PlayerFrame(props: FrameProps) {
       else wake()
       return
     }
-    player.toggle()
+    togglePlay()
     ref.current!.focus({ preventScroll: true })
   }
 
   function say(text: string, short = text) {
     announce(text)
     setHud(short)
+  }
+  // 단축키와 화면 누르기로 재생하고 멈춘 것은 알린다. 버튼으로 누르면 버튼 이름(재생, 일시정지)이 바뀌어 읽히지만,
+  // 단축키는 초점이 그대로라 알 수 없다. 전체 화면에서는 버튼이 숨어 있어 더 그렇다.
+  function togglePlay() {
+    say(player.getState().paused ? '재생' : '일시정지')
+    player.toggle()
+  }
+  // 단축키 창은 화면 위에 따로 여는 창이라 전체 화면에서는 보이지 않는다. 전체 화면을 끝내고 연다.
+  function openShortcuts() {
+    if (real) void document.exitFullscreen()
+    if (filled) setFilled(false)
+    openDialog('shortcuts')
   }
   function seek(seconds: number) {
     player.seekBy(seconds * 1000)
@@ -164,8 +199,9 @@ export default function PlayerFrame(props: FrameProps) {
     const onButton = target.closest('button, a') !== null
     const onVolume = target.matches('.volume input')
     const keys: Record<string, (() => void) | false | undefined> = {
-      ' ': !onButton && player.toggle,
-      k: player.toggle,
+      ' ': !onButton && togglePlay,
+      k: togglePlay,
+      '?': openShortcuts,
       m: () => player.setMuted(!muted),
       c: props.hasCaptions && props.onToggleCaptions,
       f: toggleFullscreen,
@@ -192,7 +228,7 @@ export default function PlayerFrame(props: FrameProps) {
     }
     const jump = !live && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
     // 한글 입력 상태에서는 key가 한글로 오므로 자판의 자리로 찾는다
-    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.key
+    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.shiftKey && event.code === 'Slash' ? '?' : event.key
     const run = keys[letter] || jump
     if (!run) return
     event.preventDefault()
@@ -225,6 +261,7 @@ export default function PlayerFrame(props: FrameProps) {
       {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
       {props.overlay}
       {hud && <div className="hud" aria-hidden="true">{hud}</div>}
+      <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
       <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
         {props.timeline}
@@ -273,6 +310,7 @@ export default function PlayerFrame(props: FrameProps) {
           hasCaptions={props.hasCaptions}
           descriptionOn={props.descriptionOn}
           onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
+          onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
           onClose={() => { setSettings(false); settingsRef.current?.focus() }}
         />
       )}
@@ -293,6 +331,7 @@ type ButtonProps = {
   ref?: React.Ref<HTMLButtonElement>
 }
 
+// 단축키는 버튼마다 읽지 않는다(aria-keyshortcuts 없음). 같은 말을 버튼마다 들으면 피곤하므로 [키보드 단축키] 창에 모아 두고, 눈으로는 툴팁에 보인다.
 export function PlayerButton({ label, shortcut, onClick, icon, text, solid, pressed, expanded, disabled, ref }: ButtonProps) {
   return (
     <button
@@ -300,7 +339,6 @@ export function PlayerButton({ label, shortcut, onClick, icon, text, solid, pres
       type="button"
       className={solid ? 'player-button solid' : 'player-button'}
       aria-label={label}
-      aria-keyshortcuts={shortcut}
       aria-pressed={pressed}
       aria-expanded={expanded}
       disabled={disabled}

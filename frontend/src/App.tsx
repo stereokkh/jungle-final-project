@@ -7,7 +7,6 @@ import HomePage from './pages/HomePage'
 import LibraryPage, { LibraryListPage, PlaylistPage } from './pages/LibraryPage'
 import LivePage from './pages/LivePage'
 import LivesPage from './pages/LivesPage'
-import AgreePage from './pages/AgreePage'
 import LoginPage from './pages/LoginPage'
 import NotificationSettingsPage from './pages/NotificationSettingsPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -41,7 +40,6 @@ export default function App() {
             <Route path="settings/:group" element={<SettingsPage />} />
             <Route path="settings/notifications" element={<NotificationSettingsPage />} />
             <Route path="login" element={<LoginPage />} />
-            <Route path="login/agree" element={<AgreePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
