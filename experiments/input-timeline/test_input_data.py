@@ -112,7 +112,7 @@ def site(tmp_path, monkeypatch):
 
 
 def test_server(site):
-    assert json.loads(site("/list")[1]) == [{"name": "a.mp4", "ready": 3}]
+    assert [(r["name"], r["missing"]) for r in json.loads(site("/manage")[1])] == [("a.mp4", [])]
     view = json.loads(site("/item/a.mp4")[1])
     assert view["sources"]["audio"]["variant"] == "a"
     assert len(view["texts"]) == len(view["sections"]) == 3
@@ -126,7 +126,7 @@ def test_server(site):
 def test_server_refuses(site):
     for path in ("/item/b.mp4", "/frame/a.mp4/..%2Fframes.json", "/frame/a.mp4/999999", "/video/..%2Fa.mp4"):
         assert site(path)[0] == 404
-    assert site("/list", Host="evil.example")[0] == 403
+    assert site("/manage", Host="evil.example")[0] == 403
 
 
 def test_prepare_refuses_to_overwrite_another_video(site, tmp_path):
@@ -197,7 +197,7 @@ def test_upload_saves_and_processes(site, clip, tmp_path):
     assert (status, json.loads(body)) == (200, {"name": "새 영상_.mp4"})
     assert (tmp_path / "videos" / "새 영상_.mp4").read_bytes() == clip
     assert wait_for(site, "새 영상_.mp4")["state"] == "done"
-    assert {"name": "새 영상_.mp4", "ready": 0} in json.loads(site("/list")[1])
+    assert "새 영상_.mp4" in [r["name"] for r in json.loads(site("/manage")[1])]
     # 영상과 다른 결과를 지웠어도 남은 프레임이 새 영상에 붙지 않는다
     (tmp_path / "out" / "frames" / "옛 영상.mp4").mkdir()
     assert json.loads(site("/upload?name=" + quote("옛 영상.mp4"), clip)[1]) == {"name": "옛 영상 (2).mp4"}

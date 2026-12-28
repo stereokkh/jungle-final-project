@@ -92,13 +92,6 @@ def silent(item: dict) -> bool:
     return bool(item["frames"] and not item["frames"]["has_audio"])
 
 
-def listing(items: dict[str, dict]) -> list[dict]:
-    """세 가지가 다 있는 영상을 먼저 보여 준다."""
-    rows = [{"name": n, "ready": bool(i["audio"] or silent(i)) + bool(i["ocr"]) + bool(i["frames"])}
-            for n, i in items.items()]
-    return sorted(rows, key=lambda r: -r["ready"])
-
-
 def managed(items: dict[str, dict], dirs: dict[Path, str], jobs: list[dict]) -> list[dict]:
     """'영상 관리' 목록. 처리 중인 것 다음에 최근에 넣은 것이 온다."""
     states, rows = {j["name"]: j for j in jobs}, []
@@ -176,8 +169,6 @@ class Handler(BaseHTTPRequestHandler):
             file, type_ = PAGES[kind]
             return self.send(200, f"{type_}; charset=utf-8", Path(__file__).with_name(file).read_bytes())
         items = self.library.index()
-        if kind == "list":
-            return self.reply(listing(items))
         if kind == "manage":
             return self.reply(managed(items, self.library.video_dirs, self.jobs.view()))
         name, _, file = rest.partition("/")

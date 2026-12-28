@@ -8,10 +8,6 @@ button, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: -2px; }
 header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 h1 { font-size: 17px; }
-nav { display: flex; gap: 4px; }
-nav a { padding: 4px 12px; border-radius: 6px; color: var(--ink); text-decoration: none; }
-nav a:hover { background: #e6e9ec; }
-nav a[aria-current] { background: var(--ink); color: #fff; }
 select, .plain { padding: 5px 10px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; max-width: 100%; }
 .plain { cursor: pointer; }
 .plain:hover { background: #eef0f2; }

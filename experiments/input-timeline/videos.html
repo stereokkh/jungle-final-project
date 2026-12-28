@@ -42,10 +42,6 @@
 </style>
 <header>
   <h1>영상 관리</h1>
-  <nav aria-label="페이지">
-    <a href="/videos" aria-current="page">영상 관리</a>
-    <a href="/">결과 보기</a>
-  </nav>
   <button id="choose" class="plain" type="button">영상 올리기</button>
   <input id="file" type="file" multiple hidden accept=".mp4,.mov,.webm,.mkv">
 </header>
@@ -96,16 +92,19 @@ const lines = new Map();
 const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
 function newLine(key) {
-  const li = make("li"), box = make("input"), img = make("img", "thumb"), text = make("div"), acts = make("div", "acts");
-  const l = { li, box, img, name: make("a", "name"), state: make("div", "state"), bar: make("progress"), facts: make("div", "facts"),
-              see: make("a", "plain", "보기"), act: make("button", "plain") };
+  const li = make("li"), box = make("input"), img = make("img", "thumb"), pic = make("a"), text = make("div"), acts = make("div", "acts");
+  const l = { li, box, img, pic, name: make("a", "name"), state: make("div", "state"), bar: make("progress"), facts: make("div", "facts"),
+              act: make("button", "plain") };
   box.type = "checkbox";
   img.alt = "";
   l.bar.max = 100;
   l.act.type = "button";
   text.append(l.name, l.state, l.bar);
-  acts.append(l.see, l.act);
-  li.append(box, img, text, l.facts, acts);
+  pic.append(img);
+  pic.tabIndex = -1; // 바로 옆 이름이 같은 곳으로 간다
+  pic.setAttribute("aria-hidden", "true");
+  acts.append(l.act);
+  li.append(box, pic, text, l.facts, acts);
   lines.set(key, l);
   return l;
 }
@@ -116,7 +115,6 @@ function draw() {
     const l = lines.get(u.key) ?? newLine(u.key);
     order.push([u.key, l]);
     l.box.style.visibility = "hidden";
-    l.see.hidden = true;
     put(l.name, u.file.name);
     put(l.state, u.error ?? (!u.request ? "올리기를 기다리는 중" : u.percent < 100 ? `올리는 중 ${u.percent}%` : "파일을 확인하는 중"));
     l.state.classList.toggle("fail", !!u.error);
@@ -143,8 +141,7 @@ function draw() {
     l.state.classList.toggle("fail", v.state === "fail" && v.missing.length > 0);
     l.bar.hidden = true;
     put(l.facts, [v.duration && length(v.duration), size(v.size), new Date(v.added * 1000).toLocaleDateString("ko-KR")].filter(Boolean).join(" · "));
-    l.see.href = l.name.href = viewer(v.name);
-    l.see.setAttribute("aria-label", `${v.name} 보기`);
+    l.pic.href = l.name.href = viewer(v.name);
     l.act.hidden = working(v) || !v.missing.length;
     put(l.act, v.state === "fail" ? "다시 하기" : "이어서 뽑기");
     l.act.onclick = () => prepare(v.name);
