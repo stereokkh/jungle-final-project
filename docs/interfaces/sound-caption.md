@@ -99,6 +99,7 @@
 | `speaker` | 글자 | 예 | 말한 사람. 모르면 `null`이고 이름을 보여 주지 않는다 |
 | `style` | 글자 | 아니요 | `styles`에 있는 이름 |
 | `important` | 참/거짓 | 생략 가능 | 놓치면 안 되는 소리. 화면이 알림 카드로 한 번 더 보여 준다. 없으면 `false` |
+| `unsure` | 참/거짓 | 생략 가능 | AI가 약하게 들은 소리. 검수 화면에서 "확인 필요"로 보여 준다. 시청 화면은 쓰지 않는다. 없으면 `false` |
 | `urgent` | 참/거짓 | 생략 가능 | 급한 말이나 소리. 화면이 짧게 강조한다. 없으면 `false` |
 | `styleOverride` | 객체 | 생략 가능 | 이 줄만 바꿀 값: `fontKey`, `fontScale`, `color` |
 | `motionPreset`, `motion` | 글자, 객체 | 생략 가능 | 움직임 이름과 실제 값. 화면은 `motion`으로 그린다 |
