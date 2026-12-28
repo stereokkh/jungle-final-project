@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { announce } from '../a11y/announce'
+import { Link } from 'react-router'
 import Modal from '../a11y/Modal'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import Icon from '../shared/Icon'
-
-const CATEGORIES = ['요리', '게임', '음악', '여행', '연예·일상', '교육', '스포츠', '뉴스', '다큐', '드라마', '기타']
+import HashtagInput from './HashtagInput'
+import { CopyValue, copyText, StudioTitle } from './Parts'
+import { SAMPLE } from './sample'
 const CHAT = [['all', '모두'], ['sub', '구독자만'], ['off', '채팅 끄기']] as const
 
 // 방송 API와 방송마다 다른 송출 키(#126)가 아직 없어서 예시 값을 보여 준다. 생기면 서버 값으로 바꾼다.
@@ -17,7 +18,7 @@ const KEY = 'sk-example-1a2b3c4d'
 export default function LivePrepPage() {
   const titleRef = usePage('방송하기')
   const [title, setTitle] = useState('')
-  const [category, setCategory] = useState('기타')
+  const [tags, setTags] = useState<string[]>([])
   const [replay, setReplay] = useState(true)
   const [chat, setChat] = useState<(typeof CHAT)[number][0]>('all')
   const [showKey, setShowKey] = useState(false)
@@ -26,21 +27,12 @@ export default function LivePrepPage() {
   const empty = title.trim() === ''
   const invalid = touched && empty
 
-  async function copy(value: string, name: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      announce(`${name}를 복사했습니다.`)
-    } catch {
-      announce('복사하지 못했습니다. 칸을 눌러 직접 골라서 복사해 주세요.')
-    }
-  }
-
   return (
     <div className="studio-page">
-      <div className="studio-title">
-        <h1 ref={titleRef} tabIndex={-1} aria-describedby="live-now">방송하기</h1>
-        <span className="tag">시작 전</span>
-      </div>
+      <StudioTitle title="방송하기" titleRef={titleRef} tag="시작 전" describedBy="live-now">
+        {/* 송출 신호를 받는 API가 아직 없어서, 예시일 때만 방송 중 화면으로 가는 길을 둔다 */}
+        {SAMPLE && <Link to="/studio/live/on" className="button outline">방송 중 화면 보기</Link>}
+      </StudioTitle>
 
       <div className="studio-columns">
         <div>
@@ -67,10 +59,7 @@ export default function LivePrepPage() {
             <input id="live-title" className="field" value={title} maxLength={100} onChange={(event) => setTitle(event.target.value)}
               onBlur={() => setTouched(true)} aria-invalid={invalid} aria-describedby="live-title-count" />
             <p className="hint field-count" id="live-title-count"><span>{invalid ? '제목을 입력해 주세요.' : ''}</span><span>{title.length}/100</span></p>
-            <label className="field-label" htmlFor="live-category">분류</label>
-            <select id="live-category" className="field" value={category} onChange={(event) => setCategory(event.target.value)}>
-              {CATEGORIES.map((name) => <option key={name}>{name}</option>)}
-            </select>
+            <HashtagInput tags={tags} onChange={setTags} />
             <p className="field-label">볼 수 있는 사람</p>
             <p>누구나 (공개) <span className="hint">비공개 방송은 아직 지원하지 않습니다.</span></p>
           </section>
@@ -81,13 +70,7 @@ export default function LivePrepPage() {
             <h2 id="obs-title">방송 프로그램(OBS) 연결하기</h2>
             <p className="hint">OBS는 내 화면과 소리를 Audivia로 보내는 무료 프로그램입니다. 컴퓨터에 설치해서 씁니다. 아래 값은 예시입니다.</p>
             <ol className="steps">
-              <li>
-                <label className="field-label" htmlFor="live-server">서버 주소 붙여 넣기</label>
-                <div className="copy-row">
-                  <input id="live-server" className="field" readOnly value={SERVER} />
-                  <button type="button" className="button" onClick={() => copy(SERVER, '서버 주소')}>복사</button>
-                </div>
-              </li>
+              <li><CopyValue id="live-server" label="서버 주소 붙여 넣기" value={SERVER} onCopy={() => copyText(SERVER, '서버 주소')} /></li>
               <li>
                 <label className="field-label" htmlFor="live-key">스트림 키 붙여 넣기</label>
                 <div className="copy-row">
@@ -95,7 +78,7 @@ export default function LivePrepPage() {
                   <button type="button" className="icon-button" aria-label="스트림 키 보기" aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>
                     <Icon name="eye" />
                   </button>
-                  <button type="button" className="button" onClick={() => copy(KEY, '스트림 키')}>복사</button>
+                  <button type="button" className="button" onClick={() => copyText(KEY, '스트림 키')}>복사<span className="sr-only">: 스트림 키</span></button>
                 </div>
                 <p className="hint" id="key-hint">다른 사람이 알면 내 채널로 방송할 수 있습니다. 방송 화면에 보이지 않게 해 주세요.</p>
               </li>

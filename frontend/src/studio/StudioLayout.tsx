@@ -8,7 +8,10 @@ import Icon from '../shared/Icon'
 const WIDE = '(width >= 82rem)' // 시청 화면(AppLayout)과 같은 기준. 이보다 넓으면 왼쪽 메뉴를 펼쳐 둔다
 
 const MENU = [
-  { to: '/studio/live', icon: 'live', label: '방송하기' },
+  { to: '/studio', icon: 'dashboard', label: '대시보드', end: true },
+  { to: '/studio/upload', icon: 'upload', label: '영상 올리기', end: false },
+  { to: '/studio/live', icon: 'live', label: '방송하기', end: false },
+  { to: '/studio/donations', icon: 'gift', label: '후원 내역', end: false },
 ] as const
 
 // 방송하는 사람이 쓰는 스튜디오의 틀. 시청 화면과 메뉴가 달라서 AppLayout과 따로 두지만,
@@ -20,7 +23,7 @@ export default function StudioLayout() {
   const [choice, setChoice] = useState<boolean | null>(null) // 메뉴 버튼으로 고른 것. 고르기 전에는 화면 폭을 따른다
   const full = mobile || (choice ?? wide)
   const links = MENU.map((item) => (
-    <li key={item.to}><NavLink to={item.to}><Icon name={item.icon} /><span>{item.label}</span></NavLink></li>
+    <li key={item.to}><NavLink to={item.to} end={item.end}><Icon name={item.icon} /><span>{item.label}</span></NavLink></li>
   ))
   return (
     <div className="layout">
