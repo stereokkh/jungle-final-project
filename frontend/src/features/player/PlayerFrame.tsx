@@ -52,13 +52,20 @@ export default function PlayerFrame(props: FrameProps) {
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
   const [real, setReal] = useState(false) // 브라우저의 전체 화면
+  const wasReal = useRef(false)
   const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
   const fullscreen = real || filled
   const [settings, setSettings] = useState(false)
   const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
 
   useEffect(() => {
-    const update = () => setReal(document.fullscreenElement !== null)
+    const update = () => {
+      const now = ref.current !== null && document.fullscreenElement === ref.current
+      setReal(now)
+      // 들어가고 나온 것을 알린다. 들어갔을 때는 플레이어 안의 알림 영역에 쓰는데, 그 영역은 미리 그려 두었다(아래 AnnounceRegion)
+      if (now !== wasReal.current) announce(now ? '전체 화면입니다. Esc 키로 끝냅니다.' : '전체 화면을 끝냈습니다.')
+      wasReal.current = now
+    }
     document.addEventListener('fullscreenchange', update)
     return () => document.removeEventListener('fullscreenchange', update)
   }, [])
@@ -85,6 +92,7 @@ export default function PlayerFrame(props: FrameProps) {
 
   function toggleFullscreen() {
     if (real) return void document.exitFullscreen()
+    // 브라우저가 전체 화면을 막으면(누른 것으로 치지 않은 경우 등) 창을 가득 채우는 것으로 대신한다
     if (!filled && document.fullscreenEnabled) return void ref.current!.requestFullscreen().catch(() => setFilled(true))
     setFilled(!filled)
   }
@@ -118,13 +126,25 @@ export default function PlayerFrame(props: FrameProps) {
       else wake()
       return
     }
-    player.toggle()
+    togglePlay()
     ref.current!.focus({ preventScroll: true })
   }
 
   function say(text: string, short = text) {
     announce(text)
     setHud(short)
+  }
+  // 단축키와 화면 누르기로 재생하고 멈춘 것은 알린다. 버튼으로 누르면 버튼 이름(재생, 일시정지)이 바뀌어 읽히지만,
+  // 단축키는 초점이 그대로라 알 수 없다. 전체 화면에서는 버튼이 숨어 있어 더 그렇다.
+  function togglePlay() {
+    say(player.getState().paused ? '재생' : '일시정지')
+    player.toggle()
+  }
+  // 단축키 창은 화면 위에 따로 여는 창이라 전체 화면에서는 보이지 않는다. 전체 화면을 끝내고 연다.
+  function openShortcuts() {
+    if (real) void document.exitFullscreen()
+    if (filled) setFilled(false)
+    openDialog('shortcuts')
   }
   function seek(seconds: number) {
     player.seekBy(seconds * 1000)
@@ -166,9 +186,9 @@ export default function PlayerFrame(props: FrameProps) {
     const onButton = target.closest('button, a') !== null
     const onVolume = target.matches('.volume input')
     const keys: Record<string, (() => void) | false | undefined> = {
-      ' ': !onButton && player.toggle,
-      k: player.toggle,
-      '?': () => openDialog('shortcuts'),
+      ' ': !onButton && togglePlay,
+      k: togglePlay,
+      '?': openShortcuts,
       m: () => player.setMuted(!muted),
       c: props.hasCaptions && props.onToggleCaptions,
       f: toggleFullscreen,
@@ -195,7 +215,7 @@ export default function PlayerFrame(props: FrameProps) {
     }
     const jump = !live && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
     // 한글 입력 상태에서는 key가 한글로 오므로 자판의 자리로 찾는다
-    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.key
+    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.shiftKey && event.code === 'Slash' ? '?' : event.key
     const run = keys[letter] || jump
     if (!run) return
     event.preventDefault()
@@ -228,7 +248,7 @@ export default function PlayerFrame(props: FrameProps) {
       {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
       {props.overlay}
       {hud && <div className="hud" aria-hidden="true">{hud}</div>}
-      {real && <AnnounceRegion />}{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다(announce.tsx) */}
+      <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
       <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
         {props.timeline}
@@ -277,6 +297,7 @@ export default function PlayerFrame(props: FrameProps) {
           hasCaptions={props.hasCaptions}
           descriptionOn={props.descriptionOn}
           onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
+          onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
           onClose={() => { setSettings(false); settingsRef.current?.focus() }}
         />
       )}

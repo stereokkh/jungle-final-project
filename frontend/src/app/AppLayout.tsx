@@ -175,7 +175,7 @@ export default function AppLayout() {
       {shared && <ShareDialog {...shared} onClose={() => setShared(null)} />}
       {saving && <SaveDialog video={saving} onClose={() => setSaving(null)} />}
       {!playing && !visual && <MiniPlayer />}
-      <AnnounceRegion />
+      <AnnounceRegion page />
     </AppContext>
   )
 }

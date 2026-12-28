@@ -45,13 +45,14 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onShortcuts, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
   hasCaptions: boolean
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
+  onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
   onClose: () => void
 }) {
   const { support, change, toggle, setCaptions } = useSupport()
@@ -109,6 +110,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           {!live && row('rate', '재생 속도', rateName(rate))}
           {!live && !support.visual && row('quality', '화질', qualityName, qualities.length === 0)}
           {!live && onOff('자동재생', support.autoplay, () => toggle('autoplay'))}
+          {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
+          {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}><span>키보드 단축키</span><small>?</small></button>}
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
         </>
       )}
