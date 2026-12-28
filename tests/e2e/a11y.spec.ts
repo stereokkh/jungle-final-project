@@ -59,12 +59,9 @@ for (const visual of [false, true]) {
         // 본문 안에서 Tab만으로 주요 기능에 닿는다. 지나는 곳마다 초점이 보여야 한다.
         for (let i = 0; i < 60; i++) {
           await page.keyboard.press('Tab')
-          const state = await page.evaluate(() => {
-            const element = document.activeElement as HTMLElement | null
-            if (!element || element === document.body) return { lost: true, visible: false, name: '' }
-            const box = element.getBoundingClientRect()
-            return { lost: false, visible: element.matches(':focus-visible') && box.width > 0 && box.height > 0, name: (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 30) }
-          })
+          // 음량 막대처럼 초점을 받으면 펼쳐지는 것이 있어서, 안 보이면 펼쳐질 시간을 한 번 더 준다
+          let state = await focusState(page)
+          if (!state.lost && !state.visible) { await page.waitForTimeout(400); state = await focusState(page) }
           expect.soft(state.lost, `${screen.name}: ${i + 1}번째 Tab에서 초점이 사라짐`).toBe(false)
           expect.soft(state.visible, `${screen.name}: 초점이 보이지 않음 (${state.name})`).toBe(true)
           if (await page.evaluate((target) => !!document.activeElement?.closest('main') && document.activeElement.matches(target), screen.target)) return
@@ -106,6 +103,15 @@ for (const visual of [false, true]) {
         await expect(opener, `${item.name}: 닫으면 초점이 연 버튼으로 돌아옴`).toBeFocused()
       })
     }
+  })
+}
+
+async function focusState(page: Page) {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement | null
+    if (!element || element === document.body) return { lost: true, visible: false, name: '' }
+    const box = element.getBoundingClientRect()
+    return { lost: false, visible: element.matches(':focus-visible') && box.width > 0 && box.height > 0, name: (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 30) }
   })
 }
 
