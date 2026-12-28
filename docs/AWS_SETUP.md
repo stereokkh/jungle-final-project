@@ -33,18 +33,16 @@ GitHub → **Actions** → **AWS 배포** → **Run workflow** (branch: main). �
 gh api repos/stereokkh/jungle-final-project/actions/oidc/customization/sub
 ```
 
-## 나중에 도메인 달기
-서버와 화면 코드는 고치지 않아요. 화면은 자기 주소의 `/api`로 요청해서 주소가 바뀌어도 그대로 동작해요.
+## 도메인과 HTTPS
+`audivia.cloud`와 `www.audivia.cloud`는 Route 53에서 CloudFront `E30ZLUSHDV0KOB`로 연결돼요(2026-12-28). 원래 CloudFront 주소도 계속 열려요.
 
-1. AWS Certificate Manager에서 인증서를 만들어요. 리전은 꼭 **버지니아(us-east-1)**, 확인 방법은 DNS예요.
-2. 화면에 나온 CNAME을 도메인 산 곳에 넣고 "발급됨"이 될 때까지 기다려요.
-3. CloudFront 배포 `E30ZLUSHDV0KOB` → 설정 편집 → **대체 도메인 이름**에 도메인을 넣고 위 인증서를 골라요.
-4. 도메인 산 곳에서 도메인을 `d37m1dgm6lpvrj.cloudfront.net`으로 연결해요. (`www` 같은 앞부분이 있으면 CNAME, 없으면 Route 53의 별칭)
-5. `deploy.yml`의 `ALLOWED_ORIGINS`에 `,https://새도메인`을 더하고 `SITE_URL`을 새 주소로 바꿔요.
+CloudFront와 서버 사이는 `infra/setup-https.sh`로 HTTPS로 바꿨어요(2026-12-28). 서버를 새로 만들면 AWS CloudShell에서 다시 순서대로 실행해요.
 
-원래 주소도 계속 열려요.
+1. `server`: `origin.audivia.cloud` 인증서를 받고 서버의 443번을 켜요. 지금 서비스는 바뀌지 않아요.
+2. `switch`: CloudFront가 443번을 쓰게 바꿔요. 응답이 없으면 스스로 되돌려요.
+3. `close`: 80번 문을 닫아요.
 
-**로그인 기능을 켜기 전에** CloudFront와 서버 사이도 HTTPS로 바꿔요. 지금은 HTTP라서 꺼 뒀어요. 바꾼 뒤 `deploy.yml`의 `LOGIN_ENABLED`를 `'true'`로 고쳐 배포하면 켜져요.
+인증서는 서버가 매일 확인해서 끝나 가면 새로 받아요. 확인: 서버에서 `systemctl list-timers audivia-cert.timer`, `docker logs https`.
 
 ## 서버 CPU는 ARM이에요
 Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 수 있어요.
@@ -56,6 +54,35 @@ Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 �
 
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.
+
+## 현황 보기 (디스코드, `/admin.html`)
+API 호출, 오류, 응답 시간, AI 비용, AWS 비용, 메인 서버와 라이브 서버의 상태를 봐요.
+
+- **디스코드:** 현황 채널을 열면 돼요. 라이브 서버, 메인 서버, 전체 카드가 있고 1분마다 바뀌어요. "마지막 갱신"이 3분 넘게 멈췄으면 메인 서버를 확인해요.
+- **웹(`/admin.html`):** 기간과 서버를 골라 더 자세히 봐요. 로그인(`LOGIN_ENABLED`)을 켜야 열려요. 비밀번호는 CloudShell에서 `aws ssm get-parameter --name /audivia/admin-password --with-decryption --query Parameter.Value --output text`로 봐요.
+
+**처음 한 번 준비하기** (CloudShell, 저장소 폴더에서)
+1. `bash infra/connect-db.sh`로 표를 만들고 배포해요(Actions → Run workflow). API 호출은 이때부터 세요.
+2. 디스코드에서 현황만 띄울 채널을 만들고 **채널 편집 → 연동 → 웹후크**에서 주소를 복사해요. `bash infra/status/setup-status.sh discord`를 실행하고 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+3. `bash infra/status/setup-status.sh install`: 서버에 상태 기록기를 켜요. 1분 안에 디스코드에 현황이 나타나요. 라이브 서버는 `live-server.sh on`이 알아서 켜요.
+
+API 호출과 서버 상태는 90일 동안 보관해요. 디스코드 메시지는 상태 기록기가 보내서 API가 죽어도 바뀌어요. 문제가 있으면 서버에서 `sudo docker logs status`를 봐요.
+
+- **AWS 비용 켜기:** 서버에 읽기 권한을 줘요. 하루에 한 번만 물어봐서 한 달에 약 $0.3이에요(Cost Explorer 한 번에 $0.01).
+
+```bash
+aws iam put-role-policy --role-name audivia-server --policy-name usage-read --policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ce:GetCostAndUsage","cloudwatch:GetMetricData"],"Resource":"*"}]}'
+```
+
+## 자동 재시작과 알림
+서버 안에서 `audivia-watch`가 5초마다 API를 확인해요. 꺼지면 도커가 바로 다시 켜고, 켜져 있는데 3번 연달아 응답이 없으면 `audivia-watch`가 다시 켜요. 두 경우 모두 디스코드로 알려요(5분에 한 번만).
+
+- **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
+- **디스코드 연결:** `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+- **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
+- **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
+- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
 
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
