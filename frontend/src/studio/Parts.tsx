@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { announce } from '../a11y/announce'
 import Icon from '../shared/Icon'
-import { type MakeState, SAMPLE, STATE_TEXT } from './sample'
+import { type MakeState, STATE_TEXT } from './sample'
 
-// 스튜디오 화면 위쪽의 제목 줄. 예시 자료를 보여 줄 때는 「예시」를 제목에 붙여 읽히게 한다
+// 스튜디오 화면 위쪽의 제목 줄: 제목 · 상태 · 오른쪽 끝 버튼
 export function StudioTitle({ title, titleRef, tag, children, describedBy }: {
   title: string
   titleRef: React.RefObject<HTMLHeadingElement | null>
@@ -15,7 +15,6 @@ export function StudioTitle({ title, titleRef, tag, children, describedBy }: {
     <div className="studio-title">
       <h1 ref={titleRef} tabIndex={-1} aria-describedby={describedBy}>{title}</h1>
       {tag && <span className="tag">{tag}</span>}
-      {SAMPLE && <span className="tag sample">예시<span className="sr-only"> 자료입니다. 서버가 연결되면 내 채널의 값으로 바뀝니다.</span></span>}
       {children && <div className="studio-title-actions">{children}</div>}
     </div>
   )

@@ -68,7 +68,7 @@ export default function LivePrepPage() {
         <div>
           <section className="panel" aria-labelledby="obs-title">
             <h2 id="obs-title">방송 프로그램(OBS) 연결하기</h2>
-            <p className="hint">OBS는 내 화면과 소리를 Audivia로 보내는 무료 프로그램입니다. 컴퓨터에 설치해서 씁니다. 아래 값은 예시입니다.</p>
+            <p className="hint">OBS는 내 화면과 소리를 Audivia로 보내는 무료 프로그램입니다. 컴퓨터에 설치해서 씁니다.</p>
             <ol className="steps">
               <li><CopyValue id="live-server" label="서버 주소 붙여 넣기" value={SERVER} onCopy={() => copyText(SERVER, '서버 주소')} /></li>
               <li>

@@ -57,9 +57,8 @@
 .field-count span:first-child { color: var(--danger); font-weight: 600; }
 
 /* ── 스튜디오 화면들(대시보드, 올리기, 검수, 게시 완료, 방송 중, 후원 내역) ── */
-/* 제목 줄: 제목 · 상태 · 「예시」 · 오른쪽 끝 버튼 */
+/* 제목 줄: 제목 · 상태 · 오른쪽 끝 버튼 */
 .studio-title-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
-.tag.sample { border: 1px dashed var(--edge); background: none; color: var(--text-sub); }
 .studio-sub { margin: -0.5rem 0 1rem; color: var(--text-sub); }
 /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다 */
 .studio-page { word-break: keep-all; overflow-wrap: break-word; }
