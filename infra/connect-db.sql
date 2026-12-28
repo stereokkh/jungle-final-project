@@ -8,8 +8,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO audivia_a
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO audivia_app;
 
--- 변환이 끝나 재생 주소가 있는 영상을 공개해요.
+-- 수집한 영상은 변환이 끝나 재생 주소가 있으면 공개해요. 올린 영상은 올린 사람이 공개해요.
 UPDATE videos SET status = 'published', published_at = now()
-WHERE status = 'processing' AND num_nulls(playback_url, thumbnail_url) = 0;
+WHERE origin = 'collected' AND status = 'processing' AND num_nulls(playback_url, thumbnail_url) = 0;
 
 SELECT status || ' ' || count(*) FROM videos GROUP BY status;

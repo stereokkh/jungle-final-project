@@ -12,6 +12,7 @@ from src.config import settings
 from src.main import app
 from src.modules.search.e5_small import _gelu
 from src.modules.search.index import index
+from src.modules.search.names import EPISODE, to_int
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 ADD = """
@@ -83,6 +84,30 @@ def test_nothing_found(videos):
     assert response.json()["items"] == []
 
 
+@pytest.mark.parametrize(
+    "q", ["김장", "김장 영상 찾아 줘", "비 오는날 김장 틀어 주세요"]
+)
+def test_words_in_the_title_are_found_whatever_the_score(videos, q):
+    conn, _ = videos
+    # d는 점수가 1이지만 제목에 없어요. 제목에 있는 a가 앞에 나와요.
+    conn.execute(ADD, ("d", "겨울 반찬", "published"))
+    conn.execute("UPDATE videos SET description = '김장' WHERE video_id = 'd'")
+    index.refresh()
+    assert search(q).json()["items"][0]["video_id"] == "a"
+
+
+def test_words_in_the_channel_name_are_found(videos):
+    index.refresh()
+    found = {v["video_id"] for v in search("소리 공방").json()["items"]}
+    assert found == {"a", "b"}
+
+
+@pytest.mark.parametrize("q", ["영상 틀어 줘", "소"])
+def test_too_short_to_match_a_title(videos, q):
+    index.refresh()
+    assert search(q).json()["items"] == []
+
+
 def test_only_changed_videos_are_computed_again(videos):
     conn, asked = videos
     index.refresh()
@@ -104,3 +129,64 @@ def test_gelu_matches_the_exact_formula():
     exact = [v * (1 + math.erf(v / math.sqrt(2))) / 2 for v in x.tolist()]
     with np.errstate(over="ignore"):
         assert np.allclose(_gelu(x.copy()), exact, atol=2e-6)
+
+
+@pytest.fixture
+def series(videos):
+    conn, _ = videos
+    for video_id, episode in (("a", 21), ("b", 22), ("c", 23)):
+        conn.execute(
+            """UPDATE videos SET series_title = '저택의 비밀', episode = %s
+               WHERE video_id = %s""",
+            (episode, video_id),
+        )
+    index.refresh()
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "저택의 비밀 21회",
+        "저택의 비밀 이십일 회 틀어 줘",
+        "저택의비밀 21화",
+        "저택의 비밀 스물한 번째",
+        "음 저택의 비밀 21회 찾아 줘",
+        "저택에 비밀 21회",
+        "저택의 비밀 21회를 틀어 줘",
+        "저택의 비밀 21화부터 보여 줘",
+        "저택의 비밀 21강",
+    ],
+)
+def test_same_episode_however_it_is_said(series, q):
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["a"]
+
+
+def test_missing_or_unpublished_episode_is_empty(series):
+    assert search("저택의 비밀 99회").json()["items"] == []
+    assert search("저택의 비밀 23회").json()["items"] == []
+
+
+def test_unknown_series_falls_back_to_meaning(series):
+    assert [v["video_id"] for v in search("비 3회").json()["items"]] == ["b"]
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "영화 한 편 틀어 줘",
+        "애들이 부르는 노래",
+        "두 번째 거 틀어 줘",
+        "21회",
+        "밤에 한강 산책",
+    ],
+)
+def test_not_an_episode(q):
+    assert not EPISODE.search(q)
+
+
+@pytest.mark.parametrize(
+    "word, number",
+    [("21", 21), ("이십일", 21), ("스물한", 21), ("백이", 102), ("첫", 1)],
+)
+def test_numbers(word, number):
+    assert to_int(word) == number

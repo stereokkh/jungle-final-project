@@ -7,6 +7,7 @@ from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.search.index import index
+from src.modules.search.names import find_episode
 from src.modules.videos.router import SELECT, Video
 
 router = APIRouter(tags=["search"])
@@ -30,7 +31,9 @@ def search(
     ],
 ) -> SearchResult:
     """말한 문장과 뜻이 가까운 영상. 모양은 docs/interfaces/search.md(I6)를 따라요."""
-    found = index.search(q)
+    found = find_episode(q)
+    if found is None:
+        found = index.search(q)
     if found is None:
         raise ApiError(503, "service_unavailable", "검색을 준비하고 있습니다.")
     if not found:
@@ -39,5 +42,6 @@ def search(
     with connect() as conn:
         rows = conn.execute(f"{SELECT} AND v.video_id = ANY(%s)", [list(scores)])
         items = [row | {"score": round(scores[row["video_id"]], 4)} for row in rows]
-    items.sort(key=lambda item: -item["score"])
+    order = list(scores)
+    items.sort(key=lambda item: order.index(item["video_id"]))
     return SearchResult(items=items)

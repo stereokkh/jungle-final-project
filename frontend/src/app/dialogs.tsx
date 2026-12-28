@@ -7,7 +7,8 @@ import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
 import { channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
-import { endSession } from '../data/session'
+import { ApiError, failureText, leaveService, logOut } from '../data/api'
+import { endSession, session } from '../data/session'
 import { useViewer } from '../data/ViewerProvider'
 import { addToQueue, mini, playInMini, watching } from '../features/player/mini'
 import Icon, { type IconName } from '../shared/Icon'
@@ -161,7 +162,13 @@ export function AccountDialog({ anchor, onClose }: Menu) {
   const navigate = useNavigate()
   const [choosing, setChoosing] = useState(false) // [화면 색]의 다음 쪽
   const themeRef = useRef<HTMLButtonElement>(null)
-  const leave = (close: () => void) => { close(); endSession(); toast('로그아웃했습니다.'); navigate('/') }
+  const [leaving, setLeaving] = useState(false) // [회원 탈퇴]를 누른 뒤
+  const token = session.get()?.token
+  const leave = (close: () => void) => {
+    if (token) logOut(token).catch(() => {}) // 실패해도 이 기기에서는 로그아웃한다. 토큰은 7일 뒤에 끝난다.
+    close(); endSession(); toast('로그아웃했습니다.'); navigate('/')
+  }
+  if (leaving && token) return <LeaveDialog token={token} onClose={onClose} />
   return (
     <Modal title={name} anchor={anchor} onClose={onClose}>
       {(close) => (
@@ -181,6 +188,7 @@ export function AccountDialog({ anchor, onClose }: Menu) {
                 <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
+              {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
               <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
               <hr />
@@ -203,6 +211,46 @@ export function AccountDialog({ anchor, onClose }: Menu) {
 type Item = { name: string; icon: IconName; run: () => void }
 
 // 영상 카드와 시청 화면의 [더보기]. 유튜브처럼 어디에서 열었는지에 따라 항목이 다르다.
+// 회원 탈퇴. 서버 계정이 있을 때만 [계정] 창에서 연다.
+function LeaveDialog({ token, onClose }: { token: string } & Props) {
+  const { toast } = useApp()
+  const navigate = useNavigate()
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function leave(close: () => void) {
+    if (sending) return
+    setSending(true)
+    setProblem('')
+    try {
+      await leaveService(token)
+    } catch (error) {
+      setSending(false)
+      const status = error instanceof ApiError ? error.status : 0
+      setProblem(status === 409 ? '변환 중인 영상이 있습니다. 변환이 끝난 뒤 다시 해 주세요.'
+        : status === 401 ? '로그인한 지 오래됐습니다. 로그아웃하고 다시 로그인해 주세요.' : failureText(error))
+      return
+    }
+    close()
+    endSession()
+    toast('탈퇴했습니다.')
+    navigate('/')
+  }
+  return (
+    <Modal title="회원 탈퇴" onClose={onClose}>
+      {(close) => (
+        <>
+          <p>계정, 시청 기록, 동의 기록, 올린 영상을 모두 지웁니다. 되돌릴 수 없습니다.</p>
+          {problem && <p role="alert" className="box">{problem}</p>}
+          <div className="row">
+            <button type="button" className="button" autoFocus onClick={close}>취소</button>
+            <button type="button" className="button primary" aria-disabled={sending} onClick={() => void leave(close)}>탈퇴하기</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
+
 export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Video; options?: MenuOptions } & Menu) {
   const { saved, hidden, blocked, toggle } = useViewer()
   const { share, saveTo, soon, toast } = useApp()
