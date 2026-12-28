@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api import api
+from src.api import api, login_api
 from src.config import settings
 from src.errors import add_error_handlers
 
@@ -14,3 +14,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api)
+if settings.login_enabled:
+    app.include_router(login_api)

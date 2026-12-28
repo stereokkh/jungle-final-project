@@ -1,0 +1,138 @@
+[
+  {
+    "startMs": 244,
+    "endMs": 3656,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9942,
+    "id": 1
+  },
+  {
+    "startMs": 4144,
+    "endMs": 5119,
+    "cueType": "sfx",
+    "detail": "Knock",
+    "confidence": 0.4642,
+    "id": 2
+  },
+  {
+    "startMs": 6581,
+    "endMs": 7556,
+    "cueType": "sfx",
+    "detail": "Stomach rumble",
+    "confidence": 0.2716,
+    "id": 3
+  },
+  {
+    "startMs": 8531,
+    "endMs": 13406,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9468,
+    "id": 4
+  },
+  {
+    "startMs": 13894,
+    "endMs": 17794,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9911,
+    "id": 5
+  },
+  {
+    "startMs": 17794,
+    "endMs": 21206,
+    "cueType": "sfx",
+    "detail": "Shatter",
+    "confidence": 0.3245,
+    "id": 6
+  },
+  {
+    "startMs": 22181,
+    "endMs": 26569,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9526,
+    "id": 7
+  },
+  {
+    "startMs": 26569,
+    "endMs": 31444,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.8767,
+    "id": 8
+  },
+  {
+    "startMs": 31444,
+    "endMs": 35831,
+    "cueType": "sfx",
+    "detail": "Alarm clock",
+    "confidence": 0.429,
+    "id": 9
+  },
+  {
+    "startMs": 35831,
+    "endMs": 40219,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9547,
+    "id": 10
+  },
+  {
+    "startMs": 40706,
+    "endMs": 44606,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9883,
+    "id": 11
+  },
+  {
+    "startMs": 45094,
+    "endMs": 48019,
+    "cueType": "bgm",
+    "detail": "Opera",
+    "confidence": 0.352,
+    "id": 12
+  },
+  {
+    "startMs": 48019,
+    "endMs": 49481,
+    "cueType": "sfx",
+    "detail": "Siren",
+    "confidence": 0.3945,
+    "id": 13
+  },
+  {
+    "startMs": 49481,
+    "endMs": 53381,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9672,
+    "id": 14
+  },
+  {
+    "startMs": 53869,
+    "endMs": 58256,
+    "cueType": "dialogue",
+    "detail": "Speech",
+    "confidence": 0.9922,
+    "id": 15
+  },
+  {
+    "startMs": 58256,
+    "endMs": 62644,
+    "cueType": "sfx",
+    "detail": "Rain",
+    "confidence": 0.686,
+    "id": 16
+  },
+  {
+    "startMs": 62644,
+    "endMs": 66544,
+    "cueType": "bgm",
+    "detail": "Music",
+    "confidence": 0.9439,
+    "id": 17
+  }
+]

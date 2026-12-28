@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>소리 자막 렌더링 시제품</title>
+  <link rel="stylesheet" href="../font/css/subtitle-fonts.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #192230;
+      --muted: #526174;
+      --surface: #ffffff;
+      --line: #cad5e2;
+      --blue: #dbeafe;
+      --blue-ink: #174ea6;
+      --orange: #fff0d9;
+      --green: #e4f5e9;
+      --pink: #ffe4f1;
+      --focus: #7c3aed;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f5f9; color: var(--ink); font-family: 'pretendard', "Malgun Gothic", sans-serif; }
+    main { max-width: 1040px; margin: 0 auto; padding: 32px 18px 56px; }
+    h1 { font-size: clamp(1.7rem, 3vw, 2.4rem); margin: 0 0 8px; }
+    h2 { font-size: 1.2rem; margin: 0 0 14px; }
+    p { line-height: 1.55; }
+    .lede { color: var(--muted); margin: 0 0 22px; }
+    .notice { background: var(--orange); border: 1px solid #e8bc70; border-radius: 14px; padding: 14px 16px; margin: 0 0 20px; }
+    .notice p { margin: 5px 0 0; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: 0 12px 30px #1e293b0c; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .style-switch { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { font: inherit; }
+    .style-switch button, .cue-button { border: 1px solid #9eabba; border-radius: 10px; background: #fff; color: var(--ink); cursor: pointer; }
+    .style-switch button { padding: 9px 14px; font-weight: 700; }
+    .style-switch button[aria-pressed="true"] { background: var(--blue); color: var(--blue-ink); border-color: #5384d0; }
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .status { font-size: .95rem; color: var(--muted); }
+    .player-shell { position: relative; overflow: hidden; border-radius: 14px; background: #111827; aspect-ratio: 16 / 9; }
+    video { display: block; width: 100%; height: 100%; object-fit: contain; background: #111827; }
+    .caption-layer { position: absolute; inset: auto 3% 14%; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+    .caption { max-width: min(92%, 780px); padding: 8px 14px; color: #fff; background: #121212bf; border-radius: 4px; text-align: center; font-size: clamp(1rem, 3.2vw, 2rem); font-weight: 700; line-height: 1.25; }
+    .caption[hidden] { display: none; }
+    .caption-icon { display: none; }
+    .player-shell[data-style="cartoon"] .caption { padding: 2px 6px; color: #fff; background: transparent; border-radius: 0; font-family: 'hakgyo-dunggeunmiso', 'pretendard', sans-serif; font-size: clamp(1.2rem, 3.84vw, 2.4rem); -webkit-text-stroke: .11em #000; paint-order: stroke fill; }
+    .player-shell[data-style="cartoon"] .caption[data-kind="effect"] { color: #ffee32; font-family: 'bm-kkubulim', 'hakgyo-dunggeunmiso', sans-serif; }
+    .player-shell[data-style="cartoon"] .caption[data-kind="bgm"] { color: #00e5ff; }
+    .player-shell[data-style="cartoon"] .caption-icon { display: inline-block; margin-right: .35em; }
+    .help { margin: 12px 0 0; color: var(--muted); font-size: .93rem; }
+    .two-col { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; margin-top: 20px; }
+    .track { display: grid; gap: 7px; max-height: 430px; overflow: auto; padding-right: 4px; }
+    .cue-button { width: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr) 54px; gap: 9px; text-align: left; padding: 9px 10px; align-items: center; }
+    .cue-button[aria-current="true"] { border-color: #4b78c4; background: var(--blue); }
+    .cue-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
+    .cue-label { overflow-wrap: anywhere; }
+    .cue-kind { justify-self: end; font-size: .8rem; padding: 3px 7px; border-radius: 999px; background: var(--green); }
+    .results { background: var(--pink); border: 1px solid #e6a3c3; border-radius: 14px; padding: 14px; }
+    .results p { margin: 0; }
+    .results p + p { margin-top: 8px; }
+    .small { color: var(--muted); font-size: .9rem; }
+    @media (max-width: 760px) { main { padding: 22px 12px 40px; } .two-col { grid-template-columns: 1fr; } .panel { padding: 14px; } .cue-button { grid-template-columns: 75px minmax(0, 1fr) 48px; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>소리 자막 렌더링 시제품</h1>
+    <p class="lede">2026-12-19 분류 JSON을 구간별로 화면 위에 표시하고, 기본형과 카툰형을 바꿔 보는 작은 시제품입니다.</p>
+
+    <aside class="notice" aria-labelledby="source-note-title">
+      <strong id="source-note-title">입력 자료 안내</strong>
+      <p>트랙은 저장소의 <code>output/prediction.json</code>을 매퍼로 변환한 결과입니다. 대사 원문과 화자 정보가 없어 대사는 임시 문구로 표시됩니다. 공개할 수 있는지 확인되지 않은 예시 영상은 뺐습니다. 그래서 재생은 되지 않고, 구간을 눌러 자막 모양만 볼 수 있습니다.</p>
+      <p>세트 A 변환 결과는 17개 cue, usedFonts 7종입니다. 트랙당 3~5종 목표를 넘으므로 이 값은 검토 항목입니다.</p>
+    </aside>
+
+    <section class="panel" aria-labelledby="render-title">
+      <div class="toolbar">
+        <div>
+          <h2 id="render-title">영상과 자막</h2>
+          <div class="status" id="status" role="status">자막 구간을 불러오는 중</div>
+        </div>
+        <div class="style-switch" role="group" aria-label="자막 스타일">
+          <button type="button" data-style-choice="default" aria-pressed="true">기본형</button>
+          <button type="button" data-style-choice="cartoon" aria-pressed="false">카툰형</button>
+        </div>
+      </div>
+      <div class="player-shell" id="playerShell" data-style="default">
+        <video id="video" playsinline aria-hidden="true"></video>
+        <div class="caption-layer" id="captionLayer" aria-live="off"></div>
+      </div>
+      <p class="help">아래 구간을 누르면 그 시각의 자막이 나옵니다. 기본형은 흰 대사와 반투명 바탕을 씁니다. 카툰형은 둥근 글꼴, 검은 외곽선, 노란 효과음과 소리 아이콘을 씁니다.</p>
+    </section>
+
+    <div class="two-col">
+      <section class="panel" aria-labelledby="track-title">
+        <h2 id="track-title">12/19 구간 목록</h2>
+        <div class="track" id="trackList" aria-label="시간순 자막 구간"></div>
+      </section>
+      <section class="panel" aria-labelledby="result-title">
+        <h2 id="result-title">표시 상태</h2>
+        <div class="results" id="results">
+          <p>현재 구간을 기다리는 중입니다.</p>
+        </div>
+        <p class="small">화면은 누른 구간의 시작 시각에 맞춰 바뀝니다. 자막 요소의 문구는 JavaScript <code>textContent</code>로 넣습니다.</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="../font/scripts/font_scale_fitter.js"></script>
+  <script type="application/json" id="track-data">{
+  "schemaVersion": 1,
+  "trackId": 1,
+  "version": 1,
+  "aiGenerated": true,
+  "reviewed": false,
+  "credit": "시제품 자동 생성 자막 (공개 오디오 데이터 기반, 검수 전)",
+  "usedFonts": [
+    "pretendard",
+    "gmarket-sans",
+    "maruburi",
+    "hs-winter-snow",
+    "d2coding",
+    "paperlogy-extrabold",
+    "hakgyo-mulgyeol"
+  ],
+  "styles": {
+    "default": {
+      "fontKey": "pretendard",
+      "fontScale": 0.045,
+      "lineHeight": 1.45,
+      "color": "#F2F2F2",
+      "bgColor": "#121212B3",
+      "strokeWidthScale": 0.004,
+      "strokeColor": "#000000",
+      "align": "center"
+    }
+  },
+  "cues": [
+    {
+      "id": 1,
+      "version": 1,
+      "startMs": 244,
+      "endMs": 3656,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "version": 1,
+      "startMs": 4144,
+      "endMs": 5144,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[똑똑 노크 소리]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "gmarket-sans",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "shout-pop",
+      "motion": {
+        "anchor": [
+          0.5,
+          1.0
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.86,
+            "scaleX": 0.9,
+            "scaleY": 1.2,
+            "opacity": 1.0,
+            "rotate": 0,
+            "easing": "ease-in"
+          },
+          {
+            "t": 0.12,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.25,
+            "scaleY": 0.72,
+            "opacity": 1.0,
+            "rotate": 0,
+            "easing": "ease-out"
+          },
+          {
+            "t": 0.25,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "version": 1,
+      "startMs": 6581,
+      "endMs": 7581,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[낮게 울리는 진동음]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "version": 1,
+      "startMs": 8531,
+      "endMs": 13406,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "version": 1,
+      "startMs": 13894,
+      "endMs": 17794,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "version": 1,
+      "startMs": 17794,
+      "endMs": 21206,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[유리가 와장창 깨짐]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "hs-winter-snow",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "slam-edge",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.22,
+            "y": 0.46,
+            "scaleX": 0.78,
+            "scaleY": 1.18,
+            "opacity": 1.0,
+            "rotate": -10
+          },
+          {
+            "t": 0.14,
+            "x": 0.92,
+            "y": 0.36,
+            "scaleX": 0.55,
+            "scaleY": 1.42,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.34,
+            "x": 0.78,
+            "y": 0.72,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.82,
+            "x": 0.78,
+            "y": 0.72,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 1.0,
+            "x": 0.78,
+            "y": 0.8,
+            "scaleX": 0.65,
+            "scaleY": 0.65,
+            "opacity": 0.0,
+            "rotate": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "version": 1,
+      "startMs": 22181,
+      "endMs": 26569,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "version": 1,
+      "startMs": 26569,
+      "endMs": 31444,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "version": 1,
+      "startMs": 31444,
+      "endMs": 35831,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[알람이 따르릉 울림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "d2coding",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "phone-ring",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.36,
+            "scaleX": 0.45,
+            "scaleY": 0.45,
+            "opacity": 0.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.12,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.08,
+            "scaleY": 1.08,
+            "opacity": 1.0,
+            "rotate": -4
+          },
+          {
+            "t": 0.28,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 4
+          },
+          {
+            "t": 0.42,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.84,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 1.0,
+            "x": 0.5,
+            "y": 0.26,
+            "scaleX": 0.7,
+            "scaleY": 0.7,
+            "opacity": 0.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "version": 1,
+      "startMs": 35831,
+      "endMs": 40219,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "version": 1,
+      "startMs": 40706,
+      "endMs": 44606,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "version": 1,
+      "startMs": 45094,
+      "endMs": 48019,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 성악·노래가 흐르는 음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "version": 1,
+      "startMs": 48019,
+      "endMs": 49481,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[사이렌이 크게 울림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "paperlogy-extrabold",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "shake-short",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.08,
+            "x": 0.49,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": -2
+          },
+          {
+            "t": 0.16,
+            "x": 0.51,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 2
+          },
+          {
+            "t": 0.24,
+            "x": 0.5,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "version": 1,
+      "startMs": 49481,
+      "endMs": 53381,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "version": 1,
+      "startMs": 53869,
+      "endMs": 58256,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "version": 1,
+      "startMs": 58256,
+      "endMs": 62644,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[빗소리가 내림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "hakgyo-mulgyeol",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "version": 1,
+      "startMs": 62644,
+      "endMs": 66544,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    }
+  ]
+}</script>
+  <script>
+    "use strict";
+    const track = JSON.parse(document.getElementById("track-data").textContent);
+    const video = document.getElementById("video");
+    const playerShell = document.getElementById("playerShell");
+    const captionLayer = document.getElementById("captionLayer");
+    const trackList = document.getElementById("trackList");
+    const results = document.getElementById("results");
+    const status = document.getElementById("status");
+    const iconByKind = { dialogue: "💬", effect: "💥", bgm: "🎵" };
+    const kindLabel = { dialogue: "대사", effect: "효과음", bgm: "음악" };
+    const cues = track.cues.map((cue) => ({
+      ...cue,
+      kind: cue.kind === "effect" ? "effect" : cue.kind === "music" ? "bgm" : "dialogue",
+      raw: cue.text
+    }));
+    let previousCueIds = "";
+
+    function formatTime(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+    }
+
+    function createCueButton(cue) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cue-button";
+      button.dataset.cueId = String(cue.id);
+      button.setAttribute("aria-label", `${formatTime(cue.startMs)} ${kindLabel[cue.kind]} ${cue.text}로 이동`);
+      const time = document.createElement("span");
+      time.className = "cue-time";
+      time.textContent = `${formatTime(cue.startMs)}–${formatTime(cue.endMs)}`;
+      const label = document.createElement("span");
+      label.className = "cue-label";
+      label.textContent = cue.text;
+      const kind = document.createElement("span");
+      kind.className = "cue-kind";
+      kind.textContent = kindLabel[cue.kind];
+      button.append(time, label, kind);
+      button.addEventListener("click", () => {
+        video.currentTime = cue.startMs / 1000;
+        renderAt(cue.startMs);
+      });
+      return button;
+    }
+
+    function fontFor(cue, style) {
+      if (style === "cartoon") {
+        if (cue.kind === "effect") return "bm-kkubulim";
+        if (cue.kind === "dialogue") return "hakgyo-dunggeunmiso";
+      }
+      return (cue.styleOverride && cue.styleOverride.fontKey) || "pretendard";
+    }
+
+    function renderAt(timeMs) {
+      const active = cues.filter((cue) => cue.startMs <= timeMs && timeMs < cue.endMs);
+      captionLayer.replaceChildren();
+      for (const cue of active) {
+        const card = document.createElement("div");
+        card.className = "caption";
+        card.dataset.kind = cue.kind;
+        card.dataset.cueId = String(cue.id);
+        const icon = document.createElement("span");
+        icon.className = "caption-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = iconByKind[cue.kind];
+        const text = document.createElement("span");
+        text.textContent = cue.text;
+        const fontKey = fontFor(cue, playerShell.dataset.style);
+        if (window.MiMakeFonts) window.MiMakeFonts.fitFontToBase(text, fontKey, "pretendard", true);
+        card.append(icon, text);
+        captionLayer.append(card);
+      }
+      const activeIds = active.map((cue) => cue.id).join(",");
+      if (activeIds !== previousCueIds) {
+        for (const button of trackList.querySelectorAll(".cue-button")) {
+          const current = active.some((cue) => String(cue.id) === button.dataset.cueId);
+          button.setAttribute("aria-current", current ? "true" : "false");
+        }
+        previousCueIds = activeIds;
+      }
+      results.replaceChildren();
+      if (active.length === 0) {
+        const p = document.createElement("p");
+        p.textContent = `현재 시각 ${formatTime(timeMs)}에는 자막 구간이 없습니다.`;
+        results.append(p);
+      } else {
+        for (const cue of active) {
+          const p = document.createElement("p");
+          const fontKey = fontFor(cue, playerShell.dataset.style);
+          p.textContent = `${kindLabel[cue.kind]} · ${cue.text} · 글꼴 ${fontKey} · ${cue.motionPreset || "정적"}`;
+          results.append(p);
+        }
+      }
+    }
+
+    for (const cue of cues) trackList.append(createCueButton(cue));
+    status.textContent = `${cues.length}개 구간 · 원본 ${cues.length}개 cue · usedFonts ${track.usedFonts.length}종`;
+    if (trackList.children.length !== track.cues.length) {
+      status.textContent = `구간 수 불일치: JSON ${track.cues.length}, 화면 ${trackList.children.length}`;
+      status.setAttribute("data-error", "true");
+    }
+
+    for (const button of document.querySelectorAll("[data-style-choice]")) {
+      button.addEventListener("click", async () => {
+        const style = button.dataset.styleChoice;
+        const extraFonts = style === "cartoon" ? ["hakgyo-dunggeunmiso", "bm-kkubulim"] : [];
+        if (window.MiMakeFonts && extraFonts.length) await window.MiMakeFonts.preloadUsedFonts(extraFonts, 32);
+        playerShell.dataset.style = style;
+        for (const option of document.querySelectorAll("[data-style-choice]")) {
+          option.setAttribute("aria-pressed", option === button ? "true" : "false");
+        }
+      });
+    }
+    async function initTrack(trackJson) {
+      const loadResults = window.MiMakeFonts ? await window.MiMakeFonts.preloadUsedFonts(trackJson.usedFonts, 32) : [];
+      const failed = loadResults.filter((item) => item.loaded === false).map((item) => item.fontKey);
+      status.textContent = `${trackJson.cues.length}개 구간 · usedFonts ${trackJson.usedFonts.length}종${failed.length ? ` · 글꼴 대체: ${failed.join(", ")}` : " · 글꼴 준비 완료"}`;
+      video.addEventListener("timeupdate", () => renderAt(video.currentTime * 1000));
+      video.addEventListener("seeked", () => renderAt(video.currentTime * 1000));
+      video.addEventListener("loadedmetadata", () => renderAt(video.currentTime * 1000));
+      renderAt(0);
+    }
+    initTrack(track);
+  </script>
+</body>
+</html>
