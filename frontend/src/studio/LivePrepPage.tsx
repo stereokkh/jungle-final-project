@@ -18,7 +18,6 @@ export default function LivePrepPage() {
   const titleRef = usePage('방송하기')
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('기타')
-  const [captions, setCaptions] = useState(true)
   const [replay, setReplay] = useState(true)
   const [chat, setChat] = useState<(typeof CHAT)[number][0]>('all')
   const [showKey, setShowKey] = useState(false)
@@ -108,13 +107,10 @@ export default function LivePrepPage() {
 
           <section className="panel" aria-labelledby="set-title">
             <h2 id="set-title">방송 설정</h2>
-            <div className="setting-row">
-              <div><b>실시간 자막(CC)</b><p className="hint">말하는 내용을 글자로 보여 줍니다.</p></div>
-              <Switch label="실시간 자막(CC)" checked={captions} onChange={() => setCaptions(!captions)} />
-            </div>
-            <div className="setting-row">
-              <div><b>실시간 해설(AD)</b><p className="hint">화면을 말로 설명합니다. 라이브 해설 방식은 팀에서 정하고 있습니다.</p></div>
-              <span className="tag">준비 중</span>
+            {/* 자막과 해설은 모든 방송에 자동으로 붙고, 켜고 끄는 것은 시청자가 정한다(12/21 결정). 그래서 스위치를 두지 않는다 */}
+            <div className="auto-box">
+              <p><b>실시간 자막(CC)과 해설(AD)은 자동으로 붙습니다.</b></p>
+              <p className="hint">켜고 끄는 것은 시청자가 정합니다. 실시간 해설은 아직 준비 중입니다.</p>
             </div>
             <div className="setting-row">
               <div><b>다시보기로 남기기</b><p className="hint">방송이 끝나면 다시 볼 수 있게 저장합니다.</p></div>
