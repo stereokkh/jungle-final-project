@@ -32,5 +32,5 @@ export function nextOf(videos: Video[], current: Video): { next: Video[]; previo
   const at = same.findIndex((video) => video.video_id === current.video_id)
   const around = at < 0 ? same : [...same.slice(at + 1), ...same.slice(0, at)]
   const others = vods.filter((video) => video.category !== current.category)
-  return { next: [...around, ...others].slice(0, 8), previous: around.at(-1) }
+  return { next: [...around, ...others], previous: around.at(-1) }
 }

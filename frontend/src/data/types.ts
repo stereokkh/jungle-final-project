@@ -9,6 +9,7 @@ export type Video = {
   category: string
   duration_ms: number
   view_count: number
+  like_count: number | null // I1은 평가 API에 맡긴 값. 서버가 주기 전까지 null이고, 그때는 수 없이 "좋아요"만 보인다
   published_at: string
   tracks: { description: TrackStatus; captions: TrackStatus }
   thumbnail_url: string | null
