@@ -8,14 +8,15 @@ export LOGIN_ENABLED="${LOGIN_ENABLED:-false}"
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
 
 echo "1. 서버 이미지 만들기"
+read -r ID ARCH < <(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
+  --query 'Reservations[0].Instances[0].[InstanceId,Architecture]' --output text)
 REPO=$(aws ecr describe-repositories --repository-names audivia-api --query 'repositories[0].repositoryUri' --output text)
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
-docker build -q -t "$REPO:$TAG" backend
+# 서버 CPU에 맞춰 만들어요. 배포 컴퓨터와 CPU가 다르면 여기서 멈춰서, 돌던 서버는 그대로예요.
+docker build -q --platform "linux/${ARCH/x86_64/amd64}" -t "$REPO:$TAG" backend
 docker push -q "$REPO:$TAG"
 
 echo "2. 서버 바꾸기"
-ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-server Name=instance-state-name,Values=running \
-  --query 'Reservations[0].Instances[0].InstanceId' --output text)
 PARAMS=$(jq -n --rawfile s infra/run-on-server.sh --arg i "$REPO:$TAG" --arg o "$ALLOWED_ORIGINS" --arg l "$LOGIN_ENABLED" \
   '{commands: (["#!/bin/bash", "export IMAGE=\($i|@sh) ALLOWED_ORIGINS=\($o|@sh) LOGIN_ENABLED=\($l|@sh)"] + ($s | split("\n")))}')
 CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --comment "deploy $TAG" \
