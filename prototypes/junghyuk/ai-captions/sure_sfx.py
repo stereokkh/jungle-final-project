@@ -1,4 +1,4 @@
-"""소리 전용 모델(ATST-F)이 크게 확신한 소리를 자막에 더한다. 이미 있는 줄은 고치거나 지우지 않는다.
+"""소리 전용 모델(ATST-F)이 크게 확신한 소리를 자막에 더한다. 이미 있는 줄은 지우거나 글을 바꾸지 않고, 늦게 시작한 것은 앞으로 당긴다. 박수와 환호는 이어지는 동안 한 줄로 계속 띄운다.
 
 python sure_sfx.py <영상> <자막.json> [분류]
 
@@ -30,6 +30,8 @@ TEXT = {"laugh": "웃음소리", "scream": "비명", "clap": "박수 소리", "c
 WEAK = 1.5  # 점수가 기준의 이만큼이 안 되면 unsure를 붙여 검수할 때 먼저 보게 한다. 새 줄 104개 중 33개에 붙고, 틀림이 의심된 14개 중 8개가 그 안에 있었다. 지우면 맞는 줄 24개도 잃어 지우지 않는다 (2026-12-28)
 CELL = 40  # 점수 한 칸의 길이(ms)
 GAP, LEAST = 12, 8  # 이만큼(약 0.5초)까지 끊긴 것은 잇고, 이보다 짧게(0.32초) 난 것은 버린다
+LOW, LEAD = 0.5, 2000  # 소리는 작게 시작해 커진다. 찾은 자리에서 기준의 절반을 넘는 데까지 2초 안에서 시작을 앞으로 되짚는다. 본 영상의 틀린 줄은 9 그대로고, 처음 보는 영상은 19/37 → 20/37이었다 (2026-12-28)
+REST = 37  # 박수와 환호는 이만큼(약 1.5초)까지 잦아들어도 이어진 것으로 보고 자막을 끄지 않는다. 사용자의 요청 (2026-12-28)
 SEG, HOP = 10 * G.SR, 5 * G.SR  # 10초씩 듣고 가운데 5초의 점수만 쓴다. 가장자리는 앞뒤를 못 들어 점수가 흔들린다
 KNOWN = {text: group for _, names in Q.NAMES.values() for _, text, group in names} | {"감탄": "laugh", "비명": "scream"}
 
@@ -67,10 +69,63 @@ def listen(sound: Path):
     return np.concatenate(out)[: count * 1000 // G.SR // CELL + 1]
 
 
+def onset(p, group: str, ms: int, lead: int = LEAD) -> int:
+    """ms에서 앞으로 되짚은 시작. 예: 웃음 점수가 0.1, 0.25, 0.3, 0.5이고 기준이 0.4면 0.5가 아니라 0.25인 칸(기준의 절반은 0.2)"""
+    score, low = p[:, GROUPS.index(group)], SURE[group] * LOW
+    i = first = min(ms // CELL, len(score) - 1)
+    stop = max(0, i - lead // CELL)
+    while i > stop and first - i <= GAP:
+        i -= 1
+        if score[i] >= low:
+            first = i
+    return first * CELL
+
+
+def pull(cues: list[dict], p) -> int:
+    """이미 있는 효과음 가운데 늦게 시작한 줄을 앞으로 당긴다. 시작 1초 안에서 이 모델도 확신한 소리만 고치고, 앞 효과음과는 겹치지 않게 한다. 당긴 수를 준다"""
+    count, before = 0, 0
+    for c in sorted((c for c in cues if c["cueType"] == "sfx"), key=lambda c: c["startMs"]):
+        group = KNOWN.get(c["text"], "")
+        if group in SURE:
+            i = c["startMs"] // CELL
+            sure = np.flatnonzero(p[i : i + 1000 // CELL, GROUPS.index(group)] >= SURE[group])
+            start = max(before, onset(p, group, (i + int(sure[0])) * CELL, LEAD + 1000)) if len(sure) else c["startMs"]
+            if start < c["startMs"]:
+                c["startMs"], count = start, count + 1
+        before = max(before, c["endMs"])
+    return count
+
+
+def hold(cues: list[dict], p) -> list[dict]:
+    """박수와 환호 줄을 소리가 이어지는 동안 계속 띄운다. 그 안에서 같은 글로 다시 나온 줄은 앞줄에 합친다. 다른 글(박수 → 환호)이 나오면 거기서 바뀐다
+
+    예: 박수가 1~20초에 이어지고 자막이 1~3초, 9~11초에 있으면 → 1~20초 한 줄
+    """
+    on = np.flatnonzero(p[:, GROUPS.index("clap")] >= SURE["clap"] * LOW)
+    runs = [(int(r[0]) * CELL, (int(r[-1]) + 1) * CELL) for r in np.split(on, np.flatnonzero(np.diff(on) > REST) + 1) if len(r)]
+    keep, last = [], None
+    for c in sorted(cues, key=lambda c: c["startMs"]):
+        if c["cueType"] != "sfx" or KNOWN.get(c["text"]) != "clap":
+            keep.append(c)
+            continue
+        end = max([c["endMs"]] + [b for a, b in runs if a < c["endMs"] and c["startMs"] < b])
+        if last and c["startMs"] < last["endMs"] and c["text"] == last["text"]:
+            last["endMs"] = max(last["endMs"], end)
+            if not c.get("unsure"):
+                last.pop("unsure", None)  # 하나라도 뚜렷이 들었으면 확인하지 않아도 된다
+            continue
+        if last and c["startMs"] < last["endMs"]:
+            last["endMs"] = max(c["startMs"], last["startMs"] + Q.LEAST)
+        c["endMs"], last = end, c
+        keep.append(c)
+    return keep
+
+
 def sounds(p) -> list[dict]:
     """점수 → 소리마다 {group, text, startMs, endMs, sure}. 예: 웃음이 0.4를 넘은 칸 50~80 → 2.0~3.24초의 웃음소리"""
     rows = []
     for group, least in SURE.items():
+        before = 0
         score = p[:, GROUPS.index(group)]
         on = np.flatnonzero(score >= least)
         for run in np.split(on, np.flatnonzero(np.diff(on) > GAP) + 1):
@@ -78,7 +133,8 @@ def sounds(p) -> list[dict]:
                 continue
             a, b = int(run[0]), int(run[-1]) + 1
             cheer = group == "clap" and p.shape[1] > 7 and p[a:b, 7].max() >= score[a:b].max()
-            rows.append({"group": group, "text": "환호 소리" if cheer else TEXT[group], "startMs": a * CELL, "endMs": max(b * CELL, a * CELL + Q.LEAST), "sure": float(score[a:b].max()) / least})
+            rows.append({"group": group, "text": "환호 소리" if cheer else TEXT[group], "startMs": max(before, onset(p, group, a * CELL)), "endMs": max(b * CELL, a * CELL + Q.LEAST), "sure": float(score[a:b].max()) / least})
+            before = rows[-1]["endMs"]
     return sorted(rows, key=lambda r: r["startMs"])
 
 
@@ -94,12 +150,13 @@ def fresh(old: list[dict], new: list[dict]) -> list[dict]:
 
 def add(track: dict, p, rule: Q.Rule) -> list[dict]:
     """자막에 줄을 더하고 번호를 다시 매긴다. 더한 줄을 준다"""
+    pull(track["cues"], p)
     old = [c | {"group": KNOWN.get(c["text"], "")} for c in track["cues"] if c["cueType"] == "sfx"]
     rows = fresh(old, sounds(p))
     same = {"version": 1, "layer": 0, "cueType": "sfx", "speaker": None, "style": "default"}
     for r in Q.cards([r | {"important": True} if Q.important(r) else r for r in rows], rule):
         track["cues"].append(same | {k: r[k] for k in ("startMs", "endMs", "text", "important") if k in r} | ({"unsure": True} if r["sure"] < WEAK else {}))
-    track["cues"].sort(key=lambda c: c["startMs"])
+    track["cues"] = hold(track["cues"], p)
     for i, c in enumerate(track["cues"], 1):
         c["id"] = i
     return rows

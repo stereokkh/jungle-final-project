@@ -42,6 +42,16 @@ assert track["cues"][1]["important"] and "group" not in track["cues"][1] and tra
 assert S.add({"cues": [line(6100, 7000, "문소리")]}, heat(cry=(150, 200, 0.5)), rule) == []  # 다른 효과음과 거의 같은 때에 시작
 rows = S.fresh([], S.sounds(heat(laugh=(50, 80, 0.5), cry=(52, 80, 0.6))))
 assert [r["group"] for r in rows] == ["cry"]  # 함께 들리면 기준을 더 크게 넘은 것
+slow = heat(laugh=(50, 80, 0.5))  # 작게 시작해 커지는 웃음. 기준의 절반(0.2)을 넘는 1.6초까지 되짚고, 그보다 작은 앞은 넣지 않는다
+slow[40:50, S.GROUPS.index("laugh")], slow[20:40, S.GROUPS.index("laugh")] = 0.25, 0.1
+assert [r["startMs"] for r in S.sounds(slow)] == [1600]
+late = {"cues": [line(1900, 3200, "웃음소리"), line(9000, 9900, "문소리")]}
+assert S.pull(late["cues"], slow) == 1 and [(c["startMs"], c["endMs"]) for c in late["cues"]] == [(1600, 3200), (9000, 9900)]
+tight = [line(900, 1800, "문소리"), line(1900, 3200, "웃음소리")]  # 앞 효과음이 끝나기 전으로는 당기지 않는다
+assert S.pull(tight, slow) == 1 and tight[1]["startMs"] == 1800
+long = heat(clap=(25, 500, 0.08))  # 1~20초에 이어지는 박수. 자막 두 줄은 한 줄이 되고, 환호가 나오면 거기서 바뀐다
+got = S.hold([line(1000, 3000, "박수 소리"), line(4000, 5000, "문소리"), line(9000, 11_000, "박수 소리"), line(15_000, 16_000, "환호 소리"), line(40_000, 41_000, "박수 소리")], long)
+assert [(c["startMs"], c["endMs"], c["text"]) for c in got] == [(1000, 15_000, "박수 소리"), (4000, 5000, "문소리"), (15_000, 20_000, "환호 소리"), (40_000, 41_000, "박수 소리")], got
 weak = {"cues": [line(20_000, 21_000, "문소리")]}  # 약하게 들은 줄에만 확인 표시를 붙이고, 지우지 않는다. 원래 있던 줄에는 붙이지 않는다
 S.add(weak, heat(laugh=(50, 80, 0.59), cry=(150, 200, 0.23)), rule)
 assert [(c["text"], c.get("unsure")) for c in weak["cues"]] == [("웃음소리", True), ("흐느끼는 소리", None), ("문소리", None)], weak
