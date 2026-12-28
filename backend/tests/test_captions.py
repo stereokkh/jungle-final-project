@@ -1,4 +1,5 @@
 import copy
+import json
 import os
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from src.config import settings
 from src.db import connect
 from src.main import app
 from src.modules.sound import load_captions
-from src.modules.sound.captions import to_body, to_vtt
+from src.modules.sound.captions import Captions, to_body, to_vtt
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 VIDEOS = """
@@ -110,6 +111,83 @@ def test_json_follows_the_document(db):
     assert cues[1]["words"] == TRACK["cues"][0]["words"]
     status = db.execute("SELECT captions_status FROM videos WHERE video_id = 'a'")
     assert status.fetchone() == ("done",)
+
+
+EFFECTS = "slam hit ring shatter scream far fear sad laugh clap cheer whistle breath"
+
+
+@pytest.mark.parametrize("effect", EFFECTS.split())
+def test_every_effect_is_kept(effect):
+    track = copy.deepcopy(TRACK)
+    track["cues"][0]["words"][1]["effect"] = effect
+    assert to_body(track)["cues"][1]["words"][1]["effect"] == effect
+
+
+# 다듬은 자막에만 있는 칸이에요. 하나라도 조용히 빠지면 안 돼요.
+FLY = {
+    "text": "쾅!",
+    "x": 0.3,
+    "y": 0.5,
+    "to": {"x": 0.4, "y": 1},
+    "path": [[100, 0.3, 0.5], [600, 0.35, 0.5]],
+    "startMs": 4000,
+    "lastMs": 5400,
+}
+MUSIC = {"endMs": 20000, "stepMs": 100, "bars": "0123498765", "corner": "rb"}
+SPOKEN = {"turn": True, "song": True, "original": "Turn it down", "language": "영어"}
+
+
+def polished():
+    track = copy.deepcopy(TRACK)
+    track["cues"][0]["words"][1]["fly"] = copy.deepcopy(FLY)
+    track["cues"][1] |= SPOKEN
+    track["cues"][2]["music"] = dict(MUSIC)
+    return track
+
+
+def test_polished_fields_are_kept():
+    body = to_body(polished())
+    body = json.loads(json.dumps(body))  # DB에 다녀온 모양
+    spoken, sound, music = body["cues"]
+    assert {key: spoken[key] for key in SPOKEN} == SPOKEN
+    assert sound["words"][1]["fly"] == FLY
+    assert music["music"] == MUSIC
+    # 검수 화면이 저장할 때도 같은 형식으로 한 번 더 검사해요.
+    again = Captions.model_validate(body).model_dump(mode="json", exclude_none=True)
+    assert again["cues"][1]["words"][1]["fly"] == FLY
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"effect": "explode"},
+        {"fly": FLY | {"to": {"x": 0.4, "y": 1.2}}},
+        {"fly": FLY | {"path": [[100, 0.3]]}},
+        {"fly": FLY | {"path": [[-1, 0.3, 0.5]]}},
+    ],
+)
+def test_wrong_motion_is_refused(change):
+    track = polished()
+    track["cues"][0]["words"][1] |= change
+    with pytest.raises(ValidationError):
+        to_body(track)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"endMs": 8000},  # 줄이 시작할 때 이미 끝남
+        {"stepMs": 0},
+        {"bars": "0123"},  # 다섯 개씩이 아님
+        {"bars": "0123x"},
+        {"corner": "center"},
+    ],
+)
+def test_wrong_music_is_refused(change):
+    track = polished()
+    track["cues"][2]["music"] |= change
+    with pytest.raises(ValidationError):
+        to_body(track)
 
 
 def test_vtt(db):

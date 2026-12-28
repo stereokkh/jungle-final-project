@@ -22,6 +22,10 @@ const DEFAULTS: Support = {
   hearing: false, speechCaptions: true, soundCaptions: true, letterByLetter: false,
 }
 
+// 자막이 켜져 있을 때 그 종류를 보여 주는지. 대사와 효과음은 청각 지원의 세부 항목이라, 청각 지원이 꺼져 있으면 둘 다 보여 준다.
+// 그때는 종류를 고르는 버튼이 없어서, 저장된 값을 따르면 자막이 왜 안 나오는지 알 수 없다.
+export const showsCaption = (support: Support, name: HearingOption) => !support.hearing || support[name]
+
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
 const STORAGE_KEY = 'audivia.support'
 

@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useState, type CSSProperties, type MouseEvent } from 'react'
 import { announce } from '../../a11y/announce'
-import { useSupport } from '../../a11y/support'
+import { showsCaption, useSupport } from '../../a11y/support'
 import { useIsMobile } from '../../app/useIsMobile'
 import { clock, spokenTime } from '../../data/format'
 import { SCRIPT } from '../../data/sample'
@@ -56,8 +56,9 @@ export default function WatchPlayer(props: Props) {
     setSpot(null)
     announce('자막을 원래 자리로 옮겼습니다.')
   }
-  const speech = captionsOn && support.speechCaptions ? cues.filter((cue) => !isSound(cue)) : []
-  const sounds = captionsOn && support.soundCaptions ? cues.filter(isSound) : []
+  const speech = captionsOn && showsCaption(support, 'speechCaptions') ? cues.filter((cue) => !isSound(cue)) : []
+  const soundsOn = captionsOn && showsCaption(support, 'soundCaptions')
+  const sounds = soundsOn ? cues.filter(isSound) : []
   const scene = descriptionOn && !answering ? scenes[0] : undefined
   const important = support.hearing ? sounds.find((cue) => cue.important) : undefined
 
@@ -86,7 +87,7 @@ export default function WatchPlayer(props: Props) {
       overlay={
         // 해설과 중요한 소리는 서로 가리지 않게 위아래로 놓는다
         <>
-        {element && <FlyingWord cues={captionsOn && support.soundCaptions ? props.cues : NONE} player={player} element={element} />}
+        {element && <FlyingWord cues={soundsOn ? props.cues : NONE} player={player} element={element} />}
         <div className="player-cards">
           {scene && <div className="player-card"><b>음성 해설 중</b>{scene.text}</div>}
           {important && <div className="player-card"><b>중요한 소리</b>{important.text}</div>}

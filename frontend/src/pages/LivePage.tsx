@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
 import { speak, stopSpeaking } from '../a11y/speech'
-import { useSupport } from '../a11y/support'
+import { showsCaption, useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import PageBottom from '../app/PageBottom'
@@ -86,8 +86,8 @@ function Live({ video }: { video: Video }) {
       captions={captionsOn && (
         <>
           {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
-          {line.sound && support.soundCaptions && <span className="sound">[{line.text}]</span>}
-          {!line.sound && support.speechCaptions && <span className="speech"><b>[진행자]</b> {line.text}</span>}
+          {line.sound && showsCaption(support, 'soundCaptions') && <span className="sound">[{line.text}]</span>}
+          {!line.sound && showsCaption(support, 'speechCaptions') && <span className="speech"><b>[진행자]</b> {line.text}</span>}
         </>
       )}
       controls={
