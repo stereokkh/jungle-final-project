@@ -5,9 +5,15 @@ import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
 import LoginNeeded from '../app/LoginNeeded'
 import { withObjectParticle } from '../data/format'
-import { CHANNELS, NEW_VIDEOS } from '../data/sample'
+import { USE_SAMPLE } from '../data/api'
+import { channelsOf } from '../data/channels'
+import { NEW_VIDEOS } from '../data/sample'
+import { channelPath } from '../data/types'
+import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
 import { VideoGrid } from '../features/videos/cards'
+import ListStatus from '../features/videos/ListStatus'
+import ShowMore from '../features/videos/ShowMore'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 
@@ -22,9 +28,11 @@ function Subscriptions() {
   const navigate = useNavigate()
   const { support } = useSupport()
   const { subscribed, favorites, toggle } = useViewer()
-  const channels = CHANNELS.filter((channel) => subscribed.includes(channel.name))
+  const channels = channelsOf(subscribed)
+  const { videos } = useVideos()
+  const news = (USE_SAMPLE ? NEW_VIDEOS : videos).filter((video) => subscribed.includes(video.channel.name))
 
-  useVoiceCommands(channels.slice(0, 1).map(({ name }) => ({ phrase: `${name} 열어 줘`, run: () => navigate(`/channel/${name}`) })))
+  useVoiceCommands(channels.slice(0, 1).map(({ name }) => ({ phrase: `${name} 열어 줘`, run: () => navigate(channelPath(name)) })))
 
   if (!support.visual) {
     return (
@@ -33,12 +41,14 @@ function Subscriptions() {
         <ul role="list" className="channels">
           {channels.map((channel) => (
             <li key={channel.name}>
-              <Link to={`/channel/${channel.name}`}><Avatar name={channel.name} />{channel.name}{channel.live && <small>LIVE</small>}</Link>
+              <Link to={channelPath(channel.name)}><Avatar name={channel.name} />{channel.name}{channel.live && <small>LIVE</small>}</Link>
             </li>
           ))}
         </ul>
         <h2>새 영상</h2>
-        <VideoGrid videos={NEW_VIDEOS.filter((video) => subscribed.includes(video.channel.name))} />
+        <ListStatus />
+        {channels.length === 0 && <p>아직 구독한 채널이 없습니다.</p>}
+        <ShowMore videos={news}>{(shown) => <VideoGrid videos={shown} />}</ShowMore>
       </>
     )
   }
@@ -52,7 +62,7 @@ function Subscriptions() {
       <ul role="list" className="numbered">
         {ordered.map(({ name, news }, index) => (
           <li key={name} className="channel-row">
-            <Link to={`/channel/${name}`} className="number-card" aria-label={`${index + 1}번. ${name}, ${isFavorite(name) ? '즐겨찾기, ' : ''}${news}`}>
+            <Link to={channelPath(name)} className="number-card" aria-label={`${index + 1}번. ${name}, ${isFavorite(name) ? '즐겨찾기, ' : ''}${news}`}>
               <span className="number">{index + 1}</span>
               <span className="number-text"><b>{name}</b><span>{isFavorite(name) && '즐겨찾기 · '}{news}</span></span>
             </Link>
