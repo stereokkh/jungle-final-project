@@ -4,7 +4,7 @@ import { attachHls } from '../features/player/attachHls'
 import { saveTrack, type Line, type Track } from './api'
 
 const KINDS = { dialogue: '대사', sfx: '효과음', bgm: '음악' }
-const SHOWN = [['all', '모두'], ['sound', '효과음과 음악'], ['speech', '대사']] as const
+const SHOWN = [['all', '모두'], ['sound', '효과음과 음악'], ['speech', '대사'], ['unsure', '확인 필요']] as const
 
 type Props = {
   track: Track
@@ -79,7 +79,8 @@ export default function Editor({ track, token, busy, run, onSaved, onClose }: Pr
     })
   }
 
-  const lines = track.cues.filter((line) => shown === 'all' || (shown === 'speech') === (line.cueType === 'dialogue'))
+  const unsure = track.cues.filter((line) => line.unsure)
+  const lines = shown === 'unsure' ? unsure : track.cues.filter((line) => shown === 'all' || (shown === 'speech') === (line.cueType === 'dialogue'))
   return (
     <>
       <h2 ref={headRef} tabIndex={-1}>{track.title}</h2>
@@ -96,7 +97,7 @@ export default function Editor({ track, token, busy, run, onSaved, onClose }: Pr
         <div>
           <fieldset>
             <legend>볼 자막</legend>
-            {SHOWN.map(([value, label]) => <label key={value} className="check"><input type="radio" name="shown" checked={shown === value} onChange={() => setShown(value)} />{label}</label>)}
+            {SHOWN.map(([value, label]) => <label key={value} className="check"><input type="radio" name="shown" checked={shown === value} onChange={() => setShown(value)} />{label}{value === 'unsure' && ` ${unsure.length}줄`}</label>)}
           </fieldset>
           <ul className="review-lines">
             {lines.map((line) => {
@@ -112,6 +113,7 @@ export default function Editor({ track, token, busy, run, onSaved, onClose }: Pr
                       : <input value={text} maxLength={200} disabled={busy} aria-label="자막 글" onChange={(event) => edit(line, event.target.value)} />}
                     {/* 같은 버튼을 그대로 써서 눌러도 초점이 사라지지 않는다 */}
                     <button type="button" className="plain" disabled={busy} onClick={() => edit(line, text === null ? line.text ?? line.aiText : null)}>{text === null ? '되살리기' : '지우기'}</button>
+                    {line.unsure && <small className="unsure">확인 필요</small>}
                     {text !== null && text !== line.aiText && <small>AI가 쓴 글: {line.aiText}</small>}
                   </div>
                 </li>

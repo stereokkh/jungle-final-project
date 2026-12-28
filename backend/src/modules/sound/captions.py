@@ -75,6 +75,7 @@ class Cue(Span):
     original: str | None = None  # 번역하기 전의 말
     language: str | None = None  # original의 언어. 예: 영어
     music: Music | None = None
+    unsure: bool | None = None  # AI가 약하게 들은 소리예요. 검수 화면에만 보여요
 
     @model_validator(mode="after")
     def check_words(self):

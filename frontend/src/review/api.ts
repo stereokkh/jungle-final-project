@@ -1,8 +1,8 @@
 const API: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export type TrackItem = { trackId: number; videoId: string; title: string; reviewed: boolean; lines: number }
-// text가 null이면 지운 줄이다. aiText는 AI가 처음 쓴 글이다
-export type Line = { id: number; startMs: number; endMs: number; cueType: 'dialogue' | 'sfx' | 'bgm'; speaker: string | null; aiText: string; text: string | null }
+// text가 null이면 지운 줄이다. aiText는 AI가 처음 쓴 글이다. unsure는 AI가 약하게 들어 사람이 확인할 줄이다
+export type Line = { id: number; startMs: number; endMs: number; cueType: 'dialogue' | 'sfx' | 'bgm'; speaker: string | null; aiText: string; text: string | null; unsure?: boolean }
 export type Track = { trackId: number; title: string; playbackUrl: string | null; version: number; reviewed: boolean; cues: Line[] }
 export type Edit = { id: number; text: string | null }
 

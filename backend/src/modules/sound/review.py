@@ -99,9 +99,11 @@ def show(row: dict) -> dict:
         "version": row["version"],
         "reviewed": row["reviewed"],
         # text가 null이면 지운 줄이에요. aiText는 AI가 처음 쓴 글이에요.
+        # unsure는 AI가 약하게 들어서 사람이 확인할 줄이에요.
         "cues": [
             {key: cue[key] for key in keys}
             | {"aiText": cue["text"], "text": texts.get(cue["id"])}
+            | {"unsure": cue.get("unsure", False)}
             for cue in (row["original"] or row["body"])["cues"]
         ],
     }

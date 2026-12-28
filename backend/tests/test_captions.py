@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from src.config import settings
 from src.db import connect
 from src.main import app
-from src.modules.sound import load_captions
+from src.modules.sound import load_captions, review
 from src.modules.sound.captions import Captions, to_body, to_vtt
 
 MODULES = Path(__file__).parents[1] / "src/modules"
@@ -292,3 +292,20 @@ def test_wrong_track_is_refused(change):
     track["cues"][0] |= change
     with pytest.raises((ValidationError, KeyError)):
         to_body(track)
+
+
+def test_unsure_reaches_review_and_survives_edit():
+    """AI가 약하게 들은 줄의 표시가 저장과 고치기를 거쳐 검수 화면까지 가요."""
+    line = {"cueType": "sfx", "startMs": 0, "endMs": 1000, "text": "웃음소리"}
+    late = line | {"startMs": 5000, "endMs": 6000, "unsure": True}
+    body = to_body({"cues": [line, late]})
+    assert [cue.get("unsure") for cue in body["cues"]] == [None, True]
+
+    fixed = review.change(
+        body["cues"], body["cues"], [review.Edit(id=2, text="웃음")], 1
+    )
+    row = {"id": 1, "video_id": "a", "title": "", "playback_url": None, "version": 2}
+    row |= {"reviewed": False, "original": body, "body": body | {"cues": fixed}}
+    shown = review.show(row)["cues"]
+    assert [cue["unsure"] for cue in shown] == [False, True]
+    assert shown[1]["text"] == "[웃음]"
