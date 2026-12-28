@@ -21,6 +21,9 @@
 | `GET /search?q=` | 검색 | I6, #78 |
 | `POST /voice/stt` | 음성을 글자로 바꾸기 | #78 |
 | `GET /history`, `POST /history` | 시청 기록 | I6, #83 |
+| `POST /videos/{video_id}/views` | 조회수 올리기 | [community.md](../interfaces/community.md), #95 |
+| `GET /videos/{video_id}/reactions`, `PUT /videos/{video_id}/vote` | 좋아요, 싫어요 | 위와 같음 |
+| `PUT /channels/{id}/subscription`, `DELETE /channels/{id}/subscription`, `GET /subscriptions` | 구독 | 위와 같음 |
 
 ## 값
 
