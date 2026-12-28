@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { useApp } from '../../app/AppContext'
@@ -31,6 +31,9 @@ function Player({ video, player, element }: Held) {
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)
   useKeepPosition(video, player)
+  // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때와 초점을 받았을 때만 읽을 시각을 바꾼다(WatchPlayer의 Timeline과 같다)
+  const [spoken, setSpoken] = useState(() => Math.floor(player.getCurrentMs() / 1000))
+  useEffect(() => player.on('seek', ({ currentMs: ms }) => setSpoken(Math.floor(ms / 1000))), [player])
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
 
   useEffect(() => player.on('ended', () => { if (next) setTimeout(() => playInMini(next)) }), [player, next])
@@ -86,10 +89,11 @@ function Player({ video, player, element }: Held) {
           min={0}
           max={total}
           value={Math.min(seconds, total)}
-          onChange={(event) => player.seekTo(Number(event.target.value) * 1000)}
+          onFocus={() => setSpoken(seconds)}
+          onChange={(event) => { player.seekTo(Number(event.target.value) * 1000); setSpoken(Number(event.target.value)) }}
           style={{ '--played': `${(seconds / total) * 100}%` } as CSSProperties}
           aria-label="재생 위치"
-          aria-valuetext={spokenTime(seconds)}
+          aria-valuetext={spokenTime(spoken)}
         />
       </div>
       <button type="button" className="mini-title" onClick={() => { navigate(pathOf(video)) }}>
