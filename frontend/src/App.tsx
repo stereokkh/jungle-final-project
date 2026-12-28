@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import { SupportProvider } from './a11y/support'
 import AppLayout from './app/AppLayout'
 import { ViewerProvider } from './data/ViewerProvider'
@@ -14,6 +14,8 @@ import SettingsPage from './pages/SettingsPage'
 import StartPage from './pages/StartPage'
 import SubscriptionsPage from './pages/SubscriptionsPage'
 import WatchPage from './pages/WatchPage'
+import LivePrepPage from './studio/LivePrepPage'
+import StudioLayout from './studio/StudioLayout'
 
 export default function App() {
   return (
@@ -33,6 +35,10 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route path="studio" element={<StudioLayout />}>
+            <Route index element={<Navigate to="live" replace />} />
+            <Route path="live" element={<LivePrepPage />} />
           </Route>
         </Routes>
       </ViewerProvider>
