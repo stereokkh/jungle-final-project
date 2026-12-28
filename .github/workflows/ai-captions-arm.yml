@@ -1,4 +1,5 @@
 # AI 자막 시제품이 서버와 같은 종류의 CPU(ARM)에서 도는지 보고, 얌넷의 시간과 램을 재요.
+# PR을 열기 전이라 CI가 돌지 않아서, 서버 시험도 ci.yml과 같은 방법으로 여기서 돌려요.
 # 구글 키를 쓰지 않아요. 결과는 실행 화면의 Summary에 표로 나와요.
 name: AI captions ARM
 
@@ -9,6 +10,7 @@ on:
       - .github/workflows/ai-captions-arm.yml
       - prototypes/junghyuk/ai-captions/measure_arm.py
       - prototypes/junghyuk/ai-captions/requirements.txt
+      - backend/**
 
 permissions:
   contents: read
@@ -46,3 +48,27 @@ jobs:
             if timeout 120 python "$f" > out.txt 2>&1; then echo "통과 $f"; else echo "실패 $f"; tail -5 out.txt; bad=1; fi
           done
           exit $bad
+
+  backend:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
