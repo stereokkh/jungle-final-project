@@ -47,3 +47,5 @@ until [[ $(aws ssm describe-instance-information --filters "Key=InstanceIds,Valu
   --query 'InstanceInformationList[0].PingStatus' --output text) == Online ]]; do sleep 3; done
 bash "$(dirname "$0")/setup-live.sh" "$2"
 echo "라이브 서버 주소: $(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)"
+# 현황 화면과 디스코드에 라이브 서버가 보이게 해요. 실패해도 방송은 돼요.
+bash "$(dirname "$0")/../status/setup-status.sh" install || echo "상태 기록기를 켜지 못했어요."
