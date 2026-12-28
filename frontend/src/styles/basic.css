@@ -533,6 +533,9 @@
   .mini-screen > input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #4d9bff; }
   .mini-screen > input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #4d9bff; }
   .mini-screen > input:focus-visible { outline: 3px solid #ffffff; outline-offset: -3px; }
+  /* 초점을 둔 동안 값을 멈추므로 손잡이를 숨긴다(MiniPlayer). 브라우저마다 다른 이름이라 한 줄에 함께 쓰면 둘 다 무시된다 */
+  .mini-screen > input.held::-webkit-slider-thumb { opacity: 0; }
+  .mini-screen > input.held::-moz-range-thumb { opacity: 0; }
   .mini-title { display: block; width: 100%; padding: 0.75rem 1rem; text-align: left; }
   .mini-title:focus-visible { outline-offset: -3px; }
   .mini-title :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

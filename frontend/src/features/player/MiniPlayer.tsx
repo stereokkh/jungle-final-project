@@ -33,6 +33,7 @@ function Player({ video, player, element }: Held) {
   useKeepPosition(video, player)
   // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때와 초점을 받았을 때만 읽을 시각을 바꾼다(WatchPlayer의 Timeline과 같다)
   const [spoken, setSpoken] = useState(() => Math.floor(player.getCurrentMs() / 1000))
+  const [held, setHeld] = useState(false) // 키보드로 초점을 둔 동안에는 값도 멈춘다(WatchPlayer의 Timeline과 같다)
   useEffect(() => player.on('seek', ({ currentMs: ms }) => setSpoken(Math.floor(ms / 1000))), [player])
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
 
@@ -88,8 +89,10 @@ function Player({ video, player, element }: Held) {
           type="range"
           min={0}
           max={total}
-          value={Math.min(seconds, total)}
-          onFocus={() => setSpoken(seconds)}
+          value={held ? Math.min(spoken, total) : Math.min(seconds, total)}
+          className={held ? 'held' : undefined}
+          onFocus={(event) => { setSpoken(seconds); setHeld(event.currentTarget.matches(':focus-visible')) }}
+          onBlur={() => setHeld(false)}
           onChange={(event) => { player.seekTo(Number(event.target.value) * 1000); setSpoken(Number(event.target.value)) }}
           style={{ '--played': `${(seconds / total) * 100}%` } as CSSProperties}
           aria-label="재생 위치"

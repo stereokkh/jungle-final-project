@@ -189,6 +189,9 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
 
 function Timeline({ video, player, time, duration, chapters, marks }: { video: Video; chapters: Chapter[]; player: Player; time: number; duration: number; marks: boolean }) {
   const [spoken, setSpoken] = useState(time) // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때만 바꾼다
+  // 키보드나 화면 낭독기로 초점을 둔 동안에는 값(value)도 멈춘다. 읽는 글(aria-valuetext)이 같아도 값이 1초마다 바뀌면
+  // 내레이터와 NVDA가 같은 시각을 계속 다시 읽는다. 재생한 만큼 차오르는 막대(--played)는 그대로 움직인다.
+  const [held, setHeld] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
   const go = (seconds: number) => {
     player.seekTo(seconds * 1000)
@@ -205,8 +208,10 @@ function Timeline({ video, player, time, duration, chapters, marks }: { video: V
         type="range"
         min={0}
         max={duration}
-        value={Math.min(time, duration)}
-        onFocus={() => setSpoken(time)}
+        value={held ? Math.min(spoken, duration) : Math.min(time, duration)}
+        className={held ? 'held' : undefined}
+        onFocus={(event) => { setSpoken(time); setHeld(event.currentTarget.matches(':focus-visible')) }} // 마우스로 누른 것은 빼서, 끌 때 손잡이가 멈추지 않게 한다
+        onBlur={() => setHeld(false)}
         onChange={(event) => go(Number(event.target.value))}
         style={{ '--played': `${(time / duration) * 100}%` } as CSSProperties}
         aria-label="재생 위치"
