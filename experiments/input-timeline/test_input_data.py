@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import threading
 import time
 import urllib.error
@@ -89,6 +90,9 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs.Jobs, "process", lambda self, job: tries.append(job["name"]) or (
         "까닭" if "실패" in job["name"] and tries.count(job["name"]) == 1 else ""))
     monkeypatch.setattr(server.Handler, "jobs", jobs.Jobs(server.Handler.library, tmp_path / "videos", []), raising=False)
+    # 시험하면서 진짜 휴지통을 채우지 않는다
+    monkeypatch.setattr(jobs, "recycle", lambda paths: all(
+        (shutil.rmtree(p) if p.is_dir() else p.unlink()) is None for p in paths))
     web = server.Server(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=web.serve_forever, daemon=True).start()
 
@@ -181,7 +185,7 @@ def clip():
 
 def wait_for(site, name):
     for _ in range(100):
-        job = next(j for j in json.loads(site("/uploads")[1]) if j["name"] == name)
+        job = next(j for j in json.loads(site("/manage")[1]) if j["name"] == name)
         if job["state"] in ("done", "fail"):
             return job
         time.sleep(0.02)
@@ -213,7 +217,7 @@ def test_failed_job_can_be_tried_again(site, clip):
     assert (job["state"], job["error"], job["missing"]) == ("fail", "까닭", ["소리", "화면 글자", "프레임"])
     assert site("/prepare?name=" + quote(name), b"")[0] == 200
     assert wait_for(site, name)["state"] == "done"
-    assert len(json.loads(site("/uploads")[1])) == 1
+    assert [r["name"] for r in json.loads(site("/manage")[1])].count(name) == 1
 
 
 def results_of(tmp_path, stem):
@@ -239,20 +243,23 @@ def test_delete_removes_only_that_video_and_its_results(site, clip, tmp_path):
     kept = files(tmp_path)
     kept.remove(str(Path("videos") / "지울 것.mp4"))
     results_of(tmp_path, "지울 것")
-    row = next(r for r in json.loads(site("/uploads")[1]) if r["name"] == "지울 것.mp4")
-    assert (row["mine"], row["missing"], row["thumb"]) == (True, [], "000000")
+    row = next(r for r in json.loads(site("/manage")[1]) if r["name"] == "지울 것.mp4")
+    assert (row["shared"], row["missing"], row["thumb"], row["duration"]) == ("", [], "000000", 1)
     assert site("/delete?name=" + quote("지울 것.mp4"), b"")[0] == 200
     assert files(tmp_path) == kept
     assert site("/delete?name=" + quote("지울 것.mp4"), b"")[0] == 404
     site("/delete?name=" + quote("남길 것.mp4"), b"")
     assert files(tmp_path) == before
-    assert json.loads(site("/uploads")[1]) == []
+    # 다른 실험 폴더의 영상도 관리한다. 이 영상에서 뽑지 않은 결과는 남는다
+    assert [(r["name"], r["shared"], r["missing"]) for r in json.loads(site("/manage")[1])] == [("a.mp4", "소리 시간표", [])]
+    assert site("/delete?name=a.mp4", b"")[0] == 200
+    assert files(tmp_path) == [str(Path("audio-timeline") / "out" / "broken.json")]
 
 
 def test_delete_refuses(site, clip, tmp_path, monkeypatch):
     before = files(tmp_path)
-    # 다른 실험 폴더의 영상, 바깥 경로, 다른 사이트에서 온 요청
-    for name in ("a.mp4", "../a.mp4", "..", ""):
+    # 없는 영상, 바깥 경로, 다른 사이트에서 온 요청
+    for name in ("none.mp4", "../a.mp4", "..", ""):
         assert site("/delete?name=" + quote(name, safe=""), b"")[0] == 404
     assert files(tmp_path) == before
     site("/upload?name=b.mp4", clip)
@@ -264,7 +271,7 @@ def test_delete_refuses(site, clip, tmp_path, monkeypatch):
         with (tmp_path / "videos" / "b.mp4").open("rb"):
             assert site("/delete?name=b.mp4", b"")[0] == 409
         assert files(tmp_path) == before
-    monkeypatch.setattr(jobs.shutil, "rmtree", lambda path: (_ for _ in ()).throw(PermissionError()))
+    monkeypatch.setattr(jobs, "recycle", lambda paths: False)
     assert site("/delete?name=b.mp4", b"")[0] == 500
     assert (tmp_path / "videos" / "b.mp4").exists()  # 다시 지울 수 있게 영상이 남는다
 
@@ -286,7 +293,7 @@ def test_delete_while_processing(site, clip, monkeypatch):
 
 def test_list_skips_a_video_deleted_meanwhile(tmp_path):
     item = {"path": tmp_path / "gone.mp4", "audio": {}, "ocr": None, "frames": None}
-    assert server.managed({"gone.mp4": item}, {"gone.mp4": item["path"]}, []) == []
+    assert server.managed({"gone.mp4": item}, {tmp_path: ""}, []) == []
 
 
 def test_pages(site):
@@ -301,7 +308,7 @@ def test_bad_uploads_leave_no_file(site, clip, tmp_path):
         assert site(path, body)[0] == status
     assert site("/upload?name=b.mp4", clip, Origin="http://evil.example")[0] == 403
     assert not (tmp_path / "videos").exists() or list((tmp_path / "videos").iterdir()) == []
-    assert json.loads(site("/uploads")[1]) == []
+    assert [r["name"] for r in json.loads(site("/manage")[1])] == ["a.mp4"]
 
 
 @pytest.mark.parametrize(("raw", "name"), [("C:\\x\\a.MP4", ("a", ".mp4")), ("con.mp4", ("_con", ".mp4")), ("t ..mp4", ("t", ".mp4")),

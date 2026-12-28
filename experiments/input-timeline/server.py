@@ -40,8 +40,10 @@ class Library:
     def __init__(self, experiments: Path) -> None:
         data = experiments / "narration-editor" / "data"
         self.uploaded = HERE / "videos"
-        self.video_dirs = [data / "samples", data / "mtg-ad", experiments / "audio-timeline" / "videos",
-                           experiments / "vlm-caption" / "out" / "clips", self.uploaded]
+        # 영상이 있는 폴더 → 그 영상을 함께 쓰는 실험
+        self.video_dirs = {data / "samples": "해설 고치기와 소리 시간표", data / "mtg-ad": "해설 고치기와 소리 시간표",
+                           experiments / "audio-timeline" / "videos": "소리 시간표",
+                           experiments / "vlm-caption" / "out" / "clips": "VLM 캡션", self.uploaded: ""}
         self.audio_dir = experiments / "audio-timeline" / "out"
         self.ocr_dir = experiments / "screen-text" / "out"
 
@@ -74,10 +76,6 @@ class Library:
             items[name] = item
         return items
 
-    def uploads(self) -> dict[str, Path]:
-        """이 화면으로 넣은 영상. 다른 실험 폴더의 영상은 지우지 못하게 뺀다."""
-        return {name: path for name, path in self.videos().items() if path.parent == self.uploaded}
-
     def results(self, name: str) -> list[Path]:
         """이 영상에서 뽑은 소리와 화면 글자 파일. 이름이 비슷한 다른 영상의 것이 섞이지 않게 안에 적힌 이름을 본다."""
         return [file for folder, key in ((self.audio_dir, "file"), (self.ocr_dir, "video"))
@@ -101,12 +99,10 @@ def listing(items: dict[str, dict]) -> list[dict]:
     return sorted(rows, key=lambda r: -r["ready"])
 
 
-def managed(items: dict[str, dict], uploads: dict[str, Path], jobs: list[dict]) -> list[dict]:
-    """'내 영상' 목록. 다른 실험의 영상은 이 화면에서 처리시켰을 때만 넣는다. 처리 중인 것 다음에 최근에 올린 것이 온다."""
+def managed(items: dict[str, dict], dirs: dict[Path, str], jobs: list[dict]) -> list[dict]:
+    """'영상 관리' 목록. 처리 중인 것 다음에 최근에 넣은 것이 온다."""
     states, rows = {j["name"]: j for j in jobs}, []
     for name, item in items.items():
-        if name not in uploads and name not in states:
-            continue
         frames = item["frames"] or {}
         try:
             file = item["path"].stat()
@@ -114,9 +110,11 @@ def managed(items: dict[str, dict], uploads: dict[str, Path], jobs: list[dict]) 
             continue  # 목록을 만드는 사이에 지웠다
         done = {"소리": item["audio"] or silent(item), "화면 글자": item["ocr"], "프레임": frames}
         rows.append({"state": "", "step": "", "error": "", "seconds": 0, **states.get(name, {}),
-                     "name": name, "mine": name in uploads, "missing": [k for k, v in done.items() if not v],
+                     "name": name, "shared": dirs[item["path"].parent], "missing": [k for k, v in done.items() if not v],
                      "size": file.st_size, "added": getattr(file, "st_birthtime", file.st_ctime),
-                     "duration": frames.get("duration"), "thumb": next((f["name"] for f in frames.get("frames", [])), None)})
+                     "duration": next((s["duration"] for s in (item["frames"], *item["audio"].values(), item["ocr"])
+                                       if s and s.get("duration")), None),
+                     "thumb": next((f["name"] for f in frames.get("frames", [])), None)})
     return sorted(rows, key=lambda r: (r["state"] not in ("run", "wait"), -r["added"]))
 
 
@@ -180,8 +178,8 @@ class Handler(BaseHTTPRequestHandler):
         items = self.library.index()
         if kind == "list":
             return self.reply(listing(items))
-        if kind == "uploads":
-            return self.reply(managed(items, self.library.uploads(), self.jobs.view()))
+        if kind == "manage":
+            return self.reply(managed(items, self.library.video_dirs, self.jobs.view()))
         name, _, file = rest.partition("/")
         item = items.get(unquote(name))
         if not item:

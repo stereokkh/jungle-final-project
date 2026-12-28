@@ -1,5 +1,6 @@
 """올린 영상을 저장하고, prepare.py로 하나씩 처리하고, 지운다."""
 
+import ctypes
 import os
 import queue
 import re
@@ -74,6 +75,27 @@ def check_video(path: Path) -> None:
     raise Refused(400, "화면을 읽을 수 없는 파일입니다. 깨졌거나 영상이 아닙니다.")
 
 
+class FileOperation(ctypes.Structure):
+    """Windows의 SHFILEOPSTRUCTW"""
+
+    _fields_ = [("hwnd", ctypes.c_void_p), ("func", ctypes.c_uint), ("source", ctypes.c_void_p),
+                ("target", ctypes.c_void_p), ("flags", ctypes.c_ushort), ("aborted", ctypes.c_int),
+                ("names", ctypes.c_void_p), ("title", ctypes.c_void_p)]
+
+
+def recycle(paths: list[Path]) -> bool:
+    """Windows 휴지통으로 보낸다. 다 보냈으면 True."""
+    names = ctypes.create_unicode_buffer("\0".join(str(p) for p in paths) + "\0")  # 끝에 \0이 두 개 있어야 한다
+    # 되돌릴 수 있게(0x40) 묻지 않고(0x10) 창 없이(0x4, 0x400). 휴지통에 못 넣어 완전히 지울 때만 묻는다(0x4000)
+    job = FileOperation(func=3, source=ctypes.addressof(names), flags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
+    ctypes.windll.ole32.CoInitialize(None)
+    try:
+        code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(job))
+    finally:
+        ctypes.windll.ole32.CoUninitialize()
+    return not code and not job.aborted and not any(p.exists() for p in paths)
+
+
 class Jobs:
     """메모리가 적으므로 한 번에 하나만 처리한다. 서버를 끄면 기다리던 것은 사라진다."""
 
@@ -121,31 +143,25 @@ class Jobs:
         self.queue.put(job)
 
     def remove(self, name: str, frames: Path) -> None:
-        """올린 영상과 뽑은 결과를 지운다. 다 지우지 못하면 영상을 남겨서 다시 지울 수 있게 한다."""
+        """영상과 뽑은 결과를 휴지통으로 보낸다."""
         with self.lock:
             if any(j["name"] == name and j["state"] == "run" for j in self.jobs):
                 raise Refused(409, "처리하는 중이라 지울 수 없습니다. 끝난 뒤에 지워 주세요.")
-            video = self.library.uploads().get(name)
+            video = self.library.videos().get(name)
             if not video:
-                raise Refused(404, "올린 영상이 아니거나 이미 지운 영상입니다.")
-            away = video.with_name(f".delete-{name}.part")
+                raise Refused(404, "이미 지운 영상입니다.")
             for left in reversed(range(10)):
                 try:
-                    video.replace(away)  # 재생 중인 영상이면 여기서 막히고, 결과는 그대로 남는다
+                    video.replace(video)  # 재생 중인 영상이면 여기서 막히고, 결과도 그대로 남는다
                     break
                 except PermissionError:
                     if not left:
                         raise Refused(409, "다른 화면에서 재생 중이라 지우지 못했습니다. 그 화면을 닫고 다시 해 주세요.") from None
                     time.sleep(0.1)
-            try:
-                for path in self.library.results(name):
-                    path.unlink(missing_ok=True)
-                if frames.exists():
-                    shutil.rmtree(frames)
-                away.unlink()
-            except OSError:
-                away.replace(video)
-                raise Refused(500, "일부를 지우지 못했습니다. 다시 지워 주세요.") from None
+            # 결과를 먼저 보낸다. 중간에 막히면 영상이 목록에 남아 다시 지울 수 있다
+            paths = [path for path in (*self.library.results(name), frames) if path.exists()]
+            if not (all(recycle([path]) for path in paths) and recycle([video])):
+                raise Refused(500, "일부를 휴지통으로 보내지 못했습니다. 다시 지워 주세요.")
             self.jobs = [j for j in self.jobs if j["name"] != name]
 
     def view(self) -> list[dict]:
