@@ -102,6 +102,7 @@ export default function WatchPlayer(props: Props) {
       label="영상 플레이어"
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
+      video={element}
       status={statusOf()}
       overlay={
         <>
