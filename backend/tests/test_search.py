@@ -124,6 +124,17 @@ def test_wrong_words(q):
     assert search(q).status_code == 422
 
 
+@pytest.mark.parametrize("q", ["짐장", "겨울철반찬", "겨울철 반챤 찾아 줘"])
+def test_misspelled_words_are_found(videos, q):
+    conn, _ = videos
+    conn.execute(ADD, ("d", "겨울철 반찬", "published"))
+    # 뜻 점수가 0이 되게 해서 글자로만 찾는지 봐요.
+    conn.execute("UPDATE videos SET description = '축구' WHERE video_id = 'd'")
+    index.refresh()
+    found = [v["video_id"] for v in search(q).json()["items"]]
+    assert found == ["a" if q == "짐장" else "d"]
+
+
 def test_gelu_matches_the_exact_formula():
     x = np.linspace(-8, 8, 401, dtype=np.float32)
     exact = [v * (1 + math.erf(v / math.sqrt(2))) / 2 for v in x.tolist()]
@@ -190,3 +201,22 @@ def test_not_an_episode(q):
 )
 def test_numbers(word, number):
     assert to_int(word) == number
+
+
+@pytest.mark.parametrize(
+    "q", ["소리공방 채널", "소리 공방 채널 틀어 줘", "소리공방 채널 영상 보여 줘"]
+)
+def test_channel_newest_first(videos, q):
+    conn, _ = videos
+    conn.execute(
+        """UPDATE videos SET published_at = now() + interval '1 hour'
+           WHERE video_id = 'b'"""
+    )
+    index.refresh()
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b", "a"]
+
+
+@pytest.mark.parametrize("q", ["소리공방 채널에서 비 찾아 줘", "없는 채널 비 틀어 줘"])
+def test_topic_or_unknown_channel_uses_meaning(videos, q):
+    index.refresh()
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b"]

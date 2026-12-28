@@ -7,7 +7,7 @@ from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.search.index import index
-from src.modules.search.names import find_episode
+from src.modules.search.names import find_channel, find_episode
 from src.modules.videos.router import SELECT, Video
 
 router = APIRouter(tags=["search"])
@@ -32,6 +32,8 @@ def search(
 ) -> SearchResult:
     """말한 문장과 뜻이 가까운 영상. 모양은 docs/interfaces/search.md(I6)를 따라요."""
     found = find_episode(q)
+    if found is None:
+        found = find_channel(q)
     if found is None:
         found = index.search(q)
     if found is None:

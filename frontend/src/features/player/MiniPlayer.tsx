@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { useApp } from '../../app/AppContext'
-import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
+import { showsSounds, showsSpeech } from '../../a11y/support'
 import { spokenTime } from '../../data/format'
 import { pathOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
@@ -11,6 +11,7 @@ import { useCaptions } from '../sound/useCaptions'
 import { Picture } from '../videos/cards'
 import { aroundInQueue, closeMini, mini, playInMini, queue, type Held } from './mini'
 import { useSleep } from './sleep'
+import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { useKeepPosition } from './useKeepPosition'
 import { usePlayerState } from './usePlayerState'
@@ -26,9 +27,9 @@ function Player({ video, player, element }: Held) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { toast } = useApp()
-  const { support } = useSupport()
   const { paused, currentMs, durationMs, captionsOn } = usePlayerState(player)
-  const cues = useCues(player, useCaptions(video).cues).filter((cue) => captionsOn && (isSound(cue) ? showsSounds : showsSpeech)(support.captionKind))
+  const kind = useCaptionKind(player)
+  const cues = useCues(player, useCaptions(video).cues).filter((cue) => captionsOn && (isSound(cue) ? showsSounds : showsSpeech)(kind))
   const list = queue.use()
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)

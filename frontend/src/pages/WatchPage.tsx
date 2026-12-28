@@ -89,7 +89,7 @@ const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
   const video = useMadeTracks(found)
   const titleRef = usePage(video.title)
-  const { support, change, setCaptions } = useSupport()
+  const { support } = useSupport()
   const { dialog, toast } = useApp()
   const { positions, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
@@ -121,9 +121,20 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     return () => watching.set(null)
   }, [found])
 
-  // 자막과 해설을 켠 상태는 다음 영상에도 이어진다
-  useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
-  useEffect(() => remote.setDescription(support.description), [remote, support.description])
+  // 새 영상은 설정 화면에 저장된 자막과 해설 값으로 시작한다. 시청 중에 CC, AD로 바꾼 값은 이 영상에만 남는다
+  // 처음에는 저장된 설정을 따르고, 그 뒤에는 설정이 바뀔 때만 따른다. 소형 플레이어에서 넘겨받은 영상은 보던 동안 바꾼 값을 그대로 둔다.
+  const savedCaptions = useRef<boolean | undefined>(taken ? support.captions : undefined)
+  const savedDescription = useRef<boolean | undefined>(taken ? support.description : undefined)
+  useEffect(() => {
+    if (savedCaptions.current === support.captions) return
+    savedCaptions.current = support.captions
+    remote.setCaptions(support.captions)
+  }, [remote, support.captions])
+  useEffect(() => {
+    if (savedDescription.current === support.description) return
+    savedDescription.current = support.description
+    remote.setDescription(support.description)
+  }, [remote, support.description])
 
   // 보기 시작하면 시청 기록에 남는다. 홈의 추천이 이 기록으로 바뀐다.
   useEffect(() => {
@@ -144,9 +155,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     if (speaking && line) speak(line.text)
   }, [speaking, time])
 
+  // CC와 AD는 이 영상을 보는 동안만 바꾼다. 저장된 설정(설정 화면)은 덮어쓰지 않는다(#153 완료 기준 2).
   function toggleCaptions() {
     remote.setCaptions(!captionsOn)
-    setCaptions(captionsOn ? null : support.captionKind)
     announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
   }
   function retryCaptions() {
@@ -156,7 +167,6 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   }
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
-    change({ description: !descriptionOn })
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '해설을 껐습니다.' : '해설을 켰습니다.')
   }

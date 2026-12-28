@@ -16,6 +16,7 @@ import FlyingWord from '../sound/FlyingWord'
 import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
+import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { watching } from './mini'
 import type { Player } from './types'
@@ -57,8 +58,9 @@ export default function WatchPlayer(props: Props) {
 
   // 대사만, 소리만, 대사와 소리 가운데 고른 것을 보여 준다. 말하는 사람은 대사와 소리를 켰을 때만 적는다
   const cues = useCues(player, props.cues)
-  const withSounds = captionsOn && showsSounds(support.captionKind)
-  const speech = captionsOn && showsSpeech(support.captionKind) ? cues.filter((cue) => !isSound(cue)) : []
+  const kind = useCaptionKind(player)
+  const withSounds = captionsOn && showsSounds(kind)
+  const speech = captionsOn && showsSpeech(kind) ? cues.filter((cue) => !isSound(cue)) : []
   const sounds = withSounds ? cues.filter(isSound) : []
   const scenes = useCues(player, SCENES)
   const scene = descriptionOn && !answering ? scenes[0] : undefined
@@ -120,6 +122,7 @@ export default function WatchPlayer(props: Props) {
       label="영상 플레이어"
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
+      video={element}
       status={statusOf()}
       overlay={
         <>

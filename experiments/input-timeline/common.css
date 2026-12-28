@@ -1,0 +1,22 @@
+:root { --ink: #1d2329; --muted: #59636d; --line: #d9dde1; --edge: #b9c0c7; --blue: #1b66c9; --now: #fff1c2;
+        --speech: #1b66c9; --sound: #1a7f4b; --text: #9a3d0a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 15px/1.5 "Pretendard", "Malgun Gothic", sans-serif; color: var(--ink); background: #f5f6f7; }
+h1, h2, p, pre { margin: 0; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: -2px; }
+header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+h1 { font-size: 17px; }
+select, .plain { padding: 5px 10px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; max-width: 100%; }
+.plain { cursor: pointer; }
+.plain:hover { background: #eef0f2; }
+#info { color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.bar h2 { font-size: 15px; }
+.bar .plain { margin-left: auto; padding: 2px 9px; font-size: 14px; }
+dialog { width: min(900px, 94vw); max-height: 90vh; padding: 0; border: 1px solid var(--edge); border-radius: 10px; color: inherit; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog .bar { padding: 10px 14px; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

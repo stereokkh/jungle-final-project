@@ -19,6 +19,7 @@ import EmojiPicker from '../features/live/EmojiPicker'
 import Reactions from '../features/live/Reactions'
 import { nowPlaying } from '../features/player/mini'
 import PlayerFrame, { PlayerButton } from '../features/player/PlayerFrame'
+import { useCaptionKind } from '../features/player/captionKind'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
 import { useTheater } from '../features/player/theater'
@@ -39,7 +40,7 @@ export default function LivePage() {
 
 function Live({ video }: { video: Video }) {
   const titleRef = usePage(video.title)
-  const { support, change, setCaptions } = useSupport()
+  const { support } = useSupport()
   const { dialog, toast, soon } = useApp()
   const { signedIn, watch } = useViewer()
   const member = useMember()
@@ -75,17 +76,21 @@ function Live({ video }: { video: Video }) {
     return () => clearInterval(timer)
   }, [running])
 
-  const captionsOn = hasCaptions(video) && support.captions
-  const withSounds = showsSounds(support.captionKind)
-  const descriptionOn = hasDescription(video) && support.description
+  // CC와 해설은 이 방송을 보는 동안만 바꾼다. 처음 값은 저장된 설정이고, 바꿔도 설정을 덮어쓰지 않는다(#153 완료 기준 2).
+  useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
+  useEffect(() => remote.setDescription(support.description), [remote, support.description])
+  const captionsOn = hasCaptions(video) && usePlayerState(remote, (state) => state.captionsOn)
+  const kind = useCaptionKind(remote)
+  const withSounds = showsSounds(kind)
+  const descriptionOn = hasDescription(video) && usePlayerState(remote, (state) => state.descriptionOn)
   const line = LIVE_LINES[lineIndex]
 
   function toggleCaptions() {
-    setCaptions(captionsOn ? null : support.captionKind)
+    remote.setCaptions(!captionsOn)
     announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
   }
   function toggleDescription() {
-    change({ description: !descriptionOn })
+    remote.setDescription(!descriptionOn)
     if (descriptionOn) stopSpeaking()
     announce(descriptionOn ? '장면 해설을 껐습니다.' : '장면 해설을 켰습니다.')
   }
@@ -116,7 +121,7 @@ function Live({ video }: { video: Video }) {
         <>
           {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
           {line.sound && withSounds && <span className="sound">[{line.text}]</span>}
-          {!line.sound && showsSpeech(support.captionKind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
+          {!line.sound && showsSpeech(kind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
         </>
       )}
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}
