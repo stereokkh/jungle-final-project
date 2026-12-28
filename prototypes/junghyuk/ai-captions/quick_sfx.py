@@ -9,7 +9,7 @@ python quick_sfx.py <영상 또는 .pcm>            모두 보내고 시간을 �
 정하기: 2단계와 3단계의 확률에 얌넷 점수의 절반을 더해 SURE를 넘고, 같은 순간에 더 센 후보가 없으면 자막으로 낸다.
 
 이 모델들은 글을 쓰지 않고 보기마다 확률만 준다. 그래서 자막 글은 아래 NAMES에 적힌 것만 나오고, 모델이 지어낸 글은 나올 수 없다.
-기준값은 드라마 한 편으로 정한 임시값이다. 점수는 결과.md의 "세 번 묻기로 효과음 빨리 만들기"에 있다.
+기준값 가운데 SURE, UNHEARD, STAY, FLOOR는 영상 50편에서 위아래로 바꿔 보고 정했다. 나머지는 아직 임시값이다. 처음 점수는 결과.md의 "세 번 묻기로 효과음 빨리 만들기"에 있다.
 """
 
 import argparse
@@ -47,8 +47,9 @@ FLOOR = 0.13  # 1단계 점수가 이보다 낮으면 자리가 남아도 묻지
 HELP = 0.3  # 1단계 순위를 매길 때 얌넷 점수에 곱해 더하는 값
 NEAR = 300  # 2단계에서 칸 앞뒤로 더 들려주는 시간(ms). 넓히면 옆 칸의 소리에도 예라고 한다
 SURE = 1.6  # 2단계 확률 + 3단계 확률 + 얌넷 점수의 절반이 이 이상이면 자막으로 낸다
+UNHEARD = 0.005  # 얌넷 점수가 이보다 낮으면 구글이 난다고 해도 내지 않는다. 0.01에서 낮추니 사람이 맞다고 한 3곳이 돌아왔고, 새 영상 6편에서는 늘어난 줄이 없었다. 라이브는 재지 않아 0.01(name_sfx.py) 그대로다 (2026-12-28)
 CLAP = 1.4  # 박수와 환호만 조금 낮춘다. 사용자가 필요하다고 한 환호 두 곳이 1.42와 1.46이었다 (2026-12-25)
-ALONE = 0.9  # 얌넷의 휘파람 점수가 이 이상이면 구글이 망설여도 낸다. 휘파람과 박수가 아닌 종류는 얌넷 혼자 확신한 8번 중 6번이 틀렸다. 샘플 20편에서 이만큼 나온 곳은 진짜 휘파람 두 번뿐이다
+ALONE = 0.9  # 얌넷의 휘파람 점수가 이 이상이면 구글이 망설여도 낸다. 휘파람과 박수가 아닌 종류는 얌넷 혼자 확신한 8번 중 6번이 틀렸다. 진짜로 확인한 휘파람은 옛 영화의 두 번뿐이고, 다른 영상 두 편에서도 이만큼 나왔지만 DENY가 막았다
 LOW_ON = False  # 1단계에서 떨어진 웃음과 비명을 따로 되묻기. 연예 한 편에서 4개를 되찾았지만, 섞은 소리에서 새 줄 8개 중 5개가 다른 소리였고 우는 소리를 2번 웃음과 비명으로 적어 끈다 (2026-12-27)
 LOW, LOW_ROOM, LOW_YES, WEEPING = 0.06, 60, 0.55, 0.5  # 되물을 가장 낮은 1단계 점수, 가장 많은 수, 3단계로 가는 "예", 같은 칸의 울음 "예"가 이 이상이면 버린다
 LOW_COST, LINES = 280, 6000  # 되묻는 후보 하나의 토큰(함께 묻는 울음까지), 줄 끊기가 같은 1분에 쓸 몫
@@ -446,7 +447,7 @@ def decide(places: list[list[dict]], yam: dict, twice: bool = False) -> list[dic
         end = max(w["endMs"], start + LEAST)
         heard = heard_by(yam, group, start, end)
         sure = w["yes"] + 1 - w["names"][NONE] + (heard or 0) / 2
-        if id(w) not in stay and (sure < (CLAP if group == "clap" else SURE) or (heard is not None and heard < N.UNHEARD)):
+        if id(w) not in stay and (sure < (CLAP if group == "clap" else SURE) or (heard is not None and heard < UNHEARD)):
             continue
         new = {"startMs": start, "endMs": end, "cueType": "sfx", "group": group, "text": text, "kind": w["kind"], "sure": round(sure, 3), "show": True}
         same = next((r for r in rows if r["kind"] == w["kind"] and r["group"] == group and bool(only([r])) == bool(only([new])) and start <= r["endMs"] + 300), None)

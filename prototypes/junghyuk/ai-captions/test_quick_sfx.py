@@ -100,6 +100,7 @@ rows = Q.decide([[want("door", 5000, 8000, 0.1, {"0.5": 0.1, "1.5": 0.9}, o1=0.9
 assert [(r["startMs"], r["endMs"], r["text"], r["group"], r["sure"]) for r in rows] == [(5500, 8000, "문 닫히는 소리", "door", 1.8)], rows
 assert Q.decide([[want("door", 5000, 8000, 0.4, {"1.5": 1}, o1=0.6)]], loudly) == []  # 0.7 + 0.6 + 0.2 = 1.5
 assert Q.decide([[want("door", 5000, 8000, 0.0, {"1.5": 1}, o1=1)]], {"door": [0.001] * 40}) == []  # 얌넷이 전혀 듣지 못했다
+assert [len(Q.decide([[want("door", 5000, 8000, 0.0, {"1.5": 1}, o1=1)]], {"door": [x] * 40})) for x in (0.004, 0.007)] == [0, 1]  # 0.005가 경계다. 라이브의 0.01과 다르다
 assert len(Q.decide([[want("door", 5000, 8000, 0.0, {"1.5": 1}, o1=1)]], {})) == 1  # 얌넷이 멈췄으면 거르지 않는다
 # 박수와 환호는 1.4부터 낸다. 다른 소리는 그대로 1.6이다
 for kind, yes, count in (("crowd", 0.25, 1), ("crowd", 0.15, 0), ("door", 0.25, 0)):
