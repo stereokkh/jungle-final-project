@@ -84,6 +84,7 @@
 | `screen_text.py` | 화면 자막에 말이 이미 다 있는 줄에 표시 |
 | `word_motion.py` | 단어마다 시각을 붙이고, 움직일 단어와 움직임을 고름 |
 | `yamnet.py`, `classify.py`, `labels.py` | 이 컴퓨터에서 소리를 듣는 작은 모델과 소리 이름표 |
+| `sure_sfx.py` | 처음 자막이 나온 뒤, 소리 전용 모델 ATST-F가 확신한 소리를 더한다. 약하게 들은 줄에는 `unsure`를 붙인다. 모델 파일이 없으면 건너뛴다 |
 | `gemini.py`, `sound.py`, `extract.py` | 구글에 보내기, 소리 꺼내기, I3 형식으로 저장하기 |
 
 ## 돌려 보기
@@ -92,6 +93,7 @@
 2. 이 폴더에 `.cache` 폴더를 만들고 그 안에 두 파일을 둔다. `.cache`는 git에 올라가지 않는다.
    - `gemini.env`: `GEMINI_API_KEY=` 뒤에 자기 키를 붙여 넣는다. **키를 커밋하지 않는다.**
    - `yamnet_wave15600.onnx`: [YAMNet ONNX](https://huggingface.co/bragigmbh/yamnet-onnx) (16MB, Apache-2.0, 2026-12-19 확인)
+   - `atst_w8.onnx`, `atst_mel.npz`(87MB, 없어도 된다): [ATST-Frame](https://github.com/Audio-WestlakeU/audiossl)(모델 CC BY 4.0)을 [PretrainedSED](https://github.com/fschmid56/PretrainedSED)(MIT)가 더 가르친 것을 줄였다. 저장소에는 넣지 않았다 (2026-12-28 확인)
 3. 시험은 구글에 보내지 않는다. `python test_live_sfx.py`처럼 하나씩 돌린다.
 
 | 할 일 | 명령 |

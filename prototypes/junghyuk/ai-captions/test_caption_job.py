@@ -61,13 +61,13 @@ with tempfile.TemporaryDirectory() as folder:
     assert got["track"]["cues"] == [] and got["track"]["videoId"] == "v_1" and len(beats) >= 3, got
     assert calls == [("gemini-transcribe-1", {"total_input_tokens": 10, "total_output_tokens": 1}, True)], calls
     order, real = [], J.polish  # first를 주면 처음 자막을 먼저 넘기고, 다듬은 파일을 돌려준다
-    J.polish = lambda video, out: (order.append("다듬기"), out.write_text(json.dumps({"videoId": "v_1", "cues": [], "polished": True}), encoding="utf-8"))
+    J.polish = lambda video, out, category: (order.append("다듬기"), out.write_text(json.dumps({"videoId": "v_1", "cues": [], "polished": True}), encoding="utf-8"))
     got = go(quiet, first=lambda t: order.append(t["videoId"]))
     assert order == ["v_1", "다듬기"] and got["track"]["polished"], (order, got)
     # 처음 자막도 다듬은 자막도 단어의 시각이 줄 안에 있게 넘긴다. 다듬기가 읽는 파일은 원래 시각 그대로다
     odd = {"videoId": "v_1", "cues": [{"cueType": "dialogue", "text": "네", "startMs": 1000, "endMs": 2000, "words": [{"text": "네", "startMs": 200, "endMs": 1300}]}]}
     make, J.D.make = J.D.make, lambda job: Path(job["out"]).write_text(json.dumps(odd), encoding="utf-8")
-    seen, J.polish = [], lambda video, out: seen.append(json.loads(out.read_text(encoding="utf-8")))
+    seen, J.polish = [], lambda video, out, category: seen.append(json.loads(out.read_text(encoding="utf-8")))
     got = go(quiet, first=seen.append)
     assert [t["cues"][0]["words"][0]["startMs"] for t in (*seen, got["track"])] == [1000, 200, 1000], (seen, got)
     assert [t["cues"][0]["endMs"] for t in (*seen, got["track"])] == [2800, 2000, 2800], (seen, got)  # 내보내는 자막만 더 오래 남고, 파일은 그대로다
