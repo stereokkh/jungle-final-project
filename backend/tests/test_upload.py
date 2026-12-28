@@ -219,8 +219,10 @@ def heights(info):
 
 
 def test_sizes_never_grow():
-    assert heights(probe()) == [360, 720]
-    assert heights(probe(width=1080, height=1920)) == [360, 720]  # 세로 영상
+    assert heights(probe()) == [360, 720, 1080]
+    assert heights(probe(width=1080, height=1920)) == [360, 720, 1080]  # 세로 영상
+    assert heights(probe(width=3840, height=2160)) == [360, 720, 1080]
+    assert heights(probe(width=1280, height=720)) == [360, 720]
     assert heights(probe(width=854, height=481)) == [360, 480]
     assert heights(probe(width=320, height=240)) == [240]
 

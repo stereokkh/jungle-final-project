@@ -54,7 +54,7 @@ def read_info(probe: dict) -> dict:
 
 
 def job_settings(video_id: str, source: str, info: dict) -> dict:
-    """360p와 720p, 소리, 썸네일을 만들어요.
+    """360p, 720p, 1080p와 소리, 썸네일을 만들어요. 원본보다 크게는 안 만들어요.
 
     소리를 나눠 두면 해설을 합친 소리(I2)를 나중에 더할 수 있어요."""
     folder = f"s3://{settings.media_bucket}/hls/{video_id}"
@@ -89,6 +89,8 @@ def job_settings(video_id: str, source: str, info: dict) -> dict:
     outputs = [picture("360p", min(360, info["height"]), 800_000)]
     if info["height"] > 360:
         outputs.append(picture("720p", min(720, info["height"]), 3_000_000))
+    if info["height"] > 720:
+        outputs.append(picture("1080p", min(1080, info["height"]), 5_000_000))
     source_input = {
         "FileInput": source,
         "TimecodeSource": "ZEROBASED",

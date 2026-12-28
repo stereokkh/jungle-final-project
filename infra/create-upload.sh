@@ -1,6 +1,6 @@
 #!/bin/bash
 # 영상 올리기와 변환에 필요한 AWS 권한을 만들어요. AWS CloudShell(서울)에서 실행해요. 다시 실행해도 돼요.
-# 이 명령은 돈이 들지 않아요. 영상을 변환할 때만 1분에 약 $0.03이 들어요(convert.py의 한도를 봐요).
+# 이 명령은 돈이 들지 않아요. 영상을 변환할 때만 1분에 약 $0.05가 들어요(convert.py의 한도를 봐요).
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
 # 저장소가 공개라서 버킷 이름은 적지 않고 찾아요. 서버는 Parameter Store에서 읽어요.
