@@ -10,6 +10,7 @@ import { pathOf } from '../../data/types'
 import { useVideos } from '../../data/videos'
 import { useViewer } from '../../data/ViewerProvider'
 import Icon from '../../shared/Icon'
+import { watching } from '../player/mini'
 import { listen } from './listen'
 import { findCommand } from './match'
 
@@ -67,10 +68,12 @@ function Listening({ commands, onClose, onDone }: Props & { onDone: (act: () => 
   const places: [test: RegExp, to: string][] = [
     [/^시작화면/, '/start'], [/^홈(열|보|화면|으?로|$)/, '/'], [/^라이브(열|보|화면|로|$)/, '/live'], [/^구독(열|보|화면|한|으로|$)/, '/subscriptions'], [/^(내페이지|보관함|시청기록)/, '/library'], [/^설정(열|보|화면|으로|$)/, '/settings'],
   ]
-  // 마지막에 본 영상. 보던 위치부터 재생하는 것은 시청 화면이 한다.
+  // 마지막에 본 영상. 지금 보고 있는 영상은 기록의 맨 앞에 있어서 뺀다. 보던 위치부터 재생하는 것은 시청 화면이 한다.
   const watchLast = () => member('보던 영상을 이어 보려면', () => {
-    if (watched[0]) navigate(pathOf(watched[0]))
-    else toast('아직 본 영상이 없습니다.')
+    const now = watching.get()
+    const last = watched.find(({ video_id }) => video_id !== now?.video_id)
+    if (last) navigate(pathOf(last))
+    else toast(now ? '이 영상 말고는 본 영상이 없습니다.' : '아직 본 영상이 없습니다.')
   })
   // 묻는 말에는 창을 닫지 않고 답을 읽어 준다. 영상이 멈춰 있어서 소리가 겹치지 않고, 이어서 말할 수 있다.
   const names = (what: string, items: string[]) => (items.length > 0 ? `${what} ${items.length}개입니다. ${items.slice(0, 5).join('. ')}.` : `${what}이 없습니다.`)
