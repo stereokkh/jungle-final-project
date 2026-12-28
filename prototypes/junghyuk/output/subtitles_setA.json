@@ -1,0 +1,737 @@
+{
+  "schemaVersion": 1,
+  "trackId": 1,
+  "version": 1,
+  "aiGenerated": true,
+  "reviewed": false,
+  "credit": "시제품 자동 생성 자막 (공개 오디오 데이터 기반, 검수 전)",
+  "usedFonts": [
+    "pretendard",
+    "gmarket-sans",
+    "maruburi",
+    "hs-winter-snow",
+    "d2coding",
+    "paperlogy-extrabold",
+    "hakgyo-mulgyeol"
+  ],
+  "styles": {
+    "default": {
+      "fontKey": "pretendard",
+      "fontScale": 0.045,
+      "lineHeight": 1.45,
+      "color": "#F2F2F2",
+      "bgColor": "#121212B3",
+      "strokeWidthScale": 0.004,
+      "strokeColor": "#000000",
+      "align": "center"
+    }
+  },
+  "cues": [
+    {
+      "id": 1,
+      "version": 1,
+      "startMs": 244,
+      "endMs": 3656,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "version": 1,
+      "startMs": 4144,
+      "endMs": 5144,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[똑똑 노크 소리]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "gmarket-sans",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "shout-pop",
+      "motion": {
+        "anchor": [
+          0.5,
+          1.0
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.86,
+            "scaleX": 0.9,
+            "scaleY": 1.2,
+            "opacity": 1.0,
+            "rotate": 0,
+            "easing": "ease-in"
+          },
+          {
+            "t": 0.12,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.25,
+            "scaleY": 0.72,
+            "opacity": 1.0,
+            "rotate": 0,
+            "easing": "ease-out"
+          },
+          {
+            "t": 0.25,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "version": 1,
+      "startMs": 6581,
+      "endMs": 7581,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[낮게 울리는 진동음]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "version": 1,
+      "startMs": 8531,
+      "endMs": 13406,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "version": 1,
+      "startMs": 13894,
+      "endMs": 17794,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "version": 1,
+      "startMs": 17794,
+      "endMs": 21206,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[유리가 와장창 깨짐]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "hs-winter-snow",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "slam-edge",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.22,
+            "y": 0.46,
+            "scaleX": 0.78,
+            "scaleY": 1.18,
+            "opacity": 1.0,
+            "rotate": -10
+          },
+          {
+            "t": 0.14,
+            "x": 0.92,
+            "y": 0.36,
+            "scaleX": 0.55,
+            "scaleY": 1.42,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.34,
+            "x": 0.78,
+            "y": 0.72,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.82,
+            "x": 0.78,
+            "y": 0.72,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 1.0,
+            "x": 0.78,
+            "y": 0.8,
+            "scaleX": 0.65,
+            "scaleY": 0.65,
+            "opacity": 0.0,
+            "rotate": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "version": 1,
+      "startMs": 22181,
+      "endMs": 26569,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "version": 1,
+      "startMs": 26569,
+      "endMs": 31444,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "version": 1,
+      "startMs": 31444,
+      "endMs": 35831,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[알람이 따르릉 울림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "d2coding",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "phone-ring",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.36,
+            "scaleX": 0.45,
+            "scaleY": 0.45,
+            "opacity": 0.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.12,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.08,
+            "scaleY": 1.08,
+            "opacity": 1.0,
+            "rotate": -4
+          },
+          {
+            "t": 0.28,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 4
+          },
+          {
+            "t": 0.42,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.84,
+            "x": 0.5,
+            "y": 0.3,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 1.0,
+            "x": 0.5,
+            "y": 0.26,
+            "scaleX": 0.7,
+            "scaleY": 0.7,
+            "opacity": 0.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "version": 1,
+      "startMs": 35831,
+      "endMs": 40219,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "version": 1,
+      "startMs": 40706,
+      "endMs": 44606,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "version": 1,
+      "startMs": 45094,
+      "endMs": 48019,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 성악·노래가 흐르는 음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "version": 1,
+      "startMs": 48019,
+      "endMs": 49481,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[사이렌이 크게 울림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "paperlogy-extrabold",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "shake-short",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          },
+          {
+            "t": 0.08,
+            "x": 0.49,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": -2
+          },
+          {
+            "t": 0.16,
+            "x": 0.51,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 2
+          },
+          {
+            "t": 0.24,
+            "x": 0.5,
+            "y": 0.84,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "version": 1,
+      "startMs": 49481,
+      "endMs": 53381,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "version": 1,
+      "startMs": 53869,
+      "endMs": 58256,
+      "layer": 0,
+      "cueType": "dialogue",
+      "kind": "dialogue",
+      "speaker": null,
+      "text": "[음성 대사 구간]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "pretendard",
+        "color": "#F2F2F2"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "version": 1,
+      "startMs": 58256,
+      "endMs": 62644,
+      "layer": 0,
+      "cueType": "sfx",
+      "kind": "effect",
+      "speaker": null,
+      "text": "[빗소리가 내림]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "hakgyo-mulgyeol",
+        "color": "#FFEE32"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "version": 1,
+      "startMs": 62644,
+      "endMs": 66544,
+      "layer": 1,
+      "cueType": "bgm",
+      "kind": "music",
+      "speaker": null,
+      "text": "[♬ 배경음악]",
+      "style": "default",
+      "styleOverride": {
+        "fontKey": "maruburi",
+        "color": "#88CCEE"
+      },
+      "motionPreset": "calm-bottom",
+      "motion": {
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "keyframes": [
+          {
+            "t": 0.0,
+            "x": 0.5,
+            "y": 0.88,
+            "scaleX": 1.0,
+            "scaleY": 1.0,
+            "opacity": 1.0,
+            "rotate": 0
+          }
+        ]
+      }
+    }
+  ]
+}
