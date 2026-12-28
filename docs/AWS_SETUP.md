@@ -54,6 +54,14 @@ Windows PC는 보통 x86이라서, PC에서 되던 것이 서버에서 안 될 �
 - **서버에 직접 올릴 이미지를 PC에서 만들 때:** `docker build --platform linux/arm64`를 써요.
 - **x86 PC에서 ARM 이미지를 시험할 때:** `-e OPENBLAS_CORETYPE=NEOVERSEN1`을 붙여요. 없으면 numpy가 CPU를 잘못 알아봐서 검색 벡터가 `NaN`이 돼요(2026-12-28 확인).
 
+## 회사 로그인 키 넣기
+키를 넣은 회사의 버튼만 화면에 나와요. 키는 저장소에 적지 않아요.
+
+1. 카카오 디벨로퍼스, 네이버 개발자 센터, Google Cloud에 앱을 등록해요. 돌아올 주소는 `https://audivia.cloud/api/v1/login/회사/callback`이에요(회사: `kakao`, `naver`, `google`).
+2. AWS 콘솔 → Parameter Store → `/audivia/login-keys`를 **SecureString**으로 만들고 이 모양으로 넣어요. 쓰지 않는 회사는 빼요.
+   `{"kakao": {"id": "...", "secret": "..."}, "naver": {"id": "...", "secret": "..."}, "google": {"id": "...", "secret": "..."}}`
+3. 배포(Run workflow)를 한 번 하면 켜져요. 모양이 틀리면 새 서버가 켜지지 않고 이전 버전으로 돌아가요.
+
 ## 로그 보기와 서버 접속
 AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 서버 로그는 `sudo docker logs api`로 봐요.
 
