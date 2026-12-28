@@ -24,6 +24,8 @@
 | `POST /videos/{video_id}/views` | 조회수 올리기 | [community.md](../interfaces/community.md), #95 |
 | `GET /videos/{video_id}/reactions`, `PUT /videos/{video_id}/vote` | 좋아요, 싫어요 | 위와 같음 |
 | `PUT /channels/{id}/subscription`, `DELETE /channels/{id}/subscription`, `GET /subscriptions` | 구독 | 위와 같음 |
+| `GET /videos/{video_id}/comments`, `POST /videos/{video_id}/comments` | 댓글 | 위와 같음 |
+| `PATCH /comments/{id}`, `DELETE /comments/{id}`, `PUT /comments/{id}/vote` | 댓글 고치기, 지우기, 좋아요 | 위와 같음 |
 
 ## 값
 
