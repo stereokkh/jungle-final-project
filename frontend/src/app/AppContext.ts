@@ -4,7 +4,8 @@ import type { Video } from '../data/types'
 export type DialogName = 'mic' | 'quick' | 'create' | 'notices' | 'account' | 'shortcuts' | 'start' | 'explore'
 // 마이크로 할 수 있는 말. 알아들은 말에 맞는 run을 부른다(features/voice/match.ts).
 // quiet은 예시로 보여 주지 않는 말이다. 예) 2번 재생, 3번 재생
-export type VoiceCommand = { phrase: string; run: () => void; quiet?: boolean }
+// 숫자가 바뀌는 말(30초 뒤로)은 numberOf로 숫자를 꺼내 run에 넘긴다.
+export type VoiceCommand = { phrase: string; run: (value?: number) => void; quiet?: boolean; numberOf?: (heard: string) => number | undefined }
 
 export type ToastAction = { label: string; run: () => void }
 // own은 지금 보고 있는 영상의 메뉴, remove는 이 목록에서 빼는 항목
@@ -42,7 +43,7 @@ export function useVoiceCommands(commands: VoiceCommand[]) {
   const phrases = commands.map((command) => command.phrase).join('\n')
   useEffect(() => {
     if (!phrases) return
-    setCommands(owner, phrases.split('\n').map((phrase, index) => ({ phrase, quiet: latest.current[index].quiet, run: () => latest.current[index].run() })))
+    setCommands(owner, phrases.split('\n').map((phrase, index) => ({ ...latest.current[index], phrase, run: (value) => latest.current[index].run(value) })))
     return () => setCommands(owner, [])
   }, [phrases, owner, setCommands])
 }
