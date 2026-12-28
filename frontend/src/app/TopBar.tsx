@@ -23,7 +23,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
   const canLogIn = !signedIn && !pathname.startsWith('/login') // 로그인 화면에서 또 누르면 로그인한 뒤 다시 로그인 화면으로 돌아온다
   const [searching, setSearching] = useState(state?.focusSearch === true)
 
-  const mic = <button id="mic-button" type="button" className="icon-button filled" aria-label="마이크" data-tip={support.visual || mobile ? undefined : '마이크'} aria-keyshortcuts="Alt+M" onClick={() => openDialog('mic')}><Icon name="mic" /></button>
+  const mic = <button id="mic-button" type="button" className="icon-button filled" aria-label="마이크" data-tip={support.visual || mobile ? undefined : '마이크'} onClick={() => openDialog('mic')}><Icon name="mic" /></button>
   const notices = signedIn && (
     <button type="button" className="icon-button" data-tip={support.visual || mobile ? undefined : '알림'} onClick={(event) => openDialog('notices', event.currentTarget)}>
       <Icon name="bell" /><span className="sr-only">알림{unread > 0 && ` ${unread}개`}</span>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
+import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
 import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
@@ -46,6 +47,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { player, live = false, move } = props
   const { support, change } = useSupport()
   const mobile = useIsMobile()
+  const { openDialog } = useApp()
   const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
@@ -166,6 +168,7 @@ export default function PlayerFrame(props: FrameProps) {
     const keys: Record<string, (() => void) | false | undefined> = {
       ' ': !onButton && player.toggle,
       k: player.toggle,
+      '?': () => openDialog('shortcuts'),
       m: () => player.setMuted(!muted),
       c: props.hasCaptions && props.onToggleCaptions,
       f: toggleFullscreen,
@@ -294,6 +297,7 @@ type ButtonProps = {
   ref?: React.Ref<HTMLButtonElement>
 }
 
+// 단축키는 버튼마다 읽지 않는다(aria-keyshortcuts 없음). 같은 말을 버튼마다 들으면 피곤하므로 [키보드 단축키] 창에 모아 두고, 눈으로는 툴팁에 보인다.
 export function PlayerButton({ label, shortcut, onClick, icon, text, solid, pressed, expanded, disabled, ref }: ButtonProps) {
   return (
     <button
@@ -301,7 +305,6 @@ export function PlayerButton({ label, shortcut, onClick, icon, text, solid, pres
       type="button"
       className={solid ? 'player-button solid' : 'player-button'}
       aria-label={label}
-      aria-keyshortcuts={shortcut}
       aria-pressed={pressed}
       aria-expanded={expanded}
       disabled={disabled}

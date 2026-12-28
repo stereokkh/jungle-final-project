@@ -19,7 +19,7 @@ export default function StartPage() {
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">시작 화면. 검색, 마이크, 홈, 설정이 있습니다.{unread > 0 && ` 새 알림 ${unread}개가 있습니다.`}</h1>
       <div className="start">
         <Link to="/" state={{ focusSearch: true }} className="start-search"><Icon name="search" />검색</Link>
-        <button type="button" className="start-mic" aria-keyshortcuts="Alt+M" onClick={() => openDialog('mic')}><Icon name="mic" />마이크</button>
+        <button type="button" className="start-mic" onClick={() => openDialog('mic')}><Icon name="mic" />마이크</button>
         <Link to="/"><Icon name="home" />홈</Link>
         <Link to="/settings/visual" state={{ from: '/start' }}><Icon name="settings" />설정</Link>
       </div>

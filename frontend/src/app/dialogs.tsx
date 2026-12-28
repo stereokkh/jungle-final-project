@@ -344,7 +344,7 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
     ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
     ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['느리게', '<'], ['빠르게', '>'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
   ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M']] },
+  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?']] },
   { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
   { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
 ]
@@ -354,6 +354,11 @@ export function ShortcutsDialog({ onClose }: Props) {
       {(close) => (
         <div className="shortcuts">
           <p className="hint">마이크를 뺀 나머지는 플레이어를 누르거나 Tab으로 들어간 뒤에 쓸 수 있습니다.</p>
+          {/* 화면 낭독기의 읽기 모드는 글자 키를 먼저 가져가므로(내레이터 스캔 모드의 K는 다음 링크, F는 다음 입력칸) 쓰는 법을 함께 알린다 */}
+          <section className="hint" aria-labelledby="shortcuts-reader">
+            <h3 id="shortcuts-reader">화면 낭독기를 쓸 때</h3>
+            <p>읽기 모드에서는 단축키가 플레이어에 닿지 않습니다. 내레이터는 Caps Lock+Space로 스캔 모드를 끄고, NVDA는 NVDA+Space로 포커스 모드로 바꾼 뒤 누르세요.</p>
+          </section>
           <div tabIndex={0} role="region" aria-label="단축키 목록">
             {SHORTCUTS.map(({ name, keys }) => (
               <section key={name}><h3>{name}</h3><dl>{keys.map(([what, key]) => <div key={what}><dt>{what}</dt><dd>{key}</dd></div>)}</dl></section>
