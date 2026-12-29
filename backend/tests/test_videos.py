@@ -147,10 +147,12 @@ def test_channel_profile(videos):
         38000,
     )
     url = f"/api/v1/channels/{channel['id']}"
-    # 연락처가 적힌 줄은 빠져요
-    about = "매일 집밥을 만들어요.\n구독!"
-    assert client.get(url).json() == channel | {"about": about}
-    with connect() as conn:  # 채널 주인이 수를 숨겼으면 우리도 숨겨요
+    assert client.get(url).json() == channel  # 소개는 내보내지 않아요
+    with connect() as conn:
+        about = conn.execute("SELECT about FROM channels WHERE source_id = 'UC1'")
+        # 연락처가 적힌 줄은 빼고 저장해요
+        assert about.fetchone()["about"] == "매일 집밥을 만들어요.\n구독!"
+        # 채널 주인이 수를 숨겼으면 우리도 숨겨요
         load_channels.load(conn, [profile | {"hidden": True}])
     assert client.get(url).json()["youtube_subscribers"] is None
     assert client.get("/api/v1/channels/99").status_code == 404

@@ -20,10 +20,6 @@ class Channel(BaseModel):
     youtube_subscribers: int | None
 
 
-class ChannelDetail(Channel):
-    about: str | None
-
-
 class Tracks(BaseModel):
     description: TrackStatus
     captions: TrackStatus
@@ -108,7 +104,7 @@ def get_video(video_id: str) -> Video:
 
 
 @router.get("/channels/{channel_id}")
-def get_channel(channel_id: int) -> ChannelDetail:
+def get_channel(channel_id: int) -> Channel:
     with connect() as conn:
         # 공개한 영상이 없는 채널은 아직 보여 주지 않아요
         row = conn.execute(
@@ -119,4 +115,4 @@ def get_channel(channel_id: int) -> ChannelDetail:
         ).fetchone()
     if row is None:
         raise ApiError(404, "not_found", "없는 채널입니다.")
-    return ChannelDetail(**row)
+    return Channel(**row)

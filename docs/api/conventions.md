@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `GET /videos` | 영상 목록 | I1, #79 |
 | `GET /videos/{video_id}` | 영상 1개 | I1, #79 |
-| `GET /channels/{id}` | 채널 1개의 프로필과 소개 | I1, #257 |
+| `GET /channels/{id}` | 채널 1개의 프로필 | I1, #257 |
 | `GET /videos/{video_id}/description` | 음성 해설 | I2, #76 |
 | `POST /videos/{video_id}/description-jobs` | 해설 만들기 시작 | I4, #76 |
 | `GET /videos/{video_id}/description-jobs` | 해설 작업 상태 보기 | I4, #76 |
