@@ -14,9 +14,18 @@ CREATE TABLE IF NOT EXISTS live_chats (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     live_id    text NOT NULL REFERENCES lives (live_id) ON DELETE CASCADE,
     user_id    bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    text       text NOT NULL CHECK (btrim(text) <> ''),
+    text       text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- 별풍선(후원)이면 쓴 포인트, 보통 채팅이면 비어 있어요. 글은 후원일 때만 비울 수 있어요.
+ALTER TABLE live_chats DROP CONSTRAINT IF EXISTS live_chats_text_check;
+ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS amount integer
+    CHECK (amount > 0) CHECK (amount IS NOT NULL OR btrim(text) <> '');
+
+-- 가상 포인트. 이미 있던 이용자도 처음 100,000포인트를 받아요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS points integer NOT NULL DEFAULT 100000
+    CHECK (points >= 0);
 
 CREATE INDEX IF NOT EXISTS live_chats_live ON live_chats (live_id, id DESC);
 CREATE INDEX IF NOT EXISTS live_chats_user ON live_chats (user_id);

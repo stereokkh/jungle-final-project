@@ -1,4 +1,4 @@
-"""라이브 방송 목록과 채팅."""
+"""라이브 방송 목록과 채팅, 별풍선(후원)."""
 
 import asyncio
 import json
@@ -9,7 +9,7 @@ from typing import Annotated
 import psycopg
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from src.config import settings
 from src.db import connect
@@ -53,11 +53,28 @@ class NewChat(BaseModel):
     ]
 
 
+class NewDonation(BaseModel):
+    amount: Annotated[int, Field(ge=1000, le=100_000)]
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00]*$"),
+    ]
+
+
 class Chat(BaseModel):
     id: int
     name: str
     text: str
+    amount: int | None  # 별풍선이면 쓴 포인트
     created_at: datetime
+
+
+class Points(BaseModel):
+    balance: int
+
+
+class Donation(Points):
+    chat: Chat
 
 
 LIVES = """SELECT l.*, c.name AS channel_name
@@ -103,22 +120,44 @@ def get_live(live_id: str) -> Live:
         return to_live(find_live(conn, live_id))
 
 
+def add_chat(
+    conn: psycopg.Connection, live_id: str, user: User, text: str, amount: int | None
+) -> Chat:
+    row = conn.execute(
+        """INSERT INTO live_chats (live_id, user_id, text, amount)
+           VALUES (%s, %s, %s, %s) RETURNING id, text, amount, created_at""",
+        [live_id, user.id, text, amount],
+    ).fetchone()
+    return Chat(name=user.name, **row)
+
+
 def save(live_id: str, text: str, user: User) -> Chat:
     with connect() as conn:
         find_live(conn, live_id)
+        return add_chat(conn, live_id, user, text, None)
+
+
+def save_donation(live_id: str, body: NewDonation, user: User) -> Donation:
+    # 한 트랜잭션이라 포인트만 빠지거나 후원만 남는 일이 없어요.
+    with connect() as conn:
+        find_live(conn, live_id)
+        # 확인과 빼기를 한 문장으로 해야 동시에 보내도 0보다 작아지지 않아요.
         row = conn.execute(
-            """INSERT INTO live_chats (live_id, user_id, text) VALUES (%s, %s, %s)
-               RETURNING id, text, created_at""",
-            [live_id, user.id, text],
+            """UPDATE users SET points = points - %(amount)s
+               WHERE id = %(id)s AND points >= %(amount)s RETURNING points""",
+            {"amount": body.amount, "id": user.id},
         ).fetchone()
-    return Chat(name=user.name, **row)
+        if row is None:
+            raise ApiError(400, "not_enough_points", "포인트가 모자랍니다.")
+        chat = add_chat(conn, live_id, user, body.text, body.amount)
+    return Donation(chat=chat, balance=row["points"])
 
 
 def read_recent(live_id: str) -> list[Chat]:
     with connect() as conn:
         find_live(conn, live_id)
         rows = conn.execute(
-            """SELECT c.id, u.name, c.text, c.created_at
+            """SELECT c.id, u.name, c.text, c.amount, c.created_at
                FROM live_chats c JOIN users u ON u.id = c.user_id
                WHERE c.live_id = %s ORDER BY c.id DESC LIMIT %s""",
             [live_id, RECENT],
@@ -128,11 +167,36 @@ def read_recent(live_id: str) -> list[Chat]:
 
 @router.post("/lives/{live_id}/chats", dependencies=[Depends(no_store)])
 async def send_chat(live_id: str, body: NewChat, user: CurrentUser) -> Chat:
-    if has_blocked_word(body.text):
-        raise ApiError(400, "blocked_word", "쓸 수 없는 말이 들어 있습니다.")
+    check_words(body.text)
     chat = await run_in_threadpool(save, live_id, body.text, user)
-    rooms.send(live_id, chat.id, message("chat", item=chat.model_dump(mode="json")))
+    tell_room(live_id, chat)
     return chat
+
+
+@router.get("/points", dependencies=[Depends(no_store)])
+def get_points(user: CurrentUser) -> Points:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT points AS balance FROM users WHERE id = %s", [user.id]
+        ).fetchone()
+    return Points(**row)
+
+
+@router.post("/lives/{live_id}/donations", dependencies=[Depends(no_store)])
+async def donate(live_id: str, body: NewDonation, user: CurrentUser) -> Donation:
+    check_words(body.text)
+    donation = await run_in_threadpool(save_donation, live_id, body, user)
+    tell_room(live_id, donation.chat)
+    return donation
+
+
+def check_words(text: str) -> None:
+    if has_blocked_word(text):
+        raise ApiError(400, "blocked_word", "쓸 수 없는 말이 들어 있습니다.")
+
+
+def tell_room(live_id: str, chat: Chat) -> None:
+    rooms.send(live_id, chat.id, message("chat", item=chat.model_dump(mode="json")))
 
 
 def message(kind: str, **values) -> str:
