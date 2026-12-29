@@ -20,6 +20,7 @@ from src.modules.live.words import has_blocked_word
 from src.modules.users.auth import CurrentUser, User
 
 router = APIRouter(tags=["live"])
+MAX_POINTS = 1_000_000
 RECENT = 50  # 들어왔을 때 보내는 지난 채팅 수
 TRY_AGAIN = 1013  # WebSocket에서 "잠시 뒤에 다시 연결"이라는 번호
 
@@ -53,8 +54,11 @@ class NewChat(BaseModel):
     ]
 
 
-class NewDonation(BaseModel):
+class NewCharge(BaseModel):
     amount: Annotated[int, Field(ge=1000, le=100_000)]
+
+
+class NewDonation(NewCharge):
     text: Annotated[
         str,
         StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00]*$"),
@@ -179,6 +183,23 @@ def get_points(user: CurrentUser) -> Points:
         row = conn.execute(
             "SELECT points AS balance FROM users WHERE id = %s", [user.id]
         ).fetchone()
+    return Points(**row)
+
+
+@router.post("/points/charges", dependencies=[Depends(no_store)])
+def charge_points(body: NewCharge, user: CurrentUser) -> Points:
+    """가상 충전. 실제 결제는 없어요."""
+    with connect() as conn:
+        row = conn.execute(
+            """UPDATE users SET points = points + %(amount)s
+               WHERE id = %(id)s AND points + %(amount)s <= %(max)s
+               RETURNING points AS balance""",
+            {"amount": body.amount, "id": user.id, "max": MAX_POINTS},
+        ).fetchone()
+    if row is None:
+        raise ApiError(
+            400, "too_many_points", f"포인트는 {MAX_POINTS:,}까지 가질 수 있습니다."
+        )
     return Points(**row)
 
 

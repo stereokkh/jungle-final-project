@@ -23,8 +23,8 @@ ALTER TABLE live_chats DROP CONSTRAINT IF EXISTS live_chats_text_check;
 ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS amount integer
     CHECK (amount > 0) CHECK (amount IS NOT NULL OR btrim(text) <> '');
 
--- 가상 포인트. 이미 있던 이용자도 처음 100,000포인트를 받아요.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS points integer NOT NULL DEFAULT 100000
+-- 가상 포인트. 이미 있던 이용자도 처음 10,000포인트를 받아요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS points integer NOT NULL DEFAULT 10000
     CHECK (points >= 0);
 
 CREATE INDEX IF NOT EXISTS live_chats_live ON live_chats (live_id, id DESC);
