@@ -124,7 +124,7 @@ def finish(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:
 
 
 def put_back(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:
-    """AI의 하루 한도가 차서 못 한 작업을 줄에 돌려놓아요. 시도한 것으로 세지 않아요."""
+    """하루 한도나 키 문제로 못 한 작업을 줄에 돌려놓아요. 시도로 세지 않아요."""
     values = {"job_key": job_key, "worker_id": worker_id}
     return _change(conn, PUT_BACK, values) is not None
 

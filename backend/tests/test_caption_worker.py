@@ -106,6 +106,7 @@ def test_never_takes_uploaded_videos(db, capsys):
 
     assert worker.work(run, "w") is None
     assert (sent, state(db)) == ([], ("queued", 0, None))
+    assert not worker.waiting()
     worker.main(["add", "up"])
     assert "수집한 영상이 아니에요" in capsys.readouterr().out
 
@@ -115,13 +116,16 @@ def test_never_takes_uploaded_videos(db, capsys):
     assert sent == ["a.mp4"]
 
 
-def test_daily_limit_puts_the_job_back(db):
-    error = {"code": "ai_daily_limit", "message": "하루 한도를 다 썼습니다."}
+@pytest.mark.parametrize("code", ["ai_daily_limit", "server_setup"])
+def test_limit_or_bad_key_puts_the_job_back(db, code):
+    error = {"code": code, "message": "영상 탓이 아닌 오류"}
     run = lambda *a, **k: {"error": error, "again": False}  # noqa: E731
     for _ in range(4):  # 며칠 이어져도 세 번을 다 쓴 것으로 세지 않아요
-        assert worker.work(run, "w") == "ai_daily_limit"
+        assert worker.work(run, "w") == code
         assert state(db) == ("queued", 0, None)
+        assert worker.waiting()  # 저장한 답을 아직 지우지 않아요
     assert worker.work(lambda *a, **k: {"track": TRACK}, "w") == "done"
+    assert not worker.waiting()
 
 
 @pytest.mark.parametrize(

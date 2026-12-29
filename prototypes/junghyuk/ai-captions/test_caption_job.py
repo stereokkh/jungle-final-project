@@ -96,6 +96,8 @@ with tempfile.TemporaryDirectory() as folder:
     J.V.swift = lambda *_, **__: (_ for _ in ()).throw(G.stop_for("효과음", ["HTTP 429: 10000 requests per day"]))  # 효과음 쪽 갈래에서 난 까닭도 남는다
     got = go(quiet)
     assert got["error"]["code"] == "ai_daily_limit" and got["again"] is False, got
+    for why, code in (("HTTP 403: PERMISSION_DENIED", "server_setup"), ("HTTP 400: API key not valid", "server_setup"), ("HTTP 400: bad request", "ai_unavailable"), ("HTTP 503: busy", "ai_unavailable")):
+        assert G.stop_for("효과음", [why]).code == code, why  # 키가 막힌 것은 영상 탓이 아니다
     J.V.swift = lambda *_, **__: 1 / 0
     assert go(quiet)["again"] is True
     J.V.swift = keep

@@ -58,6 +58,7 @@ class Stop(SystemExit):
 
 
 DAILY = re.compile(r"per[ _]?day|daily", re.I)
+REFUSED = re.compile(r"HTTP 40[13]\b|API[ _]key", re.I)  # 키가 지워졌거나 막혔다. 영상과 상관없이 모두 실패한다
 log: Callable | None = None  # 구글에 보낼 때마다 부른다: log(모델, 토큰 사용량 또는 None, 됐는지). 서버가 비용을 적는 데 쓴다. 저장된 답을 다시 쓰면 부르지 않는다
 
 
@@ -70,6 +71,8 @@ def stop_for(text: str, errors: list[str]) -> Stop:
     """구글이 답하지 않은 까닭들로 만든 Stop. 하루 한도는 1분 뒤 다시 해도 소용없어서 가른다."""
     if any(DAILY.search(e) for e in errors):
         return Stop(f"구글의 하루 한도를 다 썼습니다. {errors[0]}", "ai_daily_limit", again=False)
+    if any(REFUSED.search(e) for e in errors):
+        return Stop(f"구글이 키를 받지 않습니다. {errors[0]}", "server_setup", again=False)
     return Stop(text, "ai_unavailable", again=True)
 
 

@@ -28,6 +28,8 @@ from src.modules.upload.convert import aws
 
 IDLE = 5  # 할 일이 없을 때 쉬는 시간(초)
 LIMIT = "ai_daily_limit"  # 구글의 하루 한도를 다 썼다는 오류 이름
+SETUP = "server_setup"  # 구글 키가 없거나 막혔다는 오류 이름
+FIXING = 3600  # 키를 고칠 때까지 쉬는 시간(초). 안 쉬면 남은 작업이 모두 실패해요
 GOOGLE = ZoneInfo("America/Los_Angeles")  # 하루 한도는 이곳의 자정에 다시 차요
 # 자막을 만들면 소리와 화면이 구글로 가요. 올린 영상도 보낼지 정하기 전에는
 # 수집한 영상만 맡아요.
@@ -117,11 +119,20 @@ def work(run: Callable, worker_id: str) -> str | None:
         got = {"error": FAILED, "again": True, "why": f"{type(error).__name__}"}
     print(key, got["error"]["code"], got.get("why", ""), flush=True)
     with connect() as conn:
-        if got["error"]["code"] == LIMIT:
+        if got["error"]["code"] in (LIMIT, SETUP):  # 영상 탓이 아니에요
             queue.put_back(conn, key, worker_id)
-            return LIMIT
+            return got["error"]["code"]
         queue.fail(conn, key, worker_id, **got["error"], retry=got["again"])
     return got["error"]["code"]
+
+
+def waiting() -> bool:
+    """맡을 자막 작업이 남았는지. 한도 때문에 돌려놓은 것도 들어가요."""
+    query = """SELECT 1 FROM ai_jobs JOIN videos USING (video_id)
+               WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = %s
+               LIMIT 1"""
+    with connect() as conn:
+        return conn.execute(query, [ORIGIN]).fetchone() is not None
 
 
 def clean(folder: Path) -> None:
@@ -151,7 +162,8 @@ def main(words: list[str]) -> None:
     while True:
         try:
             result = work(code.run, worker_id)
-            if result == "done":
+            # 돌려놓은 영상이 저장한 답부터 이어서 하도록 다 끝난 뒤에 지워요.
+            if result == "done" and not waiting():
                 clean(code.G.DATA)
         except Exception as error:  # DB가 잠깐 끊겨도 계속 돌아요
             print("작업을 처리하지 못했어요:", type(error).__name__, flush=True)
@@ -160,6 +172,8 @@ def main(words: list[str]) -> None:
             time.sleep(IDLE)
         elif result == LIMIT:
             time.sleep(until_refill(datetime.now(UTC)))
+        elif result == SETUP:
+            time.sleep(FIXING)
 
 
 if __name__ == "__main__":
