@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소리 시간표</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(320px, 1fr);
+         gap: 12px 20px; padding: 14px 20px; font: 15px/1.5 "Pretendard", "Malgun Gothic", sans-serif; color: #1d2329; background: #f5f6f7; }
+  header { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 17px; margin: 0; }
+  select { font: inherit; padding: 5px 8px; border: 1px solid #b9c0c7; border-radius: 6px; background: #fff; }
+  #info { color: #59636d; }
+  video { width: 100%; height: 100%; min-height: 0; background: #000; border-radius: 8px; object-fit: contain; }
+  #list { overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: #fff; border: 1px solid #d9dde1; border-radius: 8px; position: relative; }
+  #list button { display: grid; grid-template-columns: 52px 58px 1fr; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px;
+                 background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  #list button:hover { background: #eef0f2; }
+  #list button.now { background: #fff1c2; }
+  .time { font-variant-numeric: tabular-nums; color: #59636d; }
+  .who { font-weight: 700; color: var(--c); }
+  small { color: #59636d; }
+  #tracks { grid-column: 1 / -1; background: #fff; border: 1px solid #d9dde1; border-radius: 8px; padding: 10px 12px; max-height: 32vh; overflow-y: auto; }
+  .row { display: grid; grid-template-columns: 96px 1fr; align-items: center; height: 24px; }
+  .row > span { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .lane { position: relative; height: 100%; border-bottom: 1px solid #eceef0; cursor: pointer; }
+  .lane i { position: absolute; top: 4px; bottom: 4px; min-width: 3px; border-radius: 3px; background: var(--c); }
+  .lane b { position: absolute; font: 12px/24px inherit; font-weight: 400; font-size: 12px; color: #59636d; transform: translateX(-50%); }
+  #rows { position: relative; }
+  #head { position: absolute; top: 0; bottom: 0; width: 2px; background: #d1242f; pointer-events: none; }
+  :focus-visible { outline: 3px solid #1b66c9; outline-offset: -2px; }
+  #add { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+  #add button, #jobs button, #count { font: inherit; padding: 5px 10px; border: 1px solid #b9c0c7; border-radius: 6px; background: #fff; color: inherit; }
+  #add button { font-weight: 700; }
+  #add button:not(:disabled), #jobs button { cursor: pointer; }
+  #add button:disabled { color: #59636d; }
+  #count { width: 72px; }
+  #hint { width: 340px; max-width: 100%; font: inherit; padding: 5px 8px; border: 1px solid #b9c0c7; border-radius: 6px; }
+  #jobs { flex-basis: 100%; margin: 0; padding: 0; list-style: none; max-height: 22vh; overflow-y: auto; }
+  #jobs:empty { display: none; }
+  #jobs li { display: flex; gap: 10px; align-items: center; padding: 4px 0; }
+  #jobs li span { overflow-wrap: anywhere; }
+  #jobs li.fail span { color: #b01e28; }
+  #jobs button { padding: 1px 8px; flex: none; }
+  #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.drop::after { content: "여기에 놓으면 영상을 넣습니다"; position: fixed; inset: 0; z-index: 1; display: grid; place-items: center;
+                     font-size: 22px; font-weight: 700; background: rgb(255 255 255 / .88); outline: 3px dashed #1b66c9; outline-offset: -14px; }
+  @media (max-width: 760px) { body { height: auto; display: block; } body > * { margin-bottom: 12px; } #list { max-height: 50vh; } }
+</style>
+<header>
+  <h1>소리 시간표</h1>
+  <label>영상 <select id="pick"></select></label>
+  <span id="info"></span>
+  <div id="add">
+    <label>말하는 사람 수 <input id="count" type="number" min="1" max="20" placeholder="자동"></label>
+    <label>언어 <select id="lang"><option value="">자동</option><option value="ko">한국어</option><option value="en">영어</option></select></label>
+    <label>받아쓰기 <select id="model"><option value="qwen3">Qwen3</option><option value="komixv2">komixv2 (한국어)</option><option value="small">small (예전)</option></select></label>
+    <label>나올 단어 <input id="hint" maxlength="300" placeholder="예: 편곡, 어쿠스틱, 등장인물 이름"></label>
+    <button id="choose" type="button">영상 넣기</button>
+    <input id="file" type="file" multiple hidden accept=".mp4,.mov,.webm,.mkv,.m4a,.mp3,.wav">
+  </div>
+  <ul id="jobs" aria-label="넣은 영상 진행 상태"></ul>
+  <p id="said" role="status"></p>
+</header>
+<video id="video" controls></video>
+<ol id="list" aria-label="시각별 말과 소리"></ol>
+<section id="tracks" aria-label="시간 막대"><div id="rows"></div></section>
+<script>
+const $ = id => document.getElementById(id), video = $("video");
+const COLORS = ["#1b66c9", "#b3450f", "#7a3fb5", "#a81e5b", "#47616e"], SOUND = "#1a7f4b";
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const letter = n => n ? String.fromCharCode(64 + n) : "?";
+const color = r => r.type === "sound" ? SOUND : r.speaker ? COLORS[(r.speaker - 1) % COLORS.length] : "#59636d";
+let rows = [], buttons = [], length = 1, head, shown = -1;
+const seek = t => { video.currentTime = t; video.play().catch(() => {}); };
+
+function lane(name, items) {
+  const row = make("div", "row"), bar = make("div", "lane"), label = make("span", "", name);
+  label.title = name;
+  for (const r of items) {
+    const i = make("i");
+    i.style.cssText = `left:${r.start / length * 100}%;width:${(r.end - r.start) / length * 100}%;--c:${color(r)}`;
+    i.title = `${clock(r.start)} ${r.text ?? r.label}`;
+    bar.append(i);
+  }
+  bar.onclick = e => { const b = bar.getBoundingClientRect(); seek(Math.max(0, (e.clientX - b.left) / b.width * length)); };
+  row.append(label, bar);
+  $("rows").append(row);
+  return bar;
+}
+
+async function open(name) {
+  const data = await (await fetch("/result/" + encodeURIComponent(name))).json();
+  rows = data.timeline; length = data.duration; shown = -1;
+  video.src = "/video/" + encodeURIComponent(name);
+  const said = rows.filter(r => r.type === "speech"), heard = rows.filter(r => r.type === "sound");
+  $("info").textContent = `말 ${said.length}줄 · 화자 ${data.speaker_count}명 · 소리 ${heard.length}개${data.model ? " · " + data.model : ""}`;
+  $("info").title = data.hint ? "나올 단어: " + data.hint : "";
+  $("list").replaceChildren(); $("list").scrollTop = 0;
+  buttons = rows.map(r => {
+    const li = make("li"), b = make("button"), body = make("span"), who = make("span", "who", r.type === "sound" ? "소리" : letter(r.speaker));
+    who.style.setProperty("--c", color(r));
+    body.textContent = r.text ?? [r.label, ...r.also].join(", ");
+    if (r.type === "sound") body.append(" ", make("small", "", `점수 ${r.score.toFixed(2)}${r.during_speech ? " · 말과 겹침" : ""}`));
+    b.append(make("span", "time", clock(r.start)), who, body);
+    b.onclick = () => seek(r.start);
+    li.append(b); $("list").append(li);
+    return b;
+  });
+  $("rows").replaceChildren();
+  const ruler = lane("", []), step = length > 120 ? 30 : 10;
+  for (let t = 0; t <= length; t += step) { const m = make("b", "", clock(t)); m.style.left = t / length * 100 + "%"; ruler.append(m); }
+  for (const s of [...new Set(said.map(r => r.speaker))].sort()) lane(s ? "화자 " + letter(s) : "화자 모름", said.filter(r => r.speaker === s));
+  for (const g of [...new Set(heard.map(r => r.group))]) lane(g, heard.filter(r => r.group === g));
+  head = make("div"); head.id = "head"; $("rows").append(head);
+}
+
+function tick() {
+  if (head) {
+    const t = video.currentTime;
+    head.style.left = `calc(96px + (100% - 96px) * ${Math.min(1, t / length)})`;
+    let last = -1;
+    rows.forEach((r, i) => { const on = r.start <= t + .05 && t < r.end; buttons[i].classList.toggle("now", on); if (on) last = i; });
+    if (last >= 0 && last !== shown && !video.paused) {
+      const list = $("list"), b = buttons[last];
+      list.scrollTo({ top: b.offsetTop - list.clientHeight / 2 });
+    }
+    shown = last;
+  }
+  requestAnimationFrame(tick);
+}
+
+// 영상 넣기: 올리기는 이 화면이, 처리 순서는 서버가 맡는다.
+const lines = new Map(), waiting = new Set();
+let uploads = Promise.resolve(), uploading = 0, polling = false, again = false, ready = false;
+
+function show(id, text, state, action, act) {
+  let li = lines.get(id);
+  if (!li) { li = make("li"); li.append(make("span")); lines.set(id, li); $("jobs").append(li); }
+  li.className = state;
+  if (li.firstChild.textContent !== text) li.firstChild.textContent = text;
+  if (li.children[1]?.textContent !== action) {
+    li.children[1]?.remove();
+    if (action) li.append(make("button", "", action));
+  }
+  if (action) li.children[1].onclick = act;
+}
+const hide = id => { lines.get(id)?.remove(); lines.delete(id); };
+const fail = (id, text, act = () => hide(id)) => { show(id, text, "fail", "닫기", act); $("said").textContent = text; };
+
+function send(id, file, query) {
+  return new Promise(done => {
+    const x = new XMLHttpRequest(), label = p => show(id, `${file.name} · 올리는 중 ${p}%`, "", "취소", () => x.abort());
+    x.upload.onprogress = e => label(Math.floor(e.loaded / e.total * 100));
+    x.onload = () => { if (x.status === 200) { hide(id); waiting.add(JSON.parse(x.responseText).id); poll(); } else fail(id, `${file.name} · 넣지 못했습니다. ${x.responseText}`); };
+    x.onerror = () => fail(id, `${file.name} · 넣지 못했습니다. 서버와 연결이 끊겼습니다.`);
+    x.onabort = () => hide(id);
+    x.onloadend = done;
+    x.open("POST", "/upload?" + query);
+    label(0);
+    x.send(file);
+  });
+}
+
+$("model").onchange = () => { $("hint").disabled = $("model").value !== "qwen3"; };  // 장면 설명은 Qwen3만 읽는다
+
+function add(files) {
+  if (!ready) return;
+  if (!$("count").reportValidity()) return;
+  for (const file of files) {
+    const id = "up" + Math.random(), query = new URLSearchParams({ name: file.name, speakers: $("count").value, language: $("lang").value, model: $("model").value, hint: $("hint").disabled ? "" : $("hint").value });
+    if (!/\.(mp4|mov|webm|mkv|m4a|mp3|wav)$/i.test(file.name)) { fail(id, `${file.name} · 넣을 수 있는 파일은 mp4, mov, webm, mkv, m4a, mp3, wav입니다.`); continue; }
+    if (file.size > 2 ** 31) { fail(id, `${file.name} · 2GB보다 큰 파일은 넣을 수 없습니다.`); continue; }
+    if (!file.size) { fail(id, `${file.name} · 빈 파일입니다.`); continue; }
+    let stop = false;
+    show(id, `${file.name} · 올릴 차례를 기다리는 중`, "", "취소", () => { stop = true; hide(id); });
+    uploading++;
+    uploads = uploads.then(() => stop ? null : send(id, file, query)).finally(() => uploading--);
+  }
+}
+
+async function choose(name) { $("pick").value = name; await open(name); }
+
+async function finished(job) {
+  waiting.delete(job.id);
+  $("said").textContent = `${job.name} 처리가 끝났습니다.`;
+  if (![...$("pick").options].some(o => o.value === job.name)) $("pick").append(new Option(job.name, job.name));
+  if (video.paused || video.ended) { hide(job.id); await choose(job.name); }
+  else show(job.id, `${job.name} · 다 됐습니다`, "", "열기", () => { hide(job.id); choose(job.name); });
+}
+
+async function poll() {
+  if (polling) { again = true; return; }
+  polling = true;
+  try {
+    for (;;) {
+      again = false;
+      const r = await fetch("/jobs");
+      if (!r.ok) throw new Error();
+      const jobs = await r.json(), left = jobs.filter(j => j.state === "wait" || j.state === "run");
+      ready = true;
+      left.forEach((j, n) => {
+        waiting.add(j.id);
+        show(j.id, `${j.name} · ` + (j.state === "run" ? `처리 중 ${clock(j.seconds)}` : n ? `대기 중 (앞에 ${n}개)` : "곧 처리합니다"), "");
+      });
+      for (const j of jobs) {
+        if (j.state === "fail" && !lines.get(j.id)?.classList.contains("fail")) {
+          waiting.delete(j.id);
+          fail(j.id, `${j.name} · 실패했습니다. ${j.error}`, async () => { await fetch("/dismiss?id=" + j.id, { method: "POST" }); hide(j.id); });
+        }
+        if (j.state === "done" && waiting.has(j.id)) await finished(j);
+      }
+      if (!left.length && !again) break;
+      if (!left.length) continue;
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+  } catch {
+    if (!ready) { $("choose").disabled = true; $("choose").textContent = "영상 넣기 (서버를 다시 켜야 합니다)"; }
+    else if (waiting.size) { for (const id of waiting) hide(id); waiting.clear(); fail("lost", "서버와 연결이 끊겨 처리 상태를 알 수 없습니다. 새로고침해 주세요."); }
+  } finally { polling = false; }
+}
+
+$("choose").onclick = () => $("file").click();
+$("file").onchange = () => { add([...$("file").files]); $("file").value = ""; };
+const dragging = e => e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.toggle("drop", ready); } });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+addEventListener("drop", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); add([...e.dataTransfer.files]); } });
+addEventListener("beforeunload", e => { if (uploading) e.preventDefault(); });
+video.onerror = () => { $("info").textContent += " · 이 브라우저에서 재생할 수 없는 형식입니다"; };
+
+(async () => {
+  const names = await (await fetch("/list")).json();
+  for (const n of names) $("pick").append(new Option(n, n));
+  $("pick").onchange = () => open($("pick").value);
+  if (names.length) { $("pick").value = names.includes("스릴러") ? "스릴러" : names[0]; await open($("pick").value); }
+  else $("info").textContent = "아직 결과가 없습니다. 영상을 넣어 주세요.";
+  tick();
+  poll();
+})();
+</script>
+</html>
