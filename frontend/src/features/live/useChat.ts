@@ -72,7 +72,7 @@ export function useChat(liveId: string, onGift: (chat: Chat) => void) {
         if (!down) announce('채팅 연결이 끊겼습니다. 다시 연결하고 있습니다.') // 다시 시도할 때마다 알리지는 않는다
         down = true
         setLink('off')
-        timer = setTimeout(connect, wait)
+        timer = setTimeout(connect, wait * (0.5 + Math.random() / 2)) // 서버가 다시 켜질 때 모두 한꺼번에 몰리지 않게 흩는다
         wait = Math.min(wait * 2, LONGEST_WAIT)
         // 끝난 방송에는 연결되지 않는데 브라우저는 까닭을 알려 주지 않는다. 방송이 남아 있는지 따로 묻는다.
         fetchLive(liveId).catch((error) => {
