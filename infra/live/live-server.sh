@@ -1,8 +1,8 @@
 #!/bin/bash
-# 라이브 서버(GPU)를 켜고 지우는 명령이에요. AWS CloudShell에서 실행해요.
-#   bash live-server.sh on <송출할 컴퓨터의 IP>    만들고 방송 받기까지 켜요. 1시간에 약 $0.66이에요.
+# 라이브 서버를 켜고 지우는 명령이에요. AWS CloudShell에서 실행해요.
+#   bash live-server.sh on <송출할 컴퓨터의 IP>    만들고 방송 받기까지 켜요. 1시간에 약 $0.03이에요.
 #   bash live-server.sh off                        지워요. 남는 요금은 없어요.
-# GPU가 필요 없는 시험은 앞에 TYPE=t3.small을 붙여요. 1시간에 약 $0.03이에요.
+# GPU가 필요하면 앞에 TYPE=g4dn.xlarge를 붙여요. 1시간에 약 $0.66이에요.
 # 지우는 것을 잊어도 켠 지 4시간이 지나면 스스로 지워져요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -22,7 +22,7 @@ fi
 [[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,6p "$0"; exit 1; }
 [[ -z $(find_live) ]] || { echo "라이브 서버가 이미 있어요."; exit 1; }
 
-TYPE=${TYPE:-g4dn.xlarge}
+TYPE=${TYPE:-t3.small}
 if [[ $TYPE == t3.* ]]; then
   IMAGE=/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 GB=8
   MORE=(--credit-specification CpuCredits=standard)
