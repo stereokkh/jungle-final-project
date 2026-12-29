@@ -74,6 +74,12 @@ jobs:
             if timeout 120 python "$f" > out.txt 2>&1; then echo "통과 $f"; else echo "실패 $f"; tail -20 out.txt; bad=1; fi
           done
           exit $bad
+      # 서버에 올릴 이미지가 만들어지고, 처리 프로그램이 자막 코드를 불러오는지 봐요.
+      - name: 이미지
+        working-directory: .
+        run: |
+          docker build -q -t captions -f infra/captions/Dockerfile .
+          docker run --rm --network none captions python -c "import src.modules.sound.worker as w; print(w.program().run)"
 
   frontend:
     name: frontend
