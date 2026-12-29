@@ -33,8 +33,8 @@ test.describe('홈에서 영상을 골라 재생한다', () => {
     await page.keyboard.press('Enter')
 
     await expect(page).toHaveURL((url) => url.href.endsWith(href))
-    // 시청 화면에 오면 초점이 영상 제목으로 간다(화면 낭독기가 제목부터 읽는다)
-    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    // 시청 화면에 오면 유튜브처럼 초점이 플레이어로 간다. 플레이어 이름에 영상 제목이 있어 화면 낭독기가 제목을 읽는다
+    await expect(page.getByRole('region', { name: /^영상 플레이어, / })).toBeFocused()
 
     // Tab으로 재생 버튼까지 가서 Enter
     await tabUntil(page, () => ['재생', '일시정지'].includes(document.activeElement?.getAttribute('aria-label') ?? ''))
