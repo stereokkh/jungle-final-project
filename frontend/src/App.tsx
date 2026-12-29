@@ -16,6 +16,14 @@ import StartPage from './pages/StartPage'
 import SubscriptionsPage, { AllChannelsPage } from './pages/SubscriptionsPage'
 import TopicPage from './pages/TopicPage'
 import WatchPage from './pages/WatchPage'
+import DashboardPage from './studio/DashboardPage'
+import DonationsPage from './studio/DonationsPage'
+import DonePage from './studio/DonePage'
+import LiveOnPage from './studio/LiveOnPage'
+import LivePrepPage from './studio/LivePrepPage'
+import ReviewPage from './studio/ReviewPage'
+import StudioLayout from './studio/StudioLayout'
+import UploadPage from './studio/UploadPage'
 
 export default function App() {
   return (
@@ -41,6 +49,15 @@ export default function App() {
             <Route path="settings/notifications" element={<NotificationSettingsPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route path="studio" element={<StudioLayout />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="upload" element={<UploadPage />} />
+            <Route path="review/:id" element={<ReviewPage />} />
+            <Route path="done/:id" element={<DonePage />} />
+            <Route path="live" element={<LivePrepPage />} />
+            <Route path="live/on" element={<LiveOnPage />} />
+            <Route path="donations" element={<DonationsPage />} />
           </Route>
         </Routes>
       </ViewerProvider>
