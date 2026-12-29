@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-
 import pytest
 from starlette.websockets import WebSocketDisconnect
 from test_reactions import API, me, you  # noqa: F401
@@ -27,14 +25,6 @@ def send(who, text, live_id="on"):
 def donate(who, amount=5000, text="응원합니다", live_id="on"):
     body = {"amount": amount, "text": text}
     return client.post(f"{API}/lives/{live_id}/donations", json=body, headers=who)
-
-
-def charge(who, amount=10000):
-    return client.post(f"{API}/points/charges", json={"amount": amount}, headers=who)
-
-
-def balance(who):
-    return client.get(f"{API}/points", headers=who).json()["balance"]
 
 
 def watch(live_id="on"):
@@ -86,47 +76,20 @@ def test_login_and_a_running_live_are_needed(live, me):  # noqa: F811
             pass
 
 
-def test_donation_is_shown_to_everyone_and_paid(live, me, you):  # noqa: F811
+def test_donation_is_shown_to_everyone(live, me, you):  # noqa: F811
     with watch() as viewer:
         viewer.receive_json()
-        body = donate(me).json()
-        chat = body["chat"]
-        assert (chat["name"], chat["text"], chat["amount"]) == (
-            "체험 1",
-            "응원합니다",
-            5000,
-        )
-        assert viewer.receive_json() == {"type": "chat", "item": chat}
+        gift = donate(me).json()
+        shown = (gift["name"], gift["text"], gift["amount"])
+        assert shown == ("체험 1", "응원합니다", 5000)
+        assert viewer.receive_json() == {"type": "chat", "item": gift}
         plain = send(you, "안녕").json()
         assert plain["amount"] is None
         assert viewer.receive_json()["item"] == plain
-    assert (body["balance"], balance(me), balance(you)) == (5000, 5000, 10000)
-    silent = donate(me, 1000, " ").json()["chat"]  # 글 없이도 보낼 수 있어요
+    silent = donate(me, 1000, " ").json()  # 글 없이도 보낼 수 있어요
     assert silent["text"] == ""
     with watch() as late:
-        assert late.receive_json()["items"] == [chat, plain, silent]
-
-
-def test_donations_at_the_same_time_never_go_below_zero(live, me, db):  # noqa: F811
-    with ThreadPoolExecutor(10) as pool:
-        results = list(pool.map(lambda _: donate(me, 3000), range(10)))
-    paid = [res.json()["balance"] for res in results if res.status_code == 200]
-    assert sorted(paid) == [1000, 4000, 7000]
-    failed = [error(res) for res in results if res.status_code != 200]
-    assert failed == [(400, "not_enough_points")] * 7
-    assert balance(me) == 1000
-    saved = db.execute("SELECT count(*), sum(amount) FROM live_chats").fetchone()
-    assert saved == (3, 9000)
-
-
-def test_points_come_back_when_saving_fails(live, me, db):  # noqa: F811
-    db.execute("ALTER TABLE live_chats ADD CHECK (text <> '저장 실패')")
-    with watch() as viewer:
-        viewer.receive_json()
-        assert donate(me, text="저장 실패").status_code == 500
-        chat = send(me, "다음 글").json()
-        assert viewer.receive_json()["item"] == chat  # 실패한 후원은 알리지 않아요
-    assert balance(me) == 10000
+        assert late.receive_json()["items"] == [gift, plain, silent]
 
 
 @pytest.mark.parametrize(
@@ -138,46 +101,21 @@ def test_bad_donation(live, me, amount, text):  # noqa: F811
     assert error(donate(me, amount, text)) == (422, "invalid_request")
 
 
-def test_refused_donation_costs_nothing(live, me):  # noqa: F811
+def test_refused_donation_is_not_saved(live, me, db):  # noqa: F811
     assert error(donate({})) == (401, "login_required")
-    assert error(client.get(f"{API}/points")) == (401, "login_required")
     assert error(donate(me, text="시.발")) == (400, "blocked_word")
     assert error(donate(me, live_id="off")) == (404, "live_not_found")
-    assert balance(me) == 10000
+    assert db.execute("SELECT count(*) FROM live_chats").fetchone() == (0,)
 
 
-def test_charge_then_donate(live, me, you):  # noqa: F811
-    assert error(donate(me, 15000)) == (400, "not_enough_points")
-    assert charge(me).json() == {"balance": 20000}
-    assert donate(me, 15000).json()["balance"] == 5000
-    assert balance(you) == 10000
-
-
-def test_refused_charge_changes_nothing(live, me, db):  # noqa: F811
-    assert error(charge({})) == (401, "login_required")
-    for amount in (999, 100001, -5000, 1000.5):
-        assert error(charge(me, amount)) == (422, "invalid_request")
-    assert balance(me) == 10000
-    db.execute("UPDATE users SET points = 950000")
-    with ThreadPoolExecutor(5) as pool:
-        results = list(pool.map(lambda _: charge(me, 50000), range(5)))
-    assert sorted(res.status_code for res in results) == [200] + [400] * 4
-    assert error(charge(me, 1000)) == (400, "too_many_points")
-    assert balance(me) == 1000000
-
-
-def test_old_tables_get_points_and_amount(live, me, db):  # noqa: F811
+def test_old_table_gets_amount(live, me, db):  # noqa: F811
     db.execute(
-        """ALTER TABLE users DROP COLUMN points;
-           ALTER TABLE live_chats DROP COLUMN amount;
+        """ALTER TABLE live_chats DROP COLUMN amount;
            ALTER TABLE live_chats ADD CHECK (btrim(text) <> '');
            INSERT INTO live_chats (live_id, user_id, text) VALUES ('on', 1, '옛 글')"""
     )
-    schema = (MODULES / "live/schema.sql").read_text(encoding="utf-8")
-    db.execute(schema)
-    assert donate(me, 10000, "").json()["balance"] == 0
-    db.execute(schema)  # 다시 실행해도 쓴 포인트가 돌아오지 않아요
-    assert balance(me) == 0
+    db.execute((MODULES / "live/schema.sql").read_text(encoding="utf-8"))
+    donate(me, 10000, "")
     with watch() as viewer:
         amounts = [chat["amount"] for chat in viewer.receive_json()["items"]]
     assert amounts == [None, 10000]

@@ -18,14 +18,10 @@ CREATE TABLE IF NOT EXISTS live_chats (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 별풍선(후원)이면 쓴 포인트, 보통 채팅이면 비어 있어요. 글은 후원일 때만 비울 수 있어요.
+-- 후원이면 금액(원), 보통 채팅이면 비어 있어요. 실제 결제는 없어요. 글은 후원일 때만 비울 수 있어요.
 ALTER TABLE live_chats DROP CONSTRAINT IF EXISTS live_chats_text_check;
 ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS amount integer
     CHECK (amount > 0) CHECK (amount IS NOT NULL OR btrim(text) <> '');
-
--- 가상 포인트. 이미 있던 이용자도 처음 10,000포인트를 받아요.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS points integer NOT NULL DEFAULT 10000
-    CHECK (points >= 0);
 
 CREATE INDEX IF NOT EXISTS live_chats_live ON live_chats (live_id, id DESC);
 CREATE INDEX IF NOT EXISTS live_chats_user ON live_chats (user_id);

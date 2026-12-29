@@ -1,4 +1,4 @@
-"""라이브 방송 목록과 채팅, 별풍선(후원)."""
+"""라이브 방송 목록과 채팅, 후원."""
 
 import asyncio
 import json
@@ -20,7 +20,6 @@ from src.modules.live.words import has_blocked_word
 from src.modules.users.auth import CurrentUser, User
 
 router = APIRouter(tags=["live"])
-MAX_POINTS = 1_000_000
 RECENT = 50  # 들어왔을 때 보내는 지난 채팅 수
 TRY_AGAIN = 1013  # WebSocket에서 "잠시 뒤에 다시 연결"이라는 번호
 
@@ -54,11 +53,8 @@ class NewChat(BaseModel):
     ]
 
 
-class NewCharge(BaseModel):
+class NewDonation(BaseModel):
     amount: Annotated[int, Field(ge=1000, le=100_000)]
-
-
-class NewDonation(NewCharge):
     text: Annotated[
         str,
         StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00]*$"),
@@ -69,16 +65,8 @@ class Chat(BaseModel):
     id: int
     name: str
     text: str
-    amount: int | None  # 별풍선이면 쓴 포인트
+    amount: int | None  # 후원이면 금액(원)
     created_at: datetime
-
-
-class Points(BaseModel):
-    balance: int
-
-
-class Donation(Points):
-    chat: Chat
 
 
 LIVES = """SELECT l.*, c.name AS channel_name
@@ -124,37 +112,15 @@ def get_live(live_id: str) -> Live:
         return to_live(find_live(conn, live_id))
 
 
-def add_chat(
-    conn: psycopg.Connection, live_id: str, user: User, text: str, amount: int | None
-) -> Chat:
-    row = conn.execute(
-        """INSERT INTO live_chats (live_id, user_id, text, amount)
-           VALUES (%s, %s, %s, %s) RETURNING id, text, amount, created_at""",
-        [live_id, user.id, text, amount],
-    ).fetchone()
-    return Chat(name=user.name, **row)
-
-
-def save(live_id: str, text: str, user: User) -> Chat:
+def save(live_id: str, user: User, text: str, amount: int | None = None) -> Chat:
     with connect() as conn:
         find_live(conn, live_id)
-        return add_chat(conn, live_id, user, text, None)
-
-
-def save_donation(live_id: str, body: NewDonation, user: User) -> Donation:
-    # 한 트랜잭션이라 포인트만 빠지거나 후원만 남는 일이 없어요.
-    with connect() as conn:
-        find_live(conn, live_id)
-        # 확인과 빼기를 한 문장으로 해야 동시에 보내도 0보다 작아지지 않아요.
         row = conn.execute(
-            """UPDATE users SET points = points - %(amount)s
-               WHERE id = %(id)s AND points >= %(amount)s RETURNING points""",
-            {"amount": body.amount, "id": user.id},
+            """INSERT INTO live_chats (live_id, user_id, text, amount)
+               VALUES (%s, %s, %s, %s) RETURNING id, text, amount, created_at""",
+            [live_id, user.id, text, amount],
         ).fetchone()
-        if row is None:
-            raise ApiError(400, "not_enough_points", "포인트가 모자랍니다.")
-        chat = add_chat(conn, live_id, user, body.text, body.amount)
-    return Donation(chat=chat, balance=row["points"])
+    return Chat(name=user.name, **row)
 
 
 def read_recent(live_id: str) -> list[Chat]:
@@ -169,55 +135,23 @@ def read_recent(live_id: str) -> list[Chat]:
     return [Chat(**row) for row in reversed(rows)]
 
 
-@router.post("/lives/{live_id}/chats", dependencies=[Depends(no_store)])
-async def send_chat(live_id: str, body: NewChat, user: CurrentUser) -> Chat:
-    check_words(body.text)
-    chat = await run_in_threadpool(save, live_id, body.text, user)
-    tell_room(live_id, chat)
+async def send(live_id: str, user: User, text: str, amount: int | None = None) -> Chat:
+    if has_blocked_word(text):
+        raise ApiError(400, "blocked_word", "쓸 수 없는 말이 들어 있습니다.")
+    chat = await run_in_threadpool(save, live_id, user, text, amount)
+    rooms.send(live_id, chat.id, message("chat", item=chat.model_dump(mode="json")))
     return chat
 
 
-@router.get("/points", dependencies=[Depends(no_store)])
-def get_points(user: CurrentUser) -> Points:
-    with connect() as conn:
-        row = conn.execute(
-            "SELECT points AS balance FROM users WHERE id = %s", [user.id]
-        ).fetchone()
-    return Points(**row)
-
-
-@router.post("/points/charges", dependencies=[Depends(no_store)])
-def charge_points(body: NewCharge, user: CurrentUser) -> Points:
-    """가상 충전. 실제 결제는 없어요."""
-    with connect() as conn:
-        row = conn.execute(
-            """UPDATE users SET points = points + %(amount)s
-               WHERE id = %(id)s AND points + %(amount)s <= %(max)s
-               RETURNING points AS balance""",
-            {"amount": body.amount, "id": user.id, "max": MAX_POINTS},
-        ).fetchone()
-    if row is None:
-        raise ApiError(
-            400, "too_many_points", f"포인트는 {MAX_POINTS:,}까지 가질 수 있습니다."
-        )
-    return Points(**row)
+@router.post("/lives/{live_id}/chats", dependencies=[Depends(no_store)])
+async def send_chat(live_id: str, body: NewChat, user: CurrentUser) -> Chat:
+    return await send(live_id, user, body.text)
 
 
 @router.post("/lives/{live_id}/donations", dependencies=[Depends(no_store)])
-async def donate(live_id: str, body: NewDonation, user: CurrentUser) -> Donation:
-    check_words(body.text)
-    donation = await run_in_threadpool(save_donation, live_id, body, user)
-    tell_room(live_id, donation.chat)
-    return donation
-
-
-def check_words(text: str) -> None:
-    if has_blocked_word(text):
-        raise ApiError(400, "blocked_word", "쓸 수 없는 말이 들어 있습니다.")
-
-
-def tell_room(live_id: str, chat: Chat) -> None:
-    rooms.send(live_id, chat.id, message("chat", item=chat.model_dump(mode="json")))
+async def donate(live_id: str, body: NewDonation, user: CurrentUser) -> Chat:
+    """시연용 후원. 실제 결제는 없어요."""
+    return await send(live_id, user, body.text, body.amount)
 
 
 def message(kind: str, **values) -> str:
