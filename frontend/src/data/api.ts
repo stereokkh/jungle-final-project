@@ -64,3 +64,8 @@ export const finishLogin = (agreed: string[]) =>
   request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login/finish', { body: { agreed } })
 export const logOut = (token: string) => request('/logout', { token, method: 'POST' })
 export const leaveService = (token: string) => request('/me', { token, method: 'DELETE' })
+
+// 규칙으로 알아듣지 못한 말을 AI에게 맡긴다(I6). AI를 쓰지 않는 서버면 503이 온다.
+export type VoiceAnswer = { commands: string[]; video_id: string | null; say: string }
+export const askVoice = (text: string, phrases: string[], watched: string[]) =>
+  request<VoiceAnswer>('/voice/ask', { body: { text, phrases, watched } })
