@@ -16,6 +16,12 @@ class Channel(BaseModel):
     id: int
     handle: str | None
     name: str
+    picture_url: str | None
+    youtube_subscribers: int | None
+
+
+class ChannelDetail(Channel):
+    about: str | None
 
 
 class Tracks(BaseModel):
@@ -59,7 +65,9 @@ class VideoPage(BaseModel):
 # raw_key와 flags는 서버 안에서만 써서 Video에 없어요.
 ALL_VIDEOS = """
 SELECT v.*,
-       json_build_object('id', c.id, 'handle', c.handle, 'name', c.name) AS channel,
+       json_build_object('id', c.id, 'handle', c.handle, 'name', c.name,
+                         'picture_url', c.picture_url,
+                         'youtube_subscribers', c.youtube_subscribers) AS channel,
        json_build_object('description', v.description_status,
                          'captions', v.captions_status) AS tracks
 FROM videos v JOIN channels c ON c.id = v.channel_id
@@ -97,3 +105,18 @@ def get_video(video_id: str) -> Video:
     if row is None:
         raise ApiError(404, "video_not_found", "없거나 아직 공개하지 않은 영상입니다.")
     return Video(**row)
+
+
+@router.get("/channels/{channel_id}")
+def get_channel(channel_id: int) -> ChannelDetail:
+    with connect() as conn:
+        # 공개한 영상이 없는 채널은 아직 보여 주지 않아요
+        row = conn.execute(
+            """SELECT * FROM channels c WHERE id = %s AND EXISTS (
+                   SELECT 1 FROM videos WHERE channel_id = c.id
+                   AND status = 'published')""",
+            [channel_id],
+        ).fetchone()
+    if row is None:
+        raise ApiError(404, "not_found", "없는 채널입니다.")
+    return ChannelDetail(**row)

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from src.config import settings
 from src.db import connect
 from src.main import app
-from src.modules.videos import load_collected
+from src.modules.videos import load_channels, load_collected
 from tests.test_load_collected import ITEM
 
 SCHEMA = Path(__file__).parents[1] / "src/modules/videos/schema.sql"
@@ -128,3 +128,32 @@ def test_no_database_is_500_without_password(monkeypatch, caplog):
     res = client.get("/api/v1/videos")
     assert res.status_code == 500
     assert "hidden-pw" not in res.text + caplog.text
+
+
+def test_channel_profile(videos):
+    profile = {
+        "id": "UC1",
+        "about": "매일 집밥을 만들어요.\na@b.com\n010-1234-5678\n카카오뱅크 33\n구독!",
+        "picture": "https://p/1",
+        "hidden": False,
+        "subscribers": "38000",
+    }
+    with connect() as conn:
+        # 우리에게 없는 채널은 건너뛰어요
+        assert load_channels.load(conn, [profile, profile | {"id": "UC9"}]) == 1
+    channel = client.get("/api/v1/videos/a").json()["channel"]
+    assert (channel["picture_url"], channel["youtube_subscribers"]) == (
+        "https://p/1",
+        38000,
+    )
+    url = f"/api/v1/channels/{channel['id']}"
+    # 연락처가 적힌 줄은 빠져요
+    about = "매일 집밥을 만들어요.\n구독!"
+    assert client.get(url).json() == channel | {"about": about}
+    with connect() as conn:  # 채널 주인이 수를 숨겼으면 우리도 숨겨요
+        load_channels.load(conn, [profile | {"hidden": True}])
+    assert client.get(url).json()["youtube_subscribers"] is None
+    assert client.get("/api/v1/channels/99").status_code == 404
+    with connect() as conn:  # 공개한 영상이 없는 채널
+        conn.execute("UPDATE videos SET status = 'review'")
+    assert client.get(url).status_code == 404
