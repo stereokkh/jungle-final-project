@@ -22,7 +22,7 @@ Chrome이나 Edge로 http://localhost:8830 을 열고 `화면 공유 시작`을 
 ..\yolo-world\.venv\Scripts\python -m unittest
 ```
 
-옆 폴더 `yolo-world`, `live-narration`, `live-caption`, `screen-text`, `audio-timeline`의 코드·모델·파이썬 환경을 빌려 쓴다. 이 폴더만 받아서는 돌아가지 않는다. NVIDIA 그래픽카드가 있어야 한다. `yolo-world`가 쓰는 ultralytics는 AGPL-3.0이라 서비스에 넣기 전에 라이선스를 정해야 한다.
+옆 폴더 `live-caption`, `screen-text`, `audio-timeline`의 코드와 모델, `yolo-world`의 모델을 쓴다. 이 폴더들은 같은 브랜치에 있지만 **파이썬 환경과 모델은 Git에 없어서** 아래 `처음 설치`를 한 번 해야 한다. NVIDIA 그래픽카드와 Windows, 파이썬 3.13에서 돌렸다. `yolo-world`가 쓰는 ultralytics는 AGPL-3.0이라 서비스에 넣기 전에 라이선스를 정해야 한다.
 
 - `--every 2`: 기본 프레임 간격(2~3초). `--limit 8`: 묶음당 더 넣는 프레임 수. `--think 5`: VLM에 넘긴 뒤 해설이 나올 때까지의 시간. `--start 160 --seconds 30`: 그 구간만.
 - 같은 이름으로 다시 돌리면 `out/이름/`의 옛 묶음은 지워진다.
@@ -45,6 +45,33 @@ Chrome이나 Edge로 http://localhost:8830 을 열고 `화면 공유 시작`을 
 - 말은 끝날 때마다 받아쓰고, 화자 번호는 한 번 붙이면 바꾸지 않는다.
 - 15초가 차면 그때까지의 말과 1.5초 전까지의 화면 글자를 기다렸다가 묶는다. 가장 길게 2.5초 기다린다. 늦게 온 것은 버리지 않고 다음 묶음에 넣는다.
 - 화면이 10초 동안 오지 않으면 공유가 끊긴 것으로 보고 남은 것을 묶는다.
+
+## 처음 설치
+
+파이썬 환경 둘을 만든다. 폴더 이름은 코드가 찾는 자리라 바꾸면 안 된다. `live-narration`과 `frame-select`의 코드는 쓰지 않는다.
+
+```powershell
+cd experiments
+py -3.13 -m venv yolo-world\.venv
+yolo-world\.venv\Scripts\python -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+yolo-world\.venv\Scripts\python -m pip install -r vlm-input\requirements-look.txt
+py -3.13 -m venv live-narration\small\claude\.venv
+live-narration\small\claude\.venv\Scripts\python -m pip install -r vlm-input\requirements-listen.txt
+```
+
+모델은 세 곳에 둔다.
+
+- `yolo-world/models/yoloe-26n-seg-pf.pt`: [ultralytics/assets](https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26n-seg-pf.pt)(16MB)
+- `screen-text/.cache`: [screen-text의 준비](../screen-text/README.md#준비-한-번만-약-66mb)
+- `audio-timeline/.cache`: [audio-timeline의 준비](../audio-timeline/README.md#준비-한-번만-약-84mb). 한국어 받아쓰기 모델(`whisper-small-komixv2`)까지 필요하다. **이 모델은 사용 조건이 적혀 있지 않아 실험용으로만 쓴다.**
+
+한국어 받아쓰기는 그래픽카드용 파일(`cublas64_12.dll` 등)을 `frame-select`의 환경에서 찾는다. 위처럼 설치했으면 켜기 전에 있는 곳을 알려 준다.
+
+```powershell
+$env:CUDA_DLLS = (Resolve-Path yolo-world\.venv\Lib\site-packages\torch\lib).Path
+```
+
+이 명령들은 이 PC에 이미 있는 환경의 버전을 옮겨 적은 것이다. **빈 PC에서 처음부터 설치해 보지는 않았다.**
 
 ## 사용자가 정한 규칙
 
