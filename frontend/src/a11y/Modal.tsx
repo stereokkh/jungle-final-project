@@ -1,17 +1,39 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { AnnounceRegion } from './announce'
+import { useSupport } from './support'
 
 // 열 때만 그린다. <dialog>와 showModal()이 초점 가두기, Esc로 닫기, 연 버튼으로 초점 돌려주기를 해 준다.
 // 안에 있는 버튼은 close()를 불러서 닫는다. 바로 지우면 초점이 돌아가지 않는다.
-export default function Modal({ title, onClose, children }: {
+// anchor를 주면 그 버튼 옆에 붙은 작은 메뉴로 열린다(휴대폰은 화면 아래).
+// 유튜브처럼 창 바깥을 누르면 닫힌다. 가운데에 뜨는 큰 창도 같다. 닫히면 연 버튼으로 초점이 돌아간다.
+// 시각 지원 화면은 작은 메뉴 없이 늘 가운데에 큰 창으로 연다.
+export default function Modal({ title, onClose, anchor: button, drawer = false, describedBy, children }: {
   title: string
+  describedBy?: string // 창이 열릴 때 제목과 함께 읽을 안내 글의 id
   onClose: () => void
+  anchor?: HTMLElement | null
+  drawer?: boolean // 왼쪽에서 나오는 메뉴
   children: (close: () => void) => ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const anchor = useSupport().support.visual ? null : button
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
   }, [])
+
+  useLayoutEffect(() => {
+    if (!anchor) return
+    const dialog = ref.current!
+    if (!dialog.open) dialog.showModal()
+    const from = anchor.getBoundingClientRect()
+    const { offsetWidth: width, offsetHeight: height } = dialog
+    const gap = 8
+    // 버튼 아래 오른쪽 끝에 맞추고, 화면 밖으로 나가면 안쪽이나 위쪽으로 옮긴다
+    const left = from.left + width + gap <= window.innerWidth ? from.left : Math.max(gap, from.right - width)
+    const below = from.bottom + height + gap <= window.innerHeight
+    dialog.style.setProperty('--left', `${left}px`)
+    dialog.style.setProperty('--top', `${below ? from.bottom : Math.max(gap, from.top - height)}px`)
+  }, [anchor])
 
   function closed() {
     onClose()
@@ -20,9 +42,21 @@ export default function Modal({ title, onClose, children }: {
       if (document.activeElement === document.body) document.querySelector('h1')?.focus()
     })
   }
+  // 대화 상자의 바탕을 누르면 target이 대화 상자 자신이다.
+  // 창 안에서 누른 채 끌다가 바깥에서 뗀 것(글자 고르기 등)으로 닫히지 않게, 누르기 시작한 곳도 바깥이어야 닫는다.
+  const outside = (event: MouseEvent<HTMLDialogElement> | PointerEvent<HTMLDialogElement>) => {
+    if (event.target !== ref.current) return false
+    const box = ref.current!.getBoundingClientRect()
+    return !(event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom)
+  }
+  const downOutside = useRef(false)
+  function pressed(event: MouseEvent<HTMLDialogElement>) {
+    if (downOutside.current && outside(event)) ref.current!.close()
+    downOutside.current = false
+  }
 
   return (
-    <dialog ref={ref} className="modal" aria-label={title} onClose={closed}>
+    <dialog ref={ref} className={anchor ? 'modal popup' : drawer ? 'modal drawer' : 'modal'} aria-label={title} aria-describedby={describedBy} onClose={closed} onPointerDown={(event) => { downOutside.current = outside(event) }} onClick={pressed}>
       <h2>{title}</h2>
       {children(() => ref.current!.close())}
       <AnnounceRegion />

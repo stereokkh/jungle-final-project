@@ -4,8 +4,6 @@ import { speak } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands, type VoiceCommand } from '../app/AppContext'
-import SearchForm from '../app/SearchForm'
-import { useIsMobile } from '../app/useIsMobile'
 import { isNew, sentenceOf } from '../data/format'
 import { pathOf, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
@@ -40,7 +38,6 @@ export default function SearchPage() {
 
 function Results({ query }: { query: string }) {
   const titleRef = usePage(query ? `“${query}” 검색 결과` : '검색 결과')
-  const mobile = useIsMobile()
   const navigate = useNavigate()
   const { support } = useSupport()
   const { state, key } = useLocation()
@@ -77,7 +74,7 @@ function Results({ query }: { query: string }) {
 
   const more = found.length > start + PER_PAGE
   const commands: VoiceCommand[] = [
-    ...(shown.length > 0 ? [{ phrase: `${start + 1}번 재생`, run: () => { navigate(pathOf(shown[0])) } }] : []),
+    ...(shown.length > 0 ? [{ phrase: `${start + 1}번 재생`, run: () => { navigate(pathOf(shown[0]), { state: { play: true } }) } }] : []), // 말로 재생을 요청했으므로 시청 화면에서 바로 재생한다(listen.ts와 같음)
     ...(more ? [{ phrase: '다음', run: () => show(page + 1) }] : []),
     ...(conditions.length === 0 ? [{ phrase: '라이브만', run: () => show(0, ['라이브']) }] : []),
   ]
@@ -87,7 +84,6 @@ function Results({ query }: { query: string }) {
   if (support.visual) {
     return (
       <>
-        {mobile && <SearchForm />}
         <h1 ref={titleRef} tabIndex={-1}>{query} 검색 결과{count}{conditions.length > 0 && ` (${conditions.join(', ')})`}</h1>
         <ListStatus />
         <div ref={listRef}><NumberedList videos={shown} from={start + 1} /></div>
@@ -109,7 +105,6 @@ function Results({ query }: { query: string }) {
     setConditions(conditions.includes(name) ? conditions.filter((item) => item !== name) : [...conditions, name])
   return (
     <>
-      {mobile && <SearchForm />}
       <div className="chips" role="group" aria-label="조건">
         {Object.keys(CONDITIONS).map((name) => (
           <button key={name} type="button" className="chip" aria-pressed={conditions.includes(name)} onClick={() => toggle(name)}>{name}</button>
