@@ -105,10 +105,16 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
 
   // 주소에 적힌 시각(?t=초)이나 마지막으로 보던 곳부터 시작한다
   const [params] = useSearchParams()
-  const [start] = useState(() => (Number(params.get('t')) * 1000) || startOf(found, positions[found.video_id]))
+  // 서버의 시청 기록은 영상보다 늦게 올 수 있다. 그때는 아직 재생하거나 옮기지 않았을 때만 그곳으로 간다.
+  const start = (Number(params.get('t')) * 1000) || startOf(found, positions[found.video_id])
+  const placed = useRef<number | null>(null) // 이 화면이 맞춰 둔 위치
+  useEffect(() => () => { placed.current = null }, [remote])
   useEffect(() => {
-    if (start === 0 || taken) return
-    remote.seekTo(start)
+    const untouched = placed.current === null || (remote.getState().paused && remote.getCurrentMs() === placed.current)
+    if (taken || !untouched) return
+    if (start > 0) remote.seekTo(start)
+    placed.current = remote.getCurrentMs()
+    if (start === 0) return
     // 화면을 보지 않으면 중간부터 나오는 것을 알기 어려우므로 알려 준다
     if (support.visual) toast(`${spokenTime(Math.floor(start / 1000))}부터 이어서 ${autoplay ? '재생합니다' : '봅니다. 재생을 누르면 시작합니다'}.`, { label: '처음부터 재생', run: () => { remote.seekTo(0); void remote.play() } })
   }, [remote, start, taken])
