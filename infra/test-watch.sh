@@ -16,8 +16,8 @@ docker() {
 }
 timeout() { shift; "$@"; }
 aws() { echo hook; }
-curl() { case "$*" in *hook) echo alert >>"$T/log" ;; *) [[ ! $(<"$T/tick") =~ ^[234]$ ]] ;; esac; }
+curl() { case "$*" in *everyone*hook) echo mention >>"$T/log" ;; *hook) echo alert >>"$T/log" ;; *) [[ ! $(<"$T/tick") =~ ^[234]$ ]] ;; esac; }
 export -f sleep docker timeout aws curl
 bash watch-on-server.sh
-# 다시 켜기 한 번, 알림 두 번(멈춤, 회복). 5분 안에 또 꺼진 것은 알리지 않아요.
-[ "$(sort "$T/log" | uniq -c | xargs)" = "2 alert 1 restart" ] && echo 통과
+# 다시 켜기 한 번, 맨션 한 번(멈춤), 글 세 번(회복, 5분 안에 또 꺼짐, 회복)
+[ "$(sort "$T/log" | uniq -c | xargs)" = "3 alert 1 mention 1 restart" ] && echo 통과
