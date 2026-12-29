@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { speak, stopSpeaking } from '../a11y/speech'
-import { useSupport } from '../a11y/support'
+import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
@@ -80,7 +80,8 @@ function Live({ video }: { video: Video }) {
   useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
   useEffect(() => remote.setDescription(support.description), [remote, support.description])
   const captionsOn = hasCaptions(video) && usePlayerState(remote, (state) => state.captionsOn)
-  const withSounds = useCaptionKind(remote) === 'all'
+  const kind = useCaptionKind(remote)
+  const withSounds = showsSounds(kind)
   const descriptionOn = hasDescription(video) && usePlayerState(remote, (state) => state.descriptionOn)
   const line = LIVE_LINES[lineIndex]
 
@@ -120,7 +121,7 @@ function Live({ video }: { video: Video }) {
         <>
           {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
           {line.sound && withSounds && <span className="sound">[{line.text}]</span>}
-          {!line.sound && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
+          {!line.sound && showsSpeech(kind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
         </>
       )}
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}

@@ -1,3 +1,4 @@
+import type { Cue } from '../features/sound/types'
 import type { Video } from './types'
 
 // 서버 주소. 배포할 때는 빈 값을 넣어(infra/deploy.sh) 화면과 같은 주소로 요청한다.
@@ -35,6 +36,8 @@ const toVideo = (video: ApiVideo): Video => ({ ...video, like_count: video.like_
 type Page<T> = { items: T[]; next_page: number | null }
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
+
+export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
 
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<Page<ApiVideo>>(`/videos?page=${page}&size=100`)

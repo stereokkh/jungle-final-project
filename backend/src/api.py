@@ -6,6 +6,7 @@ from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
 from src.modules.history.router import router as history
 from src.modules.search.router import router as search
+from src.modules.sound.review import router as caption_review
 from src.modules.sound.router import router as sound
 from src.modules.stats.router import router as stats
 from src.modules.upload.router import router as upload
@@ -26,5 +27,14 @@ for module in (videos, description, search, voice, sound):
 
 # 비밀번호나 토큰을 쓰는 API. LOGIN_ENABLED=true일 때만 main.py가 열어요.
 login_api = APIRouter(prefix="/api/v1")
-for module in (users, history, cost, stats, upload, reactions, comments):
+for module in (
+    users,
+    history,
+    cost,
+    stats,
+    upload,
+    caption_review,
+    reactions,
+    comments,
+):
     login_api.include_router(module)

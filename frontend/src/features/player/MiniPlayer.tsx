@@ -2,9 +2,12 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { useApp } from '../../app/AppContext'
+import { showsSounds, showsSpeech } from '../../a11y/support'
 import { spokenTime } from '../../data/format'
 import { pathOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
+import { isSound } from '../sound/types'
+import { useCaptions } from '../sound/useCaptions'
 import { Picture } from '../videos/cards'
 import { aroundInQueue, closeMini, mini, playInMini, queue, type Held } from './mini'
 import { useSleep } from './sleep'
@@ -26,7 +29,7 @@ function Player({ video, player, element }: Held) {
   const { toast } = useApp()
   const { paused, currentMs, durationMs, captionsOn } = usePlayerState(player)
   const kind = useCaptionKind(player)
-  const cues = useCues(player).filter((cue) => captionsOn && cue.cueType !== 'description' && (cue.cueType === 'dialogue' || kind === 'all'))
+  const cues = useCues(player, useCaptions(video).cues).filter((cue) => captionsOn && (isSound(cue) ? showsSounds : showsSpeech)(kind))
   const list = queue.use()
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)
@@ -75,7 +78,7 @@ function Player({ video, player, element }: Held) {
     <section ref={ref} className="mini-player" aria-label="소형 플레이어" data-at={pathname} onKeyDown={onKeyDown}>
       <div className="mini-screen">
         {element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
-        <div className="captions" aria-hidden="true">{cues.map((cue) => <span key={cue.startMs}>{cue.cueType === 'dialogue' ? cue.text : `[${cue.text}]`}</span>)}</div>
+        <div className="captions" aria-hidden="true">{cues.map((cue) => <span key={cue.id}>{cue.song ? `♪ ${cue.text} ♪` : cue.text}</span>)}</div>
         <div className="mini-controls">
           {button('expand', '펼치기', () => { navigate(pathOf(video)) }, 'mini-expand')}
           {button('close', '소형 플레이어 닫기', close, 'mini-close')}

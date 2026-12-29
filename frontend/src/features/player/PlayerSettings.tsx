@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
+import { useSupport, type CaptionColor, type CaptionKind, type Size } from '../../a11y/support'
 import Icon from '../../shared/Icon'
 import { setCaptionKind, useCaptionKind } from './captionKind'
 import { setSleep, sleep, SLEEP_CHOICES } from './sleep'
@@ -10,8 +10,8 @@ const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 const rateName = (rate: number) => (rate === 1 ? '보통' : `${rate}배`)
 
 type Choice<T> = { value: T; label: string }
-export const CAPTION_CHOICES: Choice<'off' | 'speech' | 'all'>[] = [
-  { value: 'off', label: '끄기' }, { value: 'speech', label: '대사만' }, { value: 'all', label: '대사와 소리' },
+export const CAPTION_CHOICES: Choice<'off' | CaptionKind>[] = [
+  { value: 'off', label: '끄기' }, { value: 'speech', label: '대사만' }, { value: 'sound', label: '소리만' }, { value: 'all', label: '대사와 소리' },
 ]
 // 자막 글자 크기. 보통(2)이 처음 값이고, 화면 글자 크기(설정의 보기)와는 따로 고른다.
 export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '작게' }, { value: 2, label: '보통' }, { value: 3, label: '크게' }]
@@ -82,7 +82,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   const kind = useCaptionKind(player)
   const captions = captionsOn ? kind : 'off'
   // 자막 종류와 켜고 끄기는 이 영상을 보는 동안만 바꾼다. 자막 모양(크기, 색, 배경)은 다음 영상에도 이어지도록 저장한다.
-  function chooseCaptions(value: 'off' | 'speech' | 'all') {
+  function chooseCaptions(value: 'off' | CaptionKind) {
     if (value !== 'off') setCaptionKind(player, value)
     player.setCaptions(value !== 'off')
   }

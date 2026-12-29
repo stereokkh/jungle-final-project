@@ -25,6 +25,7 @@ import Transcript from '../features/player/Transcript'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
 import WatchPlayer, { MakeButton } from '../features/player/WatchPlayer'
+import { useCaptions } from '../features/sound/useCaptions'
 import { useTheater } from '../features/player/theater'
 import Actions from '../features/videos/Actions'
 import { CompactCard, NumberedList } from '../features/videos/cards'
@@ -101,7 +102,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
   const playing = !usePlayerState(remote, (state) => state.paused)
   const muted = usePlayerState(remote, (state) => state.muted)
-  const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCaptions(video)
+  const captions = useCaptions(video)
+  const hasCues = captions.status === 'ready'
+  const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCues
   const descriptionOn = usePlayerState(remote, (state) => state.descriptionOn) && hasDescription(video)
   const [panel, setPanel] = useState<'script' | 'chapters' | null>(null) // 오른쪽에 펼친 것
   const chapters = useMemo(() => chaptersOf(video), [video])
@@ -161,6 +164,11 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   function toggleCaptions() {
     remote.setCaptions(!captionsOn)
     announce(captionsOn ? '자막을 껐습니다.' : '자막을 켰습니다.')
+  }
+  function retryCaptions() {
+    titleRef.current?.focus() // 누른 버튼이 사라진다
+    captions.retry()
+    announce('자막을 다시 받고 있습니다.')
   }
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
@@ -287,6 +295,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       chapters={chapters}
       onOpenChapters={() => openPanel('chapters')}
       answering={answering}
+      cues={captions.cues}
+      hasCues={hasCues}
+      noCaptions={captions.status === 'empty' || captions.status === 'missing'}
       captionsOn={captionsOn}
       onToggleCaptions={toggleCaptions}
       descriptionOn={descriptionOn}
@@ -313,6 +324,17 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       <button ref={resumeRef} type="button" className="button primary" onClick={resume}>영상 이어서 재생</button>
     </section>
   )
+  // 아직 만들지 않은 영상은 플레이어의 [자막 만들기] 버튼이 알려 준다. 받지 못한 것은 다시 받을 수 있게 늘 알린다
+  const note = captions.status === 'failed' ? <>자막을 불러오지 못했습니다. <button type="button" className="button" onClick={retryCaptions}>자막 다시 받기</button></>
+    : !support.captions || !hasCaptions(video) ? null
+    : captions.status === 'empty' ? '이 영상에는 자막으로 보여 줄 말이나 효과음이 없습니다.'
+    : captions.status === 'missing' ? '자막이 아직 없습니다.' : null
+  const captionNote = (
+    <>
+      {captionsOn && captions.credit && <p className="sub">{captions.credit}</p>}
+      {note && <p className="box">{note}</p>}
+    </>
+  )
   const owner = (
     <div className="owner">
       <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b>{USE_SAMPLE && <small>구독자 2.43만명</small>}</span></Link>
@@ -326,17 +348,17 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       foldable
       heading={headingOf(video)}
       onSeek={seekAndPlay}
-      footer={(hasCaptions(video) || chapters.length > 0) && (
+      footer={(hasCues || chapters.length > 0) && (
         <div className="row description-more">
           {chapters.length > 0 && <button type="button" className="button outline" onClick={() => openPanel('chapters')}><Icon name="playlist" />챕터 모두 보기</button>}
-          {hasCaptions(video) && <button type="button" className="button outline" onClick={() => openPanel('script')}><Icon name="text" />대본 보기</button>}
+          {hasCues && <button type="button" className="button outline" onClick={() => openPanel('script')}><Icon name="text" />대본 보기</button>}
         </div>
       )}
     />
   )
   const panels = (
     <>
-      {panel === 'script' && <Transcript ref={panelRef} time={time} onSeek={seekAndPlay} onClose={closePanel} />}
+      {panel === 'script' && hasCues && <Transcript ref={panelRef} cues={captions.cues} player={remote} onSeek={seekAndPlay} onClose={closePanel} />}
       {panel === 'chapters' && <ChapterList ref={panelRef} video={video} chapters={chapters} time={time} onSeek={seekAndPlay} onClose={closePanel} />}
     </>
   )
@@ -359,6 +381,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {player}
         <HeldNotices />
         {answer}
+        {captionNote}
         <div className="big-buttons two">
           {hasDescription(video)
             ? <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
@@ -387,6 +410,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {title}
         {owner}
         {description}
+        {captionNote}
         <SkipToNext />
         <Comments videoId={video.video_id} last={video.duration_ms / 1000} onSeek={seekAndPlay} />
       </div>
