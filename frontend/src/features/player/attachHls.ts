@@ -23,8 +23,34 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
   const { connection } = navigator as Navigator & { connection?: { downlink?: number } } // 파이어폭스에는 없다
   const speed = measured || (connection?.downlink ?? 0) * 1e6
   // 절반만 믿는다. 5Mbps에서 다 믿으면 1080p를 고르다가 첫 화면이 4~5초 늦어졌다
-  const hls = new Hls(speed ? { abrEwmaDefaultEstimate: speed / 2 } : {})
-  hls.on(Hls.Events.FRAG_BUFFERED, () => { measured = hls.bandwidthEstimate })
+  // 미리 받는 길이를 60초로 막는다. 그냥 두면 낮은 화질을 100초 넘게 받아 두어 오래 흐리다.
+  const hls = new Hls({ maxMaxBufferLength: 60, ...(speed && { abrEwmaDefaultEstimate: speed / 2 }) })
+  const heightOf = (level: number) => {
+    const { width = 0, height = 0 } = hls.levels[level] ?? {} // 오류가 난 화질은 hls.js가 목록에서 뺀다
+    return Math.min(width, height) // 세로 영상은 폭이 화질이다
+  }
+  let recent: number[] = [] // 마지막 조각 3개를 받은 속도(bps)
+  let kept: { start: number; height: number }[] = [] // 받아 둔 조각
+  hls.on(Hls.Events.FRAG_BUFFERED, (_, { frag, stats }) => {
+    if (frag.type !== 'main') return
+    // hls.js는 인터넷이 잠깐 막혔던 것을 오래 기억한다. 조각 3개가 모두 빨랐으면 그 속도로 다시 시작한다.
+    recent = [...recent.slice(-2), (stats.loaded * 8000) / Math.max(1, stats.loading.end - stats.loading.start)]
+    const slowest = Math.min(...recent)
+    if (recent.length === 3 && slowest > hls.bandwidthEstimate * 1.2) hls.bandwidthEstimate = slowest
+    measured = hls.bandwidthEstimate
+
+    // 화질이 다시 올라가면, 아직 나오지 않은 흐린 조각을 버려서 새 화질로 다시 받게 한다. 곧 나올 4초는 멈추지 않게 남긴다.
+    const { start } = frag
+    const height = heightOf(frag.level)
+    const blurry = kept.filter((old) => old.height < height && old.start > video.currentTime + 4 && old.start < start)
+    kept = kept.filter((old) => old.start !== start)
+    if (hls.autoLevelEnabled && blurry.length > 0) {
+      const from = Math.min(...blurry.map((old) => old.start))
+      kept = kept.filter((old) => old.start < from || old.start > start)
+      hls.trigger(Hls.Events.BUFFER_FLUSHING, { startOffset: from, endOffset: start, type: 'video' })
+    }
+    kept.push({ start, height })
+  })
   let recovered = false
   hls.on(Hls.Events.ERROR, (_, { fatal, type }) => {
     if (!fatal) return // 작은 오류는 hls.js가 다시 시도한다
@@ -36,9 +62,10 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
     }
   })
   hls.on(Hls.Events.MANIFEST_PARSED, () => {
-    const heights = hls.levels.map(({ width, height }) => Math.min(width, height)) // 세로 영상은 폭이 화질이다
-    if (heights.length < 2 || heights.some((height) => !height)) return
-    onQualities(heights.toSorted((a, b) => b - a), (height) => { hls.nextLevel = height === null ? -1 : heights.indexOf(height) })
+    const heights = hls.levels.map((_, level) => heightOf(level))
+    const choices = [...new Set(heights)].sort((a, b) => b - a) // 1080p가 3Mbps와 8Mbps로 두 개인 영상이 있다. 메뉴에는 하나만 보인다
+    if (choices.length < 2 || choices.includes(0)) return
+    onQualities(choices, (height) => { hls.nextLevel = height === null ? -1 : heights.lastIndexOf(height) }) // 같은 화질이면 더 선명한 것
   })
   hls.loadSource(url)
   hls.attachMedia(video)
