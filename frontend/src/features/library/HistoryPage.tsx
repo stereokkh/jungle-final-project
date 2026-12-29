@@ -21,6 +21,7 @@ function dayName(time: number) {
 }
 
 type Asking = 'clear' | 'pause' | 'searches'
+const FAILED = '지우지 못했습니다. 다시 시도해 주세요.'
 
 // 시청 기록. 유튜브처럼 본 날로 묶고, 옆에서 찾기·지우기·일시중지를 한다.
 export default function HistoryPage({ videos }: { videos: Video[] }) {
@@ -33,13 +34,25 @@ export default function HistoryPage({ videos }: { videos: Video[] }) {
   const found = videos.filter((video) => `${video.title} ${video.channel.name}`.toLowerCase().includes(words))
   const dayOf = (video: Video) => dayName(watchedAt[video.video_id] ?? 0)
 
-  function remove(video: Video) {
-    forget(video.video_id)
+  async function remove(video: Video) {
+    try {
+      await forget(video.video_id)
+    } catch {
+      return toast(FAILED) // 목록은 그대로다. 알림 줄(role=status)이라 낭독기도 읽는다
+    }
     toast('시청 기록에서 삭제했습니다.')
     setTimeout(() => titleRef.current?.focus(), 50)
   }
+  async function clear() {
+    try {
+      await forget()
+    } catch {
+      return toast(FAILED)
+    }
+    toast('시청 기록을 모두 지웠습니다.')
+  }
   const questions: Record<Asking, { title: string; text: string; button: string; run: () => void }> = {
-    clear: { title: '시청 기록을 모두 지울까요?', text: '홈의 추천도 처음으로 돌아갑니다. 되돌릴 수 없습니다.', button: '시청 기록 지우기', run: () => { forget(); toast('시청 기록을 모두 지웠습니다.') } },
+    clear: { title: '시청 기록을 모두 지울까요?', text: '홈의 추천도 처음으로 돌아갑니다. 되돌릴 수 없습니다.', button: '시청 기록 지우기', run: () => void clear() },
     pause: { title: '시청 기록을 일시중지할까요?', text: '멈춘 동안 본 영상은 기록에 남지 않고, 홈의 추천에도 쓰지 않습니다.', button: '일시중지', run: () => { toggleHistory(); toast('시청 기록을 일시중지했습니다.') } },
     searches: { title: '검색 기록을 모두 지울까요?', text: '검색창에 전에 찾은 말이 나오지 않습니다. 되돌릴 수 없습니다.', button: '검색 기록 지우기', run: () => { searches.forEach((item) => toggle('searches', item)); toast('검색 기록을 모두 지웠습니다.') } },
   }
