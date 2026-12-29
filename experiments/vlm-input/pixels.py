@@ -23,10 +23,9 @@ def small(image, box):
 
 
 class Pixels:
-    """bars.Bars 자리에 그대로 들어간다. 체력과 버프는 모르므로 None이다."""
+    """칸이 하나도 없으면 아무것도 알리지 않는다."""
 
     def __init__(self, places):
-        self.state = {"health": None, "boost": None}
         self.places = [{**p, "old": None, "since": None, "count": 0, "told": -REST} for p in places]
         self.now = {p["name"]: 0 for p in places}  # 지금 바뀐 정도(%). 화면에 보여 주어 기준을 맞추게 한다
 

@@ -43,7 +43,7 @@ class Run(unittest.TestCase):
             t = round(b.origin + i / 10, 3)
             if t in answers:
                 b.answer(*answers[t])
-            b.feed(t, IMAGE, 0.5, 0, [{"word": "차"}], dict(events).get(t, []), t in scenes)
+            b.feed(t, IMAGE, [{"word": "차"}], dict(events).get(t, []), t in scenes)
         b.finish(b.origin + seconds)
         read = [json.loads((self.out / f"{x['n']:03d}" / "bundle.json").read_text(encoding="utf-8")) for x in b.buffers]
         for one in read:
@@ -70,24 +70,24 @@ class Frames(Run):
         self.assertEqual(times(self.run_all(6, every=2.5)[0]), [0, 2.5, 5])
 
     def test_event_near_a_later_base_frame_uses_that_frame(self):
-        a, b = event(3.0, 3.8, "health", "체력이 줄어듦"), event(3.5, 4.3, "object", "차가 보임")
+        a, b = event(3.0, 3.8, "pixel", "막대가 바뀜"), event(3.5, 4.3, "object", "차가 보임")
         got = self.run_all(8, {3.9: [a], 4.8: [b]})[0]
         self.assertEqual(times(got), [0, 2, 4, 6])
         self.assertEqual(got["frames"][2]["why"], [a, b])
 
     def test_picture_from_before_the_event_does_not_stand_for_it(self):
-        got = self.run_all(8, {4.1: [event(4.1, 4.1, "health", "체력이 줄어듦")]})[0]
+        got = self.run_all(8, {4.1: [event(4.1, 4.1, "pixel", "막대가 바뀜")]})[0]
         self.assertEqual(times(got, base=False), [4.1])
 
     def test_close_events_share_one_frame_with_every_reason(self):
-        a, b, c = event(2.5, 2.7, "object", "차"), event(2.6, 2.9, "health", "체력"), event(3, 3.3, "boost", "버프")
+        a, b, c = event(2.5, 2.7, "object", "차"), event(2.6, 2.9, "pixel", "막대"), event(3, 3.4, "pixel", "버튼")
         got = self.run_all(8, {3.4: [a, b, c]})[0]
-        self.assertEqual(times(got, base=False), [2.9, 3.3])
-        self.assertEqual(got["frames"][2]["why"], [b, a])
-        self.assertIn("추가 이유: 체력 / 차(2.7초)", self.send(1))
+        self.assertEqual(times(got, base=False), [2.7, 3.4])
+        self.assertEqual(got["frames"][2]["why"], [a, b])
+        self.assertIn("추가 이유: 차 / 막대(2.9초)", self.send(1))
 
     def test_no_event_is_lost_or_repeated(self):
-        many = {t / 10: [event(t / 10, t / 10, ("object", "boost", "health")[t % 3], f"일 {t}")] for t in range(1, 400)}
+        many = {t / 10: [event(t / 10, t / 10, ("object", "pixel")[t % 2], f"일 {t}")] for t in range(1, 400)}
         got = self.run_all(40, many, limit=999)
         every = [t for b in got for t in times(b)]
         self.assertEqual(len(every), len(set(every)))
@@ -133,9 +133,9 @@ class Cuts(Run):
         got = self.run_all(20, voices=[{"start": 13.0, "end": 16}])
         self.assertEqual(got[0]["end"], 13)
 
-    def test_prefers_a_scene_change_and_avoids_damage(self):
+    def test_prefers_a_scene_change_and_avoids_a_changing_area(self):
         self.assertEqual(self.run_all(20, scenes=[12.6, 13.4])[0]["end"], 13.4)
-        got = self.run_all(20, {14.5: [event(14.5, 14.5, "health", "체력")]})
+        got = self.run_all(20, {14.5: [event(14.5, 14.5, "pixel", "막대")]})
         self.assertEqual(got[0]["end"], 14.1)
 
     def test_every_second_belongs_to_exactly_one_bundle(self):
@@ -150,7 +150,7 @@ class Late(Run):
     def test_late_event_goes_to_the_next_bundle_with_its_own_frame(self):
         got = self.run_all(20, {15.2: [event(12.5, 13.1, "object", "차가 보임")]})
         self.assertEqual(times(got[1]), [13.1, 16, 18])
-        self.assertIn("[프레임 13.1초]\n체력 50% · 추가 이유: 차가 보임\n", self.send(2))
+        self.assertIn("[프레임 13.1초]\n추가 이유: 차가 보임\n", self.send(2))
 
     def test_picture_already_sent_is_named_but_not_sent_again(self):
         got = self.run_all(20, {15.2: [event(13.6, 14.2, "object", "차")]})
@@ -159,8 +159,8 @@ class Late(Run):
         self.assertIn("[이미 보낸 프레임 14.0초] 추가 이유: 차(14.2초)", self.send(2))
 
     def test_too_old_frame_is_recorded_as_dropped(self):
-        got = self.run_all(9, {8.0: [event(1, 1.1, "health", "체력이 줄어듦")]})[0]
-        self.assertEqual(got["dropped"][0]["why"]["what"], "체력이 줄어듦")
+        got = self.run_all(9, {8.0: [event(1, 1.1, "pixel", "막대가 바뀜")]})[0]
+        self.assertEqual(got["dropped"][0]["why"]["what"], "막대가 바뀜")
         self.assertIn("오래된", got["dropped"][0]["reason"])
 
     def test_memory_stays_bounded(self):
@@ -178,15 +178,15 @@ class Late(Run):
 
 
 class Limit(Run):
-    def test_keeps_health_then_object_then_boost_and_records_the_rest(self):
+    def test_keeps_the_first_ones_and_records_the_rest(self):
         got = self.run_all(8, {7.0: [
-            event(3, 3.0, "boost", "버프"), event(5, 5.0, "object", "차"), event(7, 7.0, "health", "체력")]}, limit=2)[0]
-        self.assertEqual(times(got, base=False), [5, 7])
-        self.assertEqual([(d["why"]["what"], "2장" in d["reason"]) for d in got["dropped"]], [("버프", True)])
+            event(7, 7.0, "object", "사람"), event(5, 5.0, "object", "차"), event(3, 3.0, "pixel", "막대")]}, limit=2)[0]
+        self.assertEqual(times(got, base=False), [3, 5])
+        self.assertEqual([(d["why"]["what"], "2장" in d["reason"]) for d in got["dropped"]], [("사람", True)])
         self.assertEqual(self.bundler.buffers[0]["dropped"], 1)
 
     def test_event_on_a_base_frame_does_not_use_up_the_limit(self):
-        got = self.run_all(8, {6.0: [event(1, 4.0, "boost", "버프")]}, limit=0)[0]
+        got = self.run_all(8, {6.0: [event(1, 4.0, "pixel", "막대")]}, limit=0)[0]
         self.assertEqual((got["dropped"], len(got["frames"][2]["why"])), ([], 1))
 
 
@@ -212,12 +212,12 @@ class Belongs(Run):
         self.assertEqual([s["text"] for s in got[-1]["sounds"]], ["총소리"])
 
     def test_send_is_in_time_order(self):
-        self.run_all(5, {3.4: [event(3, 3.0, "health", "체력이 약 80%에서 50%로 줄어듦")]}, texts=[row(2.5, 3, "88생존")],
+        self.run_all(5, {3.4: [event(3, 3.0, "pixel", "체력바 칸의 그림이 31% 바뀜")]}, texts=[row(2.5, 3, "88생존")],
                      speech=[say(3.1, 3.5, "아야.")])
         self.assertEqual(self.send(1).splitlines(), [
             "[해설할 자리] 0.0~2.8초(2.8초)", "[이번 묶음] 0.0~5.0초",
-            "[프레임 0.0초]", "체력 50%", "[프레임 2.0초]", "체력 50%", "[화면 2.5초] 88생존", "[프레임 3.0초]",
-            "체력 50% · 추가 이유: 체력이 약 80%에서 50%로 줄어듦", "[말 3.1~3.5초] 화자 1: 아야.", "[프레임 4.0초]", "체력 50%"])
+            "[프레임 0.0초]", "[프레임 2.0초]", "[화면 2.5초] 88생존", "[프레임 3.0초]",
+            "추가 이유: 체력바 칸의 그림이 31% 바뀜", "[말 3.1~3.5초] 화자 1: 아야.", "[프레임 4.0초]"])
 
 
 class Asking(Run):
@@ -231,7 +231,7 @@ class Asking(Run):
 
     def test_skipped_bundle_is_not_sent_but_its_events_are_passed_on(self):
         kill = "당신의 M416로 인해 abcd 사망했습니다-30 left"
-        got = self.run_all(45, {8.0: [event(8, 8.0, "health", "맞음")], 5.3: [event(5.3, 5.3, "object", "차")]},
+        got = self.run_all(45, {8.0: [event(8, 8.0, "pixel", "맞음")], 5.3: [event(5.3, 5.3, "object", "차")]},
                            texts=[row(9, 11, kill), row(3, 4, "88생존")], speech=[say(1, 2, "가자.")],
                            voices=[{"start": 0, "end": 14.9}])
         self.assertEqual([b["asked"] for b in got], [False, True, True])
@@ -362,9 +362,9 @@ class Words(unittest.TestCase):
 
 
 class FakePart:
-    """물건·막대 부분을 대신한다."""
+    """물건·픽셀 부분을 대신한다."""
 
-    state, found, changed = {"health": 0.4, "boost": 0.2}, [], False
+    found, changed = [], False
 
     def __init__(self, at=None):
         self.at = at

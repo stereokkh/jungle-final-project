@@ -124,13 +124,12 @@ class Live:
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
 
     def __init__(self, out, every):
-        from bars import Bars
         from objects import Objects
 
         self.out, self.every = out, every
         self.box, self.known, self.tape = queue.Queue(), Known(), Tape()
         self.helpers = {role: Helper(role, self.box) for role in ("hear", "voice", "read")}
-        self.objects, self.bars, self.game = Objects(), Bars(), Bars
+        self.objects, self.pixels = Objects(), Pixels([])
         self.wanted = deque()  # 새로 받아 아직 쓰지 않은 탐지 범위
         left = set(self.helpers)
         while left:
@@ -144,7 +143,7 @@ class Live:
             left.discard(role)
         self.picture, self.sound_at, self.last, self.ended = None, None, time.monotonic(), False
         self.begun, self.bundler, self.reading, self.looks, self.found = None, None, False, deque(), []
-        self.took = {"objects": deque(maxlen=600), "bars": deque(maxlen=600), "bundle": deque(maxlen=600)}
+        self.took = {"objects": deque(maxlen=600), "pixels": deque(maxlen=600), "bundle": deque(maxlen=600)}
         self.line = deque()  # 보았지만 아직 묶음에 넣지 않은 프레임
         self.turn, self.next, self.trouble = threading.Condition(), None, None
 
@@ -182,7 +181,7 @@ class Live:
     # ---- 보기 ----
 
     def change(self):
-        """새로 받은 탐지 범위로 바꾼다. 정하지 않은 것은 기본 방식(화면 전체 글자, 배틀그라운드 막대, 화면 전체 물건)으로 돈다."""
+        """새로 받은 탐지 범위로 바꾼다. 정하지 않은 것은 기본 방식(화면 전체 글자, 화면 전체 물건, 픽셀 변화는 보지 않음)으로 돈다."""
         if not self.wanted:
             return
         while self.wanted:
@@ -192,7 +191,7 @@ class Live:
         if old.get("ocr", []) != new.get("ocr", []):
             self.helpers["read"].give(b"C", 0, json.dumps(new.get("ocr", []), ensure_ascii=False).encode())
         if old.get("pixel", []) != new.get("pixel", []):
-            self.bars = Pixels(new["pixel"]) if new.get("pixel") else self.game()
+            self.pixels = Pixels(new.get("pixel", []))
         self.objects.area = new.get("object")
 
     def go(self):
@@ -228,7 +227,7 @@ class Live:
         self.finish()
 
     def find(self):
-        """물건은 체력바보다 훨씬 오래 걸려 따로 찾는다. 끝날 때마다 가장 새 프레임을 본다."""
+        """물건은 픽셀 변화보다 훨씬 오래 걸려 따로 찾는다. 끝날 때마다 가장 새 프레임을 본다."""
         try:
             while True:
                 with self.turn:
@@ -252,10 +251,10 @@ class Live:
 
     def look(self, t, image, jpeg):
         tick = time.perf_counter()
-        events = self.bars.feed(t, image)
-        self.took["bars"].append((time.perf_counter() - tick) * 1000)
+        events = self.pixels.feed(t, image)
+        self.took["pixels"].append((time.perf_counter() - tick) * 1000)
         # open이면 물건을 아직 찾는 중이다. 물건을 찾지 않고 지나간 프레임에는 found가 없다
-        one = {"t": t, "state": dict(self.bars.state), "events": list(events), "found": None, "changed": False, "open": True}
+        one = {"t": t, "events": list(events), "found": None, "changed": False, "open": True}
         with self.turn:
             if self.next:
                 self.next[0]["open"] = False  # 볼 차례가 오기 전에 더 새 프레임이 왔다
@@ -309,7 +308,7 @@ class Live:
             if closing:
                 self.fill()
             tick = time.perf_counter()
-            done = self.bundler.feed(t, one["image"], one["state"]["health"], one["state"]["boost"], self.found, one["events"], one["changed"])
+            done = self.bundler.feed(t, one["image"], self.found, one["events"], one["changed"])
             self.took["bundle"].append((time.perf_counter() - tick) * 1000)
             if done:
                 self.known.given = self.known.read
@@ -345,12 +344,11 @@ class Live:
 
     def tell(self, now):
         b = self.bundler
-        say(state="on", t=round(now, 1), start=round(b.start, 1), bundles=len(b.buffers), health=self.bars.state["health"],
-            boost=self.bars.state["boost"], frames=len(b.frames), events=[w["what"] for w, _ in b.waiting][-5:],
+        say(state="on", t=round(now, 1), start=round(b.start, 1), bundles=len(b.buffers), frames=len(b.frames), events=[w["what"] for w, _ in b.waiting][-5:],
             looks=round(len(self.looks) / 5, 1), sound=self.sound_at is not None and now - self.sound_at < 3,
             read=round(now - self.known.read, 1) if self.known.read >= 0 else None,
             words=[s["text"] for s in b.speech][-3:], custom=(self.custom or {}).get("name", ""),
-            pixels=getattr(self.bars, "now", None))
+            pixels=self.pixels.now or None)
 
     def finish(self):
         say(state="ending")

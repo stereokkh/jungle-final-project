@@ -170,7 +170,7 @@ class ServerTest(Base):
             f"/out/{quote(str(self.root), safe='')}/index.json", f"/out/{quote(self.root.as_posix(), safe='')}/index.json",
             f"/out/{name}/{quote(str(self.root / 'secret.json'), safe='')}", f"/out/{name}//{quote((self.root / 'secret.json').as_posix())}",
             f"/out/{name}/index.json%00", f"/out/{name}/index.json::$DATA", f"/out/{name}/index.json%0a",
-            f"/out/{name}./index.json", f"/out/%5c%5clocalhost%5cc$/index.json",
+            f"/out/{name}./index.json", "/out/%5c%5clocalhost%5cc$/index.json",
             f"/video?name={quote('../')}", f"/video?name={quote(str(self.video))}", "/video?name=..", "/video",
             "/server.py", "/common.py", "/out", "/out/",
         ):

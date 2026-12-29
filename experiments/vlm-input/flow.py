@@ -34,7 +34,7 @@ def unfinished(speech, now, voices=()):
 
 
 def choose_cut(start, now, times, speech, voices, hits=(), scenes=()):
-    """now에 다 찼을 때 (자를 시각, 까닭). 말하는 중이거나 체력이 주는 순간을 피하고, 되도록 장면이 바뀐 곳에서 자른다."""
+    """now에 다 찼을 때 (자를 시각, 까닭). 말하는 중이거나 정한 칸의 그림이 바뀌는 순간을 피하고, 되도록 장면이 바뀐 곳에서 자른다."""
     speech = [s for s in speech if s["start"] < now]
     voices = [v for v in voices if v["start"] < now]
     pending = unfinished(speech, now, voices)
@@ -57,7 +57,7 @@ def choose_cut(start, now, times, speech, voices, hits=(), scenes=()):
     if marks[now] >= 2:
         return good[-1], "말이 없는 곳에서 자름"
     if marks[now] > best:
-        return good[-1], "체력이 줄기 전에 자름"
+        return good[-1], "정한 칸의 그림이 바뀌기 전에 자름"
     return good[-1], "15초가 차서 자름"
 
 

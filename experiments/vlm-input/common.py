@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 EXPERIMENTS = HERE.parent
 MODELS = EXPERIMENTS / "yolo-world" / "models"
 PUBG = HERE / "pubg"
-LOOK = 10  # 1초에 보는 장수. 물건과 막대는 이 간격으로 살핀다
+LOOK = 10  # 1초에 보는 장수. 물건과 픽셀 변화는 이 간격으로 살핀다
 HOLD = 1.0  # 그림이 이만큼(초) 넘게 비면 마지막 그림이 멈춰 있는 것으로 본다
 
 
@@ -115,6 +115,6 @@ def event(t, frame_t, kind, what, **detail):
     """프레임을 더 넣을 이유 하나.
 
     t: 일이 시작된 시각, frame_t: VLM에 보여 줄 프레임의 시각(이미 본 프레임이어야 한다),
-    kind: object | health | boost | pixel, what: 한국어 한 줄 설명
+    kind: object | pixel, what: 한국어 한 줄 설명
     """
     return {"t": round(t, 2), "frame_t": round(frame_t, 3), "kind": kind, "what": what, "detail": detail}

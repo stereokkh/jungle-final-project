@@ -39,7 +39,7 @@ def clean(out):
             shutil.rmtree(old)
 
 
-def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0, seconds=None, think=THINK, custom=None):
+def build(video, out, objects, pixels, texts, audio, every=2.0, limit=8, start=0.0, seconds=None, think=THINK, custom=None):
     duration, size = measure(video)
     if (wide := texts.get("width", size[0])) != size[0]:
         raise SystemExit(f"화면 글자를 뽑은 영상의 크기가 다릅니다: 가로 {wide}, 이 영상은 {size[0]}")
@@ -53,7 +53,7 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
     bundler.speech, bundler.sounds = [x for x in speech if inside(x)], [x for x in sounds if inside(x)]
     bundler.voices = [x for x in voices if inside(x)]
 
-    took = {"read": [], "objects": [], "bars": [], "bundle": []}
+    took = {"read": [], "objects": [], "pixels": [], "bundle": []}
     begun = tick = time.perf_counter()
 
     def lap(name):
@@ -67,16 +67,15 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
         print(f"{b['n']:03d}  {b['start']:.1f}~{b['end']:.1f}초  {b['cut']}  프레임 {b['frames']}장(더한 것 {b['extra']}, "
               f"못 넣은 것 {b['dropped']}, 넘어온 것 {b['carried']})  {state}", flush=True)
         # 사이트가 이 줄을 읽어 진행 상황으로 보여 준다
-        print(f"단계: 물건·막대·픽셀 보고 묶기 {min(100, round((b['sent'] - start) / (stop - start) * 100))}%", flush=True)
+        print(f"단계: 물건·픽셀 보고 묶기 {min(100, round((b['sent'] - start) / (stop - start) * 100))}%", flush=True)
 
     for t, image in frames(video, start=start, seconds=seconds):
         lap("read")
         events = list(objects.feed(t, image))
         lap("objects")
-        events += bars.feed(t, image)
-        lap("bars")
-        done = bundler.feed(t, image, bars.state["health"], bars.state["boost"], objects.found, events,
-                            objects.changed)
+        events += pixels.feed(t, image)
+        lap("pixels")
+        done = bundler.feed(t, image, objects.found, events, objects.changed)
         lap("bundle")
         if done:
             tell(done)
@@ -121,14 +120,13 @@ def main():
         if not file.is_file():
             raise SystemExit(f"파일이 없습니다: {file}")
 
-    from bars import Bars
     from objects import Objects
     from pixels import Pixels
 
     custom = ask.custom or {}
     objects = Objects()
     objects.area = custom.get("object")
-    index = build(ask.video, HERE / "out" / ask.name, objects, Pixels(custom["pixel"]) if custom.get("pixel") else Bars(),
+    index = build(ask.video, HERE / "out" / ask.name, objects, Pixels(custom.get("pixel", [])),
                   json.loads(ask.texts.read_text(encoding="utf-8")),
                   json.loads(ask.audio.read_text(encoding="utf-8")),
                   ask.every, ask.limit, ask.start, ask.seconds, ask.think, ask.custom)

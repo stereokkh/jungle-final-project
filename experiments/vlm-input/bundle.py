@@ -14,7 +14,6 @@ from flow import DELAY, MARGIN, SLOT, THINK, History, choose_cut, find_slots, ho
 NEAR = 0.3  # 이 안의 프레임은 같은 그림으로 본다
 KEEP = 5.0  # 늦게 확정되는 일을 위해 지난 프레임을 들고 있는 시간
 WIDTH = 1280
-FIRST = {"health": 0, "object": 1, "pixel": 1, "boost": 2}  # 자리가 모자랄 때 남기는 순서
 SHORT_SOUND = 5.0  # 이보다 짧은 소리(총소리 등)는 둘로 나누면 두 번 난 것처럼 읽힌다
 
 CARRY = 8  # 요청하지 않은 묶음에서 다음 요청으로 넘기는 프레임 수
@@ -237,12 +236,8 @@ class Texts:
 
 # ---- 묶기 ----
 
-def percent(value):
-    return f"{round(value * 100)}%"
-
-
 def reasons(frame):
-    """프레임을 함께 쓰는 일은 그림과 최대 0.3초 어긋난다. 그림의 체력과 다른 말로 읽히지 않게 그 시각을 적는다."""
+    """프레임을 함께 쓰는 일은 그림과 최대 0.3초 어긋난다. 그림과 다른 말로 읽히지 않게 그 시각을 적는다."""
     return "추가 이유: " + " / ".join(dict.fromkeys(
         e["what"] + (f"({e['frame_t']:.1f}초)" if abs(e["frame_t"] - frame["t"]) > 0.05 else "") for e in frame["why"]))
 
@@ -251,10 +246,7 @@ def timeline(frames, earlier, texts, speech, sounds):
     """시간 순서로 늘어놓은 줄. 같은 때에 나타난 글은 한 줄에 모은다."""
     lines = []
     for f in frames:
-        state = [f"체력 {percent(f['health'])}"] if f["health"] is not None else []
-        state += [f"버프 {percent(f['boost'])}"] if f["boost"] else []
-        state += [reasons(f)] if f["why"] else []
-        lines.append((f["t"], 0, f"[프레임 {f['t']:.1f}초]" + ("\n" + " · ".join(state) if state else "")))
+        lines.append((f["t"], 0, f"[프레임 {f['t']:.1f}초]" + ("\n" + reasons(f) if f["why"] else "")))
     for e in earlier:
         lines.append((e["t"], 0, f"[이미 보낸 프레임 {e['t']:.1f}초] {reasons(e)}"))
     for r in texts["사건"]:
@@ -342,12 +334,12 @@ class Bundler:
         self.carry, self.tail, self.facts = nothing(), None, deque(maxlen=FACTS)
         self.buffers = []
 
-    def feed(self, t, image, health=None, boost=None, found=(), events=(), changed=False):
+    def feed(self, t, image, found=(), events=(), changed=False):
         """프레임 하나와, 이 프레임까지 보고 확정한 일들. 다 차서 넘기면 그 묶음의 index 줄을 준다."""
         if image.shape[1] > WIDTH:
             image = cv2.resize(image, (WIDTH, round(image.shape[0] * WIDTH / image.shape[1])), interpolation=cv2.INTER_AREA)
         now = {"t": t, "jpg": cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes(),
-               "health": health, "boost": boost, "found": list(found)}
+               "found": list(found)}
         self.ring.append(now)
         self.times.append(t)
         while self.ring[0]["t"] < t - KEEP:
@@ -356,7 +348,7 @@ class Bundler:
         if changed:
             self.scenes.append(t)
         for why in events:
-            if why["kind"] == "health":
+            if why["kind"] == "pixel":
                 self.hits.append(why["t"])
             shot = next((f for f in self.ring if abs(f["t"] - why["frame_t"]) < 0.002), None)
             if shot:
@@ -388,12 +380,12 @@ class Bundler:
         self.lost.append({"why": why, "reason": reason})
 
     def place(self, frames, after, cut, last):
-        """기다리던 일들을 프레임에 붙인다. 중요한 것부터 자리를 잡고, 가까운 일은 그 프레임을 함께 쓴다.
+        """기다리던 일들을 프레임에 붙인다. 먼저 난 것부터 자리를 잡고, 가까운 일은 그 프레임을 함께 쓴다.
 
         after는 이미 찍어 둔 다음 묶음의 프레임이다.
         """
         later, earlier, extra = [], {}, 0
-        for why, shot in sorted(self.waiting, key=lambda w: (FIRST.get(w[0]["kind"], 9), w[1]["t"])):
+        for why, shot in sorted(self.waiting, key=lambda w: w[1]["t"]):
             t = shot["t"]
 
             def near(some):  # 일이 나기 전의 그림에는 그 일이 안 보이므로 함께 쓰지 않는다
@@ -509,7 +501,7 @@ class Bundler:
         carry["speech"] += one["speech"]
         # 말이 끝없이 이어지는 방송에서도 다음 요청이 커지지 않게, 덜 중요하고 오래된 것부터 뺀다
         while len(carry["frames"]) > CARRY:
-            worst = max(carry["frames"][:-1], key=lambda f: (min((FIRST.get(w["kind"], 9) for w in f["why"]), default=9), -f["t"]))
+            worst = max(carry["frames"][:-1], key=lambda f: (not f["why"], -f["t"]))
             carry["frames"].remove(worst)
             carry["lost"] += 1
         while sum(len(x["text"]) for x in [*carry["texts"], *carry["speech"]]) > CARRY_TEXT:

@@ -31,19 +31,19 @@ def line(text, y=100):
 class Changing(unittest.TestCase):
     def test_ranges_change_while_sharing_and_go_back(self):
         one, given = live.Live.__new__(live.Live), []
-        one.wanted, one.bars, one.game = deque(), "처음 막대", lambda: "막대"
+        one.wanted, one.pixels = deque(), live.Pixels([])
         one.objects = type("", (), {"area": None})()
         one.helpers = {"read": type("", (), {"give": lambda _, kind, t, body: given.append((kind, json.loads(body)))})()}
         ocr = [{"name": "댓글", "box": [0, 0, 1, 0.5]}]
         one.wanted.append({"name": "가", "ocr": ocr, "pixel": [], "object": [0, 0, 0.5, 1]})
         one.change()
-        self.assertEqual((given, one.bars, one.objects.area), ([(b"C", ocr)], "처음 막대", [0, 0, 0.5, 1]))
+        self.assertEqual((given, one.pixels.now, one.objects.area), ([(b"C", ocr)], {}, [0, 0, 0.5, 1]))
         one.wanted.append({"name": "가", "ocr": ocr, "pixel": [{"name": "바", "box": [0, 0, 1, 1], "percent": 30}], "object": None})
         one.change()
-        self.assertEqual((len(given), one.bars.now, one.objects.area), (1, {"바": 0}, None))
+        self.assertEqual((len(given), one.pixels.now, one.objects.area), (1, {"바": 0}, None))
         one.wanted.append(None)
         one.change()
-        self.assertEqual((given[-1], one.bars, one.custom), ((b"C", []), "막대", None))
+        self.assertEqual((given[-1], one.pixels.now, one.custom), ((b"C", []), {}, None))
 
 
 class Knowing(unittest.TestCase):
@@ -92,7 +92,7 @@ class Pumping(unittest.TestCase):
         one.bundler, one.line, one.ended, one.reading = Bundler(one.out, (1920, 1080)), deque(), False, False
         one.took, one.begun, one.sound_at, one.trouble, one.found = {"bundle": deque()}, 0.0, sound_at, None, []
         for i in range(152):
-            one.line.append({"t": i / 10, "image": np.zeros((9, 16, 3), np.uint8), "state": {"health": None, "boost": None},
+            one.line.append({"t": i / 10, "image": np.zeros((9, 16, 3), np.uint8),
                              "found": None, "events": [], "changed": False, "open": False})
         return one
 

@@ -89,10 +89,12 @@
     .editing video, .editing #still { height: 100%; position: absolute; }
   }
 
-  .time { display: grid; grid-template-columns: 62px minmax(0, 1fr); margin-top: 8px; }
+  .time { display: grid; grid-template-columns: 84px minmax(0, 1fr); margin-top: 8px; }
   .names { font-size: 13px; line-height: 18px; }
-  .names div { height: 18px; }
-  #line { position: relative; height: 126px; background: #22252b; cursor: pointer; overflow: hidden; touch-action: none; }
+  .names div { height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 4px; }
+  .names .gone { text-decoration: line-through; }
+  #why { min-height: 20px; margin: 4px 0 0; }
+  #line { position: relative; background: #22252b; cursor: pointer; overflow: hidden; touch-action: none; }
   #line * { position: absolute; pointer-events: none; }
   .span { top: 0; bottom: 0; border-left: 1px solid #6b727d; font-size: 12px; line-height: 18px; padding-left: 3px; color: #c3c8d0; overflow: hidden; white-space: nowrap; }
   .span.skipped, .stripes { background: repeating-linear-gradient(45deg, #0000 0 5px, #5b636f 5px 7px); }
@@ -170,8 +172,9 @@
         <div class="names" id="names" aria-hidden="true"></div>
         <div id="line" role="slider" tabindex="0" aria-label="영상 위치" aria-valuemin="0"></div>
       </div>
+      <p id="why"></p>
       <p class="line" id="playLine" hidden><button id="play">재생 / 멈춤</button><span class="muted">위 시간 줄을 눌러 원하는 장면으로 갈 수 있습니다.</span></p>
-      <p class="muted" id="legend"><i class="stripes"></i> 건너뛴 묶음 · 짧은 막대는 2초마다 뽑는 프레임과 겹쳐 새로 더하지 않은 것</p>
+      <p class="muted" id="legend"><i class="stripes"></i> 건너뛴 묶음 · 짧은 막대는 2초마다 뽑는 프레임과 겹쳐 새로 더하지 않은 것 · 줄 그은 이름은 지금 설정에 없는 칸</p>
     </div>
     <section id="side" aria-label="VLM에 넘기는 내용"><div id="sideIn" tabindex="0">
       <div class="line"><strong id="sideTitle"></strong><button id="follow">영상 따라가기</button></div>
@@ -188,7 +191,7 @@
       <h3>픽셀 변화</h3>
       <div id="pixelRows"></div>
       <button class="add" id="pixelAdd">+ 추가</button>
-      <p id="pixelNone" class="muted">추가하지 않으면 배틀그라운드의 체력바와 버프바를 봅니다.</p>
+      <p id="pixelNone" class="muted">추가하지 않으면 픽셀 변화는 보지 않습니다.</p>
       <p id="pixelHint" class="muted">칸 안에서 이만큼 넘게 바뀌면 프레임을 더합니다. 배경이 비치는 칸은 자주 바뀌므로 숫자를 올려 주세요.</p>
       <h3>객체 탐지</h3>
       <div id="objectRows"></div>
@@ -206,12 +209,12 @@
 
 <script>
 const $ = id => document.getElementById(id), video = $('video'), line = $('line'), list = $('list');
-const KINDS = { object: ['물건', '#4da3ff'], health: ['체력', '#ff6b6b'], boost: ['버프', '#ffb000'], pixel: ['픽셀', '#ffe14d'] };
+const KINDS = { object: ['물건', '#4da3ff'], pixel: ['픽셀', '#ffe14d'] };
 const STATES = { before: '○ 아직', gather: '◐ 모으는 중', sent: '✓ 넘길 준비됨', skip: '✕ 건너뜀' };
 let name = '', duration = 1, bundles = [], now = 0;
 let current = null, shown = null, follow = true;  // 영상이 지나는 묶음, 오른쪽에 보이는 묶음
 let plain = false;  // 앞뒤로 넘길 영상이 없는 결과(화면 공유). 넘어온 묶음은 모두 끝난 것이다
-let madeWith = '';  // 이 결과를 만든 탐지 설정
+let madeWith = '', madeAreas = [];  // 이 결과를 만든 탐지 설정과 그 픽셀 칸 이름
 let looking = false;  // 사용자가 지금 결과를 보고 있나. 그러면 새 결과를 멋대로 열지 않는다
 
 // 화면 글자에서 온 글이 섞여 있어 모든 글은 textContent로만 넣는다
@@ -226,9 +229,8 @@ const set = (one, text) => { if (one.textContent !== text) one.textContent = tex
 const press = (one, on) => one.setAttribute('aria-pressed', on);
 const clock = t => { const n = Math.round(t * 10); return `${Math.floor(n / 600)}:${(n % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 const range = x => `${clock(x.start)} ~ ${clock(x.end)}`;
-const percent = v => v == null ? '못 읽음' : `${Math.round(v * 100)}%`;
 const reason = why => {
-  const kind = KINDS[why.kind]?.[0] ?? why.kind;
+  const kind = KINDS[why.kind]?.[0] ?? '';  // 예전 결과에는 지금 없는 종류도 있다
   return why.what.startsWith(kind) ? why.what : `${kind}: ${why.what}`;
 };
 const slotText = s => `${range(s)} (${(s.end - s.start).toFixed(1)}초)`;
@@ -374,7 +376,7 @@ async function open(want) {
     const read = await Promise.all(got.map(load));
     if (name !== want) return;
     bundles = read; duration = Math.max(index.duration || 0, bundles.at(-1).sent);
-    say(''); $('main').hidden = false; madeWith = index.custom?.name ?? '';
+    say(''); $('main').hidden = false; madeWith = index.custom?.name ?? ''; madeAreas = (index.custom?.pixel ?? []).map(p => p.name);
     if (index.video) {
       video.src = '/video?name=' + encodeURIComponent(want);
       video.dataset.file = index.video;
@@ -394,10 +396,29 @@ function setup() {
   list.replaceChildren(...bundles.map(row)); list.scrollTop = 0;
 }
 
+/** 지금 설정의 픽셀 칸 이름. 고치는 중이면 저장하지 않은 것까지 본다. */
+const areasNow = () => editing ? draft.pixel.map(p => p.name) : session ? (customs.find(c => c.name === used)?.pixel ?? []).map(p => p.name) : madeAreas;
+/** 프레임을 더하게 하는 것마다 한 줄: 물건, 그리고 픽셀 칸마다 하나. 지운 칸도 이미 프레임을 더했으면 까닭을 알 수 있게 남긴다. */
+function lanes() {
+  const set = areasNow(), past = bundles.flatMap(b => b.frames.flatMap(f => (f.why ?? []).filter(w => w.kind === 'pixel').map(w => w.detail.name)));
+  return [{ name: KINDS.object[0], color: KINDS.object[1], has: w => w.kind === 'object' },
+    ...[...new Set([...set, ...past])].map((name, i) => ({ name, color: set.includes(name) ? COLORS[(i + 3) % COLORS.length] : '#9aa1ab', gone: !set.includes(name), has: w => w.kind === 'pixel' && w.detail.name === name }))];
+}
+
+/** 마우스를 올린 곳, 아니면 지금 시각 바로 앞의 프레임이 왜 더해졌는지 적는다. */
+let over = null;
+function because() {
+  const all = bundles.flatMap(b => b.frames).filter(f => f.why?.length), at = over ?? now;
+  const near = over == null ? all.filter(f => f.t <= now + .05).at(-1) : all.reduce((a, f) => !a || Math.abs(f.t - at) < Math.abs(a.t - at) ? f : a, null);
+  const one = near && (over == null || Math.abs(near.t - at) / duration * line.clientWidth < 8) ? near : null;
+  set($('why'), one ? `${clock(one.t)} ${one.base ? '기본 프레임에 겹친 까닭' : '프레임을 더한 까닭'}: ${one.why.map(reason).join(' / ')}` : over == null ? '아직 더한 프레임이 없습니다.' : '');
+}
+
 /** 위의 시간 줄과 합계 */
 function ruler() {
-  const rows = [['묶음'], ['해설 자리', '#58c98b'], ['기본'], ...Object.values(KINDS)];
-  $('names').replaceChildren(...rows.map(([text, color]) => { const one = make('div', '', text); one.style.color = color ?? ''; return one; }));
+  const kinds = lanes(), rows = [{ name: '묶음' }, { name: '해설 자리', color: '#58c98b' }, { name: '기본' }, ...kinds];
+  $('names').replaceChildren(...rows.map(({ name, color, gone }) => { const one = make('div', gone ? 'gone' : '', name); one.style.color = color ?? ''; one.title = gone ? `${name}: 지금 설정에 없는 칸` : name; return one; }));
+  line.style.height = `${18 * rows.length}px`;
   const at = t => `${t / duration * 100}%`, marks = [];
   const mark = (kind, t, row, color, end) => {
     const one = make('i', kind);
@@ -410,7 +431,7 @@ function ruler() {
     for (const s of b.slots ?? []) mark('slot', s.start, 1, '#58c98b', s.end);
     for (const f of b.frames) {
       if (f.base) mark('mark', f.t, 2, '#c3c8d0');
-      Object.keys(KINDS).forEach((kind, i) => { if (f.why?.some(w => w.kind === kind)) mark(f.base ? 'mark half' : 'mark', f.t, i + 3, KINDS[kind][1]); });
+      kinds.forEach((kind, i) => { if (f.why?.some(kind.has)) mark(f.base ? 'mark half' : 'mark', f.t, i + 3, kind.color); });
     }
   }
   const head = make('div'); head.id = 'head';
@@ -458,6 +479,7 @@ function build(b) {
     pics,
     make('div', 'line whole', null, make('span', '', `자른 곳: ${b.cut}`), plain ? '' : go),
     make('p', 'muted whole', `프레임 ${b.frames.length}장 (더한 것 ${b.frames.filter(f => !f.base).length}) · 겹친 것 ${b.before ? 1 : 0}장 · 넘어온 것 ${carried.frames?.length ?? 0}장 · ${b.asked ? `글 ${(b.count.chars || 0).toLocaleString()}자` : '넘긴 글 없음'}`),
+    make('p', 'whole', `프레임을 더한 까닭: ${lanes().map(k => [k.name, b.frames.filter(f => !f.base && f.why?.some(k.has)).length]).filter(([, n]) => n).map(([name, n]) => `${name} ${n}장`).join(' · ') || '없음'}`),
     make('p', 'whole', `해설할 자리: ${b.slots?.length ? b.slots.map(slotText).join(', ') : '없음'}`),
     ...(carried.earlier ?? []).map(e => make('p', '', `앞에서 보낸 ${clock(e.t)} 프레임에 붙은 이유: ${(e.why ?? []).map(reason).join(', ')}`)),
     ...old.length || carried.lost ? [make('div', 'passed-text', null, make('p', 'muted', `${from}번 묶음에서 넘어온 글`), ...old.map(x => make('p', '', (x.area ? x.area + ' ' : '') + said(x))),
@@ -489,6 +511,7 @@ function picture(b, f) {
 const stateOf = b => plain ? (b.asked ? 'sent' : 'skip') : now < b.start ? 'before' : now < b.sent ? 'gather' : b.asked ? 'sent' : 'skip';
 
 function draw() {
+  because();
   if (!bundles.length) return;
   $('head').style.left = `${now / duration * 100}%`;
   line.setAttribute('aria-valuenow', now.toFixed(0));
@@ -750,7 +773,7 @@ function status(mine, got) {
   if (got.state !== 'on') return set($('live'), { loading: '모델을 켜는 중입니다. 켜지면 바로 받기 시작합니다.', ready: '화면이 들어오기를 기다립니다.', ending: '남은 것을 묶고 있습니다.' }[got.state] ?? '');
   now = Math.max(now, got.t);
   const late = bundles.at(-1)?.count.late;
-  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'} · ${got.pixels ? `바뀐 정도 ${Object.entries(got.pixels).map(([k, v]) => `${k} ${v}%`).join(', ')}` : `체력 ${percent(got.health)}`}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}`);
+  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'}${got.pixels ? ` · 바뀐 정도 ${Object.entries(got.pixels).map(([k, v]) => `${k} ${v}%`).join(', ')}` : ''}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}`);
   changing(got.pixels ?? {}); madeWith = got.custom;
   mine.row.hidden = false;
   set(mine.title, `${got.bundles + 1}번 묶음 ${clock(got.start)} ~`);
@@ -796,7 +819,7 @@ function enlarge(b, f) {
   const found = (f.found ?? []).map(o => `${o.word} ${o.score.toFixed(2)}`).join(', ');
   $('bigText').replaceChildren(
     ...(f.why ?? []).map(why => make('p', '', `${reason(why)} (${clock(why.t)}에 시작)`)),
-    ...'found' in f ? [make('p', '', `체력 ${percent(f.health)} · 버프 ${percent(f.boost)}`), make('p', 'muted', found ? `찾은 물건: ${found}` : '찾은 물건이 없습니다.')] : []);
+    ...'found' in f ? [make('p', 'muted', found ? `찾은 물건: ${found}` : '찾은 물건이 없습니다.')] : []);
   arrows = () => { $('bigBefore').disabled = !near(-1); $('bigAfter').disabled = !near(1); };
   arrows();
   $('bigBefore').onclick = () => enlarge(b, near(-1));
@@ -835,7 +858,8 @@ function jump(t) {
 const tick = () => { now = video.duration - video.currentTime < .05 ? duration : video.currentTime; draw(); };
 const drag = e => { if (e.buttons & 1) { const box = line.getBoundingClientRect(); jump((e.clientX - box.left) / box.width * duration); } };
 line.onpointerdown = e => { line.setPointerCapture(e.pointerId); drag(e); };
-line.onpointermove = drag;
+line.onpointermove = e => { const box = line.getBoundingClientRect(); over = (e.clientX - box.left) / box.width * duration; because(); drag(e); };
+line.onpointerleave = () => { over = null; because(); };
 line.onkeydown = e => {
   const i = bundles.indexOf(current);
   const to = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: duration, PageUp: turnOf(bundles[Math.max(i - 1, 0)]), PageDown: turnOf(bundles[Math.min(i + 1, bundles.length - 1)]) }[e.key];
@@ -864,10 +888,10 @@ $('share').onclick = () => session ? stopShare() : startShare();
 $('pick').onclick = () => $('file').click();
 $('file').onchange = () => { put([...$('file').files]); $('file').value = ''; };
 // 아무 데나 놓아도 받는다. 막지 않으면 브라우저가 영상을 열며 이 화면을 떠난다
-const over = on => $('drop').classList.toggle('over', on);
-document.ondragover = e => { e.preventDefault(); over(true); };
-document.ondragleave = e => { if (!e.relatedTarget) over(false); };
-document.ondrop = e => { e.preventDefault(); over(false); put([...e.dataTransfer.files]); };
+const hover = on => $('drop').classList.toggle('over', on);
+document.ondragover = e => { e.preventDefault(); hover(true); };
+document.ondragleave = e => { if (!e.relatedTarget) hover(false); };
+document.ondrop = e => { e.preventDefault(); hover(false); put([...e.dataTransfer.files]); };
 window.onbeforeunload = e => { if (sending || session || dirty) e.preventDefault(); };
 video.onplay = () => { looking = true; };
 for (const act of ['pointerdown', 'keydown', 'wheel']) $('main').addEventListener(act, () => { looking = true; }, { passive: true });
@@ -919,8 +943,10 @@ function paint() {
   for (const kind of ['ocr', 'pixel']) $(kind + 'None').hidden = draft[kind].length > 0;
   $('pixelHint').hidden = !draft.pixel.length;
   $('boxes').replaceChildren(...parts.map(areaBox));
-  pick(parts.find(p => p.one === picked?.one || p.kind === 'object' && picked?.kind === 'object')); fit();
+  pick(parts.find(p => p.one === picked?.one || p.kind === 'object' && picked?.kind === 'object')); fit(); lined();
 }
+/** 픽셀 칸이 늘거나 줄면 시간 줄도 바로 바꾼다. */
+function lined() { if (bundles.length || session) { ruler(); draw(); } }
 
 function areaRow(p) {
   const row = p.row = make('div', 'area'); row.style.setProperty('--c', p.color);
@@ -930,7 +956,7 @@ function areaRow(p) {
     drop.onclick = () => { draft.object = null; touch(); paint(); };
   } else {
     const word = make('input'); word.value = p.one.name; word.maxLength = 20; word.ariaLabel = '칸 이름';
-    word.oninput = () => { p.one.name = word.value; p.title.textContent = word.value; touch(); };
+    word.oninput = () => { p.one.name = word.value; p.title.textContent = word.value; touch(); lined(); };
     row.append(word);
     if (p.kind === 'pixel') {
       const most = make('input'); most.type = 'number'; most.min = 1; most.max = 100; most.value = p.one.percent; most.ariaLabel = `${p.one.name} 바뀐 정도(%)`;
@@ -1010,7 +1036,7 @@ function edit(on) {
   if (on && $('main').hidden) return set($('liveNote'), '범위를 그릴 화면이 없습니다. 먼저 화면 공유를 시작하거나 위에서 결과를 골라 주세요.');
   editing = on; document.body.classList.toggle('editing', on); press($('edit'), on);
   $('custom').hidden = !on; video.controls = !on; $('playLine').hidden = !on || plain;
-  fit();
+  fit(); lined();
 }
 
 function add(kind) {

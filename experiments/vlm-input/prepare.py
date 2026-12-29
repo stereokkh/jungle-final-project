@@ -20,7 +20,7 @@ from common import kill
 HERE = Path(__file__).resolve().parent
 EXPERIMENTS = HERE.parent
 LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"  # 글자와 말
-LOOK = EXPERIMENTS / "yolo-world" / ".venv" / "Scripts" / "python.exe"  # 물건과 막대
+LOOK = EXPERIMENTS / "yolo-world" / ".venv" / "Scripts" / "python.exe"  # 물건과 픽셀 변화
 RUNNING = []
 
 
@@ -131,7 +131,7 @@ def main():
             if left:
                 say(" + ".join(left))
 
-    say("물건·막대·픽셀 보고 묶기")
+    say("물건·픽셀 보고 묶기")
     # build.py의 마지막 오류 줄이 그대로 이 프로그램의 오류가 된다
     raise SystemExit(subprocess.run(
         [str(LOOK), "build.py", str(video), f"--name={ask.name}", "--texts", str(texts), "--audio", str(sounds),
