@@ -19,7 +19,6 @@ const REASONS: Record<string, string> = {
   blocked_word: '쓸 수 없는 말이 들어 있어 보내지 못했습니다. 고쳐서 다시 보내 주세요.',
   login_required: '로그인이 끝나 보내지 못했습니다.',
   live_not_found: '방송이 끝나 보내지 못했습니다.',
-  not_enough_points: '포인트가 모자라 후원하지 못했습니다.',
   invalid_request: '200자가 넘어 보내지 못했습니다.',
 }
 export const reasonOf = (error: unknown) =>
@@ -94,13 +93,10 @@ export function useChat(liveId: string, onGift: (chat: Chat) => void) {
     remember(chat)
     add(toChat(chat)) // 끊겨 있는 동안에도 보낸 것은 보인다
   }
-  // 남은 포인트를 돌려준다
   async function donate(amount: number, text: string) {
     const answer = sendDonation(token, liveId, amount, text)
-    giving.current = answer.then(({ chat }) => remember(chat), () => {})
-    const { chat, balance } = await answer
-    add(toChat(chat))
-    return balance
+    giving.current = answer.then(remember, () => {})
+    add(toChat(await answer))
   }
   return { chats: chats.map(named), link, add, send, donate }
 }

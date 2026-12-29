@@ -58,11 +58,9 @@ export const fetchLive = async (id: string) => liveToVideo(await request<ApiLive
 
 export type ApiChat = { id: number; name: string; text: string; amount?: number | null; created_at: string } // amount는 후원일 때만 있다
 export const sendChat = (token: string | undefined, liveId: string, text: string) => request<ApiChat>(`${livePath(liveId)}/chats`, { token, body: { text } })
-// 후원(#127). 가상 포인트로 보내고 1포인트가 1원이다. 서버는 같은 후원을 가리지 않으므로 저절로 다시 보내지 않는다.
-export const fetchPoints = async (token: string) => (await request<{ balance: number }>('/points', { token })).balance
-export const chargePoints = async (token: string, amount: number) => (await request<{ balance: number }>('/points/charges', { token, body: { amount } })).balance
+// 시연용 후원(#127). 실제 결제는 없다. 서버는 같은 후원을 가리지 않으므로 저절로 다시 보내지 않는다.
 export const sendDonation = (token: string | undefined, liveId: string, amount: number, text: string) =>
-  request<{ chat: ApiChat; balance: number }>(`${livePath(liveId)}/donations`, { token, body: { amount, text } })
+  request<ApiChat>(`${livePath(liveId)}/donations`, { token, body: { amount, text } })
 // 채팅은 WebSocket으로 받기만 한다. API가 빈 값이면 화면과 같은 주소다.
 export const openChat = (liveId: string) => new WebSocket(`${(API || location.origin).replace(/^http/, 'ws')}/api/v1${livePath(liveId)}/chat`)
 

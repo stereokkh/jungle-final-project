@@ -8,7 +8,7 @@ import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
 import { useMember } from '../app/useMember'
-import { ApiError, chargePoints, failureText, fetchPoints, USE_SAMPLE } from '../data/api'
+import { ApiError, USE_SAMPLE } from '../data/api'
 import { tierOf, won } from '../data/donation'
 import { headingOf } from '../data/format'
 import { useLive, useLives } from '../data/lives'
@@ -17,7 +17,6 @@ import { channelPath, hasCaptions, hasDescription, type Video } from '../data/ty
 import { session } from '../data/session'
 import { onFailure, useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
-import DonateTabs, { type DonateTab } from '../features/live/DonateTabs'
 import EmojiPicker from '../features/live/EmojiPicker'
 import Reactions from '../features/live/Reactions'
 import { reasonOf, unsent, useChat } from '../features/live/useChat'
@@ -69,7 +68,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const [pastOpen, setPastOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(true)
   const [theater, toggleTheater] = useTheater()
-  const [donating, setDonating] = useState<DonateTab | null>(null) // 후원 창에서 처음 보일 탭
+  const [donating, setDonating] = useState(false)
   const [gifts, setGifts] = useState<Chat[]>([]) // 화면에 띄울 후원. 앞에서부터 하나씩 보인다
   const gift = gifts.at(0)
   const { chats, link, add, send, donate: sendGift } = useChat(video.video_id, (chat) => {
@@ -78,11 +77,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     // 함께 보낸 말은 채팅이라 저절로 읽지 않는다. 내가 보낸 것은 토스트가 알린다.
     if (chat.name !== '나') announce(`${chat.name}님이 ${won(chat.amount!)}을 후원했습니다.`)
   })
-  const { token } = session.use() ?? {}
-  const [balance, setBalance] = useState<number | null>(null) // 남은 포인트
   const [giving, setGiving] = useState(false) // 후원을 보내고 답을 기다리는 중
   const [problem, setProblem] = useState('') // 보내지 못한 까닭
-  const [short, setShort] = useState(false) // 포인트가 모자라 후원하지 못했다
   const [blocked, setBlocked] = useState<string[]>([]) // 차단한 사람의 채팅은 나에게만 보이지 않는다
   const [chatMenu, setChatMenu] = useState<{ name: string; anchor: HTMLElement } | null>(null)
   const showChatRef = useRef<HTMLButtonElement>(null)
@@ -105,13 +101,6 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     const timer = setTimeout(() => setGifts((old) => old.slice(1)), 5000)
     return () => clearTimeout(timer)
   }, [gift])
-  // 받지 못하면 null을 돌려준다. 그때는 남은 포인트를 보이지 않는다.
-  async function readBalance() {
-    const left = USE_SAMPLE || !token ? null : await fetchPoints(token).catch((error) => { onFailure(error); return null })
-    setBalance(left)
-    return left
-  }
-  useEffect(() => void readBalance(), [token])
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setLineIndex((index) => (index + 1) % LIVE_LINES.length), 4000)
@@ -203,7 +192,6 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   // 보냈으면 참을 돌려준다. 보내지 못한 글은 ChatForm이 입력칸에 되돌린다.
   async function sendText(text: string) {
     setProblem('')
-    setShort(false)
     try {
       await send(text)
       unsent.set({ account: '', liveId: '', text: '' })
@@ -221,43 +209,22 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       return false
     }
   }
+  const toastDonated = (amount: number) => toast(`${won(amount)}을 후원했습니다. 시연이라 실제로 결제되지 않았습니다.`)
   async function donateNow(amount: number, text: string) {
     setProblem('')
-    setShort(false)
     setGiving(true)
     try {
-      const left = await sendGift(amount, text)
-      setBalance(left)
-      toast(`${won(amount)}을 후원했습니다. 남은 포인트는 ${left.toLocaleString('ko-KR')}입니다.`)
+      await sendGift(amount, text)
+      toastDonated(amount)
     } catch (error) {
       onFailure(error)
-      const left = await readBalance()
       // 답을 받지 못했거나 서버가 도중에 멈췄으면 이미 후원됐을 수도 있다
-      const reason = error instanceof ApiError && error.status < 500 ? reasonOf(error) : '후원이 됐는지 확인하지 못했습니다. 다시 보내기 전에 채팅과 남은 포인트를 확인해 주세요.'
+      const reason = error instanceof ApiError && error.status < 500 ? reasonOf(error) : '후원이 됐는지 확인하지 못했습니다. 다시 보내기 전에 채팅을 확인해 주세요.'
       setProblem(`${reason}${text && ` 함께 쓴 말: ${text}`}`)
-      setShort(error instanceof ApiError && error.code === 'not_enough_points')
-      announce(`${reason}${left === null ? '' : ` 남은 포인트는 ${left.toLocaleString('ko-KR')}입니다.`}`)
+      announce(reason)
     } finally {
       setGiving(false)
     }
-  }
-  async function charge(amount: number) {
-    let said: string
-    try {
-      const left = await chargePoints(token!, amount)
-      setBalance(left)
-      said = `${won(amount)}을 충전했습니다. 남은 포인트는 ${left.toLocaleString('ko-KR')}입니다.`
-    } catch (error) {
-      onFailure(error)
-      await readBalance()
-      const { status = 500, code } = error instanceof ApiError ? error : {}
-      said = code === 'too_many_points' ? '포인트는 1,000,000까지만 가질 수 있어 충전하지 못했습니다.'
-        : status === 401 ? '로그인이 끝나 충전하지 못했습니다. 창을 닫고 다시 로그인해 주세요.'
-          : status < 500 ? `충전하지 못했습니다. ${failureText(error)}`
-            : '충전이 됐는지 확인하지 못했습니다. 다시 충전하기 전에 남은 포인트를 확인해 주세요.'
-    }
-    announce(said)
-    return said
   }
   const { account, liveId, text: unsentText } = unsent.get()
   const draft = liveId === video.video_id && account === session.get()?.account ? unsentText : ''
@@ -265,8 +232,6 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     <>
       {link !== 'on' && <p className="chat-note">{link === 'off' ? '채팅 연결이 끊겼습니다. 다시 연결하고 있습니다.' : '방송이 끝났습니다.'}</p>}
       <p id="chat-problem" className="chat-note">{problem}</p>
-      {short && <button type="button" className="button outline to-charge" onClick={() => openDonate('charge')}>포인트 충전하기</button>}
-      {balance !== null && <p className="points">남은 포인트 <b>{balance.toLocaleString('ko-KR')}</b></p>}
     </>
   )
   const write = signedIn ? (
@@ -285,21 +250,18 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     chatRef.current?.form?.querySelector<HTMLButtonElement>('.emoji-open')?.focus()
   }
   const emojiPicker = emojiOpen && signedIn && <EmojiPicker onPick={addEmoji} onClose={closeEmoji} />
-  const openDonate = (tab: DonateTab) => member('후원하려면', () => {
+  const donate = () => member('후원하려면', () => {
     if (giving) return toast('후원을 보내고 있습니다. 잠시만 기다려 주세요.')
-    setDonating(tab)
-    void readBalance().then((left) => { if (left !== null) announce(`남은 포인트는 ${left.toLocaleString('ko-KR')}입니다.`) })
+    setDonating(true)
   })
-  const donate = () => openDonate('donate')
   const donateDialog = donating && (
     <DonateDialog
       channel={video.channel.name}
-      onClose={() => setDonating(null)}
-      frame={USE_SAMPLE ? undefined : (form, close) => <DonateTabs first={donating} balance={balance} onCharge={charge} close={close}>{form}</DonateTabs>}
+      onClose={() => setDonating(false)}
       onDonate={(amount, text) => {
         if (!USE_SAMPLE) return void donateNow(amount, text)
         add({ name: '나', text, amount, at: Date.now() })
-        toast(`${won(amount)}을 후원했습니다. 시연이라 실제로 결제되지 않았습니다.`)
+        toastDonated(amount)
       }}
     />
   )
