@@ -16,8 +16,9 @@ from src.modules.voice.router import router as voice
 api = APIRouter(prefix="/api/v1")
 
 
+# async: DB가 멈춰 스레드가 모자라도 바로 답해요. 안 그러면 감시가 API를 다시 켜요.
 @api.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
