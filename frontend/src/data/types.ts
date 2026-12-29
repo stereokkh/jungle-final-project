@@ -24,3 +24,5 @@ export const hasCaptions = (video: Video) => video.tracks.captions === 'done'
 // 채널 이름에 / ? # 같은 글자가 들어 있을 수 있다
 export const channelPath = (name: string) => `/channel/${encodeURIComponent(name)}`
 export const pathOf = (video: Video) => (video.live ? `/live/${video.video_id}` : `/watch/${video.video_id}`)
+// 다른 곳에 붙여 넣을 주소. seconds를 주면 그 시각부터 재생한다(WatchPage의 ?t=초)
+export const addressOf = (path: string, seconds?: number) => `${window.location.href.split('#')[0]}#${path}${seconds === undefined ? '' : `?t=${seconds}`}`
