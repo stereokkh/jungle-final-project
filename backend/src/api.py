@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from src.modules.community.comments import router as comments
 from src.modules.community.reactions import router as reactions
 from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
@@ -34,5 +35,6 @@ for module in (
     upload,
     caption_review,
     reactions,
+    comments,
 ):
     login_api.include_router(module)
