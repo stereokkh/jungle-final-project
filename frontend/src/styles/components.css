@@ -293,3 +293,7 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
   .setting .segments { width: 100%; }
   .segments button { padding: 0 0.2rem; }
 }
+
+/* 영상 위 우클릭 메뉴(PlayerMenu). 켜고 끄는 항목(연속 재생)은 켜졌을 때 오른쪽에 체크가 보인다 */
+.player-menu .menu-check { display: flex; margin-left: auto; padding-left: 1rem; }
+.player-menu [aria-checked='false'] .menu-check { visibility: hidden; }

@@ -24,6 +24,7 @@ const PATHS = {
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',
   loop: 'M5 11V8h13M15 5l3 3-3 3M19 13v3H6M9 19l-3-3 3-3',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   person: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',
   home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',
   subscriptions: 'M3 7h18v13H3zM7 3h10',

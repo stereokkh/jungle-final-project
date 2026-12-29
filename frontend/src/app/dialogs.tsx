@@ -5,7 +5,7 @@ import Modal from '../a11y/Modal'
 import { useSupport, type Theme } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
-import { channelPath, pathOf, type Video } from '../data/types'
+import { addressOf, channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
 import { ApiError, failureText, leaveService, logOut } from '../data/api'
 import { endSession, session } from '../data/session'
@@ -330,7 +330,7 @@ export function ShareDialog({ path, seconds, onClose }: { path: string; seconds?
   const ref = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
   const [fromNow, setFromNow] = useState(false)
-  const address = `${window.location.href.split('#')[0]}#${path}${fromNow ? `?t=${seconds}` : ''}`
+  const address = addressOf(path, fromNow ? seconds : undefined)
   async function copy(close: () => void) {
     try {
       await navigator.clipboard.writeText(address)
@@ -427,7 +427,7 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
     ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
     ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
   ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키']] },
+  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키'], ['영상 메뉴(플레이어 안에서)', 'Shift+F10 또는 메뉴 키']] },
   { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
   { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
 ]
