@@ -96,7 +96,6 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 - **설치:** CloudShell에서 `bash infra/outside/setup-outside.sh install`. 지우기는 `remove`예요.
 - **시험 알림:** `bash infra/outside/setup-outside.sh test`. 팀 모두에게 맨션이 가요.
 - **일부러 서버를 꺼 둘 때:** 먼저 `aws events disable-rule --name audivia-outside`, 켠 뒤에는 `enable-rule`을 해요.
-- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
 
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
