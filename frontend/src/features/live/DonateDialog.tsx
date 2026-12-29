@@ -1,16 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import Modal from '../../a11y/Modal'
 
 // 결제는 연결하지 않았다. 후원한 것처럼 채팅에만 보인다.
-export default function DonateDialog({ channel, onClose, onDonate }: {
+export default function DonateDialog({ channel, onClose, onDonate, frame = (form) => form }: {
   channel: string
   onClose: () => void
   onDonate: (amount: number, text: string) => void
+  frame?: (form: ReactNode, close: () => void) => ReactNode // 창 안에서 후원 칸을 감싼다(충전 탭)
 }) {
   const [amount, setAmount] = useState(5000)
   return (
     <Modal title="후원하기" onClose={onClose}>
-      {(close) => (
+      {(close) => frame(
         <form
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault()
@@ -31,7 +32,7 @@ export default function DonateDialog({ channel, onClose, onDonate }: {
             <button type="button" className="button" onClick={close}>취소</button>
           </div>
           <p className="hint">아직 결제를 연결하지 않아 실제로 돈이 나가지 않습니다.</p>
-        </form>
+        </form>, close,
       )}
     </Modal>
   )

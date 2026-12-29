@@ -105,8 +105,8 @@
 .segments { display: inline-flex; flex-wrap: wrap; margin-left: auto; border: 1.5px solid var(--edge); border-radius: 0.5625rem; overflow: hidden; }
 .segments button { flex: 1; min-height: var(--target); padding: 0 0.85rem; font-weight: 600; text-align: center; white-space: nowrap; }
 .segments button:focus-visible { outline-offset: -4px; }
-.segments button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
-.segments button[aria-pressed='true']:focus-visible { outline-color: var(--on-accent); }
+.segments button:is([aria-pressed='true'], [aria-selected='true']) { background: var(--accent); color: var(--on-accent); }
+.segments button:is([aria-pressed='true'], [aria-selected='true']):focus-visible { outline-color: var(--on-accent); }
 
 .write { display: flex; gap: 0.5rem; margin: 0.625rem 0; }
 .write input { flex: 1; min-width: 0; height: var(--target); padding: 0 0.75rem; border: 1.5px solid var(--edge); border-radius: 0.5625rem; background: var(--bg); }
