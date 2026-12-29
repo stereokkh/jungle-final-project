@@ -37,7 +37,7 @@ export function useViewer() {
 const without = <T,>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id))
 
 // 토큰이 끝났으면 로그아웃하고 알려 준다. 다른 실패는 이 브라우저에 저장한 것으로 계속 쓴다.
-function onFailure(error: unknown) {
+export function onFailure(error: unknown) {
   if (!(error instanceof ApiError && error.status === 401) || !session.get()) return
   endSession()
   expired.set(expired.get() + 1)
