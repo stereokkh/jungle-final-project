@@ -28,6 +28,7 @@
 | `PATCH /comments/{id}`, `DELETE /comments/{id}`, `PUT /comments/{id}/vote` | 댓글 고치기, 지우기, 좋아요 | 위와 같음 |
 | `GET /lives`, `GET /lives/{live_id}` | 방송 중인 라이브 | [live-chat.md](../interfaces/live-chat.md), #125 |
 | `POST /lives/{live_id}/chats`, WebSocket `/lives/{live_id}/chat` | 라이브 채팅 보내기, 받기 | 위와 같음 |
+| `GET /points`, `POST /lives/{live_id}/donations` | 가상 포인트, 별풍선 보내기 | 위와 같음, #127 |
 
 ## 값
 
@@ -174,6 +175,7 @@ FastAPI 기본 응답에는 사용자가 보낸 값(`input`)이 그대로 들어
 | `description_not_found` | `404` | 해설이 아직 없음 | #76 |
 | `captions_not_found` | `404` | 자막이 아직 없음 | #77 |
 | `audio_unreadable` | `400` | 음성 파일을 읽을 수 없음 | #78 |
+| `not_enough_points` | `400` | 별풍선을 보낼 포인트가 모자람 | #127 |
 | `ai_unavailable` | `503` | 외부 AI가 응답하지 않거나, 시간이 넘었거나, 사용 한도를 넘음 | 요청을 받고 바로 AI를 부르는 API |
 
 ## 화면이 할 일
