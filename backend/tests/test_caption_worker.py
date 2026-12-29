@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
@@ -14,9 +15,9 @@ VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
                     published_at, duration_ms, has_audio, thumbnail_url, playback_url,
-                    raw_key)
-VALUES ('a', 'upload', '영상', 1, '뉴스', 'published', now(), 60000, true, 't', 'p',
-        'raw/upload/a');
+                    raw_key, source_url, license, credit)
+VALUES ('a', 'collected', '영상', 1, '뉴스', 'published', now(), 60000, true, 't',
+        'p', 'raw/youtube/a', 'https://example.com/a', 'CC BY', '집밥');
 """
 CUE = {"startMs": 0, "endMs": 900, "cueType": "dialogue", "text": "안녕"}
 TRACK = {"cues": [CUE]}
@@ -63,7 +64,7 @@ def test_makes_and_saves_captions(db):
         return {"track": TRACK}
 
     assert worker.work(run, "w") == "done"
-    assert seen == [("a.mp4", "raw/upload/a", "a", "뉴스")]
+    assert seen == [("a.mp4", "raw/youtube/a", "a", "뉴스")]
     assert state(db) == ("done", 1, None)
     assert tracks(db)[0][0]["cues"][0]["text"] == "안녕"
     status = db.execute("SELECT captions_status FROM videos").fetchone()
@@ -85,6 +86,56 @@ def test_retries_only_when_it_can_help(db):
     worker.work(run, "w")
     assert state(db) == ("failed", 2, error)
     assert tracks(db) == []
+
+
+def test_never_takes_uploaded_videos(db, capsys):
+    """올린 영상의 소리와 화면은 구글로 보내지 않아요."""
+    db.execute("DELETE FROM ai_jobs")
+    db.execute(
+        """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+                               has_audio, raw_key)
+           VALUES ('up', 'upload', '영상', 1, '뉴스', 'review', true, 'raw/up')"""
+    )
+    with connect() as conn:  # 변환이 끝나면 upload/convert.py가 이렇게 넣어요
+        assert queue.request(conn, "up", "captions")
+    sent = []
+
+    def run(path, *a, **k):
+        sent.append(path.name)
+        return {"track": TRACK}
+
+    assert worker.work(run, "w") is None
+    assert (sent, state(db)) == ([], ("queued", 0, None))
+    worker.main(["add", "up"])
+    assert "수집한 영상이 아니에요" in capsys.readouterr().out
+
+    # 올린 영상이 먼저 줄 서 있어도 수집한 영상은 맡아요.
+    worker.main(["add", "a"])
+    assert worker.work(run, "w") == "done"
+    assert sent == ["a.mp4"]
+
+
+def test_daily_limit_puts_the_job_back(db):
+    error = {"code": "ai_daily_limit", "message": "하루 한도를 다 썼습니다."}
+    run = lambda *a, **k: {"error": error, "again": False}  # noqa: E731
+    for _ in range(4):  # 며칠 이어져도 세 번을 다 쓴 것으로 세지 않아요
+        assert worker.work(run, "w") == "ai_daily_limit"
+        assert state(db) == ("queued", 0, None)
+    assert worker.work(lambda *a, **k: {"track": TRACK}, "w") == "done"
+
+
+@pytest.mark.parametrize(
+    "now, hours",
+    [
+        ((2026, 12, 29, 2, 5), 6),  # 태평양 28일 18:05
+        ((2026, 12, 29, 8, 4), 1 / 60),  # 자정은 지났지만 아직 안 찼을 수 있어요
+        ((2026, 12, 29, 8, 5), 24),
+        ((2026, 3, 8, 8, 5), 23),  # 서머타임이 시작하는 날
+    ],
+)
+def test_rests_until_the_limit_is_refilled(now, hours):
+    left = worker.until_refill(datetime(*now, tzinfo=UTC))
+    assert left == pytest.approx(hours * 3600)
 
 
 def test_crash_and_bad_track_do_not_stop_the_worker(db):

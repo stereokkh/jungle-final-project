@@ -14,8 +14,10 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from src.config import settings
 from src.db import connect
@@ -25,7 +27,11 @@ from src.modules.sound.load_captions import load
 from src.modules.upload.convert import aws
 
 IDLE = 5  # 할 일이 없을 때 쉬는 시간(초)
-FULL = 3600  # 하루 한도를 다 썼을 때 쉬는 시간. 안 쉬면 남은 작업이 모두 실패해요
+LIMIT = "ai_daily_limit"  # 구글의 하루 한도를 다 썼다는 오류 이름
+GOOGLE = ZoneInfo("America/Los_Angeles")  # 하루 한도는 이곳의 자정에 다시 차요
+# 자막을 만들면 소리와 화면이 구글로 가요. 올린 영상도 보낼지 정하기 전에는
+# 수집한 영상만 맡아요.
+ORIGIN = "collected"
 FAILED = {"code": "failed", "message": "자막을 만들지 못했습니다."}
 
 
@@ -57,6 +63,16 @@ def spent(video_id: str, job_key: str, model: str, usage: dict | None, ok: bool)
     )
 
 
+def until_refill(now: datetime) -> float:
+    """하루 한도가 다시 찰 때까지 남은 시간(초). 바로 안 찰 수 있어 5분을 더해요."""
+    here = now.astimezone(GOOGLE)
+    refill = here.replace(hour=0, minute=5, second=0, microsecond=0)
+    if refill <= here:
+        refill += timedelta(days=1)
+    # 서머타임이 바뀌는 날은 하루가 24시간이 아니라서 UTC로 바꿔서 빼요.
+    return (refill.astimezone(UTC) - now).total_seconds()
+
+
 def beat(job_key: str, worker_id: str) -> None:
     with connect() as conn:
         queue.heartbeat(conn, job_key, worker_id)
@@ -82,7 +98,7 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
 def work(run: Callable, worker_id: str) -> str | None:
     """작업 하나를 끝내고 결과를 알려 줘요: done, lost, 오류 이름. 없으면 None"""
     with connect() as conn:
-        job = queue.claim(conn, "captions", worker_id)
+        job = queue.claim(conn, "captions", worker_id, ORIGIN)
         if job is None:
             return None
         query = "SELECT video_id, category, raw_key FROM videos WHERE video_id = %s"
@@ -101,6 +117,9 @@ def work(run: Callable, worker_id: str) -> str | None:
         got = {"error": FAILED, "again": True, "why": f"{type(error).__name__}"}
     print(key, got["error"]["code"], got.get("why", ""), flush=True)
     with connect() as conn:
+        if got["error"]["code"] == LIMIT:
+            queue.put_back(conn, key, worker_id)
+            return LIMIT
         queue.fail(conn, key, worker_id, **got["error"], retry=got["again"])
     return got["error"]["code"]
 
@@ -114,8 +133,12 @@ def clean(folder: Path) -> None:
 def main(words: list[str]) -> None:
     if words[:1] == ["add"]:
         with connect() as conn:
+            query = "SELECT 1 FROM videos WHERE video_id = %s AND origin = %s"
+            if not conn.execute(query, [words[1], ORIGIN]).fetchone():
+                print("수집한 영상이 아니에요. 올린 영상은 아직 구글로 보내지 않아요")
+                return
             job = queue.request(conn, words[1], "captions")
-        print("줄 세웠어요" if job else "이미 있거나, 영상이나 소리가 없어요")
+        print("줄 세웠어요" if job else "이미 있거나 소리가 없어요")
         return
     code = program()
     code.G.read_key()  # 키가 없으면 작업을 맡기 전에 멈춰요
@@ -135,8 +158,8 @@ def main(words: list[str]) -> None:
             result = None
         if result is None:
             time.sleep(IDLE)
-        elif result == "ai_daily_limit":
-            time.sleep(FULL)
+        elif result == LIMIT:
+            time.sleep(until_refill(datetime.now(UTC)))
 
 
 if __name__ == "__main__":

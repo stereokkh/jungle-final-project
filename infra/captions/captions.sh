@@ -3,7 +3,7 @@
 #   bash infra/captions/captions.sh allow        처음 한 번: 서버가 수집한 영상의 원본을 읽을 수 있게 해요
 #   bash infra/captions/captions.sh key          처음 한 번: 구글 키를 넣어요. 화면에 보이지 않아요
 #   bash infra/captions/captions.sh on           깃허브에 올린 지금 커밋으로 만들어서 켜요
-#   bash infra/captions/captions.sh add 영상id    그 영상의 자막을 만들게 해요
+#   bash infra/captions/captions.sh add 영상id    그 영상의 자막을 만들게 해요. 수집한 영상만 돼요
 #   bash infra/captions/captions.sh status       램, CPU, 최근 기록을 봐요
 #   bash infra/captions/captions.sh off          끄고 이미지까지 지워요. 만든 자막은 DB에 남아요
 # 먼저 DB에 자막 표가 있어야 해요(infra/connect-db.sh).

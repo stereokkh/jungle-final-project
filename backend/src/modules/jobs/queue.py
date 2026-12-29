@@ -52,10 +52,18 @@ SET status = 'processing', attempts = attempts + 1, worker_id = %(worker_id)s,
 WHERE job_key = (
     SELECT job_key FROM ai_jobs
     WHERE status = 'queued' AND type = %(type)s
+      AND (%(origin)s::text IS NULL OR video_id IN
+           (SELECT video_id FROM videos WHERE origin = %(origin)s))
       AND (attempts = 0 OR updated_at <= now() - interval '1 minute')
     ORDER BY updated_at, job_key
     LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING *
+"""
+PUT_BACK = f"""
+UPDATE ai_jobs
+SET status = 'queued', attempts = attempts - 1, worker_id = NULL, heartbeat_at = NULL,
+    updated_at = now()
+{MINE} RETURNING *
 """
 FINISH = f"""
 UPDATE ai_jobs
@@ -86,13 +94,21 @@ def request(conn: psycopg.Connection, video_id: str, type: JobType) -> dict | No
     return _change(conn, REQUEST, values)
 
 
-def claim(conn: psycopg.Connection, type: JobType, worker_id: str) -> dict | None:
-    """가장 오래 기다린 작업을 하나 맡아요. 할 일이 없으면 None이에요."""
+def claim(
+    conn: psycopg.Connection,
+    type: JobType,
+    worker_id: str,
+    origin: Literal["upload", "collected"] | None = None,
+) -> dict | None:
+    """가장 오래 기다린 작업을 하나 맡아요. 할 일이 없으면 None이에요.
+
+    origin을 넘기면 그 영상(올린 것 또는 수집한 것)의 작업만 맡아요."""
     error = {"code": "worker_lost", "message": "처리하던 서버가 멈췄습니다."}
     _change(
         conn, f"{RELEASE} {LOST} RETURNING *", {"retry": True, "error": Jsonb(error)}
     )
-    return _change(conn, CLAIM, {"type": type, "worker_id": worker_id})
+    values = {"type": type, "worker_id": worker_id, "origin": origin}
+    return _change(conn, CLAIM, values)
 
 
 def heartbeat(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:
@@ -107,6 +123,12 @@ def finish(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:
     return _change(conn, FINISH, values) is not None
 
 
+def put_back(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:
+    """AI의 하루 한도가 차서 못 한 작업을 줄에 돌려놓아요. 시도한 것으로 세지 않아요."""
+    values = {"job_key": job_key, "worker_id": worker_id}
+    return _change(conn, PUT_BACK, values) is not None
+
+
 def fail(
     conn: psycopg.Connection,
     job_key: str,
@@ -115,7 +137,7 @@ def fail(
     message: str,
     retry: bool = True,
 ) -> bool:
-    """깨진 영상이나 하루 한도처럼 다시 해도 안 될 오류는 retry=False로 불러요.
+    """깨진 영상처럼 다시 해도 안 될 오류는 retry=False로 불러요.
 
     code와 message는 API로 나가요. 키, 주소, SQL을 넣지 않아요."""
     error = Jsonb({"code": code, "message": message})
