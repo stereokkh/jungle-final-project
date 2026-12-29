@@ -1,7 +1,7 @@
 import { expect, expectAnnounced, test } from './fixtures'
 
 // #103 핵심 흐름 E2E: 라이브 채팅과 후원(별풍선)
-// 라이브를 열고 → 채팅을 보내고 → 후원 창에서 금액을 골라 후원하면 → 채팅 목록에 후원이 보인다.
+// 라이브를 열고 → 채팅을 보내고 → 후원 창에서 금액과 메시지를 정해 시연용 결제를 하면 → 채팅 목록에 후원이 보인다.
 // 결제는 아직 연결하지 않아서, 후원은 채팅에만 보이고 실제로 돈이 나가지 않는다(features/live/DonateDialog.tsx).
 
 test('라이브: 채팅을 보내고 후원하면 채팅 목록에 보인다', async ({ signedIn: page }) => {
@@ -17,16 +17,18 @@ test('라이브: 채팅을 보내고 후원하면 채팅 목록에 보인다', a
   await expectAnnounced(page, '채팅을 보냈습니다.')
   await expect(chat.getByRole('textbox', { name: '채팅 쓰기' })).toHaveValue('')
 
-  // 후원하기: 금액을 고르고 함께 보낼 말을 적어 보낸다
+  // 후원하기: 금액을 적고 메시지를 쓴 뒤 [구매 후 보내기] → 시연용 결제 화면에서 결제한다
   await chat.getByRole('button', { name: '후원하기' }).click()
-  const donate = page.getByRole('dialog', { name: '후원하기' })
+  const donate = page.getByRole('dialog', { name: '집밥연구소에 후원하기' })
   await expect(donate).toBeVisible()
-  await expect(donate.getByRole('button', { name: '5,000원', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await donate.getByRole('button', { name: '10,000원', exact: true }).click()
-  await expect(donate.getByRole('button', { name: '10,000원', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await donate.getByRole('textbox', { name: '함께 보낼 말' }).fill('항상 잘 보고 있어요')
-  await donate.getByRole('button', { name: '10,000원 후원' }).click()
-  await expect(donate).toBeHidden()
+  await expect(donate.getByRole('textbox', { name: '금액' })).toHaveValue('5,000')
+  await donate.getByRole('textbox', { name: '금액' }).fill('10000')
+  await donate.getByRole('textbox', { name: '메시지(선택)' }).fill('항상 잘 보고 있어요')
+  await donate.getByRole('button', { name: '구매 후 보내기' }).click()
+  const pay = page.getByRole('dialog', { name: '결제' })
+  await expect(pay).toContainText('실제로 돈이 나가지 않습니다')
+  await pay.getByRole('button', { name: '10,000원 결제하기' }).click()
+  await expect(pay).toBeHidden()
 
   // 채팅 목록에 후원이 금액과 함께 보이고, 결제되지 않았다는 안내가 나온다
   const gift = list.locator('.donation').last()
@@ -42,7 +44,7 @@ test('라이브: 후원 창은 Esc로 닫히고 아무것도 보내지 않는다
   const before = await gifts.count()
 
   await chat.getByRole('button', { name: '후원하기' }).click()
-  const donate = page.getByRole('dialog', { name: '후원하기' })
+  const donate = page.getByRole('dialog', { name: '집밥연구소에 후원하기' })
   await expect(donate).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(donate).toBeHidden()
