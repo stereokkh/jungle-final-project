@@ -325,7 +325,8 @@
   .donate-form .donation b { font-size: 0.8125rem; }
   .donate-amount { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.875rem; }
   .donate-amount input { width: 8rem; height: 2.75rem; border: 0; border-bottom: 2px solid var(--edge); background: none; font-size: 1.5rem; font-weight: 500; text-align: right; }
-  .donate-form input[type='range'] { width: 100%; height: 2rem; margin: 0.5rem 0; accent-color: var(--accent); }
+  .donate-form { word-break: keep-all; }
+  .donate-form .amounts { margin: 0.75rem 0 1rem; }
   .donate-message { display: grid; gap: 0.375rem; font-size: 0.875rem; }
   .donate-message textarea { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--edge); border-radius: 0.5rem; background: var(--menu); color: inherit; font: inherit; resize: vertical; }
   .donate-message textarea:disabled { background: var(--face); }
