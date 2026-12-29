@@ -12,7 +12,7 @@ import { USE_SAMPLE } from '../data/api'
 import { tierOf, won } from '../data/donation'
 import { headingOf } from '../data/format'
 import { CHATS, findVideo, LIVES, LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample'
-import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
+import { channelPath, hasCaptions, hasDescription, pathOf, type Video } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import DonateDialog from '../features/live/DonateDialog'
 import EmojiPicker from '../features/live/EmojiPicker'
@@ -138,6 +138,7 @@ function Live({ video }: { video: Video }) {
       hasDescription={hasDescription(video)}
       theater={theater}
       onToggleTheater={toggleTheater}
+      path={pathOf(video)}
     />
   )
   const title = <h1 ref={titleRef} tabIndex={-1} className="video-title">{video.title}</h1>
