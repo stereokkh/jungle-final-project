@@ -18,6 +18,8 @@ cd experiments\live-caption
 
 모델은 따로 받지 않고 `audio-timeline`, `screen-text`, `peek-poc`의 것을 빌린다. NVIDIA 그래픽카드가 있어야 하고, CPU로 바꿔 돌리는 기능은 없다. `peek-poc`가 `experiments/`에 없으면 `.claude/worktrees/peek-poc`에서 찾는다.
 
+**`run.py`는 이 저장소만으로 돌지 않는다.** `peek-poc`(`feat/#188-peek-poc` 브랜치), `frame-select`의 파이썬 환경, PEEK 가중치가 더 있어야 한다. 가중치 폴더는 환경 변수 `PEEK_WEIGHTS`로 알려 준다. `vlm-input`이 쓰는 `models.py`, `pieces.py`, `rules.py`는 그것 없이도 돈다. 준비는 [vlm-input의 처음 설치](../vlm-input/README.md#처음-설치)를 따른다.
+
 ## 동작 방식
 
 작업 네 개가 각각 다른 프로세스에서 모델을 켜 두고 함께 돈다(`worker.py`).

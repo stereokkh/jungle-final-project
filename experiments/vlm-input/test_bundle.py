@@ -296,24 +296,24 @@ class Words(unittest.TestCase):
 
     def test_every_text_gets_a_kind(self):
         got, _ = self.texts([
-            row(1, 2, "Yoho_의 S1897로libb0525가기절했습니다"), row(1, 2, "경기구역이제한됩니다.1분남았습니다!", (699, 670, 1221, 714)),
-            row(1, 2, "붕대를사용했습니다.", (858, 870, 1060, 903)), chat(1, 2, "윤루 킬햇따", 440), row(1, 2, "8", (3, 3, 5, 5))])[0]
+            row(1, 2, "Momo_의 S1897로kimm0417가기절했습니다"), row(1, 2, "경기구역이제한됩니다.1분남았습니다!", (699, 670, 1221, 714)),
+            row(1, 2, "붕대를사용했습니다.", (858, 870, 1060, 903)), chat(1, 2, "하나 킬햇따", 440), row(1, 2, "8", (3, 3, 5, 5))])[0]
         self.assertEqual([len(got[k]) for k in ("사건", "채팅", "화면")], [3, 1, 1])
 
     def test_knock_and_kill_of_one_person_stay_apart(self):
-        self.assertEqual(self.one("사건", row(1, 3, "YoonRoot 의 AKM 로 tjdrjssla 기절했습니다"),
-                                  row(3, 6, "YoonRoot의 AKM로인해 tjdrjssla 사망했습니다- 67left")),
-                         ["YoonRoot 의 AKM 로 tjdrjssla 기절했습니다", "YoonRoot의 AKM로인해 tjdrjssla 사망했습니다- 67left"])
+        self.assertEqual(self.one("사건", row(1, 3, "MoonTree 의 AKM 로 qwerasdfg 기절했습니다"),
+                                  row(3, 6, "MoonTree의 AKM로인해 qwerasdfg 사망했습니다- 67left")),
+                         ["MoonTree 의 AKM 로 qwerasdfg 기절했습니다", "MoonTree의 AKM로인해 qwerasdfg 사망했습니다- 67left"])
 
     def test_misread_kill_is_merged_and_best_spelling_kept(self):
-        self.assertEqual(self.one("사건", row(2, 2.5, "KOREABD리1의 S1897로인에 LanC리l0t2이 사망했습니다 89 len", score=0.80),
-                                  row(2.5, 7, "KOREAB0ZI의 S1897로인해 Lancelot2이사망했습니다-89left", (21, 846, 479, 871), 0.89)),
-                         ["KOREAB0ZI의 S1897로인해 Lancelot2이사망했습니다-89left"])
+        self.assertEqual(self.one("사건", row(2, 2.5, "SAMPLED리1의 S1897로인에 HanD리l0t2이 사망했습니다 89 len", score=0.80),
+                                  row(2.5, 7, "SAMPLE0ZI의 S1897로인해 Handelot2이사망했습니다-89left", (21, 846, 479, 871), 0.89)),
+                         ["SAMPLE0ZI의 S1897로인해 Handelot2이사망했습니다-89left"])
 
     def test_different_victims_are_not_merged(self):
-        rows = [row(1, 3, "NobaCkoff의S1897로인해 Dabinzi사망했습니다 -67left"), row(4, 6, "NobaCkoff의S1897로인해 Bob사망했습니다"),
-                row(1, 5, "AsharenA의 M16A4로 M_xxxxxx2가 기절했습니다", (21, 820, 400, 845)),
-                row(1, 5, "AsharenA의 M16A4로 M_xxxxxx5가 기절했습니다", (21, 846, 400, 871)),
+        rows = [row(1, 3, "TestCkoff의S1897로인해 Tobinzi사망했습니다 -67left"), row(4, 6, "TestCkoff의S1897로인해 Bob사망했습니다"),
+                row(1, 5, "PlayersA의 M16A4로 M_xxxxxx2가 기절했습니다", (21, 820, 400, 845)),
+                row(1, 5, "PlayersA의 M16A4로 M_xxxxxx5가 기절했습니다", (21, 846, 400, 871)),
                 row(7, 8, "A의 M416로 인해 M_xxxxxx2 사망했습니다-83 left"), row(8, 9, "A의 M416로 인해 M_xxxxxx5 사망했습니다-82 left")]
         self.assertEqual(len(self.one("사건", *rows)), 6)
 
@@ -321,19 +321,19 @@ class Words(unittest.TestCase):
         self.assertEqual(len(self.one("사건", *[row(t, t + 1.5, "에너지 드링크를 사용했습니다.") for t in (1, 7, 12)])), 3)
 
     def test_one_death_read_in_two_groups_becomes_one(self):
-        self.assertEqual(len(self.one("사건", row(1, 1.5, "Zx406의펀치를사용한헤드샷으로jh00n8181이사망했습니다", (21, 846, 480, 871)),
-                                      row(2, 2.5, "zx406의펀치를사용한헤드샷으로jih00n8181이사망했습니다-86left", (21, 846, 520, 871)),
-                                      row(3, 4, "Zx406의펀치를사용한헤드샷으로jh00n8181이사망했습니다", (21, 846, 480, 871)))), 1)
+        self.assertEqual(len(self.one("사건", row(1, 1.5, "Qz517의펀치를사용한헤드샷으로ab00c2323이사망했습니다", (21, 846, 480, 871)),
+                                      row(2, 2.5, "qz517의펀치를사용한헤드샷으로aib00c2323이사망했습니다-86left", (21, 846, 520, 871)),
+                                      row(3, 4, "Qz517의펀치를사용한헤드샷으로ab00c2323이사망했습니다", (21, 846, 480, 871)))), 1)
 
     def test_clipped_piece_joins_the_whole_message_even_with_higher_score(self):
-        whole = "당신 의 M416로 WHATcan1say기절했습니다"
+        whole = "당신 의 M416로 TESTcan1try기절했습니다"
         self.assertEqual(self.one("사건", row(1, 2, whole, (741, 748, 1177, 777)), row(2, 2.5, "기절했습니다", (1051, 747, 1177, 780), 1.0)), [whole])
 
     def test_zone_messages_with_other_numbers_are_other_events(self):
         self.assertEqual(len(self.one("사건", row(1, 2, "경기 구역이 제한됩니다.1분 남았습니다!"), row(3, 4, "경기 구역이 제한됩니다.2분 남았습니다!"))), 2)
 
     def test_chat_moving_up_is_one_line_but_two_people_are_two(self):
-        self.assertEqual(self.one("채팅", chat(1, 3, "고인물로 보내버리자", 520), chat(3, 6, "고인물로보내버리자", 464)), ["고인물로 보내버리자"])
+        self.assertEqual(self.one("채팅", chat(1, 3, "저쪽으로 보내버리자", 520), chat(3, 6, "저쪽으로보내버리자", 464)), ["저쪽으로 보내버리자"])
         self.assertEqual(len(self.one("채팅", chat(1, 3, "ㅋㅋㅋㅋㅋㅋ", 520), chat(1, 3, "ㅋㅋㅋㅋㅋㅋ", 460))), 2)
         self.assertEqual(len(self.one("채팅", chat(1, 3, "ㅋㅋㅋㅋㅋㅋ", 460), chat(4, 6, "ㅋㅋㅋㅋㅋㅋ", 520))), 2)
         self.assertEqual(len(self.one("채팅", chat(1, 3, "1킬!", 520), chat(3, 6, "2킬!", 464))), 2)
@@ -344,19 +344,19 @@ class Words(unittest.TestCase):
         self.assertEqual(self.one("화면", row(1, 3, "88생존", (1792, 30, 1892, 73)), row(3, 3.5, "생존", (1839, 32, 1891, 71))), ["88생존"])
 
     def test_similar_chat_of_two_people_is_kept(self):
-        self.assertEqual(len(self.one("채팅", chat(1, 2, "뚝날아갔다", 520), chat(2, 3, "뚝 날아감", 464))), 2)
-        self.assertEqual(len(self.one("채팅", chat(1, 2, "브스스맨 ㅋㅋㅋ", 520), chat(2, 3, "ㅋㅋㅋ", 520))), 2)
+        self.assertEqual(len(self.one("채팅", chat(1, 2, "쭉날아갔다", 520), chat(2, 3, "쭉 날아감", 464))), 2)
+        self.assertEqual(len(self.one("채팅", chat(1, 2, "가나다맨 ㅋㅋㅋ", 520), chat(2, 3, "ㅋㅋㅋ", 520))), 2)
         self.assertEqual(len(self.one("채팅", chat(1, 2, "ㅅㅅ", 520), chat(2, 3, "ㅋㅋㅋ", 464))), 2)
 
     def test_text_that_continues_into_the_next_bundle_is_not_sent_again(self):
-        message = "Mun6825 의 UMP9로 LLSDD기절했습니다"
+        message = "Foo1234 의 UMP9로 BBTDD기절했습니다"
         (first, _), (second, again), (third, _) = self.texts(
             [row(8, 10, message, (21, 846, 325, 871))], [row(10, 12, message, (21, 820, 325, 845))], [row(28, 29, message)])
         self.assertEqual([len(x["사건"]) for x in (first, second, third)], [1, 0, 1])
         self.assertEqual(again, 1)
 
     def test_whole_message_is_sent_when_only_a_piece_was_sent_before(self):
-        whole = "당신의 SCAR-L로Sjiwanjia기절했습니다"
+        whole = "당신의 SCAR-L로Tkiwankia기절했습니다"
         _, (second, _) = self.texts([row(9.5, 10, "제절했습니다", (976, 747, 1164, 780))], [row(10, 14, whole, (755, 750, 1165, 779))])
         self.assertEqual([r["text"] for r in second["사건"]], [whole])
 

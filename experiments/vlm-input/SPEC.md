@@ -59,7 +59,6 @@
 - `GET /jobs.json` → `{"jobs": [{"name","state":"wait|run|done|fail","step","error","seconds"}]}`
 
 ## 환경
-- 파이썬: `../yolo-world/.venv/Scripts/python` (torch cu126, ultralytics 8.4.265, opencv, numpy, lap). 새로 설치하거나 내려받지 않는다.
+- 파이썬: `../yolo-world/.venv/Scripts/python` (torch cu126, ultralytics 8.4.265, opencv, numpy, lap). 만드는 방법은 [README](README.md#처음-설치)에 있다.
 - 그래픽카드 MX450 2GB. 절반 정밀도(`half`)는 느리고 NaN이 나니 쓰지 않는다.
 - 코드·주석·화면 글은 한국어, 주석은 이유가 필요한 곳에만 짧게. 사용자 글은 쉬운 말로 쓴다.
-- 커밋하지 않는다. 다른 폴더의 파일은 고치지 않는다. 자기가 맡은 파일만 만든다.

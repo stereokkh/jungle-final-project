@@ -8,8 +8,11 @@
 
 ```powershell
 cd experiments\vlm-input
+$env:CUDA_DLLS = (Resolve-Path ..\yolo-world\.venv\Lib\site-packages\torch\lib).Path
 ..\yolo-world\.venv\Scripts\python server.py
 ```
+
+`CUDA_DLLS`는 받아쓰기가 쓸 그래픽카드 파일이 있는 곳이고 **터미널을 새로 열 때마다** 넣는다. 없으면 화면 공유가 켜지지 않는다. `frame-select/.venv`에 torch가 있는 PC에서는 넣지 않아도 된다.
 
 Chrome이나 Edge로 http://localhost:8830 을 열고 `화면 공유 시작`을 누른다. 고르는 창에서 **오디오도 공유**를 켜야 말과 소리가 들어간다. 모델을 켜는 데 10~25초가 걸리고 그 뒤부터 센다. 화면은 이 PC 안에서만 처리하고 영상으로 저장하지 않지만, **묶음에 들어간 프레임과 글은 `out/`에 남는다**.
 
@@ -61,14 +64,18 @@ live-narration\small\claude\.venv\Scripts\python -m pip install -r vlm-input\req
 
 모델은 세 곳에 둔다.
 
-- `yolo-world/models/yoloe-26n-seg-pf.pt`: [ultralytics/assets](https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26n-seg-pf.pt)(16MB)
-- `screen-text/.cache`: [screen-text의 준비](../screen-text/README.md#준비-한-번만-약-66mb)
-- `audio-timeline/.cache`: [audio-timeline의 준비](../audio-timeline/README.md#준비-한-번만-약-84mb). 한국어 받아쓰기 모델(`whisper-small-komixv2`)까지 필요하다. **이 모델은 사용 조건이 적혀 있지 않아 실험용으로만 쓴다.**
+- `yolo-world/models/`: [yoloe-26n-seg-pf.pt](https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26n-seg-pf.pt)(16MB)
+- `screen-text/.cache/models/`: [screen-text의 준비](../screen-text/README.md#준비-한-번만-약-66mb)에 적힌 글자 모델
+- `audio-timeline/.cache/models/`: [audio-timeline의 준비](../audio-timeline/README.md#준비-한-번만-약-84mb)에 적힌 소리·화자 모델과 한국어 받아쓰기 모델 `whisper-small-komixv2`(받을 때 967MB). **받아쓰기 모델은 사용 조건이 적혀 있지 않아 실험용으로만 쓴다.**
 
-한국어 받아쓰기는 그래픽카드용 파일(`cublas64_12.dll` 등)을 `frame-select`의 환경에서 찾는다. 위처럼 설치했으면 켜기 전에 있는 곳을 알려 준다.
+두 안내의 `.cache/deps` 설치와 받아쓰기 모델 바꾸기는 `experiments`에서 이렇게 한다. 받아쓰기 모델의 원본 파일 셋은 먼저 `audio-timeline/.cache/models/komixv2-original`에 받아 둔다. 첫 줄은 바꿀 때 낱말 목록을 가져다 쓰는 faster-whisper small을 받는다.
 
 ```powershell
-$env:CUDA_DLLS = (Resolve-Path yolo-world\.venv\Lib\site-packages\torch\lib).Path
+$listen = (Resolve-Path live-narration\small\claude\.venv\Scripts\python.exe).Path
+& $listen -c "from faster_whisper.utils import download_model; download_model('small')"
+& $listen -m pip install --no-deps --target screen-text\.cache\deps opencv-python-headless==5.1.0.95
+& $listen -m pip install --no-deps --target audio-timeline\.cache\deps sherpa-onnx==2.0.4 sherpa-onnx-core==2.0.4
+& $listen audio-timeline\convert_whisper.py audio-timeline\.cache\models\komixv2-original audio-timeline\.cache\models\whisper-small-komixv2
 ```
 
 이 명령들은 이 PC에 이미 있는 환경의 버전을 옮겨 적은 것이다. **빈 PC에서 처음부터 설치해 보지는 않았다.**

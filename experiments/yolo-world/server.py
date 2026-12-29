@@ -22,6 +22,9 @@ class Page(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
+        port = self.server.server_address[1]
+        if self.headers.get("Host") not in {f"localhost:{port}", f"127.0.0.1:{port}"}:
+            return self.send_error(403)  # 다른 웹사이트가 이 서버를 부르지 못하게 한다
         path, _, query = self.path.partition("?")
         if path == "/":
             self.whole(HERE / "index.html", "text/html; charset=utf-8")
