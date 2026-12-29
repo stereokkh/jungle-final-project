@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from src.modules.community.comments import router as comments
 from src.modules.community.reactions import router as reactions
 from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
@@ -25,5 +26,5 @@ for module in (videos, description, search, voice, sound):
 
 # 비밀번호나 토큰을 쓰는 API. LOGIN_ENABLED=true일 때만 main.py가 열어요.
 login_api = APIRouter(prefix="/api/v1")
-for module in (users, history, cost, stats, upload, reactions):
+for module in (users, history, cost, stats, upload, reactions, comments):
     login_api.include_router(module)

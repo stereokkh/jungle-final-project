@@ -25,6 +25,7 @@ def test_health():
         ("GET", "/history"),
         ("POST", "/history"),
         ("GET", "/admin/costs"),
+        ("GET", "/videos/a/comments"),
         ("PUT", "/videos/a/vote"),
     ],
 )
