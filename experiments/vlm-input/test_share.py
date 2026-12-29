@@ -74,6 +74,23 @@ class Sharing(unittest.TestCase):
         self.state("done")
         self.share.start()
 
+    def test_can_start_again_as_soon_as_it_says_done(self):
+        class Slow:
+            """늦게 풀리는 자물쇠. 끝났다고 알린 뒤에 풀면 그 사이의 시작이 거절된다."""
+
+            def __init__(self):
+                self.lock = threading.Lock()
+                self.acquire, self.locked = self.lock.acquire, self.lock.locked
+
+            def release(self):
+                time.sleep(0.3)
+                self.lock.release()
+
+        self.share.gpu = Slow()
+        self.share.stop(self.share.start())
+        self.state("done")
+        self.share.start()
+
     def test_failure_tells_why_and_frees_the_graphics_card(self):
         name = self.share.start()
         self.share.give(name, b"J", b"die")

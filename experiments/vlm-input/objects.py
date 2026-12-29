@@ -238,5 +238,5 @@ class Objects:
         for one in new:
             best = {**show(one["best"]), "group": one["group"]}
             best.pop("me")
-            events.append(event(one["start"], one["best"]["t"], "object", f"{one['group']} 나타남", **best))
+            events.append(event(one["start"], one["best"]["t"], "object", f"{one['group']} 나타남(틀릴 수 있음)", **best))
         return events

@@ -1,5 +1,7 @@
 """영상을 읽는 함수와, 부분들이 주고받는 모양."""
 
+import os
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -7,31 +9,84 @@ EXPERIMENTS = HERE.parent
 MODELS = EXPERIMENTS / "yolo-world" / "models"
 PUBG = HERE / "pubg"
 LOOK = 10  # 1초에 보는 장수. 물건과 막대는 이 간격으로 살핀다
+HOLD = 1.0  # 그림이 이만큼(초) 넘게 비면 마지막 그림이 멈춰 있는 것으로 본다
+
+
+def upright(frame):
+    """PyAV 프레임을 회전 표시대로 돌려 BGR 이미지로 준다."""
+    import numpy as np
+
+    return np.ascontiguousarray(np.rot90(frame.to_ndarray(format="bgr24"), round(frame.rotation / 90) % 4))
+
+
+def measure(video):
+    """(길이(초), (가로, 세로))"""
+    import av
+
+    with av.open(str(video)) as box:
+        begin, size = (box.start_time or 0) / av.time_base, None
+        if box.streams.video:
+            for frame in box.decode(video=0):
+                size = upright(frame).shape[1::-1]
+                break
+        if size is None:
+            raise SystemExit("화면을 읽을 수 없는 파일입니다. 깨졌거나 영상이 아닙니다.")
+        if box.duration and box.duration > 0:
+            return box.duration / av.time_base, size
+    with av.open(str(video)) as box:  # 브라우저로 녹화한 webm에는 길이가 없어서 끝까지 훑는다
+        ends = [float((p.pts + (p.duration or 0)) * p.time_base) for p in box.demux() if p.pts is not None]
+    return max(ends) - begin, size
 
 
 def frames(video, fps=LOOK, start=0.0, seconds=None):
-    """(시각, BGR 1920x1080 등 원본 크기 이미지)를 1초에 fps장씩 준다."""
-    import cv2
+    """(시각, BGR 원본 크기 이미지)를 1초에 fps장씩 준다.
 
-    source = cv2.VideoCapture(str(video))
-    if not source.isOpened():
-        raise SystemExit(f"영상을 열지 못했습니다: {video}")
-    rate = source.get(cv2.CAP_PROP_FPS)
-    at = round(start * rate)
-    source.set(cv2.CAP_PROP_POS_FRAMES, at)
-    want, last = start, float("inf") if seconds is None else start + seconds
-    while source.grab():
-        t = at / rate
-        at += 1
-        if t >= last:
-            break
-        if t + 1e-6 < want:
-            continue
-        want += 1 / fps
-        ok, image = source.retrieve()
-        if ok:
-            yield round(t, 3), image
-    source.release()
+    시각은 파일에 적힌 것을 쓴다. 장수로 세면 간격이 고르지 않은 영상에서 말·글자와 어긋난다.
+    그림이 HOLD초 넘게 비면 마지막 그림을 되풀이한다. 그래야 그동안에도 15초마다 묶음을 자른다.
+    """
+    import av
+
+    last = float("inf") if seconds is None else start + seconds
+    end = min(last, measure(video)[0])  # 적힌 길이가 실제보다 짧은 파일도 있어, 그림은 last까지 읽는다
+    with av.open(str(video)) as box:
+        stream = box.streams.video[0]
+        stream.codec_context.thread_type = "AUTO"
+        begin = (box.start_time or 0) / av.time_base
+        if start:
+            box.seek(int((start + begin) * av.time_base))
+        want, before = start, None
+
+        def fill(until):
+            nonlocal want
+            image = upright(before)
+            while want < until - 1e-6:
+                yield round(want, 3), image
+                want += 1 / fps
+
+        for frame in box.decode(stream):
+            if frame.time is None:
+                continue
+            t = frame.time - begin
+            if t >= last:
+                break
+            if before is not None and t - want > HOLD:
+                yield from fill(t)
+            before = frame
+            if t + 1e-6 < want:
+                continue
+            want = start + (int((t - start) * fps + 1e-3) + 1) / fps
+            yield round(t, 3), upright(frame)
+        if before is not None and end - want > HOLD:
+            yield from fill(end)
+
+
+def kill(run):
+    """그 아래 프로그램까지 끝낸다."""
+    if run.poll() is None:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.pid)], capture_output=True)
+        else:
+            run.kill()
 
 
 def event(t, frame_t, kind, what, **detail):

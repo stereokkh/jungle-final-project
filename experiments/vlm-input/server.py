@@ -212,6 +212,7 @@ class Server(ThreadingHTTPServer):
 
 def stop(jobs, wait=10):
     """돌던 처리를 그 아래 프로그램까지 끝낸다. 그냥 두면 서버를 꺼도 뒤에서 계속 돈다."""
+    jobs.stopping = True
     jobs.lock.acquire()  # 돌려주지 않는다. 끄는 동안 올라온 영상이 새로 시작하지 못하게 한다
     until = time.monotonic() + wait
     while time.monotonic() < until:

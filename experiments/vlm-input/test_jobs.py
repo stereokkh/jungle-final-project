@@ -51,6 +51,24 @@ class Upload(unittest.TestCase):
                 jobs.save("a.mp4", io.BytesIO(b"a"), size, every)
         self.assertEqual((list(jobs.videos.iterdir()), jobs.view()), ([], []))
 
+    def test_남은_조각은_지우고_옛_글자가_있는_이름은_피한다(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "videos").mkdir()
+            (root / "parts" / "게임").mkdir(parents=True)
+            (root / "videos" / ".upload-abc.part").write_bytes(b"a")
+            jobs = Jobs(root / "videos", root / "out", [sys.executable, "-c", ""])
+            self.assertEqual(list((root / "videos").iterdir()), [])
+            self.assertEqual(jobs.save("게임.mp4", io.BytesIO(b"a"), 1), "게임 (2)")
+            finish(jobs)
+
+    def test_끄는_중에는_새로_시작하지_않는다(self):
+        jobs = self.make("")
+        jobs.stopping = True
+        jobs.save("a.mp4", io.BytesIO(b"a"), 1)
+        time.sleep(0.3)
+        self.assertEqual(jobs.view()[0]["state"], "wait")
+
 
 if __name__ == "__main__":
     unittest.main()

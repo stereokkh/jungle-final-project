@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from bundle import Bundler
-from common import HERE, frames
+from common import HERE, frames, measure
 from flow import DELAY, THINK
 
 
@@ -40,12 +40,7 @@ def clean(out):
 
 
 def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0, seconds=None, think=THINK):
-    import cv2
-
-    source = cv2.VideoCapture(str(video))
-    duration = source.get(cv2.CAP_PROP_FRAME_COUNT) / (source.get(cv2.CAP_PROP_FPS) or 1)
-    size = int(source.get(cv2.CAP_PROP_FRAME_WIDTH)), int(source.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    source.release()
+    duration, size = measure(video)
     if (wide := texts.get("width", size[0])) != size[0]:
         raise SystemExit(f"화면 글자를 뽑은 영상의 크기가 다릅니다: 가로 {wide}, 이 영상은 {size[0]}")
     stop = duration if seconds is None else min(duration, start + seconds)
@@ -88,7 +83,7 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
             tick = time.perf_counter()
     if not took["bundle"]:
         raise SystemExit("이 구간에서 프레임을 읽지 못했습니다.")
-    if done := bundler.finish(stop):
+    if done := bundler.finish(max(stop, t)):  # 적힌 길이보다 그림이 더 있는 파일도 있다
         tell(done)
 
     timing = {k: {"median": round(float(np.median(v)), 1), "p95": round(float(np.percentile(v, 95)), 1)}

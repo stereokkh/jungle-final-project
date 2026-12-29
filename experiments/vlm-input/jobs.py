@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from contextlib import suppress
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +48,11 @@ class Jobs:
         self.videos, self.out = videos, out
         self.command = command or [str(PYTHON), "-W", "ignore", str(HERE / "prepare.py")]
         self.lock, self.jobs, self.queue, self.now = threading.Lock(), [], queue.Queue(), None
+        self.parts = videos.parent / "parts"  # prepare.py가 뽑아 둔 글자와 말
+        self.stopping = False  # 서버를 끄는 중이면 새로 시작하지 않는다
+        for left in videos.glob(".upload-*.part"):  # 올리는 중에 서버가 꺼져 남은 조각
+            with suppress(OSError):
+                left.unlink()
         self.gpu = threading.Lock()  # 화면 공유(share.py)와 동시에 돌지 않게 한다
         threading.Thread(target=self.work, daemon=True).start()
 
@@ -73,8 +79,8 @@ class Jobs:
                     size -= len(part)
             with self.lock:
                 used = {p.stem.casefold() for p in self.videos.iterdir()}
-                if self.out.exists():
-                    used |= {p.name.casefold() for p in self.out.iterdir()}
+                # 같은 이름의 옛 글자와 말이 남아 있으면 다른 영상에 그대로 쓰이므로 parts도 본다
+                used |= {p.name.casefold() for folder in (self.out, self.parts) if folder.exists() for p in folder.iterdir()}
                 name, n = stem, 2
                 while name.casefold() in used:
                     name, n = f"{stem} ({n})", n + 1
@@ -98,6 +104,8 @@ class Jobs:
         while True:
             job = self.queue.get()
             with self.gpu:
+                if self.stopping:
+                    return
                 job.update(started=time.monotonic(), state="run")
                 try:
                     error = self.process(job)
@@ -110,7 +118,9 @@ class Jobs:
         with tempfile.TemporaryFile() as errors:
             self.now = run = subprocess.Popen(
                 command, env={**os.environ, "PYTHONUTF8": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=errors, encoding="utf-8", errors="replace")
+                stderr=errors, encoding="utf-8", errors="replace",
+                # 서버 창의 Ctrl+C가 여기까지 오면 일부만 죽는다. 끄는 일은 server.py의 stop에 맡긴다
+                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
             for line in run.stdout:
                 if line.startswith("단계: "):
                     job["step"] = line[4:].strip()

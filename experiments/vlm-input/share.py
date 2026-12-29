@@ -9,21 +9,13 @@ import threading
 import time
 from pathlib import Path
 
+from common import kill
 from jobs import Refused
 from listen import HEAD
 
 HERE = Path(__file__).resolve().parent
 PYTHON = HERE.parent / "yolo-world" / ".venv" / "Scripts" / "python.exe"
 BUSY = ("loading", "ready", "on", "ending")
-
-
-def kill(run):
-    """그 아래 프로그램까지 끝낸다."""
-    if run.poll() is None:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.pid)], capture_output=True)
-        else:
-            run.kill()
 
 
 class Share:
@@ -60,6 +52,7 @@ class Share:
             return name
 
     def follow(self, run, errors):
+        end = {}
         try:
             for line in run.stdout:
                 try:
@@ -75,12 +68,14 @@ class Share:
             if failed:
                 print(text, file=sys.stderr, flush=True)
                 why = next((x.strip() for x in reversed(text.splitlines()) if x.strip()), "까닭을 남기지 않고 멈췄습니다.")
-                self.status = {**self.status, "state": "fail", "error": why}
+                end = {"state": "fail", "error": why}
             else:
-                self.status = {**self.status, "state": "done"}
+                end = {"state": "done"}
         finally:
             errors.close()
-            self.gpu.release()
+            with self.lock:  # 끝났다고 알린 것을 보고 바로 다시 시작해도 거절되지 않게 함께 바꾼다
+                self.status = {**self.status, **end}
+                self.gpu.release()
 
     def mine(self, name):
         if name != self.name or self.status["state"] not in BUSY:

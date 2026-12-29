@@ -13,10 +13,17 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from common import kill
+
 HERE = Path(__file__).resolve().parent
 EXPERIMENTS = HERE.parent
 LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"  # 글자와 말
 LOOK = EXPERIMENTS / "yolo-world" / ".venv" / "Scripts" / "python.exe"  # 물건과 막대
+RUNNING = []
+
+
+class Stopped(Exception):
+    """함께 돌던 것이 실패해서 끝낸 것. 까닭은 먼저 실패한 쪽이 알린다."""
 
 
 def say(text):
@@ -24,24 +31,33 @@ def say(text):
 
 
 def check(video):
-    """(화면이 있나, 소리가 있나)"""
+    """(화면이 있나, 소리가 있나, 소리가 몇 초 늦게 시작하나)"""
     import av
 
     try:
         with av.open(str(video)) as box:
-            return bool(box.streams.video) and next(box.decode(video=0), None) is not None, bool(box.streams.audio)
+            late = 0.0
+            if box.streams.audio and (first := box.streams.audio[0]).start_time is not None:
+                late = float(first.start_time * first.time_base) - (box.start_time or 0) / av.time_base
+            return bool(box.streams.video) and next(box.decode(video=0), None) is not None, bool(box.streams.audio), late
     except av.FFmpegError:
-        return False, False
+        return False, False, 0.0
 
 
 def run(command, cwd):
-    """다른 실험의 프로그램을 돌린다. 실패하면 마지막 줄을 까닭으로 준다."""
-    done = subprocess.run([str(c) for c in command], cwd=cwd, env={**os.environ, "PYTHONUTF8": "1"},
-                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    if done.returncode:
-        text = done.stderr.decode("utf-8", "replace")
-        print(text, file=sys.stderr, flush=True)
-        raise RuntimeError(next((x.strip() for x in reversed(text.splitlines()) if x.strip()), "까닭을 남기지 않고 멈췄습니다."))
+    """다른 실험의 프로그램을 돌린다. 하나가 실패하면 함께 돌던 것도 끝낸다."""
+    one = subprocess.Popen([str(c) for c in command], cwd=cwd, env={**os.environ, "PYTHONUTF8": "1"},
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    RUNNING.append(one)
+    text = one.communicate()[1].decode("utf-8", "replace")
+    if one.returncode:
+        if one not in RUNNING:
+            raise Stopped
+        others, RUNNING[:] = [r for r in RUNNING if r is not one], []
+        for other in others:
+            kill(other)
+        print(text, file=sys.stderr, flush=True)  # 자세한 까닭은 서버 창에 남긴다
+        raise RuntimeError
 
 
 def read_texts(video, target):
@@ -51,10 +67,20 @@ def read_texts(video, target):
         (Path(work) / f"{video.stem}.json").replace(target)
 
 
+def shift(found, late):
+    """timeline.py는 소리가 0초에 시작한다고 보므로, 늦게 시작한 만큼 시각을 민다."""
+    for x in [*found["timeline"], *found.get("speaker_turns", [])]:
+        x["start"], x["end"] = round(x["start"] + late, 2), round(x["end"] + late, 2)
+    return found
+
+
 def read_sounds(video, target):
     with tempfile.TemporaryDirectory(dir=target.parent) as work:
         made = Path(work) / "audio.json"
         run([LISTEN, "timeline.py", video, "--language", "ko", "-o", made], EXPERIMENTS / "audio-timeline")
+        if (late := check(video)[2]) > 0.05:
+            found = shift(json.loads(made.read_text(encoding="utf-8")), late)
+            made.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
         made.replace(target)
 
 
@@ -68,7 +94,7 @@ def main():
     video = ask.video.resolve()
     if not video.is_file():
         raise SystemExit("영상 파일이 없습니다.")
-    picture, sound = check(video)
+    picture, sound, _ = check(video)
     if not picture:
         raise SystemExit("화면을 읽을 수 없는 파일입니다. 깨졌거나 영상이 아닙니다.")
 
@@ -87,7 +113,11 @@ def main():
         for done in as_completed(running):
             left.remove(running[done])
             if done.exception():
-                raise SystemExit(f"{running[done]}에 실패했습니다: {done.exception()}")
+                if isinstance(done.exception(), Stopped):
+                    continue
+                if not isinstance(done.exception(), RuntimeError):
+                    raise done.exception()
+                raise SystemExit(f"{running[done]}에 실패했습니다. 파일의 일부가 깨졌을 수 있으니 다시 저장해서 넣어 주세요. 자세한 까닭은 서버 창에 있습니다.")
             if left:
                 say(" + ".join(left))
 
