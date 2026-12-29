@@ -24,7 +24,9 @@ alert() { # 계속 죽었다 살아나도 5분에 한 번만 알려요
 }
 
 check_db() { # API와 같은 주소와 코드로 연결해 봐요. 오류 글은 남기지 않아요.
-  if timeout 10 docker exec api timeout 8 python -c "from src.db import connect; connect().execute('SELECT 1')" >/dev/null 2>&1; then
+  # with는 세미콜론 뒤에 쓸 수 없어서 줄을 바꿔요.
+  local code=$'from src.db import connect\nwith connect() as c: c.execute("SELECT 1")'
+  if timeout 10 docker exec api timeout 8 python -c "$code" >/dev/null 2>&1; then
     db_fails=0
     if [[ $db_down ]]; then say "🟢 DB에 다시 연결돼요."; db_down=''; fi
     return
