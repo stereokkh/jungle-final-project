@@ -5,12 +5,14 @@
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 from pathlib import Path
 
 from common import kill
@@ -60,9 +62,14 @@ def run(command, cwd):
         raise RuntimeError
 
 
-def read_texts(video, target):
+def read_texts(video, target, custom=None):
     # 두 프로그램 모두 영상 이름으로 저장하므로, 빈 폴더에 만들게 한 뒤 끝까지 됐을 때만 제자리로 옮긴다
     with tempfile.TemporaryDirectory(dir=target.parent) as work:
+        if custom:
+            made = Path(work) / "texts.json"
+            run([LISTEN, "reader.py", video, "--custom", json.dumps(custom), "--out", made], HERE)
+            made.replace(target)
+            return
         run([LISTEN, "screen_text.py", video, "--out", work], EXPERIMENTS / "screen-text")
         (Path(work) / f"{video.stem}.json").replace(target)
 
@@ -90,6 +97,7 @@ def main():
     ask.add_argument("video", type=Path)
     ask.add_argument("--name", required=True)
     ask.add_argument("--every", type=float, default=2.0)
+    ask.add_argument("--custom", type=json.loads, help="탐지 범위 설정 하나(JSON). 모양은 custom.py에 있다")
     ask = ask.parse_args()
     video = ask.video.resolve()
     if not video.is_file():
@@ -100,11 +108,13 @@ def main():
 
     parts = HERE / "parts" / ask.name
     parts.mkdir(parents=True, exist_ok=True)
-    texts, sounds = parts / "texts.json", parts / "sounds.json"
+    custom = ask.custom if ask.custom and ask.custom["ocr"] else None  # 글자 칸이 없으면 화면 전체를 읽는다
+    mark = "-" + hashlib.sha256(json.dumps(custom["ocr"], sort_keys=True).encode()).hexdigest()[:12] if custom else ""
+    texts, sounds = parts / f"texts{mark}.json", parts / "sounds.json"
     if not sound:
         sounds.write_text(json.dumps({"timeline": [], "speaker_turns": []}), encoding="utf-8")
     steps = [(label, make, target) for label, make, target in (
-        ("화면 글자 읽기", read_texts, texts), ("말과 소리 듣기", read_sounds, sounds)) if not target.exists()]
+        ("화면 글자 읽기", partial(read_texts, custom=custom) if custom else read_texts, texts), ("말과 소리 듣기", read_sounds, sounds)) if not target.exists()]
     left = [label for label, _, _ in steps]
     with ThreadPoolExecutor(2) as pool:  # 서로의 결과를 쓰지 않으므로 함께 돌린다
         running = {pool.submit(make, video, target): label for label, make, target in steps}
@@ -121,11 +131,11 @@ def main():
             if left:
                 say(" + ".join(left))
 
-    say("물건·체력바·버프바 보고 묶기")
+    say("물건·막대·픽셀 보고 묶기")
     # build.py의 마지막 오류 줄이 그대로 이 프로그램의 오류가 된다
     raise SystemExit(subprocess.run(
         [str(LOOK), "build.py", str(video), f"--name={ask.name}", "--texts", str(texts), "--audio", str(sounds),
-         "--every", str(ask.every)], cwd=HERE, env={**os.environ, "PYTHONUTF8": "1"}, stdin=subprocess.DEVNULL).returncode)
+         "--every", str(ask.every), *(["--custom", json.dumps(ask.custom)] if ask.custom else [])], cwd=HERE, env={**os.environ, "PYTHONUTF8": "1"}, stdin=subprocess.DEVNULL).returncode)
 
 
 if __name__ == "__main__":

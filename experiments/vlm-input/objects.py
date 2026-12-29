@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from ultralytics import YOLOE
 
-from common import LOOK, MODELS, PUBG, event
+from common import LOOK, MODELS, PUBG, cut as cut_out, event
 
 LOW = 0.1  # 이보다 낮은 점수는 버린다
 
@@ -198,6 +198,7 @@ class Objects:
             self.track(blank)
         self.before = self.top = 0
         self.changed = False  # 방금 넣은 프레임에서 장면이 바뀌었나
+        self.area = self.looked = None  # 물건을 찾을 칸(화면을 1로 본 비율). None이면 화면 전체
 
     def track(self, image):
         return self.model.track(
@@ -212,11 +213,14 @@ class Objects:
 
     def feed(self, t, image):
         cut = self.changed = self.cut.feed(image)
-        if cut:
+        area, moved = self.area, self.area != self.looked
+        self.looked = area
+        if cut or moved:  # 찾는 칸이 바뀌면 추적기가 보던 자리도 달라진다
             self.model.predictor.trackers[0].reset()
             self.before = self.top  # 추적기가 1번부터 다시 매기므로 앞 번호에 이어 붙인다
         high, wide = image.shape[:2]
-        boxes, found = self.track(image), []
+        part, (left, top) = cut_out(image, area) if area else (image, (0, 0))
+        boxes, found = self.track(part), []
         if boxes.id is not None:
             for box, word, score, number in zip(
                 boxes.xyxyn.tolist(), boxes.cls.tolist(), boxes.conf.tolist(), boxes.id.tolist()
@@ -224,6 +228,8 @@ class Objects:
                 word, number = self.model.names[int(word)], self.before + int(number)
                 self.top = max(self.top, number)
                 box = [min(max(v, 0.0), 1.0) for v in box]
+                if area:  # 규칙은 화면 전체에서의 자리를 보므로 되돌린다
+                    box = [(v * part.shape[1 - i % 2] + (top if i % 2 else left)) / (high if i % 2 else wide) for i, v in enumerate(box)]
                 found.append({"id": number, "word": word, "group": self.group[word], "score": score, "box": box})
         found, new = self.rule.feed(t, found, cut)
 

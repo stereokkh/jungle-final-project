@@ -14,18 +14,19 @@ from flow import DELAY, MARGIN, SLOT, THINK, History, choose_cut, find_slots, ho
 NEAR = 0.3  # 이 안의 프레임은 같은 그림으로 본다
 KEEP = 5.0  # 늦게 확정되는 일을 위해 지난 프레임을 들고 있는 시간
 WIDTH = 1280
-FIRST = {"health": 0, "object": 1, "boost": 2}  # 자리가 모자랄 때 남기는 순서
+FIRST = {"health": 0, "object": 1, "pixel": 1, "boost": 2}  # 자리가 모자랄 때 남기는 순서
 SHORT_SOUND = 5.0  # 이보다 짧은 소리(총소리 등)는 둘로 나누면 두 번 난 것처럼 읽힌다
 
 CARRY = 8  # 요청하지 않은 묶음에서 다음 요청으로 넘기는 프레임 수
 CARRY_TEXT = 1500  # 함께 넘기는 사건 글자와 말의 글자 수
 FACTS = 5  # 다시 알려 주는 지난 사건 수
 
-AGAIN = {"사건": 3.0, "채팅": 3.0, "화면": 1.0}  # 앞 묶음에서 이미 보낸 글이 이 안에 다시 읽히면 이어진 글이다
+AGAIN = {"사건": 3.0, "채팅": 3.0, "화면": 1.0, "칸": 3.0}  # 앞 묶음에서 이미 보낸 글이 이 안에 다시 읽히면 이어진 글이다
 NAMED = 8.0  # 누가 죽었는지 적힌 글은 이 안에 다시 읽히면 같은 일이다. OCR이 몇 초 놓칠 때가 있다
 PIECE = 1.5  # 이보다 잠깐 보인 토막만 옆의 온전한 글에 붙인다
 LOOKS = str.maketrans("oqdiljzsbg", "0001112589")  # OCR이 자주 헷갈리는 글자
-KINDS = ("사건", "채팅", "화면")
+KINDS = ("사건", "채팅", "화면", "칸")  # 칸은 사용자가 정한 범위에서 읽은 글. 채팅·화면으로 나누지 않고 칸 이름을 붙인다
+CLOCK = re.compile(r"\W*\d{1,2}([:.]\d\d){1,2}\W*")  # 1초마다 바뀌는 남은 시간
 
 
 # ---- 화면 글자 ----
@@ -60,7 +61,11 @@ class Sorter:
         inside = self.left[0] <= x0 / self.w <= self.left[1] and self.tall[0] <= y0 / self.h <= self.tall[1]
         what = next((k for k, how in self.events.items() if how.search(text)), None)
         kind = "채팅" if inside or self.said.search(text.strip()) else "사건" if what else "화면"
-        one = {**row, "kind": kind, "what": what if kind == "사건" else None, "fold": fold(text),
+        if "area" in row:
+            if kind == "채팅":  # "저 방금 기절했어요" 같은 채팅을 일어난 일로 보지 않는다
+                what = None
+            kind = "칸"
+        one = {**row, "kind": kind, "what": what if kind in ("사건", "칸") else None, "fold": fold(text),
                "digits": "".join(re.findall(r"\d", text)), "who": "", "left": None}
         if one["what"] in ("기절", "사망", "치임"):
             left = re.search(r"(\d+)\s*[l1I]e", text)
@@ -81,10 +86,23 @@ def laugh(row):
     return len(set(row["fold"])) == 1 and len(row["fold"]) > 1
 
 
+def again(a, b):
+    """사용자가 정한 칸에서 b가 a를 다시 읽은 것인가. 어느 쪽으로 밀려 올라가는 칸인지 모르므로 방향은 보지 않는다."""
+    if a["what"] != b["what"] or together(a, b):
+        return False
+    if CLOCK.fullmatch(a["text"]) and CLOCK.fullmatch(b["text"]):
+        return abs(a["box"][0] - b["box"][0]) < 40 and abs(a["box"][1] - b["box"][1]) < 12
+    if len(a["fold"]) < 6 or laugh(a) or laugh(b):  # 짧은 글은 다른 사람도 똑같이 쓴다. 같은 자리에 있을 때만 같은 글이다
+        return a["fold"] == b["fold"] and abs(a["box"][1] - b["box"][1]) < 12
+    return a["digits"] == b["digits"] and alike(a["fold"], b["fold"]) >= 0.85
+
+
 def same(a, b):
     """b는 a보다 나중에 읽은 글이다. 둘이 같은 글을 다시 읽은 것인가."""
-    if a["kind"] != b["kind"]:
+    if a["kind"] != b["kind"] or a.get("area") != b.get("area"):
         return False
+    if a["kind"] == "칸" and not (a["what"] and b["what"]):
+        return again(a, b)
     if a["kind"] == "화면":  # 숫자는 한 글자만 달라도 다른 값이라 똑같을 때만 합친다
         return (a["text"].replace(" ", "") == b["text"].replace(" ", "") and b["start"] - a["end"] <= 3
                 and abs(a["box"][0] - b["box"][0]) < 40 and abs(a["box"][1] - b["box"][1]) < 40)
@@ -108,6 +126,8 @@ def same(a, b):
 
 def piece(small, big):
     """나타나거나 사라지는 동안 잘려 읽힌 토막인가. 온전한 글과 같은 자리에 이어서 떠 있어야 한다."""
+    if small.get("area") != big.get("area"):
+        return False
     a, b = small["box"], big["box"]
     if big["kind"] == "화면":  # 85생존은 65생존의 토막이 아니다. 숫자까지 그대로 들어 있어야 한다
         inside = (small["text"].replace(" ", "") in big["text"].replace(" ", "")
@@ -115,6 +135,8 @@ def piece(small, big):
     else:
         inside = covered(small["fold"], big["fold"]) >= 0.75 and not (
             small["left"] and big["left"] and small["left"] != big["left"])
+    if big["kind"] == "칸" and not big["what"]:  # 9킬은 10킬의 토막이 아니다
+        inside = inside and set(re.findall(r"\d+", small["text"])) <= set(re.findall(r"\d+", big["text"]))
     return (len(small["fold"]) < len(big["fold"]) * 0.9
             and small["end"] - small["start"] <= PIECE
             and max(small["start"] - big["end"], big["start"] - small["end"]) <= 1.0
@@ -151,17 +173,18 @@ class Texts:
                     # 묶음 끝에도 떠 있던 글은 언제 사라질지 아직 모르므로 묶음 끝까지만 적는다
                     "end": min(cut, max(r["end"] for r in group["rows"])),
                     "text": best["text"], "score": best["score"], "y": best["box"][1],
-                    **({"what": best["what"]} if best["kind"] == "사건" else {})})
+                    **({"what": best["what"]} if best["kind"] in ("사건", "칸") else {}),
+                    **({"area": best["area"], "order": best["order"]} if best["kind"] == "칸" else {})})
             group["again"] = False
             group["rows"] = group["rows"][-6:]
         self.known = [g for g in self.known if max(r["end"] for r in g["rows"]) >= cut - NAMED]
         for kind in KINDS:
-            fresh[kind].sort(key=lambda r: (r["start"], r.pop("y")))
+            fresh[kind].sort(key=lambda r: (r["start"], r.get("order", 0), r.pop("y")))
         return fresh, again
 
     def skipped(self, cut):
-        """이 묶음은 VLM에 가지 않았다. 아직 떠 있는 채팅·화면 글은 다음 묶음에서 새로 보낸다. 사건은 따로 넘긴다."""
-        for group in [g for g in self.known if g["new"] and g["rows"][0]["kind"] != "사건"]:
+        """이 묶음은 VLM에 가지 않았다. 아직 떠 있는 채팅·화면 글은 다음 묶음에서 새로 보낸다. 사건과 정한 칸의 글은 따로 넘긴다."""
+        for group in [g for g in self.known if g["new"] and g["rows"][0]["kind"] in ("채팅", "화면")]:
             if max(r["end"] for r in group["rows"]) > cut:
                 group.update(sent=None, since=cut)
             else:
@@ -180,7 +203,7 @@ class Texts:
             if len(row["fold"]) > len(group["sent"]) * 1.3:  # 토막만 보냈다면 온전한 글은 새로 보낸다
                 return False
         # 같은 때 다른 줄에 있던 글이 이미 들어 있으면, 그 줄의 글이지 이 줄의 글이 아니다
-        if row["kind"] == "채팅" and any(together(r, row) for r in group["rows"]):
+        if row["kind"] in ("채팅", "칸") and any(together(r, row) for r in group["rows"]):
             return False
         return any(same(r, row) or piece(row, r) for r in group["rows"])
 
@@ -194,7 +217,7 @@ class Texts:
                     self.known.remove(small)
                     break
         # 사이에 잘못 읽힌 줄로 둘로 나뉜 같은 사건을 잇는다
-        events = [g for g in self.known if g["sent"] is None and g["rows"][0]["kind"] == "사건"]
+        events = [g for g in self.known if g["sent"] is None and g["rows"][0]["what"]]
         for i, one in enumerate(events):
             for two in events[i + 1:]:
                 pairs = [(a, b) if a["start"] <= b["start"] else (b, a) for a in one["rows"] for b in two["rows"]]
@@ -236,6 +259,10 @@ def timeline(frames, earlier, texts, speech, sounds):
         lines.append((e["t"], 0, f"[이미 보낸 프레임 {e['t']:.1f}초] {reasons(e)}"))
     for r in texts["사건"]:
         lines.append((r["start"], 1, f"[사건 {r['start']:.1f}초] {r['text']}"))
+    areas = texts.get("칸", [])
+    for at, order, area in sorted({(r["start"], r["order"], r["area"]) for r in areas}):
+        here = [r for r in areas if (r["start"], r["area"]) == (at, area)]
+        lines.append((at, 1 + order / 100, f"[{area} {at:.1f}초] " + " / ".join(r["text"] for r in here)))
     for s in speech:
         lines.append((s["start"], 2, f"[말 {s['start']:.1f}~{s['end']:.1f}초] {s['who']}: {s['text']}"))
     for s in sounds:
@@ -260,7 +287,7 @@ def written(one):
         lines += [f"{x['start']:.1f}초 {x['text']}" for x in one["facts"]]
     if old := one["carried"]:
         lines.append("[해설하지 않고 지나간 것]")
-        lines += timeline(old["frames"], old["earlier"], {"사건": old["texts"], "채팅": [], "화면": []}, old["speech"], [])
+        lines += timeline(old["frames"], old["earlier"], {"사건": [r for r in old["texts"] if "area" not in r], "채팅": [], "화면": [], "칸": [r for r in old["texts"] if "area" in r]}, old["speech"], [])
     if one["before"]:
         lines += ["[이미 보낸 장면]", f"[프레임 {one['before']['t']:.1f}초]"]
     lines.append("[해설할 자리] " + ", ".join(
@@ -280,6 +307,18 @@ def bare(x):
     if isinstance(x, dict):
         return {k: bare(v) for k, v in x.items() if k != "jpg"}
     return [bare(v) for v in x] if isinstance(x, list) else x
+
+
+def talkative(carry):
+    """정한 칸이 있으면 글이 가장 많은 칸의 가장 오래된 글. 채팅 칸이 넘쳐 드물게 나오는 다른 칸의 글을 밀어내지 않게 한다."""
+    size = {}
+    for r in carry["texts"]:
+        if "area" in r:
+            size[r["area"]] = size.get(r["area"], 0) + len(r["text"])
+    if not size or max(size.values()) < sum(len(s["text"]) for s in carry["speech"]):
+        return None
+    most = max(size, key=size.get)
+    return next(r for r in carry["texts"] if r.get("area") == most)
 
 
 class Bundler:
@@ -448,10 +487,13 @@ class Bundler:
     def pass_on(self, one):
         """다음 묶음이 알아야 할 것을 남긴다."""
         facts = [{"start": r["start"], "text": r["text"]} for r in one["texts"]["사건"] if r["what"] != "조각"]
+        areas = [{k: r[k] for k in ("start", "text", "what", "area", "order")} for r in one["texts"]["칸"]]
         frames, carry = one["frames"], self.carry
         if one["asked"]:
             self.history.ask(one["n"], one["start"], one["end"])
-            self.facts.extend([*carry["texts"], *facts])
+            known = [r for r in [*carry["texts"], *areas] if r.get("what") not in (None, "조각")]
+            self.facts.extend([*(r for r in carry["texts"] if "area" not in r), *facts,
+                               *({"start": r["start"], "text": f"({r['area']}) {r['text']}"} for r in known)])
             self.sent = [{"n": one["n"], "t": f["t"], "file": f["file"]}
                          for f in [*carry["frames"], *frames] if f["t"] >= one["end"] - KEEP]
             if frames:
@@ -463,7 +505,7 @@ class Bundler:
         carry["from"].append(one["n"])
         carry["earlier"] += one["earlier"]
         carry["frames"] += [f for i, f in enumerate(frames) if f["why"] or i == len(frames) - 1]
-        carry["texts"] += facts
+        carry["texts"] = sorted([*carry["texts"], *facts, *areas], key=lambda r: r["start"])
         carry["speech"] += one["speech"]
         # 말이 끝없이 이어지는 방송에서도 다음 요청이 커지지 않게, 덜 중요하고 오래된 것부터 뺀다
         while len(carry["frames"]) > CARRY:
@@ -471,6 +513,9 @@ class Bundler:
             carry["frames"].remove(worst)
             carry["lost"] += 1
         while sum(len(x["text"]) for x in [*carry["texts"], *carry["speech"]]) > CARRY_TEXT:
-            oldest = min((k for k in ("texts", "speech") if carry[k]), key=lambda k: carry[k][0]["start"])
-            carry[oldest].pop(0)
+            if row := talkative(carry):
+                carry["texts"].remove(row)
+            else:
+                oldest = min((k for k in ("texts", "speech") if carry[k]), key=lambda k: carry[k][0]["start"])
+                carry[oldest].pop(0)
             carry["lost"] += 1

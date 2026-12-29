@@ -54,10 +54,45 @@
     #sideIn { position: absolute; inset: 0; height: auto; }
   }
 
+  #screen { position: relative; }
+  #boxes { position: absolute; pointer-events: none; }
+  .box { position: absolute; border: 2px solid var(--c); }
+  .box > b { position: absolute; left: -2px; bottom: 100%; padding: 0 6px; background: var(--c); color: #111; font-size: 13px; line-height: 20px; white-space: nowrap; }
+  .box.low > b { bottom: auto; top: 0; }  /* 화면 맨 위의 칸은 이름이 잘리지 않게 안에 적는다 */
+  .box i { display: none; }
+  .editing .box { pointer-events: auto; cursor: move; touch-action: none; }
+  .editing .box.wide { pointer-events: none; }  /* 객체 탐지 칸은 다른 칸을 덮으므로 테두리와 이름만 잡힌다 */
+  .editing .box.wide > * { pointer-events: auto; }
+  .editing .box.on { background: color-mix(in srgb, var(--c) 18%, #0000); z-index: 1; }
+  .editing .box i { display: block; position: absolute; width: 12px; height: 12px; margin: -7px; background: var(--c); border: 1px solid #111; }
+  .editing .box:not(.on) i { opacity: .55; }
+  .box i[data-at*=l] { left: 0; } .box i[data-at*=r] { left: 100%; } .box i[data-at*=t] { top: 0; } .box i[data-at*=b] { top: 100%; }
+  .box i[data-at=t], .box i[data-at=b] { left: 50%; cursor: ns-resize; } .box i[data-at=l], .box i[data-at=r] { top: 50%; cursor: ew-resize; }
+  .box i[data-at=lt], .box i[data-at=rb] { cursor: nwse-resize; } .box i[data-at=rt], .box i[data-at=lb] { cursor: nesw-resize; }
+  #custom { background: #1d2025; border: 1px solid #353a43; border-radius: 8px; padding: 10px 14px; overflow: auto; }
+  #custom > .line { flex-wrap: nowrap; }
+  #custom .line > button, .area > * { flex: none; }
+  #custom input { font: inherit; color: inherit; background: #111317; border: 1px solid #4a505a; border-radius: 6px; padding: 4px 8px; min-width: 0; }
+  #custom select, #customName { flex: 1; width: 100%; }
+  .area { display: flex; gap: 6px; align-items: center; margin: 5px 0; padding: 3px 4px 3px 8px; border: 1px solid #4a505a; border-left: 6px solid var(--c); border-radius: 6px; }
+  .area.on { background: #263140; border-color: var(--c); }
+  .area input:first-child, .area > span:first-child { flex: 1; }
+  .area input[type=number] { width: 62px; }
+  .area button { color: #ff9d9d; padding: 3px 10px; }
+  .add { width: 100%; }
+  .editing #side, .editing #main > :not(.top), .editing #hint, .editing #legend { display: none; }
+  .editing video, .editing #still { height: 55vh; }
+  @media (min-width: 900px) {
+    .editing #main > .top { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: minmax(0, 1fr); padding-top: 10px; }
+    .editing #left { display: flex; flex-direction: column; min-height: 0; }
+    .editing #screen { flex: 1; min-height: 0; }
+    .editing video, .editing #still { height: 100%; position: absolute; }
+  }
+
   .time { display: grid; grid-template-columns: 62px minmax(0, 1fr); margin-top: 8px; }
   .names { font-size: 13px; line-height: 18px; }
   .names div { height: 18px; }
-  #line { position: relative; height: 108px; background: #22252b; cursor: pointer; overflow: hidden; touch-action: none; }
+  #line { position: relative; height: 126px; background: #22252b; cursor: pointer; overflow: hidden; touch-action: none; }
   #line * { position: absolute; pointer-events: none; }
   .span { top: 0; bottom: 0; border-left: 1px solid #6b727d; font-size: 12px; line-height: 18px; padding-left: 3px; color: #c3c8d0; overflow: hidden; white-space: nowrap; }
   .span.skipped, .stripes { background: repeating-linear-gradient(45deg, #0000 0 5px, #5b636f 5px 7px); }
@@ -109,6 +144,7 @@
       <input id="file" type="file" accept=".mp4,.mkv,.mov,.webm" multiple hidden>
       <span class="muted">또는 이 화면에 끌어다 놓으세요. mp4, mkv, mov, webm · 2GB까지</span></div>
     </details>
+    <span>탐지 설정 <strong id="customNow">기본</strong></span><button id="edit" aria-pressed="false">탐지 범위 정하기</button>
     <span id="hint" class="muted">고르는 창에서 <b>오디오도 공유</b>를 켜야 말과 소리가 들어갑니다. 이 PC 안에서만 처리하고, 묶음에 들어간 프레임과 글만 out 폴더에 남깁니다.</span>
   </div>
   <p id="live" role="status" hidden></p>
@@ -123,21 +159,41 @@
 <p id="note" role="status">읽는 중입니다.</p>
 <main id="main" hidden>
   <div class="top">
-    <div>
-      <video id="video" controls preload="metadata" playsinline></video>
-      <img id="still" alt="" hidden>
+    <div id="left">
+      <div id="screen">
+        <video id="video" controls preload="metadata" playsinline></video>
+        <img id="still" alt="" hidden>
+        <div id="boxes" hidden></div>
+      </div>
       <p id="videoNote" class="bad" role="status"></p>
       <div class="time">
         <div class="names" id="names" aria-hidden="true"></div>
         <div id="line" role="slider" tabindex="0" aria-label="영상 위치" aria-valuemin="0"></div>
       </div>
-      <p class="muted"><i class="stripes"></i> 건너뛴 묶음 · 짧은 막대는 2초마다 뽑는 프레임과 겹쳐 새로 더하지 않은 것</p>
+      <p class="line" id="playLine" hidden><button id="play">재생 / 멈춤</button><span class="muted">위 시간 줄을 눌러 원하는 장면으로 갈 수 있습니다.</span></p>
+      <p class="muted" id="legend"><i class="stripes"></i> 건너뛴 묶음 · 짧은 막대는 2초마다 뽑는 프레임과 겹쳐 새로 더하지 않은 것</p>
     </div>
     <section id="side" aria-label="VLM에 넘기는 내용"><div id="sideIn" tabindex="0">
       <div class="line"><strong id="sideTitle"></strong><button id="follow">영상 따라가기</button></div>
       <p id="sideState" class="muted"></p>
       <div id="sideBody"></div>
     </div></section>
+    <section id="custom" aria-label="탐지 범위" hidden>
+      <div class="line"><select id="customPick" aria-label="설정 고르기"></select><button id="customClose">닫기</button></div>
+      <p class="line" id="customNameLine"><input id="customName" maxlength="20" aria-label="설정 이름"><button id="customDrop">설정 지우기</button></p>
+      <h3>글자 읽기 (OCR)</h3>
+      <div id="ocrRows"></div>
+      <button class="add" id="ocrAdd">+ 추가</button>
+      <p id="ocrNone" class="muted">추가하지 않으면 화면 전체를 읽습니다.</p>
+      <h3>픽셀 변화</h3>
+      <div id="pixelRows"></div>
+      <button class="add" id="pixelAdd">+ 추가</button>
+      <p id="pixelNone" class="muted">추가하지 않으면 배틀그라운드의 체력바와 버프바를 봅니다.</p>
+      <p id="pixelHint" class="muted">칸 안에서 이만큼 넘게 바뀌면 프레임을 더합니다. 배경이 비치는 칸은 자주 바뀌므로 숫자를 올려 주세요.</p>
+      <h3>객체 탐지</h3>
+      <div id="objectRows"></div>
+      <p class="line"><button id="customSave">저장</button><span id="customNote" role="status"></span></p>
+    </section>
   </div>
   <div class="line"><h2>15초마다 VLM에 넘기는 묶음</h2><span id="total" class="muted"></span><label id="allBox"><input type="checkbox" id="all"> 아직 안 나온 묶음도 펼치기</label></div>
   <ol id="list" tabindex="0" aria-label="묶음"></ol>
@@ -150,11 +206,12 @@
 
 <script>
 const $ = id => document.getElementById(id), video = $('video'), line = $('line'), list = $('list');
-const KINDS = { object: ['물건', '#4da3ff'], health: ['체력', '#ff6b6b'], boost: ['버프', '#ffb000'] };
+const KINDS = { object: ['물건', '#4da3ff'], health: ['체력', '#ff6b6b'], boost: ['버프', '#ffb000'], pixel: ['픽셀', '#ffe14d'] };
 const STATES = { before: '○ 아직', gather: '◐ 모으는 중', sent: '✓ 넘길 준비됨', skip: '✕ 건너뜀' };
 let name = '', duration = 1, bundles = [], now = 0;
 let current = null, shown = null, follow = true;  // 영상이 지나는 묶음, 오른쪽에 보이는 묶음
 let plain = false;  // 앞뒤로 넘길 영상이 없는 결과(화면 공유). 넘어온 묶음은 모두 끝난 것이다
+let madeWith = '';  // 이 결과를 만든 탐지 설정
 let looking = false;  // 사용자가 지금 결과를 보고 있나. 그러면 새 결과를 멋대로 열지 않는다
 
 // 화면 글자에서 온 글이 섞여 있어 모든 글은 textContent로만 넣는다
@@ -175,6 +232,7 @@ const reason = why => {
   return why.what.startsWith(kind) ? why.what : `${kind}: ${why.what}`;
 };
 const slotText = s => `${range(s)} (${(s.end - s.start).toFixed(1)}초)`;
+const from = x => x.area ?? '사건';  // 정한 칸에서 읽은 글은 칸 이름으로 적는다
 const said = s => `${clock(s.start)} ${s.who ? s.who + ': ' : ''}${s.text}`;
 const place = (n, file) => `/out/${encodeURIComponent(name)}/${String(n).padStart(3, '0')}/${encodeURIComponent(file)}`;
 
@@ -195,16 +253,16 @@ function put(files) {
   for (const file of files) {
     const bad = !/\.(mp4|mkv|mov|webm)$/i.test(file.name) ? '넣을 수 있는 파일은 mp4, mkv, mov, webm입니다.' : file.size > 2 ** 31 ? '2GB보다 큰 파일은 넣을 수 없습니다.' : '';
     if (bad) { refuse(file, bad); continue; }
-    const every = document.querySelector('[name=every]:checked').value;
+    const every = document.querySelector('[name=every]:checked').value, custom = used;
     sending++;
-    turn = turn.then(() => send(file, every)).then(() => {
+    turn = turn.then(() => send(file, every, custom)).then(() => {
       if (video.paused) looking = false;
       return poll();
     }).catch(why => refuse(file, why.message)).finally(() => { $('sending').hidden = !--sending; });
   }
 }
 
-function send(file, every) {
+function send(file, every, custom) {
   return new Promise((done, fail) => {
     const ask = new XMLHttpRequest();  // fetch로는 얼마나 올렸는지 알 수 없다
     const tell = part => {
@@ -219,7 +277,7 @@ function send(file, every) {
       try { got = JSON.parse(ask.responseText); } catch { }
       if (ask.status === 200) done(); else fail(Error(got.error ?? `서버가 받지 못했습니다(${ask.status}).`));
     };
-    ask.open('POST', `/upload?name=${encodeURIComponent(file.name)}&every=${every}`);
+    ask.open('POST', `/upload?name=${encodeURIComponent(file.name)}&every=${every}&custom=${encodeURIComponent(custom)}`);
     ask.send(file);
   });
 }
@@ -298,7 +356,7 @@ async function load(count) {
 function mode(on) {
   plain = on; follow = true;
   $('follow').textContent = on ? '새 묶음 따라가기' : '영상 따라가기';
-  $('allBox').hidden = on;
+  $('allBox').hidden = on; $('playLine').hidden = !editing || on;
 }
 
 async function open(want) {
@@ -316,7 +374,7 @@ async function open(want) {
     const read = await Promise.all(got.map(load));
     if (name !== want) return;
     bundles = read; duration = Math.max(index.duration || 0, bundles.at(-1).sent);
-    say(''); $('main').hidden = false;
+    say(''); $('main').hidden = false; madeWith = index.custom?.name ?? '';
     if (index.video) {
       video.src = '/video?name=' + encodeURIComponent(want);
       video.dataset.file = index.video;
@@ -327,6 +385,7 @@ async function open(want) {
     }
     setup();
     if (plain) jump(0); else draw();
+    fit();
   } catch (why) { if (name === want) say(why.message, true); }
 }
 
@@ -360,7 +419,7 @@ function ruler() {
   line.setAttribute('aria-valuemax', duration);
   const asked = bundles.filter(b => b.asked), sum = count => asked.reduce((n, b) => n + (count(b) || 0), 0);
   const again = sum(b => b.before ? 1 : 0), passed = sum(b => b.carried?.frames?.length);
-  $('total').textContent = `묶음 ${bundles.length}개 · 넘기는 것 ${asked.length}개 · 건너뛰는 것 ${bundles.length - asked.length}개 · 넘기는 그림 ${sum(b => b.count.frames) + again + passed}장 (더한 것 ${sum(b => b.count.extra)}, 겹친 것 ${again}, 넘어온 것 ${passed}) · 글 ${sum(b => b.count.chars).toLocaleString()}자`;
+  $('total').textContent = `묶음 ${bundles.length}개 · 넘기는 것 ${asked.length}개 · 건너뛰는 것 ${bundles.length - asked.length}개 · 넘기는 그림 ${sum(b => b.count.frames) + again + passed}장 (더한 것 ${sum(b => b.count.extra)}, 겹친 것 ${again}, 넘어온 것 ${passed}) · 글 ${sum(b => b.count.chars).toLocaleString()}자${madeWith ? ` · 탐지 설정 ‘${madeWith}’` : ''}`;
 }
 
 /* ---- 묶음 한 줄 ---- */
@@ -401,12 +460,12 @@ function build(b) {
     make('p', 'muted whole', `프레임 ${b.frames.length}장 (더한 것 ${b.frames.filter(f => !f.base).length}) · 겹친 것 ${b.before ? 1 : 0}장 · 넘어온 것 ${carried.frames?.length ?? 0}장 · ${b.asked ? `글 ${(b.count.chars || 0).toLocaleString()}자` : '넘긴 글 없음'}`),
     make('p', 'whole', `해설할 자리: ${b.slots?.length ? b.slots.map(slotText).join(', ') : '없음'}`),
     ...(carried.earlier ?? []).map(e => make('p', '', `앞에서 보낸 ${clock(e.t)} 프레임에 붙은 이유: ${(e.why ?? []).map(reason).join(', ')}`)),
-    ...old.length || carried.lost ? [make('div', 'passed-text', null, make('p', 'muted', `${from}번 묶음에서 넘어온 글`), ...old.map(x => make('p', '', said(x))),
+    ...old.length || carried.lost ? [make('div', 'passed-text', null, make('p', 'muted', `${from}번 묶음에서 넘어온 글`), ...old.map(x => make('p', '', (x.area ? x.area + ' ' : '') + said(x))),
       ...carried.lost ? [make('p', 'muted', `넘치거나 오래돼 뺀 것 ${carried.lost}개`)] : [])] : [],
     ...(b.earlier ?? []).map(e => later(b.sent, make('p', '', `앞에서 보낸 ${clock(e.t)} 프레임에 뒤늦게 붙은 이유: ${(e.why ?? []).map(reason).join(', ')}`))),
     ...[...(texts['사건'] ?? []).map(x => [x.start, x.start, `사건 ${said(x)}`]), ...(b.speech ?? []).map(x => [x.end, x.start, `말 ${said(x)}`])]
       .sort((x, y) => x[1] - y[1]).map(([t, , text]) => later(t, make('p', '', text))),
-    make('div', 'folds', null, fold('채팅', texts['채팅']), fold('화면 글자', texts['화면']), fold('소리', b.sounds)),
+    make('div', 'folds', null, ...[...new Set((texts['칸'] ?? []).map(x => x.area))].map(area => fold(area, texts['칸'].filter(x => x.area === area))), fold('채팅', texts['채팅']), fold('화면 글자', texts['화면']), fold('소리', b.sounds)),
   );
   if (b.bad) b.body.append(make('p', 'bad', b.bad));
 }
@@ -521,7 +580,7 @@ function skipPart(b) {
     make('h3', '', '다음 요청에 넘기는 것'),
     make('p', '', to ? `${to.n}번 묶음이 받습니다.${c.from.length > 1 ? ` (${c.from.join('·')}번 묶음의 것을 합쳤습니다)` : ''}` : '뒤에 요청하는 묶음이 없어 넘기지 않습니다.'),
     ...(c.frames ?? []).map(f => make('p', '', `프레임 ${clock(f.t)} ${(f.why ?? []).map(reason).join(', ')}`)),
-    ...(c.texts ?? []).map(x => make('p', '', `사건 ${said(x)}`)), ...(c.speech ?? []).map(x => make('p', '', `말 ${said(x)}`)),
+    ...(c.texts ?? []).map(x => make('p', '', `${from(x)} ${said(x)}`)), ...(c.speech ?? []).map(x => make('p', '', `말 ${said(x)}`)),
     c.lost > 0 && make('p', 'muted', `넘치거나 오래돼 뺀 것 ${c.lost}개`),
   ];
 }
@@ -594,7 +653,7 @@ async function startShare() {
     return set($('liveNote'), why.name === 'NotAllowedError' ? '화면을 고르지 않았습니다.' : `화면을 받지 못했습니다: ${why.message}`);
   }
   try {
-    const { name: made } = await tell('/live/start?every=' + document.querySelector('[name=every]:checked').value);
+    const { name: made } = await tell('/live/start?every=' + document.querySelector('[name=every]:checked').value + '&custom=' + encodeURIComponent(used));
     begin(made, stream);
   } catch (why) { stream.getTracks().forEach(t => t.stop()); set($('liveNote'), why.message); }
   $('share').disabled = false;
@@ -602,7 +661,7 @@ async function startShare() {
 
 function begin(made, stream) {
   const mine = session = { name: made, stream, count: 0, sending: false, stopping: false };
-  name = made; bundles = []; current = shown = null; now = 0; duration = 60;
+  name = made; bundles = []; madeWith = used; current = shown = null; now = 0; duration = 60;
   mode(true); say('');
   $('videoNote').textContent = ''; $('total').textContent = ''; $('ready').hidden = true;
   $('main').hidden = false; $('still').hidden = true; video.hidden = false;
@@ -615,7 +674,7 @@ function begin(made, stream) {
   mine.row.hidden = true;
   list.replaceChildren(mine.row); ruler();
   stream.getVideoTracks()[0].onended = () => stopShare(mine);
-  watch(mine);
+  paint(); watch(mine);
 }
 
 /** 모델이 켜지면 그림과 소리를 보내기 시작한다. */
@@ -691,7 +750,8 @@ function status(mine, got) {
   if (got.state !== 'on') return set($('live'), { loading: '모델을 켜는 중입니다. 켜지면 바로 받기 시작합니다.', ready: '화면이 들어오기를 기다립니다.', ending: '남은 것을 묶고 있습니다.' }[got.state] ?? '');
   now = Math.max(now, got.t);
   const late = bundles.at(-1)?.count.late;
-  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'} · 체력 ${percent(got.health)}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}`);
+  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'} · ${got.pixels ? `바뀐 정도 ${Object.entries(got.pixels).map(([k, v]) => `${k} ${v}%`).join(', ')}` : `체력 ${percent(got.health)}`}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}`);
+  changing(got.pixels ?? {}); madeWith = got.custom;
   mine.row.hidden = false;
   set(mine.title, `${got.bundles + 1}번 묶음 ${clock(got.start)} ~`);
   mine.bar.value = Math.min(1, (got.t - got.start) / 15);
@@ -703,7 +763,7 @@ function status(mine, got) {
 }
 
 async function end(mine, bad) {
-  session = null; mine.row.remove();
+  session = null; mine.row.remove(); changing({});
   mine.stream.getTracks().forEach(t => t.stop()); mine.worker?.terminate();
   if (mine.audio?.state !== 'closed') mine.audio?.close();
   $('share').textContent = '화면 공유 시작'; $('share').classList.remove('live'); $('share').disabled = false;
@@ -714,7 +774,7 @@ async function end(mine, bad) {
   duration = Math.max(bundles.at(-1).sent, 1); now = duration;
   video.hidden = true; $('still').hidden = false; ruler();
   say(`화면 공유를 마쳤습니다. ‘${mine.name}’에 남아 있습니다.`);
-  jump(bundles.at(-1).start);
+  jump(bundles.at(-1).start); fit();
 }
 
 function memory(h) {
@@ -808,9 +868,200 @@ const over = on => $('drop').classList.toggle('over', on);
 document.ondragover = e => { e.preventDefault(); over(true); };
 document.ondragleave = e => { if (!e.relatedTarget) over(false); };
 document.ondrop = e => { e.preventDefault(); over(false); put([...e.dataTransfer.files]); };
-window.onbeforeunload = e => { if (sending || session) e.preventDefault(); };
+window.onbeforeunload = e => { if (sending || session || dirty) e.preventDefault(); };
 video.onplay = () => { looking = true; };
 for (const act of ['pointerdown', 'keydown', 'wheel']) $('main').addEventListener(act, () => { looking = true; }, { passive: true });
+
+/* ---- 탐지 범위 ---- */
+const COLORS = ['#ff6b6b', '#58c98b', '#4da3ff', '#ffb000', '#5fd7d7', '#ff9ad5', '#b5d95a', '#e8e8e8'];
+const ROWS = { ocr: ['ocr', [.35, .4, .65, .5]], pixel: ['픽셀', [.4, .9, .6, .94]] }, WHOLE = [0, 0, 1, 1], THIN = .006;
+let customs = [], used = '', was = '', draft = blank(), dirty = false, picked = null, editing = false, parts = [];
+
+function blank() { return { name: '', ocr: [], pixel: [], object: null }; }
+const number = (rows, word) => { let n = 1; while (rows.some(r => r.name === word + n)) n++; return word + n; };
+const tellCustom = (text, bad) => { set($('customNote'), text); $('customNote').className = bad ? 'bad' : ''; };
+
+/** 설정 하나를 고쳐 쓸 준비를 한다. 이름이 비었으면 기본 설정이다. */
+function take(want) {
+  const one = customs.find(c => c.name === want);
+  used = was = one?.name ?? ''; draft = one ? structuredClone(one) : blank();
+  dirty = false; picked = null;
+  try { localStorage.custom = used; } catch { }
+  $('customPick').replaceChildren(new Option('기본 설정', ''), ...customs.map(c => new Option(c.name, c.name)), new Option('+ 새 설정', '\n'));
+  $('customPick').value = used;
+  set($('customNow'), used || '기본');
+  paint();
+}
+
+/** 공유하는 중이면 멈추지 않고 새 범위로 바꾼다. */
+async function apply() {
+  if (!session || session.stopping) return false;
+  await tell(`/live/custom?name=${encodeURIComponent(session.name)}&custom=${encodeURIComponent(used)}`);
+  return true;
+}
+
+function touch() {
+  if (!draft.name && !was) $('customName').value = draft.name = number(customs, '커스텀 ');  // 기본 설정은 고치지 않고 새 설정을 만든다
+  mark();
+}
+function mark() {
+  dirty = true; tellCustom('아직 저장하지 않았습니다.');
+  $('customSave').disabled = false;
+}
+
+/** 오른쪽 목록과 화면 위의 네모를 새로 그린다. */
+function paint() {
+  const some = kind => draft[kind].map((one, i) => ({ kind, one, color: COLORS[(i + (kind === 'pixel' ? 3 : 0)) % COLORS.length] }));
+  parts = [{ kind: 'object', one: { name: '객체 탐지', box: draft.object ?? WHOLE }, color: '#c266ff' }, ...some('ocr'), ...some('pixel')];
+  $('customNameLine').hidden = !draft.name; $('customName').value = draft.name; $('customDrop').hidden = !was;
+  $('customPick').value = was || (draft.name ? '\n' : ''); $('customSave').disabled = !dirty;
+  for (const kind of ['object', 'ocr', 'pixel']) $(kind + 'Rows').replaceChildren(...parts.filter(p => p.kind === kind).map(areaRow));
+  for (const kind of ['ocr', 'pixel']) $(kind + 'None').hidden = draft[kind].length > 0;
+  $('pixelHint').hidden = !draft.pixel.length;
+  $('boxes').replaceChildren(...parts.map(areaBox));
+  pick(parts.find(p => p.one === picked?.one || p.kind === 'object' && picked?.kind === 'object')); fit();
+}
+
+function areaRow(p) {
+  const row = p.row = make('div', 'area'); row.style.setProperty('--c', p.color);
+  const drop = make('button', '', p.kind === 'object' ? '전체로' : '✕');
+  if (p.kind === 'object') {
+    row.append(p.note = make('span'), drop); wholeNote(p);
+    drop.onclick = () => { draft.object = null; touch(); paint(); };
+  } else {
+    const word = make('input'); word.value = p.one.name; word.maxLength = 20; word.ariaLabel = '칸 이름';
+    word.oninput = () => { p.one.name = word.value; p.title.textContent = word.value; touch(); };
+    row.append(word);
+    if (p.kind === 'pixel') {
+      const most = make('input'); most.type = 'number'; most.min = 1; most.max = 100; most.value = p.one.percent; most.ariaLabel = `${p.one.name} 바뀐 정도(%)`;
+      most.oninput = () => { p.one.percent = most.valueAsNumber; touch(); };
+      row.append(most, make('span', '', '%'), p.now = make('span', 'muted'));
+    }
+    drop.ariaLabel = `${p.one.name} 지우기`;
+    drop.onclick = () => { draft[p.kind] = draft[p.kind].filter(x => x !== p.one); touch(); paint(); };
+    row.append(drop);
+  }
+  row.onpointerdown = () => pick(p); row.addEventListener('focusin', () => pick(p));
+  return row;
+}
+const wholeNote = p => { set(p.note, draft.object ? '정한 칸 안에서만 찾음' : '화면 전체에서 찾음'); p.note.nextSibling.hidden = !draft.object; };
+
+function areaBox(p) {
+  const box = p.box = make('div', 'box' + (p.kind === 'object' ? ' wide' : '')); box.style.setProperty('--c', p.color);
+  box.tabIndex = 0; box.role = 'group'; box.ariaLabel = `${p.one.name} 칸. 방향키로 옮기고 Shift와 방향키로 크기를 바꿉니다`;
+  box.append(p.title = make('b', '', p.one.name), ...['lt', 't', 'rt', 'r', 'rb', 'b', 'lb', 'l'].map(at => { const i = make('i'); i.dataset.at = at; return i; }));
+  box.onfocus = () => pick(p);
+  box.onpointerdown = e => {
+    if (!editing || e.button) return;
+    e.preventDefault(); box.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId);
+    const at = e.target.dataset.at ?? '', first = [...p.one.box], whole = $('boxes').getBoundingClientRect();
+    box.onpointermove = m => move(p, first, at, (m.clientX - e.clientX) / whole.width, (m.clientY - e.clientY) / whole.height);
+    box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; };
+  };
+  box.onkeydown = e => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!step || !editing) return;
+    e.preventDefault(); move(p, [...p.one.box], e.shiftKey ? 'rb' : '', step[0] * .003, step[1] * .003);
+  };
+  spread(p);
+  return box;
+}
+
+/** at이 비었으면 통째로 옮기고, 아니면 그 변(l, t, r, b)만 옮긴다. 화면 밖으로는 나가지 않는다. */
+function move(p, [x0, y0, x1, y1], at, dx, dy) {
+  const keep = (v, low, high) => Math.min(Math.max(v, low), high);
+  if (!at) { dx = keep(dx, -x0, 1 - x1); dy = keep(dy, -y0, 1 - y1); }
+  const box = at ? [at.includes('l') ? keep(x0 + dx, 0, x1 - THIN) : x0, at.includes('t') ? keep(y0 + dy, 0, y1 - THIN) : y0,
+    at.includes('r') ? keep(x1 + dx, x0 + THIN, 1) : x1, at.includes('b') ? keep(y1 + dy, y0 + THIN, 1) : y1] : [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
+  if (box.every((v, i) => Math.abs(v - p.one.box[i]) < 1e-6)) return;
+  const fresh = !draft.name;
+  p.one.box = box; if (p.kind === 'object') { draft.object = box; wholeNote(p); }
+  touch(); spread(p);
+  if (fresh) { $('customNameLine').hidden = false; $('customName').value = draft.name; $('customPick').value = '\n'; }  // 끄는 중이라 통째로 다시 그리지 않는다
+}
+
+function spread(p) {
+  const [x0, y0, x1, y1] = p.one.box, to = v => `${v * 100}%`;
+  Object.assign(p.box.style, { left: to(x0), top: to(y0), width: to(x1 - x0), height: to(y1 - y0) });
+  p.box.classList.toggle('low', y0 < .05);
+}
+
+function pick(p) {
+  picked = p ?? null;
+  for (const x of parts) { x.row.classList.toggle('on', x === p); x.box.classList.toggle('on', x === p); }
+}
+
+/** 영상은 비율을 지키며 가운데에 놓이므로, 그림이 실제로 그려진 자리에 네모를 맞춘다. */
+function fit() {
+  const one = video.hidden ? $('still') : video, w = one.videoWidth || one.naturalWidth, h = one.videoHeight || one.naturalHeight;
+  $('boxes').hidden = !w || !(editing || session && used && !dirty);  // 고치지 않을 때는 지금 쓰고 있는 범위만 보여 준다
+  if (!w) return;
+  const size = Math.min(one.clientWidth / w, one.clientHeight / h);
+  Object.assign($('boxes').style, { left: `${one.offsetLeft + (one.clientWidth - w * size) / 2}px`, top: `${one.offsetTop + (one.clientHeight - h * size) / 2}px`, width: `${w * size}px`, height: `${h * size}px` });
+}
+
+/** 서버는 저장된 칸을 재므로, 저장한 뒤 옮긴 칸에는 그 숫자를 붙이지 않는다. */
+function changing(now) {
+  const saved = was === used ? customs.find(c => c.name === used)?.pixel ?? [] : [];
+  for (const p of parts) if (p.now) set(p.now, p.one.name in now && saved.some(s => s.name === p.one.name && s.box.every((v, i) => Math.abs(v - p.one.box[i]) < 1e-3)) ? `지금 ${now[p.one.name]}%` : '');
+}
+
+function edit(on) {
+  if (on && $('main').hidden) return set($('liveNote'), '범위를 그릴 화면이 없습니다. 먼저 화면 공유를 시작하거나 위에서 결과를 골라 주세요.');
+  editing = on; document.body.classList.toggle('editing', on); press($('edit'), on);
+  $('custom').hidden = !on; video.controls = !on; $('playLine').hidden = !on || plain;
+  fit();
+}
+
+function add(kind) {
+  const [word, [x0, y0, x1, y1]] = ROWS[kind], down = kind === 'ocr' ? draft.ocr.length % 5 * .09 : -(draft.pixel.length % 5) * .06;
+  const one = { name: number(draft[kind], word), box: [x0, y0 + down, x1, y1 + down], ...kind === 'pixel' ? { percent: 30 } : {} };
+  draft[kind].push(one); picked = { one }; touch(); paint();
+  parts.find(p => p.one === one).box.focus({ preventScroll: true });
+}
+
+const BUSY = '영상을 올리는 중에는 설정을 저장하거나 지울 수 없습니다. 다 올린 뒤에 눌러 주세요.';  // 기다리는 영상이 고를 때의 설정으로 처리되게 한다
+async function save() {
+  if (sending) return tellCustom(BUSY, true);
+  $('customSave').disabled = true; $('custom').inert = $('boxes').inert = true;  // 답을 기다리는 사이에 고친 것이 사라지지 않게 막는다
+  try {
+    const got = await tell('/custom?was=' + encodeURIComponent(was), JSON.stringify(draft));
+    customs = got.customs; take(got.saved);
+    tellCustom(await apply() ? '저장했고, 지금 공유에 바로 적용했습니다.' : '저장했습니다. 다음 화면 공유와 영상부터 이 설정으로 돕니다.');
+  } catch (why) { $('customSave').disabled = !dirty; tellCustom(why.message, true); }
+  $('custom').inert = $('boxes').inert = false;
+}
+
+$('edit').onclick = () => edit(!editing);
+$('customClose').onclick = () => edit(false);
+$('customSave').onclick = save;
+$('ocrAdd').onclick = () => add('ocr');
+$('pixelAdd').onclick = () => add('pixel');
+$('play').onclick = () => { if (video.paused) video.play().catch(() => { }); else video.pause(); };
+$('customName').oninput = () => { draft.name = $('customName').value; mark(); };
+$('customPick').onchange = async () => {
+  const want = $('customPick').value;
+  if (dirty && !confirm('저장하지 않은 내용을 버리고 바꿀까요?')) { $('customPick').value = was || '\n'; return; }
+  if (want === '\n') { was = ''; draft = blank(); touch(); return paint(); }  // 저장할 때까지는 쓰던 설정으로 돈다
+  take(want);
+  try { tellCustom(await apply() ? '지금 공유에 바로 적용했습니다.' : ''); } catch (why) { tellCustom(why.message, true); }
+};
+$('customDrop').onclick = async () => {
+  if (sending) return tellCustom(BUSY, true);
+  if (!confirm(`‘${was}’ 설정을 지울까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    customs = (await tell('/custom/delete?name=' + encodeURIComponent(was))).customs; take('');
+    tellCustom(await apply() ? '지웠고, 지금 공유는 기본 설정으로 바꿨습니다.' : '지웠습니다.');
+  } catch (why) { tellCustom(why.message, true); }
+};
+new ResizeObserver(fit).observe($('screen'));
+video.addEventListener('resize', fit); video.addEventListener('loadedmetadata', fit); $('still').addEventListener('load', fit);
+
+get('/custom.json').then(got => {
+  customs = got.customs;
+  let last = ''; try { last = localStorage.custom ?? ''; } catch { }
+  take(last);
+}).catch(why => { take(''); set($('liveNote'), `저장된 탐지 설정을 읽지 못했습니다: ${why.message}`); });
 
 poll();
 names().then(({ names: all, first }) => {

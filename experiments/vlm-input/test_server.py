@@ -17,6 +17,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import server
+from custom import Customs
 from jobs import Jobs, Refused
 from share import Share
 
@@ -77,7 +78,7 @@ class Base(unittest.TestCase):
         self.videos = self.root / "videos"
         self.jobs = Jobs(self.videos, self.out, [sys.executable, "-X", "utf8", "-c", WORK])
         self.addCleanup(lambda: self.jobs.lock.locked() or server.stop(self.jobs))
-        self.http = server.Server(("127.0.0.1", 0), server.Page, self.jobs)
+        self.http = server.Server(("127.0.0.1", 0), server.Page, self.jobs, customs=Customs(self.root / "custom.json"))
         self.port = self.http.server_address[1]
         threading.Thread(target=self.http.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(self.http.server_close)
@@ -112,6 +113,32 @@ class ServerTest(Base):
         self.assertEqual((answer.status, answer.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
         self.assertIn("<!DOCTYPE html>", body.decode())
         self.assertEqual(json.loads(self.get("/names.json")[1]), {"names": [NAME], "first": None})
+
+    def send(self, path, body=b"", origin=True):
+        line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        line.request("POST", path, body, {"Origin": f"http://127.0.0.1:{self.port}"} if origin else {})
+        answer = line.getresponse()
+        got = json.loads(answer.read())
+        line.close()
+        return answer.status, got
+
+    def test_custom_settings(self):
+        one = {"name": "배그 [1]", "ocr": [{"name": "댓글", "box": [0, 0, 0.5, 0.5]}], "pixel": [], "object": None}
+        body = json.dumps(one).encode()
+        self.assertEqual(self.send("/custom", body, origin=False)[0], 403)
+        code, got = self.send("/custom", body)
+        self.assertEqual((code, got["saved"], len(got["customs"])), (200, "배그 1", 1))
+        self.assertEqual(self.send("/custom", body)[0], 409)
+        self.assertEqual(self.send(f"/custom?was={quote('배그 1')}", body)[0], 200)
+        for bad in (b"{", b"[]", b"null", b"[" * 60000):
+            self.assertEqual(self.send("/custom", bad)[0], 400)
+        self.assertEqual(self.send("/custom", b" " * 70000)[0], 413)
+        self.assertEqual(self.send("/live/start?custom=x")[0], 404)
+        self.assertEqual(self.send("/upload?name=a.mp4&custom=x", b"a")[0], 404)
+        self.assertEqual(self.jobs.view(), [])
+        self.assertEqual(self.send("/live/custom?name=x")[0], 410)
+        self.assertEqual(self.send(f"/custom/delete?name={quote('배그 1')}")[1]["customs"], [])
+        self.assertEqual(json.loads(self.get("/custom.json")[1])["customs"], [])
 
     def test_empty(self):
         with patch.object(server, "OUT", self.root / "없는 폴더"):

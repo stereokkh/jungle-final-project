@@ -61,6 +61,12 @@ class Sharing(unittest.TestCase):
             self.share.give(name, b"J", b"x")
         self.assertEqual(why.exception.status, 410)
 
+    def test_chosen_ranges_go_first_and_can_change(self):
+        name = self.share.start(custom={"name": "가"})
+        self.share.change(name, None)
+        wait(lambda: len(self.share.view().get("got", [])) == 2)
+        self.assertEqual(self.share.view()["got"], [["C", len('{"name":"가"}'.encode())], ["C", 4]])
+
     def test_only_one_at_a_time_and_not_while_a_file_is_processed(self):
         with self.gpu, self.assertRaises(Refused) as why:
             self.share.start()

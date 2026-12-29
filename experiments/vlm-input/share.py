@@ -27,7 +27,7 @@ class Share:
         self.lock, self.pipe = threading.Lock(), threading.Lock()
         self.run, self.name, self.status = None, "", {"state": "none"}
 
-    def start(self, every=2.0):
+    def start(self, every=2.0, custom=None):
         if not 2.0 <= every <= 3.0:  # NaN도 여기서 걸린다
             raise Refused(400, "프레임 간격은 2초에서 3초 사이로 골라 주세요.")
         with self.lock:
@@ -48,6 +48,8 @@ class Share:
                 self.gpu.release()
                 raise
             self.name, self.status = name, {"state": "loading"}
+            if custom:
+                self.change(name, custom)
             threading.Thread(target=self.follow, args=(self.run, errors), daemon=True).start()
             return name
 
@@ -89,6 +91,10 @@ class Share:
                 self.run.stdin.flush()
         except (OSError, ValueError):  # 이미 멈추는 중이다
             raise Refused(410, "이 화면 공유는 이미 끝났습니다.") from None
+
+    def change(self, name, custom):
+        """탐지 범위를 바꾼다. None이면 기본 방식으로 돌아간다. live.py가 모델을 켜는 동안에는 읽지 않으므로 파이프(4KB)에 들어갈 만큼 짧게 적는다."""
+        self.give(name, b"C", json.dumps(custom, ensure_ascii=False, separators=(",", ":")).encode())
 
     def stop(self, name):
         """입력을 끊는다. live.py는 남은 것을 묶고 스스로 끝난다."""

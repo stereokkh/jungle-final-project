@@ -1,5 +1,6 @@
 """올린 영상을 저장하고 prepare.py로 하나씩 처리한다. (input-timeline의 jobs.py를 줄인 것)"""
 
+import json
 import os
 import queue
 import re
@@ -56,7 +57,7 @@ class Jobs:
         self.gpu = threading.Lock()  # 화면 공유(share.py)와 동시에 돌지 않게 한다
         threading.Thread(target=self.work, daemon=True).start()
 
-    def save(self, raw_name, stream, size, every=2.0):
+    def save(self, raw_name, stream, size, every=2.0, custom=None):
         """영상을 저장하고 처리 순서에 넣은 뒤, 결과 이름을 준다."""
         stem, ext = clean_name(raw_name)
         if not 2.0 <= every <= 3.0:  # NaN도 여기서 걸린다
@@ -86,7 +87,7 @@ class Jobs:
                     name, n = f"{stem} ({n})", n + 1
                 video = self.videos / (name + ext)
                 os.rename(temp, video)
-                job = {"name": name, "video": video, "every": every, "state": "wait", "step": "", "started": 0.0,
+                job = {"name": name, "video": video, "every": every, "custom": custom, "state": "wait", "step": "", "started": 0.0,
                        "took": 0, "error": ""}
                 self.jobs.append(job)
         finally:
@@ -115,6 +116,8 @@ class Jobs:
 
     def process(self, job):
         command = [*self.command, str(job["video"]), f"--name={job['name']}", "--every", str(job["every"])]
+        if job["custom"]:
+            command += ["--custom", json.dumps(job["custom"])]
         with tempfile.TemporaryFile() as errors:
             self.now = run = subprocess.Popen(
                 command, env={**os.environ, "PYTHONUTF8": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -39,7 +39,7 @@ def clean(out):
             shutil.rmtree(old)
 
 
-def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0, seconds=None, think=THINK):
+def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0, seconds=None, think=THINK, custom=None):
     duration, size = measure(video)
     if (wide := texts.get("width", size[0])) != size[0]:
         raise SystemExit(f"화면 글자를 뽑은 영상의 크기가 다릅니다: 가로 {wide}, 이 영상은 {size[0]}")
@@ -67,7 +67,7 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
         print(f"{b['n']:03d}  {b['start']:.1f}~{b['end']:.1f}초  {b['cut']}  프레임 {b['frames']}장(더한 것 {b['extra']}, "
               f"못 넣은 것 {b['dropped']}, 넘어온 것 {b['carried']})  {state}", flush=True)
         # 사이트가 이 줄을 읽어 진행 상황으로 보여 준다
-        print(f"단계: 물건·체력바·버프바 보고 묶기 {min(100, round((b['sent'] - start) / (stop - start) * 100))}%", flush=True)
+        print(f"단계: 물건·막대·픽셀 보고 묶기 {min(100, round((b['sent'] - start) / (stop - start) * 100))}%", flush=True)
 
     for t, image in frames(video, start=start, seconds=seconds):
         lap("read")
@@ -90,7 +90,7 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
               for k, v in took.items() if v}
     timing |= {"unit": "프레임당 ms", "looked": len(took["bundle"]), "seconds": round(time.perf_counter() - begun, 1)}
     index = {"video": str(Path(video).resolve()), "duration": round(duration, 2), "every": every, "delay": DELAY, "think": think,
-             "asked": sum(b["asked"] for b in bundler.buffers), "timing": timing, "buffers": bundler.buffers}
+             "asked": sum(b["asked"] for b in bundler.buffers), "timing": timing, "custom": custom, "buffers": bundler.buffers}
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
     return index
 
@@ -107,6 +107,7 @@ def main():
     ask.add_argument("--think", type=float, default=THINK, help="VLM에 넘긴 뒤 해설이 나올 때까지 걸리는 시간(초)")
     ask.add_argument("--start", type=float, default=0.0)
     ask.add_argument("--seconds", type=float)
+    ask.add_argument("--custom", type=json.loads, help="탐지 범위 설정 하나(JSON). 모양은 custom.py에 있다")
     ask = ask.parse_args()
     if not 2 <= ask.every <= 3:
         raise SystemExit("--every는 2에서 3 사이여야 합니다.")
@@ -122,11 +123,15 @@ def main():
 
     from bars import Bars
     from objects import Objects
+    from pixels import Pixels
 
-    index = build(ask.video, HERE / "out" / ask.name, Objects(), Bars(),
+    custom = ask.custom or {}
+    objects = Objects()
+    objects.area = custom.get("object")
+    index = build(ask.video, HERE / "out" / ask.name, objects, Pixels(custom["pixel"]) if custom.get("pixel") else Bars(),
                   json.loads(ask.texts.read_text(encoding="utf-8")),
                   json.loads(ask.audio.read_text(encoding="utf-8")),
-                  ask.every, ask.limit, ask.start, ask.seconds, ask.think)
+                  ask.every, ask.limit, ask.start, ask.seconds, ask.think, ask.custom)
     buffers = index["buffers"]
     print(f"묶음 {len(buffers)}개(요청 {index['asked']}개), 프레임 {sum(b['frames'] for b in buffers)}장(더한 것 {sum(b['extra'] for b in buffers)}), "
           f"못 넣은 것 {sum(b['dropped'] for b in buffers)}건")

@@ -1,6 +1,6 @@
 """공유한 화면 하나를 실시간으로 보고 들으며 15초마다 VLM에 넘길 묶음을 만든다. server.py가 켠다.
 
-표준 입력으로 그림(J, JPEG), 소리(S, 16kHz 한 채널 int16), 살아 있다는 신호(P)를 받는다. 입력이 끊기면 남은 것을 묶고 끝낸다.
+표준 입력으로 그림(J, JPEG), 소리(S, 16kHz 한 채널 int16), 살아 있다는 신호(P), 탐지 범위 설정(C, JSON)을 받는다. 입력이 끊기면 남은 것을 묶고 끝낸다.
 화면은 저장하지 않는다. 묶음에 들어가는 프레임만 out/<이름>/에 남는다.
 """
 
@@ -19,13 +19,11 @@ import cv2
 import numpy as np
 
 from bundle import SHORT_SOUND, WIDTH, Bundler
-from common import EXPERIMENTS, HERE, LOOK
+from common import EXPERIMENTS, HERE, LOOK, group_areas
 from flow import DELAY, MARGIN, THINK
 from listen import HEAD, SR, Tape, messages, say
+from pixels import Pixels
 from share import kill
-
-sys.path.append(str(EXPERIMENTS / "screen-text"))
-from screen_text import group  # noqa: E402
 
 LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
 WAIT = 2.5  # 15초가 찬 뒤 아직 듣고 읽는 중인 것을 기다리는 가장 긴 시간
@@ -104,10 +102,10 @@ class Known:
         times = [t for t, _ in self.shots]
         gaps = [b - a for a, b in zip(times, times[1:])] or [0.5]
         step = statistics.median(gaps)
-        # group은 1초 + step/2까지 못 읽은 것을 이어 준다. 읽기가 밀려 더 벌어졌어도 바로 다음에 읽은 것과는 이어지게 한다
+        # screen_text.group은 1초 + step/2까지 못 읽은 것을 이어 준다. 읽기가 밀려 더 벌어졌어도 바로 다음에 읽은 것과는 이어지게 한다
         wide = max(step, 2 * (min(max(gaps), 4.0) - 1) + 0.01)
         first = times[0]
-        rows = group([(t - first, lines) for t, lines in self.shots], wide, times[-1] - first + wide)
+        rows = group_areas([(t - first, lines) for t, lines in self.shots], wide, times[-1] - first + wide)
         rows = [{**r, "start": round(r["start"] + first, 2), "end": round(r["end"] + first - wide + step, 2)} for r in rows]
         return [r for r in rows if r["start"] >= start or r["start"] > self.given]
 
@@ -123,6 +121,8 @@ class Known:
 
 
 class Live:
+    custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
+
     def __init__(self, out, every):
         from bars import Bars
         from objects import Objects
@@ -130,7 +130,8 @@ class Live:
         self.out, self.every = out, every
         self.box, self.known, self.tape = queue.Queue(), Known(), Tape()
         self.helpers = {role: Helper(role, self.box) for role in ("hear", "voice", "read")}
-        self.objects, self.bars = Objects(), Bars()
+        self.objects, self.bars, self.game = Objects(), Bars(), Bars
+        self.wanted = deque()  # 새로 받아 아직 쓰지 않은 탐지 범위
         left = set(self.helpers)
         while left:
             try:
@@ -152,6 +153,9 @@ class Live:
     def receive(self):
         for kind, _, body in messages():
             self.last = time.monotonic()
+            if kind == b"C":
+                self.wanted.append(json.loads(body))
+                continue
             if self.begun is None:
                 if kind != b"J":
                     continue  # 시각은 첫 그림부터 센다
@@ -177,6 +181,20 @@ class Live:
 
     # ---- 보기 ----
 
+    def change(self):
+        """새로 받은 탐지 범위로 바꾼다. 정하지 않은 것은 기본 방식(화면 전체 글자, 배틀그라운드 막대, 화면 전체 물건)으로 돈다."""
+        if not self.wanted:
+            return
+        while self.wanted:
+            new = self.wanted.popleft()
+        old, self.custom = self.custom or {}, new
+        new = new or {}
+        if old.get("ocr", []) != new.get("ocr", []):
+            self.helpers["read"].give(b"C", 0, json.dumps(new.get("ocr", []), ensure_ascii=False).encode())
+        if old.get("pixel", []) != new.get("pixel", []):
+            self.bars = Pixels(new["pixel"]) if new.get("pixel") else self.game()
+        self.objects.area = new.get("object")
+
     def go(self):
         say(state="ready")
         threading.Thread(target=self.receive, daemon=True).start()
@@ -194,6 +212,7 @@ class Live:
                 self.pump(now)
                 time.sleep(max(0, min(0.02, tick / LOOK - now)))
                 continue
+            self.change()
             tick = int(now * LOOK) + 1  # 밀리면 지난 것은 건너뛰고 지금 화면을 본다
             if self.picture is not seen:  # 화면이 안 바뀌면 브라우저가 새 그림을 주지 않는다. 앞 그림이 그대로 떠 있는 것이다
                 seen = self.picture
@@ -313,7 +332,7 @@ class Live:
                  for k, v in self.took.items() if v}
         index = {"video": None, "live": live, "duration": round(now, 2), "every": self.every, "delay": DELAY, "think": THINK,
                  "asked": sum(b["asked"] for b in self.bundler.buffers), "timing": {**speed, "unit": "프레임당 ms"},
-                 "buffers": self.bundler.buffers}
+                 "custom": self.custom, "buffers": self.bundler.buffers}
         part = self.out / "index.json.part"
         part.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
         for left in reversed(range(20)):
@@ -330,7 +349,8 @@ class Live:
             boost=self.bars.state["boost"], frames=len(b.frames), events=[w["what"] for w, _ in b.waiting][-5:],
             looks=round(len(self.looks) / 5, 1), sound=self.sound_at is not None and now - self.sound_at < 3,
             read=round(now - self.known.read, 1) if self.known.read >= 0 else None,
-            words=[s["text"] for s in b.speech][-3:])
+            words=[s["text"] for s in b.speech][-3:], custom=(self.custom or {}).get("name", ""),
+            pixels=getattr(self.bars, "now", None))
 
     def finish(self):
         say(state="ending")

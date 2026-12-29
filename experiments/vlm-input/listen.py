@@ -159,46 +159,20 @@ def voice():
 
 
 def read():
-    """한 장씩 받아 글자를 읽는다."""
-    sys.path.insert(0, str(EXPERIMENTS / "screen-text"))
-    import ocr
+    """한 장씩 받아 글자를 읽는다. 읽을 칸(C)은 공유하는 중에도 바뀔 수 있다."""
+    from reader import Reader  # ocr.py가 cv2 있는 곳을 알려 주므로 먼저 불러온다
     import cv2
     import numpy as np
-    from concurrent.futures import ThreadPoolExecutor
 
-    class Reader(ocr.Reader):
-        """줄을 네 개씩 함께 읽는다. 한 줄을 네 갈래로 읽는 것보다 두 배 빠르고 글은 같다."""
-
-        def __init__(self):
-            super().__init__()
-            options = ocr.ort.SessionOptions()
-            options.log_severity_level, options.intra_op_num_threads = 3, 1
-            self.rec = ocr.ort.InferenceSession(str(ocr.MODELS / "rec.onnx"), options, providers=["CPUExecutionProvider"])
-            self.pool = ThreadPoolExecutor(4)
-
-        def read(self, image):
-            found = list(self.find(image))
-            rows = self.pool.map(lambda quad: self.line(image, quad), found)
-            return sorted((r for r in rows if r), key=lambda n: (n["box"][1], n["box"][0]))
-
-        def line(self, image, quad):
-            """ocr.Reader.read가 한 줄에 하는 일을 그대로 부른다."""
-            one = OneLine(self, quad)
-            return next(iter(ocr.Reader.read(one, image)), None)
-
-    class OneLine:
-        def __init__(self, reader, quad):
-            self.rec, self.chars, self.quad = reader.rec, reader.chars, quad
-
-        def find(self, _):
-            return [self.quad]
-
-    reader = Reader()
+    reader, places = Reader(), []
     reader.read(np.zeros((1080, 1920, 3), np.uint8))
     say(ready=True)
-    for _, t, body in messages():
+    for kind, t, body in messages():
+        if kind == b"C":
+            places = json.loads(body)
+            continue
         image = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR)
-        say(read=t, lines=reader.read(image) if image is not None else [])
+        say(read=t, lines=reader.read(image, places) if image is not None else [])
 
 
 if __name__ == "__main__":

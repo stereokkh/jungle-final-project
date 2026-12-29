@@ -28,6 +28,24 @@ def line(text, y=100):
     return {"text": text, "score": 0.9, "box": [100, y, 400, y + 30]}
 
 
+class Changing(unittest.TestCase):
+    def test_ranges_change_while_sharing_and_go_back(self):
+        one, given = live.Live.__new__(live.Live), []
+        one.wanted, one.bars, one.game = deque(), "처음 막대", lambda: "막대"
+        one.objects = type("", (), {"area": None})()
+        one.helpers = {"read": type("", (), {"give": lambda _, kind, t, body: given.append((kind, json.loads(body)))})()}
+        ocr = [{"name": "댓글", "box": [0, 0, 1, 0.5]}]
+        one.wanted.append({"name": "가", "ocr": ocr, "pixel": [], "object": [0, 0, 0.5, 1]})
+        one.change()
+        self.assertEqual((given, one.bars, one.objects.area), ([(b"C", ocr)], "처음 막대", [0, 0, 0.5, 1]))
+        one.wanted.append({"name": "가", "ocr": ocr, "pixel": [{"name": "바", "box": [0, 0, 1, 1], "percent": 30}], "object": None})
+        one.change()
+        self.assertEqual((len(given), one.bars.now, one.objects.area), (1, {"바": 0}, None))
+        one.wanted.append(None)
+        one.change()
+        self.assertEqual((given[-1], one.bars, one.custom), ((b"C", []), "막대", None))
+
+
 class Knowing(unittest.TestCase):
     def test_text_already_handed_over_is_not_given_again(self):
         known = live.Known()

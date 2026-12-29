@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote
 
+from custom import Customs
 from jobs import BIGGEST, Jobs, Refused
 from share import Share
 
@@ -70,6 +71,8 @@ class Page(BaseHTTPRequestHandler):
             return self.answer(200, {"names": results(), "first": self.server.first})
         if path == "/jobs.json":
             return self.answer(200, {"jobs": self.server.jobs.view()})
+        if path == "/custom.json":
+            return self.customs(lambda _: None)
         if path == "/live.json":
             return self.answer(200, self.server.share.view())
         if path == "/video":
@@ -89,7 +92,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.safe() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.refuse(403, "이 화면에서 보낸 요청만 받습니다.")
         path, _, query = self.path.partition("?")
-        if path != "/upload" and path not in LIVE and path not in ("/live/start", "/live/stop"):
+        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete"):
             return self.refuse(404, "없는 주소입니다.")
         if not known:
             return self.refuse(411, "파일 크기를 알 수 없는 요청입니다.")
@@ -98,11 +101,14 @@ class Page(BaseHTTPRequestHandler):
             every = float(ask.get("every", 2))
         except ValueError:
             every = float("nan")  # 까닭은 Jobs와 Share가 말해 준다
+        if path.startswith("/custom"):
+            return self.edit(path, ask, int(sizes[0]))
         if path != "/upload":
-            return self.live(path, ask.get("name", ""), every, int(sizes[0]))
+            return self.live(path, ask, every, int(sizes[0]))
         self.connection.settimeout(60)  # 보내다 멈춘 연결을 붙들고 있지 않는다
         try:
-            name = self.server.jobs.save(ask.get("name", ""), self.rfile, int(sizes[0]), every)
+            custom = self.server.customs.find(ask.get("custom"))
+            name = self.server.jobs.save(ask.get("name", ""), self.rfile, int(sizes[0]), every, custom)
         except Refused as why:
             return self.refuse(why.status, str(why))
         except (ConnectionError, TimeoutError):
@@ -113,8 +119,36 @@ class Page(BaseHTTPRequestHandler):
         self.connection.settimeout(None)
         self.answer(200, {"name": name})
 
-    def live(self, path, name, every, size):
-        """화면 공유를 시작하고, 그림과 소리를 넘기고, 멈춘다."""
+    def customs(self, act):
+        """탐지 범위 설정에 할 일을 하고, 저장된 설정 전부를 답한다."""
+        try:
+            made = act(self.server.customs)
+            self.answer(200, {"customs": self.server.customs.all(), "saved": made and made["name"]})
+        except Refused as why:
+            self.answer(why.status, {"error": str(why)})
+        except OSError as why:
+            self.answer(500, {"error": f"저장하지 못했습니다: {why.strerror}"})
+
+    def edit(self, path, ask, size):
+        if size > 64 << 10:
+            return self.refuse(413, "너무 큰 요청입니다.")
+        self.connection.settimeout(60)
+        try:
+            body = self.rfile.read(size)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+            return None
+        if path == "/custom/delete":
+            return self.customs(lambda c: c.remove(ask.get("name", "")))
+        try:
+            one = json.loads(body)
+        except (ValueError, RecursionError):
+            return self.answer(400, {"error": "설정을 읽을 수 없습니다."})
+        return self.customs(lambda c: c.save(one, ask.get("was", "")))
+
+    def live(self, path, ask, every, size):
+        """화면 공유를 시작하고, 그림과 소리를 넘기고, 탐지 범위를 바꾸고, 멈춘다."""
+        name = ask.get("name", "")
         kind, most = LIVE.get(path, (None, 0))
         if size > most:
             return self.refuse(413, "너무 큰 요청입니다.")
@@ -126,7 +160,9 @@ class Page(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return None
             if path == "/live/start":
-                name = share.start(every)
+                name = share.start(every, self.server.customs.find(ask.get("custom")))
+            elif path == "/live/custom":
+                share.change(name, self.server.customs.find(ask.get("custom")))
             elif path == "/live/stop":
                 share.stop(name)
             else:
@@ -204,10 +240,11 @@ class Page(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False  # 윈도우에서는 켜 두면 같은 포트에 서버가 둘 떠도 오류가 안 난다
 
-    def __init__(self, address, page, jobs=None, first=None, share=None):
+    def __init__(self, address, page, jobs=None, first=None, share=None, customs=None):
         super().__init__(address, page)
         self.jobs, self.first = jobs or Jobs(), first  # 포트를 연 다음에 만든다
         self.share = share or Share(self.jobs.gpu)
+        self.customs = customs or Customs()
 
 
 def stop(jobs, wait=10):

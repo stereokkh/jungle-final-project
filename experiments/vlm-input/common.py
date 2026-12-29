@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -80,6 +81,27 @@ def frames(video, fps=LOOK, start=0.0, seconds=None):
             yield from fill(end)
 
 
+def cut(image, box):
+    """화면을 1로 본 비율로 적힌 칸을 잘라 (그림, (왼쪽, 위) 픽셀)로 준다. 아무리 얇아도 한 픽셀은 남긴다."""
+    high, wide = image.shape[:2]
+    left, top = min(round(box[0] * wide), wide - 1), min(round(box[1] * high), high - 1)
+    return image[top:max(top + 1, round(box[3] * high)), left:max(left + 1, round(box[2] * wide))], (left, top)
+
+
+def group_areas(shots, step, length):
+    """[(시각, 줄 목록)]을 칸마다 따로 시간표로 만든 뒤 합친다. 같은 시각이면 먼저 추가한 칸이 앞에 온다. 칸이 없는 줄은 그대로 묶는다."""
+    if (folder := str(EXPERIMENTS / "screen-text")) not in sys.path:
+        sys.path.append(folder)
+    from screen_text import group
+
+    names = {one.get("area"): one.get("order", 0) for _, lines in shots for one in lines}
+    rows = []
+    for name, order in names.items():
+        found = group([(t, [x for x in lines if x.get("area") == name]) for t, lines in shots], step, length)
+        rows += found if name is None else [{**r, "area": name, "order": order} for r in found]
+    return sorted(rows, key=lambda r: (r["start"], r.get("order", 0), r["box"][1]))
+
+
 def kill(run):
     """그 아래 프로그램까지 끝낸다."""
     if run.poll() is None:
@@ -93,6 +115,6 @@ def event(t, frame_t, kind, what, **detail):
     """프레임을 더 넣을 이유 하나.
 
     t: 일이 시작된 시각, frame_t: VLM에 보여 줄 프레임의 시각(이미 본 프레임이어야 한다),
-    kind: object | health | boost, what: 한국어 한 줄 설명
+    kind: object | health | boost | pixel, what: 한국어 한 줄 설명
     """
     return {"t": round(t, 2), "frame_t": round(frame_t, 3), "kind": kind, "what": what, "detail": detail}

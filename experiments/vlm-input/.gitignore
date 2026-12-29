@@ -2,3 +2,5 @@ out/
 parts/
 videos/
 __pycache__/
+custom.json
+custom.json.part
