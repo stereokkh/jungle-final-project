@@ -96,6 +96,15 @@ class Store:
                 return None
             raise
 
+    def kept(self):
+        """이미 올린 ad.json의 해설. 워커를 껐다 켜도 앞의 해설을 지우지 않는다."""
+        try:
+            return json.loads(self.s3.get_object(Bucket=self.bucket, Key=self.folder + "ad.json")["Body"].read())["lines"]
+        except self.refused as why:
+            if why.response["Error"]["Code"] in ("404", "403", "NoSuchKey", "AccessDenied"):
+                return []
+            raise
+
     def put(self, name, body, kind, cache):
         self.told(self.s3.put_object(Bucket=self.bucket, Key=self.folder + name, Body=body, ContentType=kind, CacheControl=cache))
 
@@ -147,12 +156,15 @@ def sounds(seg, rate):
 class Feed:
     """live.py 하나와, 방송을 제 빠르기로 흘려보내는 시계. begin에 0초의 그림을 보내므로 live.py의 t가 곧 방송의 초다."""
 
-    def __init__(self, name, every, custom, vlm, hear, command=None):
+    hear = None  # live.py의 말을 듣는 함수. 묶음은 start 뒤에만 온다
+    custom = None
+
+    def __init__(self, name, every, vlm, command=None):
         command = command or [str(PYTHON), "-W", "ignore", str(HERE / "live.py")]
         env = {k: v for k, v in os.environ.items() if k != "VLM"} | {"PYTHONUTF8": "1"} | ({"VLM": "gemini"} if vlm else {})
-        self.run = subprocess.Popen([*command, f"--name={name}", "--every", str(every)], cwd=HERE, env=env,
+        self.run = subprocess.Popen([*command, f"--name={name}", "--every", str(every), "--patient"], cwd=HERE, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.hear, self.custom, self.pipe = hear, custom, threading.Lock()
+        self.pipe = threading.Lock()
         self.ready, self.first, self.over = threading.Event(), threading.Event(), threading.Event()
         self.images, self.waves = Queue(), Queue()
         self.begin, self.shifts, self.sent, self.dropped = None, deque(maxlen=60), 0, 0
@@ -223,6 +235,16 @@ class Feed:
         self.images.put(None)
         self.waves.put(None)
         kill(self.run)
+
+
+def prepare(out, title, every, vlm, command=None):
+    """live.py를 켜고 (결과 폴더, Feed)를 준다. 모델이 다 켜졌는지는 Feed.ready로 안다."""
+    base = name = time.strftime(f"{title} %Y-%m-%d %H.%M.%S")
+    k = 2
+    while (out / name).exists():
+        name, k = f"{base} ({k})", k + 1
+    (out / name).mkdir(parents=True)
+    return out / name, Feed(name, every, vlm, command)
 
 
 class Desk:
@@ -330,10 +352,12 @@ def tell(store, lines):
 
 
 class Onair:
-    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=HERE / "out", command=None):
+    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=HERE / "out", command=None,
+                 warm=None, spend=lambda seconds: ""):
+        """warm: 미리 켜 둔 (폴더, Feed). spend(초): 해설을 만든 시간을 알리고, 그만둘 까닭을 듣는다. 비었으면 계속한다."""
         self.store, self.id, self.speak, self.delay = store, live_id, speak, delay
         self.every, self.custom, self.script, self.think = every, custom, script, think
-        self.out, self.command = out, command
+        self.out, self.command, self.warm, self.spend, self.folders = out, command, warm, spend, []
         self.lines, self.last, self.longest, self.bad = deque(maxlen=50), 0.0, 2.0, 0
         self.errors = getattr(store, "errors", (OSError,))
 
@@ -354,12 +378,13 @@ class Onair:
             return None
 
     def go(self):
-        seen, self.last = self.store.newest(), time.monotonic()
+        seen, self.last, self.quit = self.store.newest(), time.monotonic(), False
+        self.lines.extend(self.ask(self.store.kept) or [])
         print(f"{self.id}: {seen}번 다음 조각을 기다림", flush=True)
         while self.arrive(seen):
             seen, why = self.session(seen)
             print(f"{self.id}: {seen}번에서 멈춤 - {why}", flush=True)
-            if why == "끝":
+            if why == "끝" or self.quit:
                 return
             if self.bad >= BAD:
                 raise SystemExit("이 방송의 조각을 읽을 수 없어 해설을 멈춥니다.")
@@ -367,22 +392,20 @@ class Onair:
 
     def session(self, seen):
         """live.py를 켜고 조각을 흘려보낸다. 방송이 끊기거나 이어지지 않으면 모두 버리고 돌아온다. (마지막 번호, 까닭)"""
-        base = name = time.strftime(f"라이브 {self.id} %Y-%m-%d %H.%M.%S")
-        k = 2
-        while (self.out / name).exists():
-            name, k = f"{base} ({k})", k + 1
-        (self.out / name).mkdir(parents=True)
+        (folder, feed), self.warm = self.warm or prepare(self.out, f"라이브 {self.id}", self.every, not self.script, self.command), None
+        self.folders.append(folder)
 
         def log(**row):
             row = {"time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trim(row)}
             text = json.dumps(row, ensure_ascii=False)
-            with (self.out / name / "onair.jsonl").open("a", encoding="utf-8") as f:
+            with (folder / "onair.jsonl").open("a", encoding="utf-8") as f:
                 f.write(text + "\n")
             print(text, flush=True)
 
         desk = Desk(self.store, self.speak, self.delay, log, self.lines, self.script, self.think)
-        feed = desk.feed = Feed(name, self.every, self.custom, not self.script, desk.hear, self.command)
+        desk.feed, feed.hear, feed.custom = feed, desk.hear, self.custom
         try:
+            log(live=self.id, result="맡음")
             feed.ready.wait()
             if feed.over.is_set():
                 raise SystemExit("live.py가 켜지지 않았습니다.")
@@ -400,7 +423,14 @@ class Onair:
 
     def follow(self, feed, desk, seen):
         cuts, late, looked = None, 0, time.monotonic()
+        counted = looked
         while True:
+            now, before = time.monotonic(), counted
+            if now - before > 1:
+                counted = now
+                if why := self.spend(now - before):
+                    self.quit = True
+                    return seen, why
             if feed.over.is_set():
                 return seen, "live.py가 멈춤"
             got = self.ask(self.store.get, seen + 1)
@@ -453,24 +483,35 @@ def trim(x):
     return round(x, 2) if isinstance(x, float) else x
 
 
-def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("--live", required=True)
+def settings(ask):
+    """worker.py와 함께 쓰는 설정."""
     ask.add_argument("--custom", default="", help="custom.json에 저장한 탐지 범위의 이름")
     ask.add_argument("--voice", choices=("gemini", "windows"), default="gemini")
     ask.add_argument("--delay", type=float, default=20.0, help="조각이 완성되고 해설 재생목록에 나갈 때까지의 초. 방송 서버의 AD_DELAY와 같아야 한다")
     ask.add_argument("--every", type=float, default=2.0)
     ask.add_argument("--script", help="Gemini 대신 차례로 쓸 해설(JSON 글 목록). 무료로 시험할 때 쓴다")
     ask.add_argument("--think", type=float, default=2.0, help="--script일 때 답이 오는 데 걸린 셈 치는 초")
-    ask = ask.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ask.live):
-        raise SystemExit("방송 id가 잘못됐습니다.")
-    script = json.loads(open(ask.script, encoding="utf-8").read()) if ask.script else []
-    if ask.script and not (isinstance(script, list) and script and all(isinstance(x, str) and x.strip() for x in script)):
+
+
+def read_script(file):
+    """대본. 없으면 Gemini를 부르므로 키가 있어야 한다."""
+    script = json.loads(open(file, encoding="utf-8").read()) if file else []
+    if file and not (isinstance(script, list) and script and all(isinstance(x, str) and x.strip() for x in script)):
         raise SystemExit("대본은 비어 있지 않은 글의 목록이어야 합니다.")
     if not script and not has_key():
         raise SystemExit("GEMINI_API_KEY가 없습니다. 무료로 시험하려면 --script를 쓰세요.")
+    return script
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("--live", required=True)
+    settings(ask)
+    ask = ask.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ask.live):
+        raise SystemExit("방송 id가 잘못됐습니다.")
+    script = read_script(ask.script)
     try:
         custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice)
     except (Refused, voice.Failed) as why:

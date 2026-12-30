@@ -123,6 +123,7 @@ class Known:
 
 class Live:
     teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
+    patient = False  # 첫 그림이 올 때까지 끝없이 기다리는지. worker.py가 방송 전에 켜 둘 때
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
 
     def __init__(self, out, every):
@@ -205,8 +206,11 @@ class Live:
         say(state="ready")
         threading.Thread(target=self.receive, daemon=True).start()
         while self.begun is None and not self.ended:
-            if time.monotonic() - self.last > 60:
+            if not self.patient and time.monotonic() - self.last > 60:
                 raise SystemExit("화면이 들어오지 않았습니다.")
+            while not self.box.empty():  # 며칠을 기다려도 쌓이지 않게 비우고, 돕는 프로그램이 죽었으면 바로 멈춘다
+                if self.box.get_nowait()[1] is None and not self.ended:
+                    raise SystemExit("말과 글자를 읽는 프로그램이 멈췄습니다.")
             time.sleep(0.02)
         if self.begun is None:
             raise SystemExit("화면이 들어오기 전에 멈췄습니다.")
@@ -416,11 +420,13 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__)
     ask.add_argument("--name", required=True)
     ask.add_argument("--every", type=float, default=2.0)
+    ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
     ask = ask.parse_args()
     out = HERE / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
     say(state="loading")
     live = Live(out, ask.every)
+    live.patient = ask.patient
     try:
         live.go()
     finally:

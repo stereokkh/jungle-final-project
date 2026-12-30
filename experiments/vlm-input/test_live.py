@@ -1,4 +1,5 @@
 import json
+import queue
 import tempfile
 import unittest
 from collections import deque
@@ -44,6 +45,19 @@ class Changing(unittest.TestCase):
         one.wanted.append(None)
         one.change()
         self.assertEqual((given[-1], one.pixels.now, one.custom), ((b"C", []), {}, None))
+
+
+class Waiting(unittest.TestCase):
+    def test_waits_without_piling_up_and_notices_a_dead_helper(self):
+        one = live.Live.__new__(live.Live)
+        one.patient, one.begun, one.ended, one.last, one.box = True, None, False, -1000.0, queue.Queue()
+        for _ in range(500):
+            one.box.put(("hear", {"heard": 0.0, "talking": None}))
+        one.box.put(("read", None))
+        one.receive = lambda: None
+        with self.assertRaisesRegex(SystemExit, "말과 글자"):
+            one.go()
+        self.assertTrue(one.box.empty())
 
 
 class Knowing(unittest.TestCase):

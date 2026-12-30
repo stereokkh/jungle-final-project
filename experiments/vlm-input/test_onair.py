@@ -71,7 +71,7 @@ class Fake:
     """S3 대신 쓰는 것. ready가 지나야 조각이 보인다."""
 
     def __init__(self):
-        self.parts, self.put_, self.lock = {}, [], threading.Lock()
+        self.parts, self.put_, self.lock, self.old = {}, [], threading.Lock(), []
 
     def now(self):
         return time.time()
@@ -82,6 +82,9 @@ class Fake:
     def get(self, n):
         ready, ts, meta = self.parts.get(n, (float("inf"), b"", {}))
         return (ts, meta) if time.time() >= ready else None
+
+    def kept(self):
+        return self.old
 
     def put(self, name, body, kind, cache):
         with self.lock:
@@ -276,6 +279,24 @@ class Following(unittest.TestCase):
         _, runs = self.play(plan)
         # 멈출 때 하고 있던 해설은 그 뒤에 적힐 수 있다
         self.assertEqual([x["why"] for r in runs for x in r if x["result"] == "멈춤"], ["방송이 다시 연결됨", "9번 조각이 빠짐", "끝"])
+
+    def test_warm_models_are_used_once_and_time_is_counted(self):
+        folder, spent = tempfile.TemporaryDirectory(), []
+        self.addCleanup(folder.cleanup)
+        warm = onair.prepare(Path(folder.name), "라이브", 2.0, False, [sys.executable, "-X", "utf8", "-c", LIVE])
+        self.assertTrue(warm[1].ready.wait(20))
+
+        def spend(seconds):
+            spent.append(seconds)
+            return "" if len(spent) < 3 else "그만"
+
+        old = {"n": 0, "offset": 0, "duration": 1, "text": "앞 해설"}
+        store, runs = self.play([(n, 0, n) for n in range(20)], lambda s: s.old.append(old), warm=warm, spend=spend)
+        self.assertEqual(json.loads(next(x[1] for x in store.put_ if x[0] == "ad.json"))["lines"], [old])
+        self.assertEqual(runs, [])  # 새로 켠 것이 없다
+        rows = [json.loads(x) for x in (warm[0] / "onair.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual((rows[0]["live"], [x["why"] for x in rows if x["result"] == "멈춤"]), ("test", ["그만"]))
+        self.assertAlmostEqual(sum(spent), 3, delta=1.5)
 
     def test_one_broken_segment_does_not_stop_the_broadcast(self):
         def breaks(store):
