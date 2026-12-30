@@ -272,7 +272,7 @@ class Stream:
     def publish(self, n, ended=False):
         key = f"{PREFIX}/{self.id}/index.m3u8"
         now = self.head(key)
-        if (now or n >= 2) and not self.shown:
+        if (now or n >= 2) and not self.shown and not ended:
             self.shown, self.beaten = True, 0  # 이제 볼 수 있다고 바로 알려요.
         if now:
             last, done = int(now["Metadata"].get("last", -1)), "ended" in now["Metadata"]
@@ -297,8 +297,12 @@ class Stream:
         # 이 서버만 방송을 못 받는 중이면 끝내지 않아요. 받고 있는 서버가 끝내요.
         if numbers and self.part(numbers[-1]).end < time.time() - IDLE + 5:
             self.publish(numbers[-1], ended=True)
-            if API:
-                ask("end", key=self.name, live_id=self.id)
+            try:
+                if API:
+                    ask("end", key=self.name, live_id=self.id)
+            except HTTPError as e:  # 방송 중에 키가 없어졌으면 API가 스스로 끝내요.
+                if e.code != 403:
+                    raise
             log.info("방송 끝 %s: 조각 %d개", self.id, len(numbers))
         self.reset()
 

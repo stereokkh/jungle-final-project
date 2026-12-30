@@ -2,6 +2,7 @@
 
 import os
 import re
+from contextlib import suppress
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -253,6 +254,32 @@ def test_refused_key_uploads_nothing(world, api):
     world.send(0, "live")
     world.run(5, "live")
     assert not world.s3.saved
+
+
+def test_key_changed_while_live_still_ends(world, api):
+    for k in range(5):
+        world.send(k, "live")
+        world.run(2, "live")
+    api.refused = True  # 방송 중에 키를 새로 만들거나 탈퇴했어요.
+    world.run(60, "live")
+    stream = world.servers["live"][0]
+    assert (stream.id, stream.last) == (None, None)  # 끝난 뒤 API와 S3를 계속 부르지 않아요.
+    assert "#EXT-X-ENDLIST" in world.s3.saved["hls/live/l_1/index.m3u8"][0].decode()
+
+
+def test_unseen_broadcast_is_never_shown(world, api):
+    for k in range(2):  # 조각이 3개보다 적으면 목록에 나오지 않아요.
+        world.send(k, "live")
+        world.run(2, "live")
+    world.run(25, "live")
+    api.down = True
+    for _ in range(20):
+        with suppress(OSError):
+            world.run(1, "live")
+    api.down = False
+    world.run(5, "live")
+    assert api.ended == ["l_1"]
+    assert ("l_1", True) not in api.beats
 
 
 def test_time_wraps_around():
