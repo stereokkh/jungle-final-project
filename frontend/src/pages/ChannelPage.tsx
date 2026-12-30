@@ -1,49 +1,144 @@
-import { useState } from 'react'
-import { useParams } from 'react-router'
+import { useRef, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
+import { useApp } from '../app/AppContext'
+import { useMember } from '../app/useMember'
 import { USE_SAMPLE } from '../data/api'
+import { countOf } from '../data/format'
+import { aboutOf, isCommenter, profileOf } from '../data/sample'
+import { channelPath, pathOf, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
-import { NumberedList, VideoGrid } from '../features/videos/cards'
+import { VideoCard, VideoGrid } from '../features/videos/cards'
 import ListStatus from '../features/videos/ListStatus'
+import Shelf, { SHELF } from '../features/videos/Shelf'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import VisualChannel from '../features/videos/VisualChannel'
 import Avatar from '../shared/Avatar'
+import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
 
-const TABS = ['동영상', '라이브', '재생목록']
+const TABS = ['홈', '동영상', '라이브', '재생목록']
+
+const time = (video: Video) => Date.parse(video.published_at)
+const SORTS = {
+  최신순: (a: Video, b: Video) => time(b) - time(a),
+  인기순: (a: Video, b: Video) => b.view_count - a.view_count,
+  날짜순: (a: Video, b: Video) => time(a) - time(b),
+}
 
 export default function ChannelPage() {
   const { name = '' } = useParams()
   const { videos, status } = useVideos()
-  if (status === 'ready' && !videos.some((video) => video.channel.name === name)) return <NotFoundPage title="채널을 찾을 수 없습니다" />
+  const { support } = useSupport()
+  if (status === 'ready' && !videos.some((video) => video.channel.name === name) && !isCommenter(name)) return <NotFoundPage title="채널을 찾을 수 없습니다" />
+  if (support.visual) return <VisualChannel key={name} name={name} videos={videos.filter((video) => video.channel.name === name)} ready={status === 'ready'} />
   return <Channel key={name} name={name} />
 }
 
 function Channel({ name }: { name: string }) {
   const titleRef = usePage(name)
-  const { support } = useSupport()
   const [tab, setTab] = useState(TABS[0])
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const { videos: all, status } = useVideos()
-  const videos = all.filter((video) => video.channel.name === name && tab !== '재생목록' && (tab === '라이브') === (video.live !== null))
+  const [sort, setSort] = useState<keyof typeof SORTS>('최신순')
+  const channel = all.filter((video) => video.channel.name === name)
+  const own = channel.filter((video) => !video.live)
+  const listed = channel.filter((video) => tab !== '재생목록' && (tab === '라이브') === (video.live !== null))
+  const videos = listed.toSorted(SORTS[sort])
+  const about = aboutOf(name)
+  const subscribers = own.length === 0 && isCommenter(name) ? `구독자 ${profileOf(name).subscribers}명` : '구독자 2.43만명'
+
+  // [모두 보기]를 누르면 그 메뉴로 옮기고, 누른 버튼이 사라지므로 초점도 메뉴로 옮긴다
+  function showAll(next: string, order: keyof typeof SORTS) {
+    setTab(next)
+    setSort(order)
+    tabsRef.current!.querySelectorAll('button')[TABS.indexOf(next)].focus()
+  }
+  const home = [
+    { name: '지금 라이브', videos: channel.filter((video) => video.live), all: () => showAll('라이브', '최신순') },
+    { name: '최근 영상', videos: own.toSorted(SORTS.최신순), all: () => showAll('동영상', '최신순') },
+    { name: '인기 영상', videos: own.toSorted(SORTS.인기순), all: () => showAll('동영상', '인기순') },
+  ].filter((shelf) => shelf.videos.length > 0)
+
+  const onAir = channel.find((video) => video.live)
+
   return (
-    <>
+    <div className="channel-page">
       <div className="channel-banner" />
       <div className="channel-head">
-        <Avatar name={name} />
+        {/* 방송 중이면 아이콘을 눌러 바로 라이브로 간다 */}
+        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><Avatar name={name} /><small aria-hidden="true">라이브</small></Link> : <Avatar name={name} />}
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
-          {USE_SAMPLE && <p className="sub">구독자 2.4만명</p>}
-          <SubscribeButton channel={name} />
+          <p className="sub">{USE_SAMPLE && `${subscribers} · `}영상 {own.length}개</p>
+          {about && (
+            <button type="button" className="channel-about" aria-haspopup="dialog" onClick={() => setAboutOpen(true)}>
+              <span>{about.split('\n')[0]}</span><b>...더보기</b>
+            </button>
+          )}
+          {name !== '나' && <SubscribeButton channel={name} />}
         </div>
       </div>
-      <div className="channel-tabs" role="group" aria-label="채널 메뉴">
+      <div ref={tabsRef} className="channel-tabs" role="group" aria-label="채널 메뉴">
         {TABS.map((label) => <button key={label} type="button" aria-pressed={label === tab} onClick={() => setTab(label)}>{label}</button>)}
       </div>
-      <h2 className="sr-only">{tab}</h2>
+      {tab === '동영상' && videos.length > 1 && (
+        <div className="chips" role="group" aria-label="정렬">
+          {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((name) => <button key={name} type="button" className="chip" aria-pressed={name === sort} onClick={() => setSort(name)}>{name}</button>)}
+        </div>
+      )}
       <ListStatus />
-      {status === 'ready' && videos.length === 0 && <p>아직 올라온 것이 없습니다.</p>}
-      <ShowMore key={tab} videos={videos}>{(shown) => (support.visual ? <NumberedList videos={shown} /> : <VideoGrid videos={shown} />)}</ShowMore>
-    </>
+      {tab === '홈' ? (
+        <div className="channel-home">
+          {status === 'ready' && home.length === 0 && <p>아직 올라온 것이 없습니다.</p>}
+          {home.map((shelf) => (
+            <Shelf key={shelf.name} name={shelf.name} count={shelf.videos.length} onAll={shelf.all}>
+              {shelf.videos.slice(0, SHELF).map((video) => <li key={video.video_id}><VideoCard video={video} own /></li>)}
+            </Shelf>
+          ))}
+        </div>
+      ) : (
+        <>
+          <h2 className="sr-only">{tab}</h2>
+          {status === 'ready' && videos.length === 0 && <p>아직 올라온 것이 없습니다.</p>}
+          <ShowMore key={tab + sort} videos={videos}>{(shown) => <VideoGrid videos={shown} own />}</ShowMore>
+        </>
+      )}
+      {aboutOpen && about && (
+        <About
+          name={name}
+          about={about}
+          facts={[subscribers, `영상 ${own.length}개`, `조회수 ${countOf(own.reduce((sum, video) => sum + video.view_count, 0))}회`]}
+          onClose={() => setAboutOpen(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+// 채널 설명 전체와 숫자, 공유와 신고
+function About({ name, about, facts, onClose }: { name: string; about: string; facts: string[]; onClose: () => void }) {
+  const { share, soon } = useApp()
+  const member = useMember()
+  return (
+    <Modal title={name} onClose={onClose}>
+      {(close) => (
+        <div className="about">
+          <button type="button" className="icon-button about-close" aria-label="닫기" onClick={close}><Icon name="close" /></button>
+          <h3>설명</h3>
+          <p>{about}</p>
+          <h3>추가 정보</h3>
+          <ul role="list">{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+          <div className="about-buttons">
+            <button type="button" className="button" onClick={() => { close(); share(channelPath(name)) }}><Icon name="share" />채널 공유</button>
+            <button type="button" className="button" onClick={() => { close(); member('신고하려면', () => soon('신고')) }}><Icon name="flag" />채널 신고</button>
+          </div>
+        </div>
+      )}
+    </Modal>
   )
 }

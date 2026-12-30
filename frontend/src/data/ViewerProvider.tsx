@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ApiError, fetchHistory, savePosition } from './api'
+import { ApiError, deleteHistory, fetchHistory, savePosition } from './api'
 import { mineOf, type Bell, type ListName, type Mine, type NoticeOption, type Playlist, type Vote } from './mine'
 import type { Comment } from './sample'
 import { endSession, expired, session } from './session'
@@ -9,7 +9,7 @@ import { useVideos } from './videos'
 type Changes = {
   watch: (video: Video) => void
   keepPosition: (id: string, ms: number) => void
-  forget: (id?: string) => void // 시청 기록에서 하나 또는 전부를 지운다
+  forget: (id?: string) => Promise<void> // 시청 기록에서 하나 또는 전부를 지운다. 서버에서 지우지 못하면 실패로 끝나고 화면도 그대로다
   toggleHistory: () => void
   toggle: (list: ListName, id: string) => void
   addSearch: (words: string) => void
@@ -71,7 +71,16 @@ function changesOf(account: string | undefined, token: string | undefined, histo
       save({ positions: { ...store.get().positions, [id]: ms } })
       if (token) savePosition(token, id, Math.round(ms)).catch(onFailure)
     },
-    forget(id) {
+    async forget(id) {
+      // 로그인한 사람은 서버에서 먼저 지운다. 실패하면 이 브라우저에서도 지우지 않아, 화면과 서버가 어긋나지 않게 한다
+      if (token) {
+        try {
+          await deleteHistory(token, id)
+        } catch (error) {
+          onFailure(error)
+          throw error
+        }
+      }
       const { watchedAt, positions, forgotten } = store.get()
       if (id) save({ watchedAt: without(watchedAt, id), positions: without(positions, id), forgotten: { ...forgotten, [id]: Math.max(Date.now(), watchedAt[id] ?? 0) } })
       else save({ watchedAt: {}, positions: {}, forgotten: {}, clearedAt: Math.max(Date.now(), ...Object.values(watchedAt)) })
