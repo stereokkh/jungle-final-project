@@ -147,5 +147,11 @@ def leave(user: CurrentUser) -> None:
         # 파일을 먼저 지워요. 실패하면 계정이 남아 있어서 다시 할 수 있어요.
         delete_files(ids)
         conn.execute("DELETE FROM videos WHERE video_id = ANY(%s)", [ids])
+        # 방송 조각은 7일 뒤 저절로 지워져요. 방송하던 중이면 목록에서 바로 사라져요.
+        conn.execute(
+            """DELETE FROM lives USING channels c
+               WHERE c.id = channel_id AND c.user_id = %s""",
+            [user.id],
+        )
         conn.execute("DELETE FROM channels WHERE user_id = %s", [user.id])
         conn.execute("DELETE FROM users WHERE id = %s", [user.id])

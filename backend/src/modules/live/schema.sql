@@ -25,3 +25,18 @@ ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS amount integer
 
 CREATE INDEX IF NOT EXISTS live_chats_live ON live_chats (live_id, id DESC);
 CREATE INDEX IF NOT EXISTS live_chats_user ON live_chats (user_id);
+
+-- 채널마다 하나인 송출 키와 방송 설정. 키는 주인만 볼 수 있고 다른 API와 기록에는 넣지 않아요.
+CREATE TABLE IF NOT EXISTS live_settings (
+    channel_id  bigint PRIMARY KEY REFERENCES channels (id) ON DELETE CASCADE,
+    stream_key  text NOT NULL UNIQUE,
+    title       text NOT NULL CHECK (btrim(title) <> ''),
+    description text NOT NULL DEFAULT '',
+    category    text NOT NULL DEFAULT '기타' CHECK (category <> '')
+);
+
+-- 재생목록이 처음 나온 시각. 비어 있으면 아직 볼 수 없어서 목록에 넣지 않아요.
+ALTER TABLE lives ADD COLUMN IF NOT EXISTS shown_at timestamptz DEFAULT now();
+-- 라이브 서버가 30초마다 고쳐요. 직접 넣은 방송은 비어 있고, 저절로 끝나지 않아요.
+ALTER TABLE lives ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
+CREATE INDEX IF NOT EXISTS lives_channel ON lives (channel_id);

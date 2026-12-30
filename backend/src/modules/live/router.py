@@ -69,9 +69,14 @@ class Chat(BaseModel):
     created_at: datetime
 
 
-LIVES = """SELECT l.*, c.name AS channel_name
-           FROM lives l JOIN channels c ON c.id = l.channel_id
-           WHERE l.ended_at IS NULL"""
+# 라이브 서버가 2분 동안 소식이 없으면 끝난 것으로 봐요.
+# 직접 넣은 방송은 last_seen_at이 없어서 그대로 보여요.
+GONE = "coalesce(l.last_seen_at < now() - interval '2 minutes', false)"
+RUNNING = f"""SELECT l.*, c.name AS channel_name
+              FROM lives l JOIN channels c ON c.id = l.channel_id
+              WHERE l.ended_at IS NULL AND NOT {GONE}"""
+# 시청자에게는 재생할 수 있게 된 방송만 보여요.
+LIVES = f"{RUNNING} AND l.shown_at IS NOT NULL"
 
 
 def to_live(row: dict) -> Live:
@@ -92,6 +97,13 @@ def find_live(conn: psycopg.Connection, live_id: str) -> dict:
     if row is None:
         raise ApiError(404, "live_not_found", "없거나 끝난 방송입니다.")
     return row
+
+
+def get_running(conn: psycopg.Connection, channel_id: int) -> dict | None:
+    """이 채널이 송출 키로 하고 있는 방송. 아직 시청자에게 안 보이는 것도 줘요."""
+    return conn.execute(
+        f"{RUNNING} AND l.channel_id = %s AND l.last_seen_at IS NOT NULL", [channel_id]
+    ).fetchone()
 
 
 def check_live(live_id: str) -> None:
