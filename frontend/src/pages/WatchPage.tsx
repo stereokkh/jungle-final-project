@@ -176,13 +176,28 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     requestAnimationFrame(() => resumeRef.current?.focus())
     speak(ANSWER, resume)
   }
+  function changeVolume(amount: number) {
+    remote.changeVolume(amount)
+    announce(`볼륨 ${Math.round(remote.getState().volume * 100)}퍼센트.`)
+  }
+  function describe(on: boolean) {
+    if (!hasDescription(video)) announce('이 영상에는 음성 해설이 없습니다.')
+    else if (on === descriptionOn) announce(`음성 해설이 이미 ${on ? '켜져' : '꺼져'} 있습니다.`)
+    else toggleDescription()
+  }
   const { videos } = useVideos()
   const navigate = useNavigate()
   const { next: nextVideos, previous } = nextOf(videos, video)
   const plays = usePlayCommands(nextVideos)
   useVoiceCommands([...(USE_SAMPLE ? [{ phrase: QUESTION, run: ask }] : []), { phrase: '10초 뒤로', run: () => skip(-10) },
     { phrase: '10초 앞으로', quiet: true, run: () => skip(10) },
-    { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
+    // 마이크 창이 열려 있는 동안은 늘 멈춰 있어서, 지금 상태와 관계없이 둘 다 둔다
+    { phrase: '재생해 줘', quiet: true, run: () => void remote.play() },
+    { phrase: '멈춰 줘', run: remote.pause },
+    { phrase: '볼륨 크게', run: () => changeVolume(0.2) },
+    { phrase: '볼륨 작게', quiet: true, run: () => changeVolume(-0.2) },
+    { phrase: '해설 켜 줘', quiet: descriptionOn, run: () => describe(true) },
+    { phrase: '해설 꺼 줘', quiet: !descriptionOn, run: () => describe(false) },
     ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []), ...plays] : []),
   ])
 
