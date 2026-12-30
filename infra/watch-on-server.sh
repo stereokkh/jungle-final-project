@@ -18,9 +18,10 @@ say() {
     echo "디스코드로 보내지 못했어요."
 }
 
-alert() { # 맨션은 5분에 한 번만 해요. 그 안에 또 죽으면 맨션 없이 글만 보내요
+alert() { # 맨션은 5분에 한 번만 해요. 그 안에는 회복했다가 또 죽었을 때만 맨션 없이 글을 보내요
   local who=''
-  if ((SECONDS >= quiet)); then who='@everyone ' quiet=$((SECONDS + 300)); fi
+  if ((SECONDS >= quiet)); then who='@everyone ' quiet=$((SECONDS + 300))
+  elif [[ $down ]]; then echo "$1 (알림 생략)"; return; fi
   down=1
   say "$who$1"
 }
