@@ -1,4 +1,4 @@
-"""영상을 처음부터 흘려보내며 VLM에 보낼 묶음을 out/<이름>/에 만든다. VLM은 부르지 않는다.
+"""영상을 처음부터 흘려보내며 VLM에 보낼 묶음을 out/<이름>/에 만든다. 환경변수 VLM=gemini일 때만 VLM을 부른다.
 
 사용법: ..\\yolo-world\\.venv\\Scripts\\python build.py 영상.mp4 --name 이름 --texts 글자.json --audio 소리.json
         [--every 2] [--limit 8] [--start 초 --seconds 길이]
@@ -16,6 +16,7 @@ import numpy as np
 from bundle import Bundler
 from common import HERE, frames, measure
 from flow import DELAY, THINK
+from vlm import TIMEOUT, teller
 
 
 def heard(audio):
@@ -53,6 +54,14 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
     bundler.speech, bundler.sounds = [x for x in speech if inside(x)], [x for x in sounds if inside(x)]
     bundler.voices = [x for x in voices if inside(x)]
 
+    told = teller(out)
+
+    def ask(done):
+        """파일은 급하지 않으므로 답을 받고 나서 다음으로 간다. 그래야 다음 묶음이 앞의 해설을 안다."""
+        if told:
+            told.ask(done)
+            told.take(bundler, TIMEOUT + 2)
+
     took = {"read": [], "objects": [], "bars": [], "bundle": []}
     begun = tick = time.perf_counter()
 
@@ -80,11 +89,15 @@ def build(video, out, objects, bars, texts, audio, every=2.0, limit=8, start=0.0
         lap("bundle")
         if done:
             tell(done)
+            ask(done)
             tick = time.perf_counter()
     if not took["bundle"]:
         raise SystemExit("이 구간에서 프레임을 읽지 못했습니다.")
     if done := bundler.finish(max(stop, t)):  # 적힌 길이보다 그림이 더 있는 파일도 있다
         tell(done)
+        ask(done)
+    if told:
+        told.close()
 
     timing = {k: {"median": round(float(np.median(v)), 1), "p95": round(float(np.percentile(v, 95)), 1)}
               for k, v in took.items() if v}

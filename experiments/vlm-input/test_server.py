@@ -112,7 +112,7 @@ class ServerTest(Base):
         answer, body = self.get("/")
         self.assertEqual((answer.status, answer.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
         self.assertIn("<!DOCTYPE html>", body.decode())
-        self.assertEqual(json.loads(self.get("/names.json")[1]), {"names": [NAME], "first": None})
+        self.assertEqual(json.loads(self.get("/names.json")[1]), {"names": [NAME], "first": None, "vlm": ""})
 
     def send(self, path, body=b"", origin=True):
         line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

@@ -24,6 +24,7 @@ from flow import DELAY, MARGIN, THINK
 from listen import HEAD, SR, Tape, messages, say
 from pixels import Pixels
 from share import kill
+from vlm import TIMEOUT, teller
 
 LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
 WAIT = 2.5  # 15초가 찬 뒤 아직 듣고 읽는 중인 것을 기다리는 가장 긴 시간
@@ -121,13 +122,14 @@ class Known:
 
 
 class Live:
+    teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
 
     def __init__(self, out, every):
         from bars import Bars
         from objects import Objects
 
-        self.out, self.every = out, every
+        self.out, self.every, self.teller = out, every, teller(out)
         self.box, self.known, self.tape = queue.Queue(), Known(), Tape()
         self.helpers = {role: Helper(role, self.box) for role in ("hear", "voice", "read")}
         self.objects, self.bars, self.game = Objects(), Bars(), Bars
@@ -299,6 +301,8 @@ class Live:
         if self.trouble:
             raise self.trouble
         self.take()
+        if self.teller:
+            self.teller.take(self.bundler)
         while self.line and not self.line[0]["open"]:
             t = self.line[0]["t"]
             closing = t - self.bundler.start >= DELAY - 1e-6
@@ -316,6 +320,8 @@ class Live:
                 self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN]
                 done["late"] = round(max(0.0, time.monotonic() - self.begun - t), 2)
                 self.save(t, True)
+                if self.teller:
+                    self.teller.ask(done)
 
     def caught_up(self, t, now):
         sound = self.sound_at is not None and now - self.sound_at < 2
@@ -350,7 +356,8 @@ class Live:
             looks=round(len(self.looks) / 5, 1), sound=self.sound_at is not None and now - self.sound_at < 3,
             read=round(now - self.known.read, 1) if self.known.read >= 0 else None,
             words=[s["text"] for s in b.speech][-3:], custom=(self.custom or {}).get("name", ""),
-            pixels=getattr(self.bars, "now", None))
+            pixels=getattr(self.bars, "now", None),
+            vlm=self.teller and {"waiting": self.teller.waiting, "answers": self.teller.answers, "error": self.teller.error})
 
     def finish(self):
         say(state="ending")
@@ -378,13 +385,18 @@ class Live:
             one["open"] = False
         self.pump(float("inf"))
         self.fill()
-        self.bundler.finish(end)
+        last = self.bundler.finish(end)
         self.save(end, False)
+        if self.teller:
+            self.teller.ask(last)
+            self.teller.take(self.bundler, TIMEOUT + 2)
 
     def line_end(self):
         return max(self.line[-1]["t"] if self.line else 0.0, self.bundler.times[-1] if self.bundler and self.bundler.times else 0.0)
 
     def close(self):
+        if self.teller:
+            self.teller.close()
         for helper in self.helpers.values():
             helper.end()
         for helper in self.helpers.values():

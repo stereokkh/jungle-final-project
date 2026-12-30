@@ -1,4 +1,4 @@
-"""영상 하나를 넣으면 화면 글자, 말·소리를 뽑고 build.py로 VLM에 보낼 묶음까지 만든다. 유료 API는 부르지 않는다.
+"""영상 하나를 넣으면 화면 글자, 말·소리를 뽑고 build.py로 VLM에 보낼 묶음까지 만든다. VLM=gemini가 아니면 유료 API는 부르지 않는다.
 
 사용법: ..\\live-narration\\small\\claude\\.venv\\Scripts\\python prepare.py 영상.mp4 --name 이름 [--every 2]
 이미 뽑은 글자·말은 다시 뽑지 않는다. 진행 상황은 한 줄에 하나씩 "단계: ..."로 적는다.
