@@ -79,7 +79,7 @@ install)
   template audivia-live-gpu g4dn.xlarge \
     /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
 
-  # 2. 권한. 위의 모양으로만 켤 수 있고, 라이브 서버만 끌 수 있어요. 메인 서버는 켤 수만 있어요.
+  # 2. 권한. 위의 모양으로만 켤 수 있고, 라이브 서버만 끌 수 있어요. 메인 서버는 켜고 멈출 수만 있고 지울 수 없어요.
   aws logs create-log-group --log-group-name /aws/lambda/$NAME 2>/dev/null || true
   aws logs put-retention-policy --log-group-name /aws/lambda/$NAME --retention-in-days 14
   new=
@@ -98,7 +98,7 @@ install)
       Condition: {StringEquals: {"ec2:CreateAction": "RunInstances"}}},
     {Effect: "Allow", Action: ["ec2:TerminateInstances", "ec2:CreateTags"], Resource: "\($ec2):instance/*",
       Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-live"}}},
-    {Effect: "Allow", Action: "ec2:StartInstances", Resource: "\($ec2):instance/*",
+    {Effect: "Allow", Action: ["ec2:StartInstances", "ec2:StopInstances"], Resource: "\($ec2):instance/*",
       Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-server"}}},
     {Effect: "Allow", Action: "ec2:DescribeInstances", Resource: "*"},
     {Effect: "Allow", Action: "iam:PassRole", Resource: "arn:aws:iam::\($account):role/audivia-server",

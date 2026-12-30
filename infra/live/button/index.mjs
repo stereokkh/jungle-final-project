@@ -1,4 +1,4 @@
-// 디스코드 버튼으로 GPU 라이브 서버를 켜고 끄고, 꺼진 메인 서버를 켜요. AWS Lambda에서 돌아요. setup-button.sh가 설치해요.
+// 디스코드 버튼으로 GPU 라이브 서버를 메인 서버를 켜고 꺼요. AWS Lambda에서 돌아요. setup-button.sh가 설치해요.
 // 켠 사람과 꺼질 시각은 서버의 태그에 적어서, 저장소가 따로 없어도 언제나 실제 상태와 같아요.
 import { createHash, createPublicKey, verify } from 'node:crypto'
 
@@ -55,9 +55,10 @@ export const io = {
       { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped'] },
     ]
     const it = (await aws('DescribeInstancesCommand', { Filters })).Reservations[0]?.Instances[0]
-    return { id: it?.InstanceId, state: it?.State.Name }
+    return { id: it?.InstanceId, state: it?.State.Name, since: Math.floor((it?.LaunchTime.getTime() ?? 0) / 1000) }
   },
   start: (id) => aws('StartInstancesCommand', { InstanceIds: [id] }),
+  stop: (id) => aws('StopInstancesCommand', { InstanceIds: [id] }), // 지우지 않고 멈춰요. 데이터와 주소가 남아요
   run: (input) => aws('RunInstancesCommand', input),
   terminate: (id) => aws('TerminateInstancesCommand', { InstanceIds: [id] }),
   tag: (id, tags) => aws('CreateTagsCommand', { Resources: [id], Tags: tagList(tags) }),
@@ -103,22 +104,26 @@ function spent(server) {
 const MAIN = {
   running: '🟢 메인 서버 켜짐', pending: '🟠 메인 서버 켜지는 중', stopping: '🟠 메인 서버 꺼지는 중', stopped: '🔴 메인 서버 꺼짐 (홈페이지 멈춤)',
 }
+const MAIN_OFF = '⚫ 메인 서버 (꺼짐)'
+const isDown = (main) => ['stopping', 'stopped'].includes(main.state)
 
 /** 현황 메시지 맨 위의 글과 아래의 버튼. 버튼은 서버마다 한 줄이고 상태 이름표(눌리지 않아요)가 맨 앞이에요.
- * 메인 서버를 끄면 홈페이지가 멈춰서 [끄기]를 두지 않아요.
- * signal: 라이브 서버가 상태를 보내고 있는지. 카드와 글이 서로 다른 말을 하지 않게 카드를 보고 정해요. */
+ * signal: 서버마다 상태를 보내고 있는지. 카드와 글이 서로 다른 말을 하지 않게 카드를 보고 정해요. */
 export function panel(servers, main, signal) {
-  const mainState = MAIN[main.state] ?? '🔴 메인 서버를 찾지 못했어요'
+  const waiting = (server, name) => (io.now() - server.since < READY ? `🟠 ${name} 준비 중` : `🔴 ${name} 신호 없음`)
+  let mainState = MAIN[main.state] ?? '🔴 메인 서버를 찾지 못했어요'
+  if (main.state === 'running' && !signal.main) mainState = waiting(main, '메인 서버')
   const gpu = pick(servers)
   let gpuState = gpu ? '🟠 라이브 서버 꺼지는 중 (요금 멈춤)' : '⚫ 라이브 서버 꺼짐'
   if (isOn(gpu)) {
-    const now = signal ? '🟢 라이브 서버 켜짐' : io.now() - gpu.since < READY ? '🟠 라이브 서버 준비 중' : '🔴 라이브 서버 신호 없음'
+    const now = signal.live ? '🟢 라이브 서버 켜짐' : waiting(gpu, '라이브 서버')
     gpuState = `${now} (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
   }
   return {
     content: `${mainState}\n${gpuState}${isOn(gpu) ? ` · ${spent(gpu)}` : ''}`,
     components: [
-      ...row(button('state:main', mainState, 2, true), button('on:main', '메인 서버 켜기', 2)),
+      ...row(button('state:main', mainState, 2, true), button('on:main', '메인 서버 켜기', 2),
+        button('off:main', '끄기', 4, main.state !== 'running')),
       ...row(button('state:gpu', gpuState, 2, true), button('on:gpu', `라이브 서버 켜기 (${PRICE}/시간)`, 2),
         button('off:gpu', '끄기', 4, !isOn(gpu))),
     ],
@@ -167,11 +172,17 @@ const looks = ({ content, components }) =>
   JSON.stringify([content, components.map((r) => r.components.map((b) => [b.label, !!b.disabled]))])
 
 /** 실제 상태로 버튼을 고쳐요. 바뀐 것이 없으면 건드리지 않아요. 켜지거나 꺼지는 중이면 true예요. */
-async function refresh() {
+async function refresh(by) {
   const { path, old } = await status()
-  const signal = (old.embeds ?? []).some((e) => e.title === '🎥 라이브 서버') // 꺼지면 제목이 달라져요
-  const next = panel(await io.servers(), await io.main(), signal)
-  if (looks(old) !== looks(next)) await io.discord('PATCH', path, next)
+  const [cards, main] = [old.embeds ?? [], await io.main()]
+  const has = (title) => cards.some((card) => card.title === title)
+  // 카드는 메인 서버가 그려서, 메인 서버가 꺼져 있으면 라이브 서버의 신호를 알 수 없어요.
+  const next = panel(await io.servers(), main, { live: isDown(main) || has('🎥 라이브 서버'), main: !has(MAIN_OFF) })
+  if (isDown(main) && !has(MAIN_OFF)) { // 그대로 두면 꺼진 뒤에도 "문제가 없습니다"로 남아요. 다시 켜지면 기록기가 새로 그려요.
+    const description = `**꺼져 있습니다.** 홈페이지도 멈췄습니다.${by ? `\n끈 사람: ${person(by)}` : ''}`
+    next.embeds = cards.map((card) => (card.title?.endsWith('메인 서버') ? { title: MAIN_OFF, color: 0x8a8f98, description } : card))
+  }
+  if (next.embeds || looks(old) !== looks(next)) await io.discord('PATCH', path, next)
   return next.content.includes('🟠')
 }
 
@@ -246,6 +257,13 @@ async function startMain(user) {
   return (await tell(user, text)) ? null : text
 }
 
+async function stopMain(user) {
+  await io.stop((await io.main()).id)
+  await tell(user, '🔴 메인 서버를 껐습니다. 홈페이지가 멈췄어요. 다시 열려면 [메인 서버 켜기]를 눌러 주세요.')
+  // 꺼지는 동안 기록기가 카드를 한 번 더 그릴 수 있어서 다 꺼질 때까지 봐요
+  for (let i = 0; i < 12 && (await refresh(user)); i++) await io.wait(3)
+}
+
 async function turnOff(server, why) {
   await io.terminate(server.id)
   if (server.tags.Asked) await erase(server.tags.Asked)
@@ -273,7 +291,16 @@ async function press({ id, user, nick, message, version, app, reply }) {
   let problem
   try {
     if (id === 'on:main') problem = await startMain(user)
-    else if (id === 'keep') problem = await keep(user, message)
+    else if (id === 'off:main' || id === 'sure:main') {
+      if ((await io.main()).state !== 'running') problem = '메인 서버가 켜져 있지 않아요.'
+      else if (id === 'off:main') {
+        const content = `⚠️ 메인 서버를 끄면 홈페이지(로그인, 검색, 영상 목록)가 멈추고, 몇 분 뒤 모두에게 장애 알림이 가요.${(await onAir()) ? ' 지금 하는 방송도 끊길 수 있어요.' : ''} 정말 끌까요?\n그대로 두려면 이 메시지를 닫아 주세요.`
+        return await io.discord('POST', mine, { content, flags: 64, components: row(button('sure:main', '홈페이지를 멈추고 끄기', 4)) })
+      } else {
+        await io.discord('PATCH', `${mine}/messages/@original`, { content: '메인 서버를 끌게요.', components: [] })
+        await stopMain(user)
+      }
+    } else if (id === 'keep') problem = await keep(user, message)
     else if (id === 'on:gpu') problem = await turnOn(user, nick, version)
     else if (id === 'off:gpu' || id === 'sure:gpu') {
       const server = pick(await io.servers())

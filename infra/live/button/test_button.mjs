@@ -14,9 +14,8 @@ let now, servers, runs, full, later, message, dms, closed, posts, erased, whispe
 const find = (id) => servers.find((s) => s.id === id)
 const tagsOf = (input) => Object.fromEntries(input.TagSpecifications[0].Tags.map((t) => [t.Key, t.Value]))
 beforeEach(() => {
-  main = { id: 'i-main', state: 'running' }
-  now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
-  message = { id: '200', embeds: [{ title: '🎥 라이브 서버' }], ...panel([], main) }
+  now = 1_800_000_000; main = { id: 'i-main', state: 'running', since: now - 9999 }; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
+  message = { id: '200', embeds: [{ title: '🎥 라이브 서버' }], ...panel([], main, { live: false, main: true }) }
   io.now = () => now
   io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
     servers = servers.filter((s) => s.state !== 'shutting-down')
@@ -25,6 +24,7 @@ beforeEach(() => {
   io.servers = async () => structuredClone(servers)
   io.main = async () => ({ ...main })
   io.start = async (id) => { assert.equal(id, 'i-main'); main.state = 'pending' }
+  io.stop = async (id) => { assert.equal(id, 'i-main'); main.state = 'stopping' }
   io.run = async (input) => {
     runs.push(input)
     if (full.includes(input.SubnetId)) throw Object.assign(new Error(), { name: 'InsufficientInstanceCapacity' })
@@ -37,7 +37,7 @@ beforeEach(() => {
   io.discord = async (method, path, body) => {
     if (path === '/webhooks/55/secret/messages/200') {
       if (method === 'GET') return structuredClone(message)
-      assert.ok(!('embeds' in body)) // 카드는 상태 기록기의 것이에요
+      assert.ok(!body.embeds || main.state.startsWith('stop')) // 메인 서버가 켜져 있으면 카드는 상태 기록기의 것이에요
       return void Object.assign(message, body)
     }
     if (path === '/webhooks/1/secret') return void (whispers.push(body.content), asks.push(body.components))
@@ -107,11 +107,10 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.equal(noOff(), true)
 })
 
-test('메인 서버는 꺼졌을 때 켤 수만 있어요', async () => {
+test('꺼진 메인 서버를 켜요', async () => {
   await press('on:main', '7')
   assert.match(dms[0].content, /이미 서버가 열려 있는 상태입니다. \(메인 서버\)/)
   assert.equal(main.state, 'running')
-  assert.deepEqual(message.components[MAIN].components.map((b) => b.custom_id), ['state:main', 'on:main'])
   main.state = 'stopping'
   await press('on:main', '7')
   assert.match(whispers[0], /꺼지는 중/)
@@ -123,8 +122,8 @@ test('메인 서버는 꺼졌을 때 켤 수만 있어요', async () => {
   assert.match(dms[1].content, /메인 서버를 켰습니다/)
 })
 
-test('옛 메시지의 일반 서버 버튼이나 메인 서버 끄기는 아무 일도 하지 않아요', async () => {
-  for (const id of ['on:small', 'off:small', 'off:main']) await press(id)
+test('옛 메시지의 일반 서버 버튼은 아무 일도 하지 않아요', async () => {
+  for (const id of ['on:small', 'off:small']) await press(id)
   assert.deepEqual([runs.length, main.state], [0, 'running'])
 })
 
@@ -305,4 +304,29 @@ test('방송을 받을 수 있을 때까지는 준비 중으로 보여요', asyn
   message.embeds = [{ title: '⚫ 라이브 서버 (꺼짐)' }]
   await pass(600)
   assert.equal(label(GPU), '🔴 라이브 서버 신호 없음 (켠 사람: 혜성7)')
+})
+
+test('메인 서버 끄기는 항상 한 번 더 묻고, 꺼지면 카드도 꺼짐으로 바꿔요', async () => {
+  const [live, total] = [{ title: '🎥 라이브 서버' }, { title: '📊 오디비아 전체' }]
+  message.embeds = [live, { title: '🖥️ 메인 서버', fields: [] }, total]
+  await press('off:main', '8')
+  assert.equal(main.state, 'running')
+  assert.match(whispers[0], /홈페이지.*정말 끌까요/)
+  io.wait = async () => { main.state = 'stopped' }
+  await press(asks[0][0].components[0].custom_id, '8', '900')
+  assert.equal(label(MAIN), '🔴 메인 서버 꺼짐 (홈페이지 멈춤)')
+  assert.deepEqual([message.embeds[0], message.embeds[2]], [live, total])
+  assert.equal(message.embeds[1].title, '⚫ 메인 서버 (꺼짐)')
+  assert.match(message.embeds[1].description, /끈 사람: <@8>/)
+  assert.match(dms.at(-1).content, /메인 서버를 껐습니다/)
+  await press('sure:main', '9', '900') // 이미 꺼졌으면 아무 일도 없어요
+  assert.match(whispers.at(-1), /켜져 있지 않아요/)
+  await press('on:main', '7')
+  io.wait = async () => {}
+  main = { ...main, state: 'running', since: now }
+  await pass(60)
+  assert.equal(label(MAIN), '🟠 메인 서버 준비 중') // 기록기가 카드를 다시 그릴 때까지
+  message.embeds[1] = { title: '🖥️ 메인 서버' }
+  await pass(60)
+  assert.equal(label(MAIN), '🟢 메인 서버 켜짐')
 })
