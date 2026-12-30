@@ -65,7 +65,7 @@ function Library() {
           <Link to={channelPath('나')} className="button dark">채널 보기</Link>
         </div>
       </div>
-      {!USE_SAMPLE && <p className="hint">구독, 재생목록, 나중에 볼 영상, 좋아요는 아직 이 브라우저에만 저장됩니다.</p>}
+      {!USE_SAMPLE && <p className="hint">재생목록과 나중에 볼 영상은 아직 이 브라우저에만 저장됩니다.</p>}
       <ListStatus />
       <Shelf name="시청 기록" path="/library/history" count={history.length}>
         {history.slice(0, SHELF).map((video) => <li key={video.video_id}><VideoCard video={video} /></li>)}
