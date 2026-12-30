@@ -23,6 +23,8 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
   onSave: (next: Detection | null) => Promise<string> // 실패하면 까닭을 돌려준다
 }) {
   const [draft, setDraft] = useState(saved ?? EMPTY)
+  const latest = useRef(draft)
+  latest.current = draft
   const [dirty, setDirty] = useState(false)
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
@@ -108,7 +110,12 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
     const one = { name: newName(draft[kind].map(({ name }) => name), word), box: [first[0], first[1] + down, first[2], first[3] + down] as Box }
     edit((old) => (kind === 'ocr' ? { ...old, ocr: [...old.ocr, one] } : { ...old, pixel: [...old.pixel, { ...one, percent: 30 }] }))
     setPicked(`${kind}-${index}`)
-    setTimeout(() => list.current?.querySelector<HTMLInputElement>(`#area-${kind}-${index}`)?.select())
+    setTimeout(() => {
+      const input = list.current?.querySelector<HTMLInputElement>(`#area-${kind}-${index}`)
+      input?.focus()
+      input?.select()
+    })
+    announce(`${one.name} 영역을 추가했습니다.`)
   }
   function remove(kind: Kind, index: number) {
     const { name } = draft[kind][index]
@@ -130,6 +137,8 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
     target.onpointerup = target.onpointercancel = () => { target.onpointermove = null }
   }
   async function save() {
+    if (busy) return
+    if (!dirty) return tell('바뀐 것이 없습니다.')
     for (const kind of ['ocr', 'pixel'] as const) {
       const names = draft[kind].map(({ name }) => name)
       const wrong = names.findLastIndex((_, index) => nameProblem(names, index)) // 겹치면 나중에 넣은 쪽으로 간다
@@ -143,6 +152,7 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
     const problem = await onSave(empty ? null : draft)
     setBusy(false)
     if (problem) return tell(problem, true)
+    if (latest.current !== draft) return tell('저장했습니다. 저장하는 동안 고친 것은 다시 저장해 주세요.')
     setDirty(false)
     tell(liveUrl ? '저장했습니다. 지금 방송에는 20초쯤 안에 적용됩니다.' : '저장했습니다. 다음 방송부터 이 영역을 살핍니다.')
   }
@@ -161,8 +171,8 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
   return (
     <div className="detection">
       <div className="row">
-        {liveUrl && <button type="button" className="button outline" disabled={grabbing} onClick={() => void grab(liveUrl)}>{grabbing ? '방송 화면을 가져오는 중' : '방송 화면 가져오기'}</button>}
-        {!liveUrl && canGrabWindow && <button type="button" className="button outline" disabled={grabbing} onClick={() => void pickWindow()}>{grabbing ? '창의 화면을 가져오는 중' : '게임 창에서 가져오기'}</button>}
+        {liveUrl && <button type="button" className="button outline" aria-disabled={grabbing || undefined} onClick={() => { if (!grabbing) void grab(liveUrl) }}>{grabbing ? '방송 화면을 가져오는 중' : '방송 화면 가져오기'}</button>}
+        {!liveUrl && canGrabWindow && <button type="button" className="button outline" aria-disabled={grabbing || undefined} onClick={() => { if (!grabbing) void pickWindow() }}>{grabbing ? '창의 화면을 가져오는 중' : '게임 창에서 가져오기'}</button>}
         <label className="button outline file-button">캡처 그림 불러오기<input type="file" accept="image/*" className="sr-only" onChange={(event) => void openFile(event)} /></label>
       </div>
       <p className="hint">{!liveUrl && 'OBS에 보이는 것과 같은 화면을 골라야 자리가 맞습니다. '}그림은 자리를 맞추는 데만 쓰고 서버로 보내지 않습니다.</p>
@@ -232,8 +242,8 @@ export default function DetectionEditor({ saved, liveUrl, onSave }: {
       </div>
 
       <div className="row broadcast-save">
-        <button type="button" className="button primary" disabled={busy || !dirty} onClick={() => void save()}>{busy ? '저장하는 중' : '탐지 영역 저장'}</button>
-        <button type="button" className="button" disabled={busy || areas.length === 0} onClick={() => { edit(() => EMPTY); announce('영역을 모두 비웠습니다. 저장해야 적용됩니다.') }}>모두 비우기</button>
+        <button type="button" className="button primary" aria-disabled={busy || !dirty || undefined} onClick={() => void save()}>{busy ? '저장하는 중' : '탐지 영역 저장'}</button>
+        <button type="button" className="button" aria-disabled={busy || areas.length === 0 || undefined} onClick={() => { if (busy || areas.length === 0) return; edit(() => EMPTY); announce('영역을 모두 비웠습니다. 저장해야 적용됩니다.') }}>모두 비우기</button>
         <span className={note.bad ? 'field-error' : 'hint'}>{note.text || (dirty ? '저장하지 않은 변경이 있습니다.' : '')}</span>
       </div>
     </div>

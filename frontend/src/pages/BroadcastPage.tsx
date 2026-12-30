@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
@@ -58,15 +58,18 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
   const { state, live } = data
   const { name, text } = STATES[state]
 
+  const changes = useRef(0) // 끝난 저장의 수. 저장보다 먼저 물은 답은 옛것이라 버린다
+
   // 적고 있는 내용을 덮어쓰지 않게 방송 상태만 받는다.
   useEffect(() => {
     let current = true
     let timer = 0
     const next = () => { timer = window.setTimeout(look, EVERY) }
     async function look() {
+      const asked = changes.current
       try {
         const { state, live } = await fetchBroadcast(token)
-        if (current) onData((old) => old && { ...old, state, live })
+        if (current && asked === changes.current) onData((old) => old && { ...old, state, live })
       } catch (error) {
         if (current) onFailure(error)
       }
@@ -82,11 +85,12 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
     announce(`${STATES[state].name}. ${state === 'off' ? '방송이 끝났습니다.' : STATES[state].text}`)
   }, [state, told])
 
-  // 바꾼 것을 저장하고, 실패하면 까닭을 돌려준다.
-  async function change(run: () => Promise<Broadcast>) {
+  // 바꾼 것을 저장하고, 실패하면 까닭을 돌려준다. 다른 저장과 겹쳐도 되돌아가지 않게 바꾼 칸만 받는다.
+  async function change(run: () => Promise<Broadcast>, mine: (keyof Broadcast)[]) {
     try {
       const next = await run()
-      onData(() => next)
+      changes.current += 1
+      onData((old) => old && { ...old, ...Object.fromEntries(mine.map((key) => [key, next[key]])) })
       return ''
     } catch (error) {
       onFailure(error)
@@ -100,14 +104,14 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
       <div className={`broadcast-state ${state}`}>
         <p><b>{name}</b>{live && state === 'on' && ` · 시청자 ${live.viewer_count.toLocaleString()}명`}</p>
         <p>{text}</p>
-        {live && state === 'on' && <Link to={`/live/${live.live_id}`} className="button outline">시청 화면 열기</Link>}
+        {live && state === 'on' && <Link to={`/live/${live.live_id}`} target="_blank" className="button outline">시청 화면 새 창으로 열기</Link>}
       </div>
-      <Connection data={data} onNewKey={() => change(() => makeNewKey(token))} />
-      <Info data={data} onSave={(changes) => change(() => changeBroadcast(token, changes))} />
+      <Connection data={data} onNewKey={() => change(() => makeNewKey(token), ['stream_key', 'state', 'live'])} />
+      <Info data={data} onSave={(info) => change(() => changeBroadcast(token, info), ['title', 'description', 'category', 'save_replay', 'live'])} />
       <section aria-labelledby="detection-title">
         <h2 id="detection-title">3. 탐지 영역</h2>
         <p>AI가 장면 해설을 만들 때 특히 살필 자리를 방송 전에 정해 둡니다. 저장하면 다음 방송에도 그대로 쓰고, 방송 중에도 고칠 수 있습니다. 정하지 않아도 해설은 만들어집니다.</p>
-        <DetectionEditor saved={data.detection} liveUrl={state === 'on' ? live?.playback_url ?? null : null} onSave={(detection) => change(() => changeBroadcast(token, { detection }))} />
+        <DetectionEditor saved={data.detection} liveUrl={state === 'on' ? live?.playback_url ?? null : null} onSave={(detection) => change(() => changeBroadcast(token, { detection }), ['detection'])} />
       </section>
     </div>
   )
@@ -127,6 +131,7 @@ function Connection({ data, onNewKey }: { data: Broadcast; onNewKey: () => Promi
     }
   }
   async function renew(close: () => void) {
+    if (busy) return
     setBusy(true)
     const problem = await onNewKey()
     setBusy(false)
@@ -159,7 +164,7 @@ function Connection({ data, onNewKey }: { data: Broadcast; onNewKey: () => Promi
               <p id="new-key-text">지금 키는 더 쓸 수 없습니다.{data.state !== 'off' && ' 하고 있는 방송도 사이트에서 바로 사라지니, OBS에서도 방송을 멈춰 주세요.'}</p>
               <div className="row">
                 <button type="button" className="button" onClick={close}>취소</button>
-                <button type="button" className="button primary" disabled={busy} onClick={() => void renew(close)}>새로 만들기</button>
+                <button type="button" className="button primary" aria-disabled={busy || undefined} onClick={() => void renew(close)}>새로 만들기</button>
               </div>
             </>
           )}
@@ -174,6 +179,7 @@ function Info({ data, onSave }: { data: Broadcast; onSave: (changes: Pick<Broadc
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title')).trim()
     if (!title) {
@@ -196,7 +202,7 @@ function Info({ data, onSave }: { data: Broadcast; onSave: (changes: Pick<Broadc
         <div className="field"><label htmlFor="live-description">설명</label><textarea id="live-description" name="description" defaultValue={data.description} maxLength={5000} rows={3} /></div>
         <div className="field"><label htmlFor="live-category">분류</label><select id="live-category" name="category" defaultValue={data.category}>{CATEGORIES.map((name) => <option key={name}>{name}</option>)}</select></div>
         <label className="check"><input type="checkbox" name="save_replay" defaultChecked={data.save_replay} /><span>방송이 끝나면 다시보기로 남기기</span></label>
-        <div className="row broadcast-save"><button type="submit" className="button primary" disabled={busy}>{busy ? '저장하는 중' : '방송 정보 저장'}</button><span className={note.bad ? 'field-error' : 'hint'}>{note.text}</span></div>
+        <div className="row broadcast-save"><button type="submit" className="button primary" aria-disabled={busy || undefined}>{busy ? '저장하는 중' : '방송 정보 저장'}</button><span className={note.bad ? 'field-error' : 'hint'}>{note.text}</span></div>
       </form>
     </section>
   )

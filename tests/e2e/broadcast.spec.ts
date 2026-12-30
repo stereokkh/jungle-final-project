@@ -45,14 +45,15 @@ test('방송하기: 키보드와 숫자로 탐지 영역을 정하고 저장한�
   await expect(page.getByRole('spinbutton', { name: '점수판 왼쪽(%)' })).toHaveValue('70')
 
   await add.click()
-  await page.getByRole('textbox', { name: '이름' }).last().fill('점수판')
+  await page.getByRole('textbox', { name: '이름' }).last().fill('[점수판] ')
   await page.getByRole('button', { name: '탐지 영역 저장' }).click()
   await expect(page.getByRole('textbox', { name: '이름' }).last()).toBeFocused() // 이름이 겹치면 그 칸으로 간다
-  await page.getByRole('button', { name: '점수판 지우기' }).last().click()
+  await page.getByRole('button', { name: /지우기$/ }).last().click()
   await expect(add).toBeFocused()
 
   await page.getByRole('button', { name: '탐지 영역 저장' }).click()
   await expectAnnounced(page, '저장했습니다. 다음 방송부터 이 영역을 살핍니다.')
+  await expect(page.getByRole('button', { name: '탐지 영역 저장' })).toBeFocused()
   const { ocr, pixel, object } = saved.detection as { ocr: { name: string; box: number[] }[]; pixel: []; object: null }
   expect(ocr.map(({ name }) => name)).toEqual(['점수판'])
   expect(ocr[0].box.map((side) => Math.round(side * 100))).toEqual([70, 40, 100, 50])

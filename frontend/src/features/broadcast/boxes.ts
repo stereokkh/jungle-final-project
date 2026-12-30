@@ -33,11 +33,14 @@ export function withSide(box: Box, side: Side, value: number): Box {
   return side === 'width' ? moveBox(box, 'r', change, 0) : moveBox(box, 'b', 0, change)
 }
 
+// 서버(backend/src/modules/live/detection.py)가 이름을 다듬는 방법과 같다
+const tidy = (name: string) => [...name.normalize('NFC').replace(/[[\]\p{C}]/gu, '').trim().replace(/\s+/g, ' ')].slice(0, 20).join('').trim()
+
 // 이름이 비었거나 겹치면 서버가 받지 않는다. 저장하기 전에 화면이 먼저 알려 준다.
 export function nameProblem(names: string[], index: number) {
-  const name = names[index].trim()
+  const name = tidy(names[index])
   if (!name) return '이름을 적어 주세요.'
-  return names.some((other, at) => at !== index && other.trim() === name) ? '같은 이름이 있습니다.' : ''
+  return names.some((other, at) => at !== index && tidy(other) === name) ? '같은 이름이 있습니다.' : ''
 }
 
 export function newName(names: string[], word: string) {
