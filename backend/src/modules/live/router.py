@@ -1,4 +1,4 @@
-"""라이브 방송 목록과 채팅."""
+"""라이브 방송 목록과 채팅, 후원."""
 
 import asyncio
 import json
@@ -9,7 +9,7 @@ from typing import Annotated
 import psycopg
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from src.config import settings
 from src.db import connect
@@ -53,10 +53,19 @@ class NewChat(BaseModel):
     ]
 
 
+class NewDonation(BaseModel):
+    amount: Annotated[int, Field(ge=1000, le=100_000)]
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00]*$"),
+    ]
+
+
 class Chat(BaseModel):
     id: int
     name: str
     text: str
+    amount: int | None  # 후원이면 금액(원)
     created_at: datetime
 
 
@@ -103,13 +112,13 @@ def get_live(live_id: str) -> Live:
         return to_live(find_live(conn, live_id))
 
 
-def save(live_id: str, text: str, user: User) -> Chat:
+def save(live_id: str, user: User, text: str, amount: int | None = None) -> Chat:
     with connect() as conn:
         find_live(conn, live_id)
         row = conn.execute(
-            """INSERT INTO live_chats (live_id, user_id, text) VALUES (%s, %s, %s)
-               RETURNING id, text, created_at""",
-            [live_id, user.id, text],
+            """INSERT INTO live_chats (live_id, user_id, text, amount)
+               VALUES (%s, %s, %s, %s) RETURNING id, text, amount, created_at""",
+            [live_id, user.id, text, amount],
         ).fetchone()
     return Chat(name=user.name, **row)
 
@@ -118,7 +127,7 @@ def read_recent(live_id: str) -> list[Chat]:
     with connect() as conn:
         find_live(conn, live_id)
         rows = conn.execute(
-            """SELECT c.id, u.name, c.text, c.created_at
+            """SELECT c.id, u.name, c.text, c.amount, c.created_at
                FROM live_chats c JOIN users u ON u.id = c.user_id
                WHERE c.live_id = %s ORDER BY c.id DESC LIMIT %s""",
             [live_id, RECENT],
@@ -126,13 +135,23 @@ def read_recent(live_id: str) -> list[Chat]:
     return [Chat(**row) for row in reversed(rows)]
 
 
-@router.post("/lives/{live_id}/chats", dependencies=[Depends(no_store)])
-async def send_chat(live_id: str, body: NewChat, user: CurrentUser) -> Chat:
-    if has_blocked_word(body.text):
+async def send(live_id: str, user: User, text: str, amount: int | None = None) -> Chat:
+    if has_blocked_word(text):
         raise ApiError(400, "blocked_word", "쓸 수 없는 말이 들어 있습니다.")
-    chat = await run_in_threadpool(save, live_id, body.text, user)
+    chat = await run_in_threadpool(save, live_id, user, text, amount)
     rooms.send(live_id, chat.id, message("chat", item=chat.model_dump(mode="json")))
     return chat
+
+
+@router.post("/lives/{live_id}/chats", dependencies=[Depends(no_store)])
+async def send_chat(live_id: str, body: NewChat, user: CurrentUser) -> Chat:
+    return await send(live_id, user, body.text)
+
+
+@router.post("/lives/{live_id}/donations", dependencies=[Depends(no_store)])
+async def donate(live_id: str, body: NewDonation, user: CurrentUser) -> Chat:
+    """시연용 후원. 실제 결제는 없어요."""
+    return await send(live_id, user, body.text, body.amount)
 
 
 def message(kind: str, **values) -> str:
