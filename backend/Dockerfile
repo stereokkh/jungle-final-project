@@ -11,4 +11,5 @@ COPY src ./src
 ENV OPENBLAS_NUM_THREADS=1
 USER nobody
 EXPOSE 8000
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# WebSocket은 보내기만 해서 받는 크기를 작게 막아요. 압축은 한 사람마다 메모리를 더 써서 꺼요.
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "1024", "--ws-per-message-deflate", "false"]

@@ -124,6 +124,17 @@ def test_wrong_words(q):
     assert search(q).status_code == 422
 
 
+@pytest.mark.parametrize("q", ["짐장", "겨울철반찬", "겨울철 반챤 찾아 줘"])
+def test_misspelled_words_are_found(videos, q):
+    conn, _ = videos
+    conn.execute(ADD, ("d", "겨울철 반찬", "published"))
+    # 뜻 점수가 0이 되게 해서 글자로만 찾는지 봐요.
+    conn.execute("UPDATE videos SET description = '축구' WHERE video_id = 'd'")
+    index.refresh()
+    found = [v["video_id"] for v in search(q).json()["items"]]
+    assert found == ["a" if q == "짐장" else "d"]
+
+
 def test_gelu_matches_the_exact_formula():
     x = np.linspace(-8, 8, 401, dtype=np.float32)
     exact = [v * (1 + math.erf(v / math.sqrt(2))) / 2 for v in x.tolist()]

@@ -1,15 +1,20 @@
-import type { ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
+import { ApiError, companyLoginUrl, failureText, fetchCompanies, finishLogin, USE_SAMPLE, type Company } from '../data/api'
+import { mineOf } from '../data/mine'
+import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
+import { agreedWith } from '../data/terms'
 import { useViewer } from '../data/ViewerProvider'
+import AgreeForm from '../features/login/AgreeForm'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
 // 네이버는 초록 바탕에 흰 글자의 명암비가 낮아서(약 2.2:1) 흰 바탕에 초록 표시를 썼다(네이버 안내 확인 필요).
-const SERVICES: { name: string; label: string; className: string; symbol: ReactNode }[] = [
-  { name: '카카오', label: '카카오 로그인', className: 'kakao', symbol: <path d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.3 20.3l3.9-2.5c.6.1 1.2.1 1.8.1 5 0 9-3.1 9-6.9S17 4 12 4z" fill="#000000" /> },
-  { name: '네이버', label: '네이버 로그인', className: 'naver', symbol: <><rect x="2" y="2" width="20" height="20" rx="3" fill="#03c75a" /><path d="M7 7h3.3l3.4 5V7H17v10h-3.3l-3.4-5v5H7z" fill="#ffffff" /></> },
-  { name: 'Google', label: 'Google 계정으로 로그인', className: 'google', symbol: (
+const SERVICES: { id: Company; name: string; label: string; className: string; symbol: ReactNode }[] = [
+  { id: 'kakao', name: '카카오', label: '카카오 로그인', className: 'kakao', symbol: <path d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 5.9L6.3 20.3l3.9-2.5c.6.1 1.2.1 1.8.1 5 0 9-3.1 9-6.9S17 4 12 4z" fill="#000000" /> },
+  { id: 'naver', name: '네이버', label: '네이버 로그인', className: 'naver', symbol: <><rect x="2" y="2" width="20" height="20" rx="3" fill="#03c75a" /><path d="M7 7h3.3l3.4 5V7H17v10h-3.3l-3.4-5v5H7z" fill="#ffffff" /></> },
+  { id: 'google', name: 'Google', label: 'Google 계정으로 로그인', className: 'google', symbol: (
     <>
       <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
       <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
@@ -19,36 +24,141 @@ const SERVICES: { name: string; label: string; className: string; symbol: ReactN
   ) },
 ]
 
+// 회사 화면에 다녀오면 화면이 통째로 바뀌므로 돌아갈 곳과 로그인 유지를 이 탭에 적어 둔다
+const FROM_KEY = 'audivia.login-from'
+const KEEP_KEY = 'audivia.login-keep'
+function readTab(key: string) {
+  try {
+    return sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const readFrom = () => readTab(FROM_KEY) ?? '/'
+
+// 가입을 마치면 홈으로 간다. 영상이나 라이브를 보다가 가입한 사람만 보던 영상으로 돌려보낸다.
+const afterJoin = (from: string) => (/^\/(watch|live)\/./.test(from) ? from : '/')
+
 export default function LoginPage() {
+  const [params] = useSearchParams()
+  const [already] = useState(useViewer().signedIn)
+  const result = params.get('result') // 회사에서 돌아왔을 때 서버가 붙인다: done, cancelled, failed
+  if (already) return <Navigate to="/" replace />
+  return result === 'done' ? <Finish /> : <Choose result={result} />
+}
+
+function Choose({ result }: { result: string | null }) {
   const titleRef = usePage('로그인')
   const navigate = useNavigate()
   const { state } = useLocation()
+  const from: string = state?.from ?? (result ? readFrom() : '/')
+  // 서버에 키를 넣은 회사. 하나도 없으면 예시 계정으로 들어간다.
+  const [companies, setCompanies] = useState<Company[] | undefined>(USE_SAMPLE ? [] : undefined)
+  const [problem, setProblem] = useState(result === 'failed' ? '로그인하지 못했습니다. 다시 시도해 주세요.' : '')
+  const [keep, setKeep] = useState(readTab(KEEP_KEY) !== 'no')
+  const [joining, setJoining] = useState('') // 예시에서 처음 고른 회사의 이름
   const { toast } = useApp()
-  const { signIn } = useViewer()
 
-  // 로그인 API(#83)가 생기기 전까지는 누르면 예시 계정으로 들어간다
-  function enter(name: string) {
-    signIn()
+  useEffect(() => {
+    if (USE_SAMPLE) return
+    fetchCompanies().then(setCompanies, (error) => {
+      if (error instanceof ApiError && [404, 405].includes(error.status)) setCompanies([]) // 회사 로그인이 없거나 꺼 둔 서버
+      else setProblem(failureText(error))
+    })
+  }, [])
+
+  function enter(id: Company, name: string) {
+    if (companies?.length) {
+      try {
+        sessionStorage.setItem(FROM_KEY, from)
+        sessionStorage.setItem(KEEP_KEY, keep ? 'yes' : 'no')
+      } catch {
+        // 저장이 막힌 브라우저에서는 홈으로 돌아온다
+      }
+      location.href = companyLoginUrl(id)
+      return
+    }
+    if (USE_SAMPLE && !agreedWith.get().includes(name)) {
+      toast(`예시라서 ${name} 화면은 건너뛰었습니다.`)
+      return setJoining(name)
+    }
+    startSession(USE_SAMPLE ? SAMPLE_SESSION : BROWSER_SESSION, keep) // 회사 로그인이 꺼진 서버에서는 이 브라우저에만 저장하는 계정으로 들어간다
     toast(`예시 계정으로 로그인했습니다. ${name} 연결은 준비 중입니다.`)
-    navigate(state?.from ?? '/', { replace: true })
+    navigate(from, { replace: true })
+  }
+  function join(agreed: string[]) {
+    agreedWith.set([...agreedWith.get(), joining])
+    const mine = mineOf(SAMPLE_SESSION.account)
+    mine.set({ ...mine.get(), noticeOptions: { ...mine.get().noticeOptions, news: agreed.includes('news') } })
+    startSession(SAMPLE_SESSION, keep)
+    toast('가입을 마치고 로그인했습니다.')
+    navigate(afterJoin(from), { replace: true })
   }
 
+  if (joining) return <AgreeForm from={from} onAgree={join} />
   return (
     <div className="login">
       <p className="logo" aria-hidden="true">Audivia</p>
       <h1 ref={titleRef} tabIndex={-1}>로그인</h1>
       <p className="sub">쓰던 계정으로 바로 시작합니다. 비밀번호를 새로 만들지 않습니다.</p>
+      {result === 'cancelled' && <p role="status" className="box">로그인을 취소했습니다.</p>}
+      {problem && <p role="alert" className="box">{problem}</p>}
+      {!companies && !problem && <p role="status">로그인 방법을 불러오고 있습니다.</p>}
       <ul role="list">
-        {SERVICES.map(({ name, label, className, symbol }) => (
+        {companies && SERVICES.filter(({ id }) => companies.length === 0 || companies.includes(id)).map(({ id, name, label, className, symbol }) => (
           <li key={name}>
-            <button type="button" className={`login-button ${className}`} onClick={() => enter(name)}>
+            <button type="button" className={`login-button ${className}`} onClick={() => enter(id, name)}>
               <svg viewBox="0 0 24 24" aria-hidden="true">{symbol}</svg><span>{label}</span>
             </button>
           </li>
         ))}
       </ul>
-      <Link to={state?.from ?? '/'} className="login-skip">로그인하지 않고 둘러보기</Link>
-      <p className="hint">시각 지원과 청각 지원은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
+      <label className="check">
+        <input type="checkbox" checked={keep} aria-describedby="keep-note" onChange={() => setKeep(!keep)} />
+        <span>이 기기에서 로그인 유지</span>
+      </label>
+      <p id="keep-note" className="hint">함께 쓰는 기기라면 꺼 주세요.</p>
+      <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
+      <p className="hint">시각 지원, 해설, 자막은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
+    </div>
+  )
+}
+
+// 회사에서 로그인을 마치고 돌아왔을 때. 토큰을 받고 보던 화면으로 간다. 처음 온 사람은 약관 동의를 먼저 받는다.
+function Finish() {
+  const titleRef = usePage('로그인')
+  const navigate = useNavigate()
+  const { toast } = useApp()
+  const [step, setStep] = useState<'wait' | 'agree'>('wait')
+  const [problem, setProblem] = useState('')
+  const sending = useRef(false) // 한 번만 쓸 수 있는 확인이라 두 번 보내지 않는다
+
+  async function finish(agreed: string[]) {
+    if (sending.current) return
+    sending.current = true
+    setProblem('')
+    try {
+      const { token, expires_at, user } = await finishLogin(agreed)
+      startSession({ account: user.account, name: user.name, token, expiresAt: expires_at }, readTab(KEEP_KEY) !== 'no') // 유지하면 토큰이 끝날 때(7일)까지 남는다
+      const joined = agreed.length > 0
+      toast(joined ? '가입을 마치고 로그인했습니다.' : '로그인했습니다.')
+      navigate(joined ? afterJoin(readFrom()) : readFrom(), { replace: true })
+    } catch (error) {
+      sending.current = false
+      const status = error instanceof ApiError ? error.status : 0
+      if (status === 409) setStep('agree')
+      else setProblem(status === 401 ? '로그인을 확인하는 시간이 지났습니다. 처음부터 다시 해 주세요.' : failureText(error))
+    }
+  }
+  useEffect(() => { void finish([]) }, [])
+
+  if (step === 'agree') return <AgreeForm from={readFrom()} problem={problem} note="1시간 안에 마쳐 주세요." onAgree={(agreed) => void finish(agreed)} />
+  return (
+    <div className="login">
+      <p className="logo" aria-hidden="true">Audivia</p>
+      <h1 ref={titleRef} tabIndex={-1}>로그인</h1>
+      {problem ? <p role="alert" className="box">{problem}</p> : <p role="status">로그인하고 있습니다.</p>}
+      {problem && <Link to="/login" state={{ from: readFrom() }} replace className="login-skip">다시 로그인하기</Link>}
     </div>
   )
 }

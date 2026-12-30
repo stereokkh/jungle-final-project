@@ -12,7 +12,11 @@ from src.config import settings
 from src.errors import add_error_handlers
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = "ai_jobs, watch_history, tokens, users, ai_calls, videos, channels"
+TABLES = """live_chats, lives,
+            video_views, video_votes, subscriptions, comment_votes, comments,
+            api_stats, aws_usage, server_stats, discord_message, ai_jobs,
+            watch_history, login_tickets, consents, tokens, users, ai_calls,
+            caption_tracks, videos, channels"""
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
@@ -181,3 +185,26 @@ def test_cost_sums(db):
     paged = client.get("/api/v1/admin/costs?size=2", headers=who).json()
     assert (len(paged["items"]), paged["next_page"]) == (2, 2)
     assert paged["total"] == body["total"]  # 합계는 쪽과 상관없이 전체예요
+
+
+def test_collected_channels_become_users_nobody_can_enter(db):
+    db.execute("""INSERT INTO channels (source_id, name)
+                  VALUES ('UC1', '요리 채널'), ('UC2', '여행 채널')""")
+    sql = (MODULES / "videos/channel_users.sql").read_text("utf-8")
+    db.execute(sql)
+    db.execute(sql)  # 두 번 실행해도 늘지 않아요
+    rows = db.execute(
+        """SELECT c.name, u.account, u.name FROM channels c
+           LEFT JOIN users u ON u.id = c.user_id ORDER BY c.id"""
+    ).fetchall()
+    assert rows == [
+        ("집밥", None, None),  # 수집하지 않은 채널은 건드리지 않아요
+        ("요리 채널", "UC1", "요리 채널"),
+        ("여행 채널", "UC2", "여행 채널"),
+    ]
+    # 체험 계정 5개와 관리자, 채널 2개
+    assert db.execute("SELECT count(*) FROM users").fetchone() == (8,)
+    assert error(login("UC1")) == (422, "invalid_request")
+    # 아이디 모양 검사를 지나도 비밀번호 없는 채널 계정은 막아요
+    db.execute("UPDATE users SET account = 'uc1' WHERE account = 'UC1'")
+    assert error(login("uc1")) == (401, "login_required")

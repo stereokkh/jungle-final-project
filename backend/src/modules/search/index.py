@@ -11,12 +11,16 @@ import sentencepiece
 
 from src.db import connect
 from src.modules.search.e5_small import E5Small
+from src.modules.search.letters import Letters
 
 logger = logging.getLogger("uvicorn.error")
 MODEL_DIR = Path(os.environ.get("SEARCH_MODEL_DIR", "/app/model"))
 MODEL = "multilingual-e5-small"  # 모델을 바꾸면 벡터를 모두 다시 계산해요
 MIN_SCORE = 0.84  # 이보다 낮으면 맞는 영상이 없다고 봐요. 가짜 영상으로 정한 값이에요
 LIMIT = 20
+# 글자가 비슷한 정도(0~1)로 정한 값이에요. 가짜 영상과 진짜 영상의 질문으로 골랐어요.
+LETTERS_OK = 0.45  # 이 이상이면 뜻 점수가 낮아도 결과에 넣어요
+LETTERS_FROM, LETTERS_WEIGHT = 0.3, 0.3  # 0.3을 넘은 만큼의 0.3배를 순서에 더해요
 # '등산 영상 찾아 줘'에서 '등산'만 남겨요.
 ASKING = re.compile(
     r"\s*(?:(?:동?영상|비디오)[을를]?)?\s*좀?\s*"
@@ -24,7 +28,7 @@ ASKING = re.compile(
 )
 
 VIDEOS = """
-SELECT v.video_id, v.title, c.name, s.text_hash, s.vector,
+SELECT v.video_id, v.title, c.name, v.tags, v.description, s.text_hash, s.vector,
        left(concat_ws(' ', v.title, c.name, array_to_string(v.tags, ' '),
                       v.description), 512) AS text
 FROM videos v JOIN channels c ON c.id = v.channel_id
@@ -77,7 +81,7 @@ class Index:
                 conn.execute(SAVE, (row["video_id"], digest, data))
         matrix = np.array(vectors, dtype=np.float32).reshape(-1, 384)
         names = [f"{flat(row['title'])}\n{flat(row['name'])}" for row in rows]
-        self.found = [row["video_id"] for row in rows], names, matrix
+        self.found = [row["video_id"] for row in rows], names, matrix, Letters(rows)
 
     def keep_fresh(self):
         """1분에 한 번, 뒤에서 새 영상을 읽어요. 실패하면 있던 것으로 찾아요."""
@@ -100,18 +104,19 @@ class Index:
         self.keep_fresh()
         if self.found is None:
             return None
-        ids, names, matrix = self.found
+        ids, names, matrix, letters = self.found
         scores = matrix @ self.embed(f"query: {words}")
         # 짧은 말은 점수가 낮아요. 제목이나 채널 이름에 그대로 있으면 앞에 넣어요.
         # 한 글자('비')는 '비밀'에도 있어서 점수로만 찾아요.
-        said = flat(ASKING.sub("", words))
+        asked = ASKING.sub("", words)
+        said = flat(asked)
         exact = np.array([len(said) > 1 and said in name for name in names], bool)
-        best = np.lexsort((-scores, ~exact))[:LIMIT]
-        return [
-            (ids[i], float(scores[i]))
-            for i in best
-            if exact[i] or scores[i] >= MIN_SCORE
-        ]
+        # '짐장 김치'처럼 틀린 말은 글자가 비슷한 영상을 올려요.
+        close = letters.scores(asked)
+        order = scores + LETTERS_WEIGHT * np.maximum(0, close - LETTERS_FROM)
+        wanted = exact | (close >= LETTERS_OK) | (scores >= MIN_SCORE)
+        best = np.lexsort((-order, ~exact, ~wanted))[:LIMIT]
+        return [(ids[i], float(scores[i])) for i in best if wanted[i]]
 
 
 index = Index()

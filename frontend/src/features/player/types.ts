@@ -10,6 +10,8 @@ export interface PlayerState {
   volume: number
   muted: boolean
   rate: number
+  qualities: number[] // 고를 수 있는 화질(세로 크기). 하나뿐이거나 모르면 비어 있다
+  quality: number | null // 고른 화질. null이면 자동
   captionsOn: boolean
   descriptionOn: boolean // 정할 것(건호)
 }
@@ -37,6 +39,7 @@ export interface Player {
   changeVolume(amount: number): void
   setMuted(muted: boolean): void
   setRate(rate: number): void
+  setQuality(height: number | null): void
   setDescription(on: boolean): void // 정할 것(건호)
   setCaptions(on: boolean): void
 }
@@ -46,4 +49,5 @@ export type Media = EventTarget &
   Pick<HTMLVideoElement, 'currentTime' | 'duration' | 'paused' | 'readyState' | 'volume' | 'muted' | 'playbackRate' | 'play' | 'pause'>
 
 // 영상 주소를 media에 붙인다. 떼려면 signal을 취소한다. 붙이기 전에 취소되면 media를 건드리지 않는다.
-export type Attach = (signal: AbortSignal, onError: () => void) => Promise<void>
+// 화질이 여러 개면 onQualities로 알리고, 고르는 함수를 함께 넘긴다.
+export type Attach = (signal: AbortSignal, onError: () => void, onQualities: (heights: number[], choose: (height: number | null) => void) => void) => Promise<void>

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 메인 서버와 배포에 필요한 것을 만드는 명령이에요. AWS CloudShell에서 한 번만 실행해요.
-# 한 달에 약 $27가 들어요(EC2 t3.small, 디스크 50GB, 고정 IP). 이미 있으면 첫 명령에서 멈춰요.
+# 한 달에 약 $39가 들어요(EC2 t4g.medium, 디스크 50GB, 고정 IP). 이미 있으면 첫 명령에서 멈춰요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
 TAGS='Key=Project,Value=audivia Key=Owner,Value=hyeseong'
@@ -29,11 +29,11 @@ aws ec2 authorize-security-group-ingress --group-id "$SG" \
   --ip-permissions "IpProtocol=tcp,FromPort=80,ToPort=80,PrefixListIds=[{PrefixListId=$CF,Description=CloudFront}]" >/dev/null
 SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=ap-northeast-2b \
   --query 'Subnets[0].SubnetId' --output text)
-AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --query Parameter.Value --output text)
 aws iam wait instance-profile-exists --instance-profile-name audivia-server
 sleep 15 # 역할이 EC2까지 퍼지는 시간
 # CpuCredits=standard: CPU를 많이 써도 추가 요금이 붙지 않아요. 대신 느려져요.
-ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type t3.small --subnet-id "$SUBNET" --security-group-ids "$SG" \
+ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type t4g.medium --subnet-id "$SUBNET" --security-group-ids "$SG" \
   --iam-instance-profile Name=audivia-server --credit-specification CpuCredits=standard \
   --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2 --disable-api-termination \
   --block-device-mappings 'DeviceName=/dev/xvda,Ebs={VolumeSize=50,VolumeType=gp3,Encrypted=true}' \
@@ -52,7 +52,7 @@ aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-confi
 aws s3api put-bucket-tagging --bucket "$BUCKET" --tagging 'TagSet=[{Key=Project,Value=audivia},{Key=Owner,Value=hyeseong}]'
 OAC=$(aws cloudfront create-origin-access-control --origin-access-control-config \
   "Name=$BUCKET,SigningProtocol=sigv4,SigningBehavior=always,OriginAccessControlOriginType=s3" --query OriginAccessControl.Id --output text)
-# shortcut: CloudFront와 서버 사이는 HTTP예요. 로그인을 넣기 전에 도메인을 달고 HTTPS로 바꿔요.
+# 여기서는 서버까지 HTTP로 만들어요. HTTPS로 바꾸는 것은 setup-https.sh가 해요.
 # 정책 ID는 AWS가 정한 값이에요: CachingOptimized, SecurityHeadersPolicy, CachingDisabled, AllViewerExceptHostHeader
 cat > /tmp/cf.json <<J
 {"CallerReference":"$BUCKET","Comment":"Audivia web + API","Enabled":true,"DefaultRootObject":"index.html","PriceClass":"PriceClass_200","HttpVersion":"http2and3",

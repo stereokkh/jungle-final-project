@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
-import CostPage from './CostPage.jsx'
+import { AnnounceRegion } from '../a11y/announce'
+import Dashboard from './Dashboard.jsx'
 import './admin.css'
 
-createRoot(document.getElementById('root')).render(<CostPage />)
+createRoot(document.getElementById('root')).render(<><Dashboard /><AnnounceRegion page /></>)

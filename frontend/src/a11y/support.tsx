@@ -1,35 +1,62 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useMedia } from '../app/useMedia'
+import { FIRST_LOOK, readLook, type CaptionLook } from '../features/sound/look'
+import { createStore } from '../shared/store'
 import { announce } from './announce'
 
-export type Support = {
-  visual: boolean
-  description: boolean // 음성 해설
-  large: boolean // 크게 보기
-  textSize: Size
-  captionSize: Size
-  highContrast: boolean
-  hearing: boolean
-  speechCaptions: boolean // 대사 자막
-  soundCaptions: boolean // 효과음 자막
-}
 export type Size = 1 | 2 | 3
-export type VisualOption = 'description' | 'large' | 'highContrast'
-export type HearingOption = 'speechCaptions' | 'soundCaptions'
+export type CaptionKind = 'speech' | 'sound' | 'all' // 대사만, 소리만, 대사와 소리
+export const showsSpeech = (kind: CaptionKind) => kind !== 'sound'
+export const showsSounds = (kind: CaptionKind) => kind !== 'speech'
+export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'pink' | 'violet' | 'blue'
+export type Theme = 'auto' | 'light' | 'dark'
+// 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
+export type Start = 'ask' | 'home' | 'buttons'
+
+export type Support = {
+  visual: boolean // 시각 지원 화면
+  description: boolean // 해설
+  start: Start
+  textSize: Size
+  textRaised: boolean // 시각 지원을 켜면서 글자를 저절로 키웠는지. 끌 때 되돌린다
+  highContrast: boolean
+  theme: Theme
+  lessMotion: boolean // 움직임 줄이기. 꺼 두면 기기 설정을 따른다
+  captions: boolean // 자막(CC)
+  captionKind: CaptionKind
+  captionSize: Size
+  captionColor: CaptionColor
+  captionBack: number // 자막 배경의 진하기(%)
+  captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
+  letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
+  autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
+  barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
+  whileWatching: 'gather' | 'now' | 'off' // 시각 지원: 영상을 보는 중에 온 알림을 모았다가, 바로, 또는 알리지 않는다
+  daily: boolean // 시각 지원: 라이브가 아닌 알림은 하루에 한 번 모아 받는다
+}
+export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ? K : never }[keyof Support]
 
 const DEFAULTS: Support = {
-  visual: false, description: true, large: true, textSize: 2, captionSize: 2, highContrast: false,
-  hearing: false, speechCaptions: true, soundCaptions: true,
+  visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
+  captions: false, captionKind: 'speech', captionSize: 2, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
+  autoplay: true, barClosed: false, whileWatching: 'gather', daily: false,
 }
 
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
 const STORAGE_KEY = 'audivia.support'
+const CAPTION_SIZE_KEY = 'audivia.captionSizes' // 자막 글자 크기 이름을 바꾼 뒤에 저장한 값인지
 
 function load(): Support {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    // 12월 28일에 자막 글자 크기를 보통·크게·아주 크게에서 작게·보통·크게로 바꾸었다. 그 전에 저장한 값은 한 칸 올려 같은 크기에 가깝게 둔다
+    if (localStorage.getItem(CAPTION_SIZE_KEY) !== '2') {
+      if (typeof saved.captionSize === 'number') saved.captionSize = Math.min(3, saved.captionSize + 1)
+      localStorage.setItem(CAPTION_SIZE_KEY, '2')
+    }
     // 종류가 다른 값은 버린다. 예전에 저장한 값이 화면을 깨뜨리지 않게 하려는 것이다.
     const valid = Object.entries(DEFAULTS).filter(([name, value]) => typeof saved[name] === typeof value)
-    return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])) }
+    return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])), captionLook: readLook(saved.captionLook) }
   } catch {
     return DEFAULTS // 저장소를 막아 둔 브라우저이거나 저장된 값이 깨진 경우
   }
@@ -37,59 +64,69 @@ function load(): Support {
 
 function useSupportState() {
   const [support, setSupport] = useState(load)
+  const deviceDark = useMedia('(prefers-color-scheme: dark)')
+  const deviceLessMotion = useMedia('(prefers-reduced-motion: reduce)')
+  const dark = support.theme === 'dark' || (support.theme === 'auto' && deviceDark)
 
   useLayoutEffect(() => {
     // <html data-*>에 적어 두면 CSS만으로 색과 크기를 바꿀 수 있다(base.css)
     const { dataset } = document.documentElement
     dataset.visual = support.visual ? 'on' : 'off'
-    dataset.textSize = support.visual && support.large ? String(support.textSize) : '0'
-    dataset.contrast = support.visual && support.highContrast ? 'high' : 'normal'
+    dataset.textSize = String(support.textSize)
+    dataset.contrast = support.highContrast ? 'high' : 'normal'
+    dataset.theme = dark ? 'dark' : 'light'
+    dataset.motion = support.lessMotion || deviceLessMotion ? 'less' : 'full'
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(support))
     } catch {
       // 저장하지 못해도 지금 화면에서는 그대로 쓸 수 있다.
     }
-  }, [support])
+  }, [support, dark, deviceLessMotion])
 
+  const change = (changes: Partial<Support>) => setSupport((old) => ({ ...old, ...changes }))
+  const toggle = (name: SupportOption) => setSupport((old) => ({ ...old, [name]: !old[name] }))
+
+  // 시각 지원을 켜면 해설과 큰 글자도 함께 켠다. 글자 크기를 이미 키운 사람의 값은 건드리지 않는다.
   function setVisual(on: boolean) {
     setSupport((old) => {
-      // 세부 항목을 모두 꺼 둔 채로 켜면 아무것도 바뀌지 않으므로 기본 항목을 함께 켠다
-      const nothing = !old.description && !old.large && !old.highContrast
-      return { ...old, visual: on, ...(on && nothing ? { description: true, large: true } : {}) }
+      if (old.visual === on) return old
+      const raised = on && old.textSize === 1
+      return { ...old, visual: on, description: on, textRaised: raised, textSize: raised ? 2 : !on && old.textRaised ? 1 : old.textSize }
     })
-    announce(on ? '시각 지원을 켰습니다. 음성 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
+    announce(on ? '시각 지원을 켰습니다. 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
   }
 
-  function setHearing(on: boolean) {
-    setSupport((old) => {
-      const nothing = !old.speechCaptions && !old.soundCaptions
-      return { ...old, hearing: on, ...(on && nothing ? { speechCaptions: true, soundCaptions: true } : {}) }
-    })
-    announce(on ? '청각 지원을 켰습니다. 시청과 라이브에 자막이 나옵니다.' : '청각 지원을 껐습니다.')
+  // 자막을 끄거나, 대사만, 소리만, 대사와 소리 가운데 하나로 켠다. 끄더라도 고른 종류는 남아서 CC를 다시 누르면 그대로 나온다.
+  function setCaptions(kind: CaptionKind | null) {
+    change(kind ? { captions: true, captionKind: kind } : { captions: false })
   }
 
-  // 시각 지원이 꺼진 채로 세부 항목 하나를 켜면 그 항목만 켜진 시각 지원이 된다. 모두 끄면 시각 지원도 꺼진다.
-  // 영상을 보다가 끌 때(whileWatching)는 화면이 통째로 바뀌지 않게 시각 지원을 켜 둔다.
-  function toggleVisualOption(name: VisualOption, whileWatching = false) {
-    setSupport((old) => {
-      const now = old.visual ? old : { ...old, description: false, large: false, highContrast: false }
-      const next = { ...now, [name]: !now[name] }
-      return { ...next, visual: whileWatching || next.description || next.large || next.highContrast }
-    })
+  return {
+    support,
+    setVisual,
+    setCaptions,
+    toggle,
+    change,
+    lessMotion: support.lessMotion || deviceLessMotion, // 움직이는 것을 새로 그리는 곳에서 본다
+    setTextSize: (textSize: Size) => change({ textSize, textRaised: false }),
   }
-
-  function toggleHearingOption(name: HearingOption, whileWatching = false) {
-    setSupport((old) => {
-      const now = old.hearing ? old : { ...old, speechCaptions: false, soundCaptions: false }
-      const next = { ...now, [name]: !now[name] }
-      return { ...next, hearing: whileWatching || next.speechCaptions || next.soundCaptions }
-    })
-  }
-
-  const setSize = (name: 'textSize' | 'captionSize', size: Size) => setSupport((old) => ({ ...old, [name]: size }))
-
-  return { support, setVisual, setHearing, toggleVisualOption, toggleHearingOption, setSize }
 }
+
+// 시각 지원에서 큰 버튼 시작 화면을 쓰고 있는지. 쓰는 동안에는 로고가 홈이 아니라 시작 화면으로 간다(TopBar).
+// 시작 화면을 큰 버튼으로 골랐거나, 이번에 큰 버튼 화면을 열었으면 참이다. 탭을 닫으면 잊는다.
+const USED_START_KEY = 'audivia.usedStart'
+const startStore = createStore((() => { try { return sessionStorage.getItem(USED_START_KEY) === '1' } catch { return false } })())
+export const usedStart = {
+  ...startStore,
+  set(used: boolean) {
+    startStore.set(used)
+    try { sessionStorage.setItem(USED_START_KEY, used ? '1' : '') } catch { /* 저장하지 못해도 이번 화면에서는 쓴다 */ }
+  },
+}
+// 저장된 설정. 리액트 밖에서 만드는 플레이어(소형 플레이어의 다음 영상)가 처음 값을 정할 때 쓴다.
+export const savedSupport = (): Support => load()
+
+export const startsWithButtons = ({ visual, start }: Support, mobile: boolean) => visual && (start === 'buttons' || (start === 'ask' && mobile))
 
 const SupportContext = createContext<ReturnType<typeof useSupportState> | null>(null)
 

@@ -10,14 +10,11 @@
   --accent: #1a56db;
   --on-accent: #ffffff;
   --tint: #e7eefd;
-  --mic: #111418;
-  --on-mic: #ffffff;
   --good: #14532d;
   --good-bg: #ecfdf3;
   --notice: #fff3cc;
   --donate: #ffe9a8;
   --on-donate: #111418;
-  --favorite: #a04607;
   --danger: #b42318;
   --focus: #1a56db;
   --target: 2.75rem; /* 누르는 영역 44px */
@@ -33,20 +30,17 @@
   --accent: #ffe600;
   --on-accent: #000000;
   --tint: #333000;
-  --mic: #ffe600;
-  --on-mic: #000000;
   --good: #ffe600;
   --good-bg: #000000;
   --notice: #333000;
   --donate: #ffe600;
   --on-donate: #000000;
-  --favorite: #ffe600;
   --danger: #ff9b90;
   --focus: #ffe600;
 }
 
 /* 크기를 모두 rem으로 적어서 글자와 버튼이 함께 커진다. 비율은 시연 화면을 따른 임시 값이다(확정 필요) */
-:root[data-text-size='1'] { font-size: 110%; }
+:root[data-visual='on'][data-text-size='1'] { font-size: 110%; } /* 시각 지원 화면은 보통도 조금 크다 */
 :root[data-text-size='2'] { font-size: 125%; }
 :root[data-text-size='3'] { font-size: 145%; }
 
@@ -55,7 +49,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /* 한글, 영문, 숫자 모두 Pretendard. 무료(OFL)이고, 화면에 나온 글자가 든 조각만 받는다(main.tsx) */
+  font-family: 'Pretendard Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   line-height: 1.45;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -97,6 +92,5 @@ h1:focus, main:focus { outline: none; }
   stroke-linejoin: round;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-}
+/* 움직임 줄이기: 기기나 설정에서 켠 사람에게는 움직임 없이 바로 바꾼다 */
+[data-motion='less'] *, [data-motion='less'] *::before, [data-motion='less'] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

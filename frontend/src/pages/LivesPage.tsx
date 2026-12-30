@@ -1,14 +1,26 @@
+import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
-import { LIVES } from '../data/sample'
-import { VideoGrid } from '../features/videos/cards'
+import { useLives } from '../data/lives'
+import { useVoiceCommands } from '../app/AppContext'
+import { NumberedList, VideoGrid } from '../features/videos/cards'
+import { LoadStatus } from '../features/videos/ListStatus'
+import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
+import TopicHead from '../features/videos/TopicHead'
+import ListenButton from '../features/voice/ListenButton'
 
 export default function LivesPage() {
   const titleRef = usePage('라이브')
+  const { support } = useSupport()
+  const { data: lives, status, retry } = useLives()
+  const plays = usePlayCommands(lives)
+  useVoiceCommands(support.visual ? plays : [])
   return (
     <>
-      <h1 ref={titleRef} tabIndex={-1}>라이브</h1>
-      <h2 className="sr-only">방송 목록</h2>
-      {LIVES.length > 0 ? <VideoGrid videos={LIVES} /> : <p>지금 방송 중인 라이브가 없습니다.</p>}
+      <TopicHead icon="live" name="라이브" titleRef={titleRef} />
+      {support.visual && lives.length > 0 && <ListenButton label={`라이브 ${Math.min(FIVE, lives.length)}개 듣기`} text={() => listOf('지금 하는 라이브', lives.slice(0, FIVE))} />}
+      <h2 className="list-title">지금 방송 중</h2>
+      <LoadStatus name="라이브" status={status} onRetry={retry} />
+      {lives.length > 0 ? (support.visual ? <NumberedList videos={lives} /> : <VideoGrid videos={lives} />) : status === 'ready' && <p>지금 방송 중인 라이브가 없습니다.</p>}
     </>
   )
 }

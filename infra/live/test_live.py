@@ -9,6 +9,7 @@ from botocore.exceptions import ClientError
 
 os.environ.setdefault("BUCKET", "test")
 import live
+import measure_delay
 import mpegts
 
 
@@ -53,12 +54,12 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(live.time, "time", lambda: now[0])
     servers = {"live": (live.Stream(s3, "a"), 0, 0), "main": (live.Stream(s3, "a"), 3, 450000)}
 
-    def send(k, *names, cut=False):
+    def send(k, *names, cut=0):
         for name in names:
             stream, _, late = servers[name]
             folder = tmp_path / name
             folder.mkdir(exist_ok=True)
-            length = 1.4 if cut else 2.0
+            length = cut or 2.0
             file = folder / f"{int(now[0])}-000000.ts"
             file.write_bytes(packet(900000 + k * 180000 - late, f"화면{k}"))
             if not cut:  # 온전한 조각 뒤에는 다음 조각이 바로 시작돼요.
@@ -105,13 +106,14 @@ def test_main_fills_when_live_dies_and_live_comes_back(world):
     assert {b - a for a, b in zip(times, times[1:])} == {180000}
 
 
-def test_piece_cut_by_shutdown_is_not_used(world):
+@pytest.mark.parametrize("cut", [0.4, 1.4])  # 0.5초보다 짧은 조각도 잘린 것으로 봐야 해요.
+def test_piece_cut_by_shutdown_is_not_used(world, cut):
     world.send(0, "live", "main")
     world.run(2, "live", "main")
-    world.send(1, "live", cut=True)  # 라이브 서버가 정상 종료되면서 마지막 조각을 잘라요.
+    world.send(1, "live", cut=cut)  # 라이브 서버가 정상 종료되면서 마지막 조각을 잘라요.
     world.send(1, "main")
     world.run(2, "live", "main")
-    world.send(2, "main", cut=True)  # 방송이 끝날 때의 마지막 조각은 원래 짧아요.
+    world.send(2, "main", cut=1.4)  # 방송이 끝날 때의 마지막 조각은 원래 짧아요.
     world.run(10, "live", "main")
     lengths = [v[1]["duration"] for k, v in sorted(world.s3.saved.items()) if k.endswith(".ts")]
     assert lengths == ["2.0", "2.0", "1.4"]
@@ -196,3 +198,11 @@ def test_time_wraps_around():
 def test_bad_names_are_ignored():
     for line in ("start live/../raw", "start other/a", "start live/a/b", "", "seg", "bye live/a"):
         assert live.read(line) is None
+
+
+def test_clock_picture_holds_the_time():
+    ms = 1798542186789
+    row = measure_delay.frame(ms)[:64]
+    bits = "".join("1" if cell else "0" for cell in row)
+    assert int(bits[:32], 2) == ms % 2**32
+    assert all(a != b for a, b in zip(bits[:32], bits[32:]))
