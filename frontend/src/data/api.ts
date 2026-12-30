@@ -44,8 +44,11 @@ export async function fetchVideoPage(page: number) {
 // 검색(I6). 뜻이 가까운 영상을 잘 맞는 순서로 최대 20개 준다.
 export const fetchSearch = async (query: string) => (await request<Page<ApiVideo>>(`/search?${new URLSearchParams({ q: query })}`)).items.map(toVideo)
 
-// 로그인(I6). 비밀번호가 없는 체험 계정으로 들어간다.
-export const logIn = (account: string) => request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login', { body: { account } })
+// 아이디로 가입하고 로그인한다(docs/interfaces/login.md). 가입하면 바로 로그인된다.
+type LoggedIn = { token: string; expires_at: string; user: { account: string; name: string } }
+export type SignUpInput = { account: string; password: string; name: string; agreed: string[] }
+export const signUp = (input: SignUpInput) => request<LoggedIn>('/signup', { body: input })
+export const logIn = (account: string, password: string) => request<LoggedIn>('/login', { body: { account, password } })
 
 // 시청 기록(I6). 최근에 본 순서다.
 type ApiHistory = { video: { video_id: string }; position_ms: number; watched_at: string }
@@ -65,12 +68,6 @@ export const fetchCompanies = async () => (await request<{ companies: Company[] 
 export const companyLoginUrl = (company: Company) => `${API}/api/v1/login/${company}`
 // 회사에서 돌아온 뒤 토큰을 받는다. 처음 온 사람은 409로 답하므로 약관 동의를 받아 다시 부른다.
 export const finishLogin = (agreed: string[]) =>
-  request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login/finish', { body: { agreed } })
-// 이메일 회원가입과 로그인(#248). 서버 API는 아직 없다. 요청 모양은 #248에 적은 초안이고, 서버가 정해지면 맞춘다.
-// 답은 회사 로그인과 같은 모양(token, expires_at, user)이다. 이미 있는 이메일이면 409, 이메일이나 비밀번호가 틀리면 401.
-type LoggedIn = { token: string; expires_at: string; user: { account: string; name: string } }
-export type SignUpInput = { email: string; password: string; nickname: string; agreed: string[] }
-export const signUp = (input: SignUpInput) => request<LoggedIn>('/signup', { body: input })
-export const logInWithEmail = (email: string, password: string) => request<LoggedIn>('/login/email', { body: { email, password } })
+  request<LoggedIn>('/login/finish', { body: { agreed } })
 export const logOut = (token: string) => request('/logout', { token, method: 'POST' })
 export const leaveService = (token: string) => request('/me', { token, method: 'DELETE' })

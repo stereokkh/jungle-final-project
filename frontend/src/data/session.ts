@@ -3,7 +3,6 @@ import { createStore } from '../shared/store'
 // 로그인한 계정. token이 없으면 서버 없이 이 브라우저에만 저장하는 계정이다.
 export type Session = { account: string; name: string; token?: string; expiresAt?: string }
 export const SAMPLE_SESSION: Session = { account: 'sample', name: '예시 계정' }
-export const BROWSER_SESSION: Session = { account: 'browser', name: '내 계정' } // 서버의 로그인이 꺼져 있을 때
 
 const KEY = 'audivia.session'
 

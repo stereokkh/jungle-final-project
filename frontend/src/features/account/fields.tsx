@@ -15,17 +15,17 @@ export function Field({ id, label, hint, error, ref, ...input }: { id: string; l
   )
 }
 
-// SNS 로그인과 이메일 회원가입이 같이 쓰는 약관 동의 목록. 이름은 agreed, 값은 약관 id다(docs/interfaces/login.md).
+// 아이디 회원가입에서 보여 주는 약관 동의 목록. 이름은 agreed, 값은 약관 id다(docs/interfaces/login.md).
 export function TermsList({ error }: { error?: string }) {
   return (
     <ul role="list" className="terms">
       {TERMS.map(({ id, name, short, required, details }) => (
-        <li key={id}>
-          <label>
+        <li key={id} className="term">
+          <label className="check">
             <input type="checkbox" name="agreed" value={id} required={required} aria-describedby={`term-${id}`} aria-invalid={error && required ? true : undefined} />
-            <span>{name} ({required ? '필수' : '선택'})</span>
+            <span><b>{name}</b> <em>{required ? '필수' : '선택'}</em></span>
           </label>
-          <p id={`term-${id}`} className="hint">{short}</p>
+          <p id={`term-${id}`}>{short}</p>
           {details.length > 0 && (
             <details>
               <summary>{name} 자세히 보기</summary>
