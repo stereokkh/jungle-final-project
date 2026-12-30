@@ -1,0 +1,425 @@
+"""공유한 화면 하나를 실시간으로 보고 들으며 15초마다 VLM에 넘길 묶음을 만든다. server.py가 켠다.
+
+표준 입력으로 그림(J, JPEG), 소리(S, 16kHz 한 채널 int16), 살아 있다는 신호(P), 탐지 범위 설정(C, JSON)을 받는다. 입력이 끊기면 남은 것을 묶고 끝낸다.
+화면은 저장하지 않는다. 묶음에 들어가는 프레임만 out/<이름>/에 남는다.
+"""
+
+import argparse
+import json
+import os
+import queue
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+
+import cv2
+import numpy as np
+
+from bundle import SHORT_SOUND, WIDTH, Bundler
+from common import EXPERIMENTS, HERE, LOOK, group_areas
+from flow import DELAY, MARGIN, THINK
+from listen import HEAD, SR, Tape, messages, say
+from pixels import Pixels
+from share import kill
+from vlm import TIMEOUT, teller
+
+LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
+WAIT = 2.5  # 15초가 찬 뒤 아직 듣고 읽는 중인 것을 기다리는 가장 긴 시간
+LAG = 1.5  # 화면 글자는 이만큼 전까지만 읽었으면 넘긴다. 그 뒤에 나타난 글은 다음 묶음에 들어간다
+SILENT = 10.0  # 화면도 소리도 이만큼 오지 않으면 공유가 끊긴 것으로 본다
+
+
+class Helper:
+    """listen.py 하나."""
+
+    def __init__(self, role, box):
+        self.role = role
+        self.run = subprocess.Popen([str(LISTEN), "-W", "ignore", str(HERE / "listen.py"), role], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE,
+                                    env={**os.environ, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1"})
+        threading.Thread(target=self.receive, args=(box,), daemon=True).start()
+
+    def receive(self, box):
+        for line in self.run.stdout:
+            box.put((self.role, json.loads(line)))
+        box.put((self.role, None))
+
+    def give(self, kind, t, body):
+        try:
+            self.run.stdin.write(HEAD.pack(kind, t, len(body)) + body)
+            self.run.stdin.flush()
+        except OSError:
+            pass  # 멈춘 것은 receive가 알린다
+
+    def end(self):
+        try:
+            self.run.stdin.close()
+        except OSError:
+            pass
+
+
+class Known:
+    """세 프로세스가 지금까지 알아낸 것. 묶음을 닫을 때 Bundler가 보는 모양으로 바꿔 준다."""
+
+    def __init__(self):
+        self.shots, self.sounds, self.voices = deque(), [], []
+        self.heard, self.talking, self.read, self.naming = 0.0, None, -1.0, {}
+        self.given = -1.0  # 앞 묶음을 닫을 때 여기까지의 화면 글자를 알고 있었다
+
+    def take(self, what, speech):
+        if "text" in what:
+            self.voices.append({"start": what["start"], "end": what["end"]})
+            if what["text"]:
+                one = {"start": what["start"], "end": what["end"], "who": "화자 모름", "text": what["text"]}
+                speech.append(one)
+                self.naming[one["start"]] = one
+                return one
+        elif "voice" in what:
+            one = self.naming.pop(what["voice"], None)
+            if one and what["who"]:
+                one["who"] = f"화자 {what['who']}"
+        elif "sounds" in what:
+            self.sounds = what["sounds"]
+        elif "heard" in what:
+            self.heard, self.talking = what["heard"], what["talking"]
+        elif "read" in what:
+            self.read = what["read"]
+            self.shots.append((what["read"], what["lines"]))
+        return None
+
+    def speaking(self):
+        now = [{"start": self.talking, "end": float("inf")}] if self.talking is not None else []
+        return [*self.voices, *now]
+
+    def texts(self, start):
+        """아직 넘기지 않은 화면 글자. 앞 묶음부터 떠 있던 글은 앞에서 넘겼으므로 뺀다."""
+        while self.shots and self.shots[0][0] < start - 10:
+            self.shots.popleft()
+        if not self.shots:
+            return []
+        times = [t for t, _ in self.shots]
+        gaps = [b - a for a, b in zip(times, times[1:])] or [0.5]
+        step = statistics.median(gaps)
+        # screen_text.group은 1초 + step/2까지 못 읽은 것을 이어 준다. 읽기가 밀려 더 벌어졌어도 바로 다음에 읽은 것과는 이어지게 한다
+        wide = max(step, 2 * (min(max(gaps), 4.0) - 1) + 0.01)
+        first = times[0]
+        rows = group_areas([(t - first, lines) for t, lines in self.shots], wide, times[-1] - first + wide)
+        rows = [{**r, "start": round(r["start"] + first, 2), "end": round(r["end"] + first - wide + step, 2)} for r in rows]
+        return [r for r in rows if r["start"] >= start or r["start"] > self.given]
+
+    def noises(self, start):
+        """아직 넘기지 않은 소리. 긴 소리는 앞 묶음에서 넘긴 부분을 잘라 낸다."""
+        out = []
+        for s in self.sounds:
+            if s["start"] >= start:
+                out.append(dict(s))
+            elif s["end"] - s["start"] > SHORT_SOUND and s["end"] > start:
+                out.append({**s, "start": start})
+        return out
+
+
+class Live:
+    teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
+    custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
+
+    def __init__(self, out, every):
+        from objects import Objects
+
+        self.out, self.every, self.teller = out, every, teller(out)
+        self.box, self.known, self.tape = queue.Queue(), Known(), Tape()
+        self.helpers = {role: Helper(role, self.box) for role in ("hear", "voice", "read")}
+        self.objects, self.pixels = Objects(), Pixels([])
+        self.wanted = deque()  # 새로 받아 아직 쓰지 않은 탐지 범위
+        left = set(self.helpers)
+        while left:
+            try:
+                role, what = self.box.get(timeout=120)
+            except queue.Empty:
+                what = None
+            if what is None:
+                self.close()
+                raise SystemExit("말과 글자를 읽는 프로그램이 켜지지 않았습니다.")
+            left.discard(role)
+        self.picture, self.sound_at, self.last, self.ended = None, None, time.monotonic(), False
+        self.begun, self.bundler, self.reading, self.looks, self.found = None, None, False, deque(), []
+        self.took = {"objects": deque(maxlen=600), "pixels": deque(maxlen=600), "bundle": deque(maxlen=600)}
+        self.line = deque()  # 보았지만 아직 묶음에 넣지 않은 프레임
+        self.turn, self.next, self.trouble = threading.Condition(), None, None
+
+    # ---- 받기 ----
+
+    def receive(self):
+        for kind, _, body in messages():
+            self.last = time.monotonic()
+            if kind == b"C":
+                self.wanted.append(json.loads(body))
+                continue
+            if self.begun is None:
+                if kind != b"J":
+                    continue  # 시각은 첫 그림부터 센다
+                self.begun = self.last
+            if kind == b"J":
+                self.picture = body
+            elif kind == b"S":
+                self.sound(body)
+        self.ended = True
+
+    def sound(self, body):
+        """소리는 표본 수로 시각을 센다. 중간에 끊긴 만큼은 조용한 소리로 채워 그림과 맞춘다."""
+        now = time.monotonic() - self.begun
+        gap = now - len(body) / 2 / SR - len(self.tape) / SR
+        if gap > 0.5:
+            self.hand(bytes(int(gap * SR) * 2))
+        self.hand(body)
+        self.sound_at = now
+
+    def hand(self, body):
+        self.tape.add(np.frombuffer(body, np.int16).astype(np.float32) / 32768)
+        self.helpers["hear"].give(b"S", 0, body)
+
+    # ---- 보기 ----
+
+    def change(self):
+        """새로 받은 탐지 범위로 바꾼다. 정하지 않은 것은 기본 방식(화면 전체 글자, 화면 전체 물건, 픽셀 변화는 보지 않음)으로 돈다."""
+        if not self.wanted:
+            return
+        while self.wanted:
+            new = self.wanted.popleft()
+        old, self.custom = self.custom or {}, new
+        new = new or {}
+        if old.get("ocr", []) != new.get("ocr", []):
+            self.helpers["read"].give(b"C", 0, json.dumps(new.get("ocr", []), ensure_ascii=False).encode())
+        if old.get("pixel", []) != new.get("pixel", []):
+            self.pixels = Pixels(new.get("pixel", []))
+        self.objects.area = new.get("object")
+
+    def go(self):
+        say(state="ready")
+        threading.Thread(target=self.receive, daemon=True).start()
+        while self.begun is None and not self.ended:
+            if time.monotonic() - self.last > 60:
+                raise SystemExit("화면이 들어오지 않았습니다.")
+            time.sleep(0.02)
+        if self.begun is None:
+            raise SystemExit("화면이 들어오기 전에 멈췄습니다.")
+        threading.Thread(target=self.find, daemon=True).start()
+        seen, image, tick, told = None, None, 0, 0.0
+        while not self.ended and time.monotonic() - self.last < SILENT:
+            now = time.monotonic() - self.begun
+            if now < tick / LOOK:
+                self.pump(now)
+                time.sleep(max(0, min(0.02, tick / LOOK - now)))
+                continue
+            self.change()
+            tick = int(now * LOOK) + 1  # 밀리면 지난 것은 건너뛰고 지금 화면을 본다
+            if self.picture is not seen:  # 화면이 안 바뀌면 브라우저가 새 그림을 주지 않는다. 앞 그림이 그대로 떠 있는 것이다
+                seen = self.picture
+                new = cv2.imdecode(np.frombuffer(seen, np.uint8), cv2.IMREAD_COLOR)
+                image = image if new is None else new
+            if image is None:
+                continue
+            self.look(round(now, 3), image, seen)
+            self.pump(now)
+            if now - told > 0.5:
+                told = now
+                self.tell(now)
+        self.finish()
+
+    def find(self):
+        """물건은 픽셀 변화보다 훨씬 오래 걸려 따로 찾는다. 끝날 때마다 가장 새 프레임을 본다."""
+        try:
+            while True:
+                with self.turn:
+                    while self.next is None:
+                        self.turn.wait()
+                    one, image = self.next
+                    self.next = None
+                if one is None:
+                    return
+                tick = time.perf_counter()
+                events = self.objects.feed(one["t"], image)
+                self.took["objects"].append((time.perf_counter() - tick) * 1000)
+                self.looks.append(one["t"])
+                while self.looks[0] < one["t"] - 5:
+                    self.looks.popleft()
+                self.objects.rule.pace = max(4.0, min(LOOK, len(self.looks) / min(5, max(1, one["t"]))))
+                one["events"] += events
+                one.update(found=self.objects.found, changed=self.objects.changed, open=False)
+        except BaseException as why:  # 여기서 멈춘 것을 본 줄기가 알아야 한다
+            self.trouble = why
+
+    def look(self, t, image, jpeg):
+        tick = time.perf_counter()
+        events = self.pixels.feed(t, image)
+        self.took["pixels"].append((time.perf_counter() - tick) * 1000)
+        # open이면 물건을 아직 찾는 중이다. 물건을 찾지 않고 지나간 프레임에는 found가 없다
+        one = {"t": t, "events": list(events), "found": None, "changed": False, "open": True}
+        with self.turn:
+            if self.next:
+                self.next[0]["open"] = False  # 볼 차례가 오기 전에 더 새 프레임이 왔다
+            self.next = one, image
+            self.turn.notify()
+        high, wide = image.shape[:2]
+        if self.bundler is None:
+            self.bundler = Bundler(self.out, (wide, high), self.every)
+        sorter = self.bundler.reader.sorter
+        sorter.w, sorter.h = wide, high  # 공유한 창의 크기는 중간에 바뀔 수 있다
+        if wide > WIDTH:
+            image = cv2.resize(image, (WIDTH, round(high * WIDTH / wide)), interpolation=cv2.INTER_AREA)
+        one["image"] = image
+        self.line.append(one)
+        if not self.reading:  # 읽기는 1초쯤 걸리므로, 끝날 때마다 가장 새 화면을 준다
+            self.reading = True
+            self.helpers["read"].give(b"J", t, jpeg)
+
+    # ---- 묶기 ----
+
+    def take(self):
+        while True:
+            try:
+                role, what = self.box.get_nowait()
+            except queue.Empty:
+                return
+            if what is None:
+                if self.ended:
+                    continue
+                raise SystemExit("말과 글자를 읽는 프로그램이 멈췄습니다.")
+            if "read" in what:
+                self.reading = False
+            if one := self.known.take(what, self.bundler.speech):
+                clip = self.tape[int(one["start"] * SR):int(one["end"] * SR)]
+                self.helpers["voice"].give(b"S", one["start"], (clip * 32767).astype(np.int16).tobytes())
+
+    def pump(self, now):
+        """본 프레임을 묶음에 넣는다. 15초가 차는 프레임에서만, 그때까지의 말과 글자를 다 알 때까지 기다린다."""
+        if self.bundler is None:
+            return
+        if self.trouble:
+            raise self.trouble
+        self.take()
+        if self.teller:
+            self.teller.take(self.bundler)
+        while self.line and not self.line[0]["open"]:
+            t = self.line[0]["t"]
+            closing = t - self.bundler.start >= DELAY - 1e-6
+            if closing and now - t < WAIT and not self.caught_up(t, now):
+                return
+            one = self.line.popleft()
+            self.found = one["found"] if one["found"] is not None else self.found
+            if closing:
+                self.fill()
+            tick = time.perf_counter()
+            done = self.bundler.feed(t, one["image"], self.found, one["events"], one["changed"])
+            self.took["bundle"].append((time.perf_counter() - tick) * 1000)
+            if done:
+                self.known.given = self.known.read
+                self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN]
+                done["late"] = round(max(0.0, time.monotonic() - self.begun - t), 2)
+                self.save(t, True)
+                if self.teller:
+                    self.teller.ask(done)
+
+    def caught_up(self, t, now):
+        sound = self.sound_at is not None and now - self.sound_at < 2
+        known = self.known
+        return (not sound or known.heard - 0.7 >= t) and not known.naming and (known.read >= t - LAG)
+
+    def fill(self):
+        b = self.bundler
+        b.texts, b.sounds, b.voices = self.known.texts(b.start), self.known.noises(b.start), self.known.speaking()
+
+    def save(self, now, live):
+        """묶음이 하나 끝날 때마다 화면이 볼 목록을 바꾼다."""
+        speed = {k: {"median": round(float(np.median(v)), 1), "p95": round(float(np.percentile(v, 95)), 1)}
+                 for k, v in self.took.items() if v}
+        index = {"video": None, "live": live, "duration": round(now, 2), "every": self.every, "delay": DELAY, "think": THINK,
+                 "asked": sum(b["asked"] for b in self.bundler.buffers), "timing": {**speed, "unit": "프레임당 ms"},
+                 "custom": self.custom, "buffers": self.bundler.buffers}
+        part = self.out / "index.json.part"
+        part.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+        for left in reversed(range(20)):
+            try:
+                return part.replace(self.out / "index.json")
+            except PermissionError:  # 화면이 마침 읽는 중이다
+                if not left:
+                    raise
+                time.sleep(0.05)
+
+    def tell(self, now):
+        b = self.bundler
+        say(state="on", t=round(now, 1), start=round(b.start, 1), bundles=len(b.buffers), frames=len(b.frames), events=[w["what"] for w, _ in b.waiting][-5:],
+            looks=round(len(self.looks) / 5, 1), sound=self.sound_at is not None and now - self.sound_at < 3,
+            read=round(now - self.known.read, 1) if self.known.read >= 0 else None,
+            words=[s["text"] for s in b.speech][-3:], custom=(self.custom or {}).get("name", ""),
+            pixels=self.pixels.now or None,
+            vlm=self.teller and {"waiting": self.teller.waiting, "answers": self.teller.answers, "error": self.teller.error})
+
+    def finish(self):
+        say(state="ending")
+        self.ended = True
+        end = self.last - self.begun if self.last - self.begun > self.line_end() else self.line_end()
+        for role in ("read", "hear"):
+            self.helpers[role].end()
+        until = time.monotonic() + 6
+        while time.monotonic() < until and any(self.helpers[r].run.poll() is None for r in ("read", "hear")):
+            self.take()
+            time.sleep(0.05)
+        self.take()
+        self.helpers["voice"].end()
+        until = time.monotonic() + 2
+        while time.monotonic() < until and self.known.naming:
+            self.take()
+            time.sleep(0.02)
+        until = time.monotonic() + 3
+        while any(one["open"] for one in self.line) and not self.trouble and time.monotonic() < until:
+            time.sleep(0.02)
+        with self.turn:
+            self.next = None, None
+            self.turn.notify()
+        for one in self.line:
+            one["open"] = False
+        self.pump(float("inf"))
+        self.fill()
+        last = self.bundler.finish(end)
+        self.save(end, False)
+        if self.teller:
+            self.teller.ask(last)
+            self.teller.take(self.bundler, TIMEOUT + 2)
+
+    def line_end(self):
+        return max(self.line[-1]["t"] if self.line else 0.0, self.bundler.times[-1] if self.bundler and self.bundler.times else 0.0)
+
+    def close(self):
+        if self.teller:
+            self.teller.close()
+        for helper in self.helpers.values():
+            helper.end()
+        for helper in self.helpers.values():
+            try:
+                helper.run.wait(3)
+            except subprocess.TimeoutExpired:
+                kill(helper.run)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    ask = argparse.ArgumentParser(description=__doc__)
+    ask.add_argument("--name", required=True)
+    ask.add_argument("--every", type=float, default=2.0)
+    ask = ask.parse_args()
+    out = HERE / "out" / ask.name
+    out.mkdir(parents=True, exist_ok=True)
+    say(state="loading")
+    live = Live(out, ask.every)
+    try:
+        live.go()
+    finally:
+        live.close()
+    say(state="done")
+
+
+if __name__ == "__main__":
+    main()

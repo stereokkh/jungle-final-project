@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>탐지·추적 비교</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #16181c; color: #e8e8e8; font: 15px/1.5 "Malgun Gothic", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 14px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-bottom: 6px; font-weight: 600; }
+  video { position: fixed; width: 2px; height: 2px; right: 0; bottom: 0; opacity: .01; pointer-events: none; }
+  canvas { display: block; width: 100%; aspect-ratio: 16/9; background: #000; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 14px 0; padding: 10px 0; position: sticky; bottom: 0; background: #16181c; }
+  #seek { flex: 1 1 260px; }
+  button, select { font: inherit; color: inherit; background: #2b2f36; border: 1px solid #4a505a; border-radius: 6px; padding: 6px 14px; }
+  button { cursor: pointer; }
+  input { accent-color: #4da3ff; }
+  :focus-visible { outline: 2px solid #4da3ff; outline-offset: 2px; }
+  #clock { font-variant-numeric: tabular-nums; }
+  .now { margin-top: 6px; min-height: 48px; }
+  .muted { color: #a9afb8; }
+</style>
+<h1>탐지·추적 비교</h1>
+<div class="pair">
+  <figure><figcaption><label>왼쪽 <select id="leftName"></select></label></figcaption><canvas id="leftView" width="1280" height="720"></canvas><div id="leftNow" class="now"></div><div id="leftNote" class="muted"></div></figure>
+  <figure><figcaption><label>오른쪽 <select id="rightName"></select></label></figcaption><canvas id="rightView" width="1280" height="720"></canvas><div id="rightNow" class="now"></div><div id="rightNote" class="muted"></div></figure>
+</div>
+<div class="bar">
+  <button id="play">재생</button>
+  <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="재생 위치">
+  <span id="clock">0:00 / 0:00</span>
+  <label>속도 <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
+  <label>소리 <input id="sound" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+  <label>확신도 <input id="least" type="range" min="0.1" max="0.9" step="0.05" value="0.1"> <span id="leastText">0.10</span> 이상만</label>
+</div>
+<div id="note" class="muted"></div>
+<video id="video" src="/video" preload="auto" playsinline></video>
+<script>
+const $ = id => document.getElementById(id), video = $('video'), SIDES = ['left', 'right'];
+const LABELS = { '': '원본', game: 'YOLO-World S (처음 결과)', 'world-s': 'YOLO-World S', 'yoloe26-s': 'YOLOE-26 S', 'yoloe26-l': 'YOLOE-26 L', 'yoloe26-s-picture': 'YOLOE-26 S (그림으로 알려 줌)' };
+const COLORS = ['#4da3ff','#ffb000','#5fd38d','#ff6b6b','#c79bff','#00d1d1','#ff8ad1','#d4e157','#ff9d5c','#9fb4ff'];
+const frames = { left: new Map(), right: new Map() }, color = {};
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+async function pick(side) {
+  const name = $(side + 'Name').value, note = $(side + 'Note');
+  frames[side] = new Map(); note.textContent = '';
+  if (name) {
+    const answer = await fetch('/found.json?name=' + encodeURIComponent(name));
+    if (!answer.ok) { note.textContent = '결과를 읽지 못했습니다.'; return draw(); }
+    const { summary, found } = await answer.json();
+    if ($(side + 'Name').value !== name) return;
+    for (const one of found) {
+      const key = Math.round(one.t * 10);
+      if (!frames[side].has(key)) frames[side].set(key, []);
+      frames[side].get(key).push(one);
+      color[one.word] ??= COLORS[Object.keys(color).length % COLORS.length];
+    }
+    note.textContent = `한 장 ${summary.ms_middle}ms · 추적 번호 ${summary.ids}개` + (summary.name_changes == null ? '' : ` · 이름 바뀜 ${summary.name_changes}번`);
+  }
+  draw();
+}
+
+function paint(side, t) {
+  const pen = $(side + 'View').getContext('2d');
+  if (video.readyState >= 2) pen.drawImage(video, 0, 0, 1280, 720);
+  const list = (frames[side].get(Math.floor(t * 10 + 0.05)) ?? []).filter(o => o.score >= +$('least').value);
+  const scale = 1280 / (video.videoWidth || 1920);
+  pen.font = '600 24px "Malgun Gothic", sans-serif';
+  for (const o of list) {
+    const [x, y, right, bottom] = o.box.map(v => v * scale), text = `#${o.id} ${o.word} ${o.score.toFixed(2)}`;
+    pen.strokeStyle = pen.fillStyle = color[o.word]; pen.lineWidth = 4;
+    pen.strokeRect(x, y, right - x, bottom - y);
+    const top = Math.max(0, y - 30), wide = pen.measureText(text).width + 10, left = Math.min(x, 1280 - wide);
+    pen.fillRect(left, top, wide, 30);
+    pen.fillStyle = '#111'; pen.fillText(text, left + 5, top + 23);
+  }
+  $(side + 'Now').textContent = list.map(o => `#${o.id} ${o.word} ${o.score.toFixed(2)}`).join('   ') || ($(side + 'Name').value ? '찾은 것이 없습니다.' : '');
+}
+
+function draw(_, info) {
+  const t = info?.mediaTime ?? video.currentTime;
+  SIDES.forEach(side => paint(side, t));
+  $('seek').value = t; $('clock').textContent = `${clock(t)} / ${clock(video.duration || 0)}`;
+}
+
+fetch('/names.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(({ names, first }) => {
+  for (const side of SIDES) {
+    for (const name of ['', ...names]) $(side + 'Name').add(new Option(LABELS[name] ?? name, name));
+    $(side + 'Name').onchange = () => pick(side);
+  }
+  const has = name => names.includes(name);
+  $('leftName').value = has('world-s') && has('yoloe26-s') ? 'world-s' : '';
+  $('rightName').value = has('yoloe26-s') ? 'yoloe26-s' : has(first) ? first : '';
+  SIDES.forEach(pick);
+}).catch(() => { $('note').textContent = '서버가 예전 코드로 켜져 있습니다. 서버를 껐다가 다시 켜 주세요.'; });
+const loop = (now, info) => { draw(now, info); video.requestVideoFrameCallback(loop); };
+video.requestVideoFrameCallback(loop);
+video.onloadedmetadata = () => { $('seek').max = video.duration; };
+video.onloadeddata = () => draw();
+video.onplay = video.onpause = () => { $('play').textContent = video.paused ? '재생' : '멈춤'; };
+video.onerror = () => { $('note').textContent = '영상을 열지 못했습니다. 파일 위치를 확인해 주세요.'; };
+video.volume = 0.5;
+$('play').onclick = () => video.paused ? video.play() : video.pause();
+$('seek').oninput = () => { video.currentTime = +$('seek').value; };
+$('speed').onchange = () => { video.playbackRate = +$('speed').value; };
+$('sound').oninput = () => { video.volume = +$('sound').value; };
+$('least').oninput = () => { $('leastText').textContent = (+$('least').value).toFixed(2); draw(); };
+</script>
+</html>

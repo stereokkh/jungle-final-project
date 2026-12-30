@@ -1,0 +1,7 @@
+# 말·소리·글자를 읽는 파이썬(live-narration/small/claude/.venv)
+av==19.1.0
+ctranslate2==4.9.4
+faster-whisper==1.2.1
+numpy==2.5.5
+onnxruntime==1.32.0
+PyYAML==6.0.5
