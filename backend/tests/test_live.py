@@ -49,6 +49,17 @@ def test_two_viewers_see_each_other_and_it_is_saved(live, me, you):  # noqa: F81
         assert texts == ["체험 1입니다", "체험 2입니다"]
 
 
+def test_channels_with_the_same_name_have_different_ids(live, db):  # noqa: F811
+    twin = db.execute(
+        "INSERT INTO channels (name) VALUES ('집밥') RETURNING id"
+    ).fetchone()[0]
+    db.execute("UPDATE lives SET channel_id = %s WHERE live_id = 'other'", [twin])
+    items = client.get(f"{API}/lives").json()["items"]
+    channels = {live["live_id"]: live["channel"] for live in items}
+    assert channels["on"]["name"] == channels["other"]["name"]
+    assert (channels["on"]["id"], channels["other"]["id"]) == (1, twin)
+
+
 def test_only_the_last_chats_come_first(live, me):  # noqa: F811
     for n in range(52):
         send(me, f"글 {n}")
@@ -126,7 +137,7 @@ def test_list_shows_running_lives(live):
     assert {item["live_id"] for item in items} == {"on", "other"}
     on = next(item for item in items if item["live_id"] == "on")
     assert on["playback_url"].endswith("/hls/live/on/index.m3u8")
-    assert (on["channel"], on["viewer_count"]) == ({"name": "집밥"}, 0)
+    assert (on["channel"], on["viewer_count"]) == ({"id": 1, "name": "집밥"}, 0)
 
 
 def test_slow_viewer_is_let_go():
