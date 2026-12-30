@@ -153,7 +153,7 @@ class Working(unittest.TestCase):
             if not answers or answers[-1] == 2:
                 return first
             if answers[-1] == 1:
-                raise OSError  # 받지 못하면 쓰던 것을 그대로 쓴다
+                raise worker.Refused("custom.json")  # 받지 못하면 쓰던 것을 그대로 쓴다
             return second
 
         answers, self.act, self.rows = [], act, [("a", 1, "가")]

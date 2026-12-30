@@ -192,7 +192,7 @@ class Worker:
     def follow(self, live_id, channel, one):
         try:
             areas = self.areas(live_id, channel)
-        except MISSING as why:
+        except (*MISSING, Refused) as why:
             return self.say(f"탐지 영역을 받지 못함: {type(why).__name__}")
         if areas != one.custom:
             one.change(areas)
