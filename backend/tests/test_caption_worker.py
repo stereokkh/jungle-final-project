@@ -4,11 +4,14 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 
+from src import limits
 from src.config import settings
 from src.db import connect
+from src.main import app
 from src.modules.jobs import queue
-from src.modules.sound import worker
+from src.modules.sound import router, worker
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 VIDEOS = """
@@ -162,3 +165,71 @@ def test_result_is_dropped_when_another_worker_took_the_job(db):
     assert worker.work(run, "w") == "lost"
     assert tracks(db) == []
     assert state(db)[0] == "processing"
+
+
+def ask(video_id="a"):
+    sent = TestClient(app).post(
+        f"/api/v1/videos/{video_id}/caption-jobs", headers={"X-Viewer-IP": "1.2.3.4"}
+    )
+    return sent.status_code, sent.json()
+
+
+@pytest.fixture
+def empty(db):
+    """아직 아무도 자막을 만들어 달라고 하지 않은 상태"""
+    limits.times.clear()
+    db.execute("DELETE FROM ai_jobs")
+    db.execute("UPDATE videos SET captions_status = NULL")
+    return db
+
+
+def test_viewer_asks_once_and_the_worker_makes_it(empty):
+    assert ask() == (202, {"status": "queued"})
+    assert ask() == (200, {"status": "queued"})  # 또 눌러도 작업은 하나예요
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (1,)
+    assert worker.work(lambda *a, **k: {"track": TRACK}, "w") == "done"
+    assert ask() == (200, {"status": "done"})
+    assert empty.execute("SELECT attempts FROM ai_jobs").fetchone() == (1,)
+
+
+def test_failed_captions_can_be_asked_again(empty):
+    ask()
+    error = {"code": "bad_video", "message": "깨진 영상"}
+    worker.work(lambda *a, **k: {"error": error, "again": False}, "w")
+    assert state(empty)[0] == "failed"
+    assert ask() == (202, {"status": "queued"})
+    assert state(empty) == ("queued", 0, None)
+
+
+def test_refuses_videos_the_worker_never_takes(empty):
+    empty.execute(
+        """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+               published_at, duration_ms, has_audio, thumbnail_url, playback_url)
+           VALUES ('up', 'upload', '영상', 1, '뉴스', 'published', now(), 1, true,
+                   't', 'p'),
+                  ('hidden', 'upload', '영상', 1, '뉴스', 'review', null, 1, true,
+                   't', 'p')"""
+    )
+    assert ask("up")[1]["error"]["code"] == "captions_unavailable"
+    assert ask("hidden")[0] == ask("nope")[0] == ask("%00")[0] == 404
+    empty.execute("UPDATE videos SET has_audio = false WHERE video_id = 'a'")
+    assert ask()[0] == 409
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("name", ["MOST_PER_HOUR", "MOST_WAITING"])
+def test_stops_when_too_many_are_asked(empty, monkeypatch, name):
+    empty.execute(
+        """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+               published_at, duration_ms, has_audio, thumbnail_url, playback_url,
+               raw_key, source_url, license, credit)
+           SELECT 'b', origin, title, channel_id, category, status, published_at,
+                  duration_ms, has_audio, thumbnail_url, playback_url, 'raw/youtube/b',
+                  'https://example.com/b', license, credit
+           FROM videos WHERE video_id = 'a'"""
+    )
+    monkeypatch.setattr(router, name, 1)
+    assert ask()[0] == 202
+    assert ask("b")[0] == 429
+    assert ask()[0] == 200  # 이미 만드는 중인 영상은 막지 않아요
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (1,)
