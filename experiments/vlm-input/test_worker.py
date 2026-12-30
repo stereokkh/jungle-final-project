@@ -11,6 +11,9 @@ import worker
 from worker import Budget, Worker, clean
 
 
+AREAS = {"name": "스트리머", "ocr": [{"name": "점수", "box": [0.1, 0.2, 0.3, 0.4]}], "pixel": [], "object": None}
+
+
 class FakeFeed:
     def __init__(self):
         self.over, self.ready, self.closed = threading.Event(), threading.Event(), 0
@@ -23,7 +26,11 @@ class FakeFeed:
 
 class FakeOnair:
     def __init__(self, live_id, warm, act):
-        self.id, self.warm, self.folders, self.act = live_id, warm, [], act
+        self.id, self.warm, self.folders, self.act, self.custom, self.changes = live_id, warm, [], act, None, []
+
+    def change(self, custom):
+        self.custom = custom
+        self.changes.append(custom)
 
     def use(self):
         """진짜 Onair처럼 미리 켠 것을 쓴다."""
@@ -132,6 +139,28 @@ class Working(unittest.TestCase):
             worker_.serve("a", "가")
         self.assertEqual(box[-1], "사이트에서 끝난 방송")
 
+    def test_streamer_can_change_areas_while_on_air(self):
+        first, second, got = {**AREAS, "object": [0, 0, 0.5, 0.5]}, AREAS, []
+
+        def act(one):
+            for left in (2, 1, 0):
+                answers.append(left)
+                time.sleep(0.05)
+            got.extend(one.changes)
+
+        def areas(live_id, channel):
+            self.assertEqual((live_id, channel), ("a", "가"))
+            if not answers or answers[-1] == 2:
+                return first
+            if answers[-1] == 1:
+                raise OSError  # 받지 못하면 쓰던 것을 그대로 쓴다
+            return second
+
+        answers, self.act, self.rows = [], act, [("a", 1, "가")]
+        with mock.patch.object(worker, "CHECK", 0.01):
+            self.make(areas=areas).step()
+        self.assertEqual(got, [first, second])
+
     def test_unanswered_list_keeps_waiting(self):
         one = self.make()
         one.find = mock.Mock(side_effect=[OSError, IncompleteRead(b""), [("a", 1, "가")], [("a", 1, "가")]])
@@ -203,6 +232,18 @@ class Listing(unittest.TestCase):
         with mock.patch("worker.urlopen") as opened:
             opened.return_value.__enter__.return_value.read.return_value = json.dumps({"items": rows}).encode()
             self.assertEqual(worker.lives("http://x"), [("a", 7, "가"), ("b", 7, "가")])
+
+
+    def test_areas_from_the_site(self):
+        with mock.patch("worker.urlopen") as opened:
+            answer = opened.return_value.__enter__.return_value.read
+            for body, want in ((None, None), ({k: AREAS[k] for k in ("ocr", "pixel", "object")}, AREAS)):
+                answer.return_value = json.dumps({"detection": body}).encode()
+                self.assertEqual(worker.detection("http://x", "a"), want)
+            opened.assert_called_with("http://x/lives/a/detection", timeout=5)
+            answer.return_value = json.dumps({"detection": {"ocr": [{"name": "가", "box": [1, 1, 0, 0]}]}}).encode()
+            with self.assertRaises(ValueError):
+                worker.detection("http://x", "a")
 
 
 class Cleaning(unittest.TestCase):
