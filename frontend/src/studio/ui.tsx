@@ -2,27 +2,37 @@ import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { announce } from '../a11y/announce'
 import { speak } from '../a11y/speech'
 import Switch from '../a11y/Switch'
+import { STUDIO_SAMPLE } from './studioApi'
 
 // 스트리머 페이지(Figma 「스트리머 페이지」 2026-12-23)의 화면들이 함께 쓰는 부품.
 // 화면 모양은 Figma를 따르고, 색과 크기는 base.css의 이름만 쓴다.
 
+// 실서비스(서버 주소가 있을 때)에서 예시 자료를 진짜로 알지 않게 알리는 줄. 서버 없이 화면만 보는 모드에는 넣지 않는다.
+// 그 화면의 API가 연결되면 지운다. 제목(h1)의 aria-describedby로 묶어 화면을 열면 제목 다음에 바로 읽힌다.
+export function ExampleNote({ id, children = '아직 준비 중인 화면입니다. 여기 나오는 이름과 숫자는 예시이고, 실제 채널 정보가 아닙니다.' }: { id: string; children?: ReactNode }) {
+  return STUDIO_SAMPLE ? null : <p id={id} className="st-example"><b>예시</b>{children}</p>
+}
+
 // 화면 제목 줄: 제목 · 한 줄 설명 · 오른쪽 끝 버튼
-export function Page({ title, titleRef, sub, actions, children }: {
+export function Page({ title, titleRef, sub, actions, example, children }: {
   title: string
   titleRef: RefObject<HTMLHeadingElement | null>
   sub?: ReactNode
   actions?: ReactNode
+  example?: string // 예시 안내를 이 화면에 맞게 바꿀 때
   children: ReactNode
 }) {
+  const exampleId = useId()
   return (
     <div className="st-page">
       <div className="st-head">
         <div>
-          <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
+          <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE ? undefined : exampleId}>{title}</h1>
           {sub && <p className="st-sub">{sub}</p>}
         </div>
         {actions && <div className="st-actions">{actions}</div>}
       </div>
+      <ExampleNote id={exampleId}>{example}</ExampleNote>
       {children}
     </div>
   )

@@ -28,7 +28,7 @@ export default function LivePrepPage() {
   const [on, flip] = useToggles({ donate: true, short: true, chat: true, gift: true, sub: true })
 
   return (
-    <Page title="방송하기" titleRef={titleRef}>
+    <Page title="방송하기" titleRef={titleRef} example="아직 준비 중인 화면입니다. 송출 주소와 키, 연결 상태는 예시라서 이 값으로는 방송할 수 없습니다.">
       <div className="st-live">
         <div>
           <div className="st-screen">

@@ -75,7 +75,7 @@ export default function ReviewPage() {
     stopEdit(item)
   }
   async function publish() {
-    if (left > 0 && !window.confirm(`승인하지 않은 ${left}줄은 공개되지 않습니다. 게시할까요?`)) return
+    if (left > 0 && !window.confirm(STUDIO_SAMPLE ? `승인하지 않은 ${left}줄은 공개되지 않습니다. 게시할까요?` : '고치거나 승인한 내용은 저장되지 않고, AI가 만든 해설과 자막이 그대로 공개됩니다. 게시할까요?')) return
     if (!STUDIO_SAMPLE && id && !video && id !== 'new') {
       setBusy(true)
       try { await publishVideo(id) } catch (problem) { setBusy(false); return announce(uploadErrorText(problem)) }
@@ -108,6 +108,7 @@ export default function ReviewPage() {
 
   return (
     <Page title={title} titleRef={titleRef}
+      example="아직 준비 중인 화면입니다. 아래 해설⁠·⁠자막은 예시이고, 고치거나 승인한 내용은 저장되지 않습니다. 게시하면 AI가 만든 해설⁠·⁠자막이 그대로 공개됩니다."
       sub={`AI가 만든 음성 해설 ${countOf('description')}개, 대사 자막 ${countOf('speech')}개, 소리 자막 ${countOf('sound')}개 · 확인 필요 ${open.length}곳`}
       actions={<button ref={publishRef} type="button" className="button primary" aria-disabled={busy} onClick={() => void publish()}>검수 마치고 게시</button>}>
       <div className="st-review">
@@ -130,7 +131,7 @@ export default function ReviewPage() {
               </div>
             ))}
           </div>
-          <p className="st-hint">AI가 자신 없는 곳부터 보여 줍니다. 승인한 내용만 시청자에게 공개됩니다.</p>
+          <p className="st-hint">AI가 자신 없는 곳부터 보여 줍니다.{STUDIO_SAMPLE && ' 승인한 내용만 시청자에게 공개됩니다.'}</p>
         </section>
 
         <section className="st-review-right" aria-labelledby="lines-title">

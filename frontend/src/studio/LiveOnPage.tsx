@@ -5,6 +5,8 @@ import { speak } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
 import AssistDialog from './AssistDialog'
 import { assist, flipAssist, KeyHint } from './assist'
+import { STUDIO_SAMPLE } from './studioApi'
+import { ExampleNote } from './ui'
 
 // 예시 자료. 송출 신호·채팅 API가 생기면 서버 값으로 바꾼다
 interface Chat { id: string; name: string; text: string; gift?: boolean }
@@ -71,9 +73,10 @@ export default function LiveOnPage() {
   return (
     <div className="st-page">
       <div className="st-onair">
-        <h1 ref={titleRef} tabIndex={-1}><span className="st-live-mark">LIVE</span><span>함께 만드는 김장 — 질문 받아요 · <time>{clock(seconds)}</time> 진행 중</span></h1>
+        <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE ? undefined : 'onair-example'}><span className="st-live-mark">LIVE</span><span>함께 만드는 김장 — 질문 받아요 · <time>{clock(seconds)}</time> 진행 중</span></h1>
         <p className="st-hint">방송을 끝내려면 OBS에서 [방송 중단]을 누릅니다.</p>
       </div>
+      <ExampleNote id="onair-example" />
       <div className="st-toolbar">
         <button type="button" className="button st-outline" aria-keyshortcuts="Alt+8" onClick={() => setDialog('remote')}>리모컨 열기<KeyHint k="remote" /></button>
         <span className="st-state">{state}</span>
@@ -154,7 +157,7 @@ export default function LiveOnPage() {
           <p className="st-hint" style={{ marginBottom: '0.75rem' }}>문제 있는 시청자는 바로 막을 수 있어요.</p>
           <ol className="st-chat-list" aria-label="채팅">
             {chats.map((chat, index) => (
-              <li key={chat.id} className={[chat.gift && 'gift', help.visual && help.readChat && index === 0 && 'reading'].filter(Boolean).join(' ')}>
+              <li key={chat.id} className={[chat.gift && 'donated', help.visual && help.readChat && index === 0 && 'reading'].filter(Boolean).join(' ')}>
                 <div><small className="st-hint">{chat.name}{help.visual && help.readChat && index === 0 && ' · 지금 읽는 중'}</small><p>{chat.text}</p></div>
                 {chat.name !== '방송인' && (
                   <button type="button" className="button st-danger" aria-keyshortcuts={index === 0 ? 'Alt+7' : undefined} onClick={() => setDialog({ restrict: chat })}>

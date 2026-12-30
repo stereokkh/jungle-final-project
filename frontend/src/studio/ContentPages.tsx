@@ -182,7 +182,7 @@ export function MyClipsPage() {
             </div>
             <ul className="st-cue-list" role="list">
               {CUES.map(([at, line], index) => (
-                <li key={at} className={index === start || index === end ? 'mark' : undefined}>
+                <li key={at} className={index === start || index === end ? 'picked' : undefined}>
                   <b>{at}</b><span>{line}</span>
                   {index === start ? <em>✓ 시작</em> : <button type="button" className="button st-outline" disabled={index > end} onClick={() => { setStart(index); setShift([0, shift[1]]) }}>시작으로<span className="sr-only">: {at}</span></button>}
                   {index === end ? <em>✓ 끝</em> : <button type="button" className="button st-outline" disabled={index < start} onClick={() => { setEnd(index); setShift([shift[0], 0]) }}>끝으로<span className="sr-only">: {at}</span></button>}

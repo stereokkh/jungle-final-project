@@ -29,6 +29,7 @@
 .st-group ul a { padding-left: 1.5rem; color: var(--text-sub); font-size: 0.875rem; }
 .st-group ul a::before { content: 'ㄴ' / ''; color: var(--text-sub); font-size: 0.75rem; }
 .st-side a[aria-current='page'] { background: var(--face); color: var(--accent); font-weight: 700; }
+:root[data-theme='dark'] .st-side a[aria-current='page'] { background: rgb(255 255 255 / 0.05); } /* 글자 대비 4.5:1 이상 */
 .st-now { margin-left: auto; color: var(--accent); font-size: 0.75rem; font-weight: 700; }
 .st-side .icon { width: 1.25rem; height: 1.25rem; }
 .st-layout main.st-main { flex: 1; min-width: 0; padding: 2rem 2.5rem 3rem; container: none; }
@@ -52,6 +53,11 @@
 .st-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .st-actions .button, .st-row .button, .st-box > .button, .st-line .button, .st-cells .button { min-height: 2.5rem; padding: 0 1rem; font-size: 0.875rem; }
 .st-hint { color: var(--text-sub); font-size: 0.8125rem; }
+.st-example { display: flex; align-items: baseline; gap: 0.625rem; margin-bottom: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--edge); border-radius: 0.625rem; background: var(--notice); }
+.st-example b { flex: none; }
+/* base.css의 --notice는 밝은 화면용이라 어두운 화면에서 흰 글자가 안 읽혀 스튜디오에서만 바꾼다 */
+:root[data-theme='dark'] .st-layout { --notice: #3d3410; }
+:root[data-contrast='high'] .st-layout { --notice: #333000; }
 .st-accent { color: var(--accent); font-weight: 600; }
 .st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .st-grow { flex: 1; min-width: 0; }
@@ -227,7 +233,7 @@
 .st-tag-input { position: relative; }
 .st-onair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
 .st-onair h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; font-size: 1.25rem; }
-.st-live-mark { padding: 0.125rem 0.375rem; border-radius: 0.25rem; background: var(--danger); color: #ffffff; font-size: 0.75rem; font-weight: 800; }
+.st-live-mark { padding: 0.125rem 0.375rem; border-radius: 0.25rem; background: var(--badge); color: #ffffff; font-size: 0.75rem; font-weight: 800; }
 .st-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--soft); }
 .st-toolbar .button { min-height: 2.5rem; padding: 0 1rem; font-size: 0.875rem; }
 .st-toolbar .st-state { margin-left: auto; font-size: 0.875rem; font-weight: 700; }
@@ -241,11 +247,11 @@
 .st-chat { display: flex; flex-direction: column; height: 100%; }
 .st-chat-list { display: grid; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
 .st-chat-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.625rem 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--bg); font-size: 0.875rem; }
-.st-chat-list li.gift { background: var(--notice); }
+.st-chat-list li.donated { background: var(--notice); }
 .st-chat-list li.reading { border: 1.5px solid var(--accent); }
 .st-chat-list li > div { flex: 1; min-width: 0; }
 .st-chat-list small { display: block; font-size: 0.75rem; }
-.st-chat-list li.gift p { color: var(--accent); }
+.st-chat-list li.donated p { color: var(--accent); }
 .st-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: var(--face); font-size: 0.875rem; }
 .st-hidden > div { flex: 1; }
 .st-chat-form { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 1rem; }
@@ -297,7 +303,7 @@
 .st-clip-steps h3 { margin-bottom: 0.5rem; font-size: 0.875rem; }
 .st-cue-list { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
 .st-cue-list li { display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0.5rem 0.375rem 0.75rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--bg); font-size: 0.8125rem; }
-.st-cue-list li.mark { border-color: var(--accent); background: var(--tint); }
+.st-cue-list li.picked { border-color: var(--accent); background: var(--tint); }
 .st-cue-list li span { flex: 1; }
 .st-cue-list .button { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 .st-cue-list em { color: var(--accent); font-style: normal; font-weight: 700; font-size: 0.75rem; }
