@@ -58,7 +58,7 @@ export default function Modal({ title, onClose, anchor: button, drawer = false, 
   return (
     <dialog ref={ref} className={anchor ? 'modal popup' : drawer ? 'modal drawer' : 'modal'} aria-label={title} aria-describedby={describedBy} onClose={closed} onPointerDown={(event) => { downOutside.current = outside(event) }} onClick={pressed}>
       <h2>{title}</h2>
-      {children(() => ref.current!.close())}
+      {children(() => ref.current?.close())}
       <AnnounceRegion />
     </dialog>
   )
