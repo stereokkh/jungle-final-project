@@ -9,12 +9,12 @@ import threading
 import time
 from pathlib import Path
 
-from common import EXPERIMENTS, kill
+from common import kill, python
 from jobs import Refused
 from listen import HEAD
 
 HERE = Path(__file__).resolve().parent
-PYTHON = EXPERIMENTS / "yolo-world" / ".venv" / "Scripts" / "python.exe"
+PYTHON = python("yolo-world")
 BUSY = ("loading", "ready", "on", "ending")
 
 

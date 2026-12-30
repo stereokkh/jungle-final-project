@@ -28,7 +28,7 @@ export function Thumbnail({ video, watched: given, number }: { video: Video; wat
 }
 
 // 기본 화면의 카드에서 채널로 가는 곳. 아이콘은 이름과 같은 곳으로 가므로 마우스와 터치로만 누르고, 키보드와 스크린 리더는 이름만 쓴다.
-const ChannelIcon = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-icon" tabIndex={-1} aria-hidden="true"><Avatar name={name} /></Link>
+const ChannelIcon = ({ channel: { name, picture_url } }: { channel: Video['channel'] }) => <Link to={channelPath(name)} className="channel-icon" tabIndex={-1} aria-hidden="true"><Avatar name={name} picture={picture_url} /></Link>
 // 기본 화면 카드의 채널 이름. 채널은 제목 링크의 문장에 들어 있으므로, Tab이 카드마다 한 번만 멈추게 마우스와 터치로만 누른다.
 const CardChannelName = ({ name }: { name: string }) => <Link to={channelPath(name)} className="channel-name" tabIndex={-1} aria-hidden="true">{name}</Link>
 
@@ -97,7 +97,7 @@ export function VideoCard({ video, note, row = false, watched, own = false, feed
       <div className="card-main">
         <Thumbnail video={video} watched={watched} />
         <div className="card-text">
-          {!own && <ChannelIcon name={video.channel.name} />}
+          {!own && <ChannelIcon channel={video.channel} />}
           <span>
             <h3><Link to={pathOf(video)} aria-label={nameOf(video, note)} onKeyDown={menuKeys}>{video.title}</Link></h3>
             {!own && <span className="card-channel"><CardChannelName name={video.channel.name} /></span>}
@@ -120,7 +120,7 @@ function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['rem
         <div className="result-text">
           <h3><Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</Link></h3>
           <span className="views"><Views video={video} /></span>
-          <span className="result-channel"><ChannelIcon name={video.channel.name} /><CardChannelName name={video.channel.name} /></span>
+          <span className="result-channel"><ChannelIcon channel={video.channel} /><CardChannelName name={video.channel.name} /></span>
           <span className="result-about">{video.description}</span>
         </div>
       </div>
@@ -166,10 +166,10 @@ export function NumberedList({ videos, from = 1, notes, more = false, rows = fal
           <Link to={pathOf(video)} className="card-main" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
             <Thumbnail video={video} number={from + index} />
             <span className={rows ? 'result-text' : 'card-text'}>
-              {!rows && !own && <Avatar name={video.channel.name} />}
+              {!rows && !own && <Avatar name={video.channel.name} picture={video.channel.picture_url} />}
               <span>
                 <b className="card-title">{video.title}</b>
-                {!own && <span>{rows && <Avatar name={video.channel.name} />}{video.channel.name}</span>}
+                {!own && <span>{rows && <Avatar name={video.channel.name} picture={video.channel.picture_url} />}{video.channel.name}</span>}
                 <span className="views">{notes?.[index] ?? <Views video={video} />}</span>
               </span>
             </span>

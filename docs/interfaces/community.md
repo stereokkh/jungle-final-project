@@ -4,7 +4,7 @@
 - 담당: DB·서비스 / 쓰는 사람: PM(화면)
 - 이슈: #95. 주소, 목록, 로그인, 오류 형식은 [I9](../api/conventions.md)를 따른다.
 
-지금 브라우저에만 저장하는 좋아요, 구독, 댓글을 서버에 저장하고, 조회수를 센다.
+좋아요, 구독, 댓글을 서버에 저장하고, 조회수를 센다. 화면은 `frontend/src/data/community.ts`와 `features/comments/useComments.ts`에서 부른다.
 서버에서 로그인을 켰을 때만(`LOGIN_ENABLED=true`) 열린다.
 
 | 주소 | 로그인 | 보내는 것 | 받는 것 |
@@ -12,6 +12,7 @@
 | `POST /videos/{video_id}/views` | 아니요 | `{"viewer_id": "UUID"}` | `{"view_count": 121}` |
 | `GET /videos/{video_id}/reactions` | 선택 | | 아래 "좋아요와 구독" |
 | `PUT /videos/{video_id}/vote` | 예 | `{"vote": "like"}` | 위와 같음 |
+| `GET /channels/{id}/subscription` | 선택 | | 아래와 같음 |
 | `PUT /channels/{id}/subscription` | 예 | | `{"subscribed": true, "subscriber_count": 8}` |
 | `DELETE /channels/{id}/subscription` | 예 | | 위와 같음 |
 | `GET /subscriptions?page=&size=` | 예 | | `channel` 목록. 최근에 구독한 순서 |

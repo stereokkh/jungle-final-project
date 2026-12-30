@@ -34,7 +34,7 @@ export default function VisualLibrary({ unfinished, leftOf, history, later }: { 
           <Link to={channelPath('나')} className="button dark">채널 보기</Link>
         </div>
       </div>
-      {!USE_SAMPLE && <p className="hint">구독, 재생목록, 나중에 볼 영상, 좋아요는 아직 이 브라우저에만 저장됩니다.</p>}
+      {!USE_SAMPLE && <p className="hint">재생목록과 나중에 볼 영상은 아직 이 브라우저에만 저장됩니다.</p>}
       <div className="chips" role="group" aria-label="바로 가기">
         {parts.map(({ name, count }, index) => <button key={name} type="button" className="chip" onClick={() => document.getElementById(`part-${index}`)!.focus()}>{name} {count}개</button>)}
       </div>

@@ -6,6 +6,7 @@ import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
+import { useReactions, useSubscriberText, useViewCount } from '../data/community'
 import { headingOf, spokenTime } from '../data/format'
 import { useMadeTracks } from '../data/making'
 import { nextOf } from '../data/recommend'
@@ -97,6 +98,8 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
   const playing = !usePlayerState(remote, (state) => state.paused)
   const muted = usePlayerState(remote, (state) => state.muted)
+  const reactions = useReactions(found)
+  const views = useViewCount(found, playing)
   const captions = useCaptions(video)
   const hasCues = captions.status === 'ready'
   const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCues
@@ -262,18 +265,19 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       {note && <p className="box">{note}</p>}
     </>
   )
+  const subscribers = useSubscriberText(video.channel.name, video.channel)
   const owner = (
     <div className="owner">
-      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b>{USE_SAMPLE && <small>구독자 2.43만명</small>}</span></Link>
-      <SubscribeButton channel={video.channel.name} />
-      <div className="actions"><Actions video={video} seconds={time} /></div>
+      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} picture={video.channel.picture_url} /><span><b>{video.channel.name}</b>{subscribers && <small>{subscribers}</small>}</span></Link>
+      <SubscribeButton channel={video.channel.name} id={video.channel.id} />
+      <div className="actions"><Actions video={video} reactions={reactions} seconds={time} /></div>
     </div>
   )
   const description = (
     <Description
       video={video}
       foldable
-      heading={headingOf(video)}
+      heading={headingOf({ ...video, view_count: views })}
       onSeek={seekAndPlay}
       footer={(hasCues || chapters.length > 0) && (
         <div className="row description-more">
