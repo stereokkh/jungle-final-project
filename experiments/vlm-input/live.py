@@ -152,7 +152,7 @@ class Live:
     # ---- 받기 ----
 
     def receive(self):
-        for kind, _, body in messages():
+        for kind, at, body in messages():
             self.last = time.monotonic()
             if kind == b"C":
                 self.wanted.append(json.loads(body))
@@ -164,14 +164,19 @@ class Live:
             if kind == b"J":
                 self.picture = body
             elif kind == b"S":
-                self.sound(body)
+                self.sound(body, at)
         self.ended = True
 
-    def sound(self, body):
-        """소리는 표본 수로 시각을 센다. 중간에 끊긴 만큼은 조용한 소리로 채워 그림과 맞춘다."""
+    def sound(self, body, at=0.0):
+        """소리는 표본 수로 시각을 센다. 중간에 끊긴 만큼은 조용한 소리로 채워 그림과 맞춘다.
+
+        보낸 쪽이 시작 시각(at)을 적었으면 늦게 와도 그 자리에 놓는다. 0이면 지금 난 소리로 본다.
+        """
         now = time.monotonic() - self.begun
-        gap = now - len(body) / 2 / SR - len(self.tape) / SR
-        if gap > 0.5:
+        gap = (at or now - len(body) / 2 / SR) - len(self.tape) / SR
+        if at and gap < -0.02:
+            body = body[int(-gap * SR) * 2:]  # 이미 받은 부분
+        if gap > (0.02 if at else 0.5):
             self.hand(bytes(int(gap * SR) * 2))
         self.hand(body)
         self.sound_at = now
@@ -301,7 +306,8 @@ class Live:
             raise self.trouble
         self.take()
         if self.teller:
-            self.teller.take(self.bundler)
+            for one in self.teller.take(self.bundler):
+                say(**one)
         while self.line and not self.line[0]["open"]:
             t = self.line[0]["t"]
             closing = t - self.bundler.start >= DELAY - 1e-6
@@ -319,6 +325,7 @@ class Live:
                 self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN]
                 done["late"] = round(max(0.0, time.monotonic() - self.begun - t), 2)
                 self.save(t, True)
+                say(bundle=done)
                 if self.teller:
                     self.teller.ask(done)
 

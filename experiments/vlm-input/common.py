@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-EXPERIMENTS = HERE.parent
+EXPERIMENTS = Path(os.environ.get("EXPERIMENTS", HERE.parent))  # 모델과 파이썬 환경이 다른 작업 폴더에 있으면 그곳을 적는다
 MODELS = EXPERIMENTS / "yolo-world" / "models"
 PUBG = HERE / "pubg"
 LOOK = 10  # 1초에 보는 장수. 물건과 픽셀 변화는 이 간격으로 살핀다
