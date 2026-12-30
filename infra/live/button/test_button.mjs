@@ -10,23 +10,25 @@ Object.assign(process.env, {
 })
 const { ANSWER, KEEP, handler, io, panel } = await import('./index.mjs')
 
-let now, servers, runs, full, later, message, dms, closed, posts, erased, whispers, asks
+let now, servers, runs, full, later, message, dms, closed, posts, erased, whispers, asks, main
 const find = (id) => servers.find((s) => s.id === id)
 const tagsOf = (input) => Object.fromEntries(input.TagSpecifications[0].Tags.map((t) => [t.Key, t.Value]))
 beforeEach(() => {
+  main = { id: 'i-main', state: 'running' }
   now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
-  message = { id: '200', embeds: ['카드'], ...panel([]) }
+  message = { id: '200', embeds: ['카드'], ...panel([], main) }
   io.now = () => now
   io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
     servers = servers.filter((s) => s.state !== 'shutting-down')
     for (const s of servers) s.ip = '1.2.3.4'
   }
   io.servers = async () => structuredClone(servers)
+  io.main = async () => ({ ...main })
+  io.start = async (id) => { assert.equal(id, 'i-main'); main.state = 'pending' }
   io.run = async (input) => {
     runs.push(input)
     if (full.includes(input.SubnetId)) throw Object.assign(new Error(), { name: 'InsufficientInstanceCapacity' })
-    const kind = input.LaunchTemplate.LaunchTemplateName.split('-').pop()
-    servers.push({ id: `i-${kind}`, state: 'running', kind, since: now, tags: tagsOf(input) })
+    servers.push({ id: 'i-gpu', state: 'running', since: now, tags: tagsOf(input) })
   }
   io.terminate = async (id) => { find(id).state = 'shutting-down' }
   io.tag = async (id, tags) => { for (const k in tags) find(id).tags[k] = String(tags[k]) }
@@ -69,9 +71,9 @@ const press = async (...args) => {
   assert.deepEqual(JSON.parse((await handler(click(...args))).body), { type: 6 })
   await handler(later.pop())
 }
-const [SMALL, GPU] = [0, 1]
+const [MAIN, GPU] = [0, 1]
 const label = (line) => message.components[line].components[0].label
-const offs = () => message.components.map((r) => r.components[2].disabled)
+const noOff = () => message.components[GPU].components[2].disabled
 const pass = async (seconds) => { now += seconds; await handler({}) }
 
 test('디스코드가 보내지 않은 요청은 거절해요', async () => {
@@ -90,9 +92,8 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   await press('on:gpu', '7')
   assert.equal(runs[0].LaunchTemplate.LaunchTemplateName, 'audivia-live-gpu')
   assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성7)')
-  assert.equal(label(SMALL), '⚫ 일반 서버 꺼짐')
-  assert.deepEqual(offs(), [true, false])
-  assert.equal(message.content, `${label(SMALL)}\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
+  assert.equal(noOff(), false)
+  assert.equal(message.content, `🟢 메인 서버 켜짐\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
   assert.equal(dms[0].to, '7')
   assert.match(dms[0].content, /^<@7> .*실행했습니다/)
   assert.match(dms[0].embeds[0].title, /GPU 서버를 실행했습니다/)
@@ -103,16 +104,28 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.equal(dms[1].to, '7')
   assert.match(dms[1].content, /껐습니다. 끈 사람: <@8>/)
   assert.equal(label(GPU), '⚫ GPU 서버 꺼짐')
+  assert.equal(noOff(), true)
 })
 
-test('두 서버를 따로 켜고 꺼요', async () => {
-  await press('on:small', '7')
-  assert.ok(message.components.every((r) => !r.components[1].disabled)) // 켜기 버튼은 막지 않아요
-  await press('on:gpu', '8')
-  assert.deepEqual(servers.map((s) => s.id), ['i-small', 'i-gpu'])
-  assert.deepEqual([label(SMALL), label(GPU)], ['🟢 일반 서버 켜짐 (켠 사람: 혜성7)', '🟢 GPU 서버 켜짐 (켠 사람: 혜성8)'])
-  await press('off:small', '7')
-  assert.deepEqual(servers.map((s) => s.id), ['i-gpu'])
+test('메인 서버는 꺼졌을 때 켤 수만 있어요', async () => {
+  await press('on:main', '7')
+  assert.match(dms[0].content, /이미 서버가 열려 있는 상태입니다. \(메인 서버\)/)
+  assert.equal(main.state, 'running')
+  assert.deepEqual(message.components[MAIN].components.map((b) => b.custom_id), ['state:main', 'on:main'])
+  main.state = 'stopping'
+  await press('on:main', '7')
+  assert.match(whispers[0], /꺼지는 중/)
+  main.state = 'stopped'
+  await handler({})
+  assert.match(message.content, /^🔴 메인 서버 꺼짐 \(홈페이지 멈춤\)\n/)
+  await press('on:main', '7')
+  assert.equal(label(MAIN), '🟠 메인 서버 켜지는 중')
+  assert.match(dms[1].content, /메인 서버를 켰습니다/)
+})
+
+test('옛 메시지의 일반 서버 버튼이나 메인 서버 끄기는 아무 일도 하지 않아요', async () => {
+  for (const id of ['on:small', 'off:small', 'off:main']) await press(id)
+  assert.deepEqual([runs.length, main.state], [0, 'running'])
 })
 
 test('이미 켜져 있으면 누른 사람에게 DM으로 알려요', async () => {
@@ -137,16 +150,16 @@ test('끈 직후에 다시 켜면 기다리라고 해요', async () => {
 
 test('DM을 막아 둬도 서버는 켜지고 꺼져요', async () => {
   closed = true
-  await press('on:small', '8')
-  assert.equal(label(SMALL), '🟢 일반 서버 켜짐 (켠 사람: 혜성8)')
-  await press('off:small', '8')
+  await press('on:gpu', '8')
+  assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성8)')
+  await press('off:gpu', '8')
   assert.equal(servers.length, 0)
   assert.equal(whispers.length, 0)
 })
 
 test('자리가 없으면 다음 구역에서 켜고, 모두 없으면 알려요', async () => {
   full = ['b']
-  await press('on:small')
+  await press('on:gpu')
   assert.deepEqual(runs.map((r) => r.SubnetId), ['b', 'a'])
   servers = []; full = ['b', 'a', 'c']
   await press('on:gpu')
@@ -201,18 +214,8 @@ test('20분 동안 답이 없으면 꺼요', async () => {
   assert.match(whispers[0], /이미 끝난 질문/)
 })
 
-test('일반 서버는 끄기를 누를 때까지 묻지도 끄지도 않아요', async () => {
-  await press('on:small', '7')
-  assert.match(JSON.stringify(dms[0].embeds), /계속 켜져 있어요/)
-  await pass(30 * 24 * 3600)
-  assert.equal(posts.length, 0)
-  assert.equal(servers[0].state, 'running')
-  await press('off:small', '7')
-  assert.equal(servers.length, 0)
-})
-
 test('명령으로 켠 서버에는 묻지 않아요', async () => {
-  servers = [{ id: 'i-9', state: 'running', ip: '1.2.3.4', kind: 'gpu', since: now, tags: { Name: 'audivia-live' } }]
+  servers = [{ id: 'i-9', state: 'running', ip: '1.2.3.4', since: now, tags: { Name: 'audivia-live' } }]
   await pass(KEEP * 2)
   assert.equal(posts.length, 0)
   assert.match(label(GPU), /명령으로 켬/)
@@ -226,7 +229,7 @@ test('실패하면 누른 사람에게 알려요', async () => {
 })
 
 test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름표가 바뀌어요', async () => {
-  servers.push({ id: 'i-gpu', state: 'shutting-down', kind: 'gpu', since: now, tags: {} })
+  servers.push({ id: 'i-gpu', state: 'shutting-down', since: now, tags: {} })
   const seen = []
   const { wait } = io
   io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
@@ -239,19 +242,19 @@ const air = (live, main = live) => {
 }
 
 test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물어요', async () => {
-  await press('on:small', '7')
+  await press('on:gpu', '7')
   air(0, 1) // 카드 하나에만 방송이 보여도 물어요
-  await press('off:small', '8')
+  await press('off:gpu', '8')
   assert.equal(servers[0].state, 'running')
-  assert.match(whispers[0], /방송 중이에요. 일반 서버를 정말 끌까요/)
+  assert.match(whispers[0], /방송 중이에요. GPU 서버를 정말 끌까요/)
   const [{ custom_id }] = asks[0][0].components
   await press(custom_id, '8', '900')
   assert.equal(servers.length, 0)
   assert.equal(whispers[1], '서버를 끌게요.')
   assert.match(dms.at(-1).content, /끈 사람: <@8>/)
-  await press('on:small', '7')
+  await press('on:gpu', '7')
   air(0) // 방송이 없으면 바로 꺼요
-  await press('off:small', '8')
+  await press('off:gpu', '8')
   assert.equal(servers.length, 0)
 })
 
@@ -264,18 +267,15 @@ test('답이 없는 GPU 서버는 방송 중에도 묻지 않고 꺼요', async 
 })
 
 test('켠 시간과 방송한 시간으로 총액을 보여 줘요', async () => {
-  await press('on:small', '7')
-  air(0)
-  await pass(10 * 3600)
-  assert.match(message.content, /켠 지 10시간 0분, 총 약 \$0\.32\n/) // 10시간 x 0.032
   await press('on:gpu', '7')
+  await pass(3600)
+  assert.match(message.content, /켠 지 1시간 0분, 총 약 \$0\.66$/)
   air(2)
   for (let i = 0; i < 60; i++) await pass(60)
-  assert.match(message.content, /11시간 0분, 총 약 \$0\.43\n/) // 11 x 0.032 + 방송 2개 1시간 0.08
-  assert.match(message.content, /1시간 0분, 총 약 \$0\.66$/) // 방송 요금은 한 번만 세요
+  assert.match(message.content, /2시간 0분, 총 약 \$1\.40$/) // 2 x 0.6614 + 방송 2개 1시간 0.08
   air(0)
-  await press('off:small', '7')
-  assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 11시간 0분, 총 약 \$0\.43$/)
+  await press('off:gpu', '7')
+  assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 2시간 0분, 총 약 \$1\.40$/)
 })
 
 test('현황 메시지가 없어도 답이 없는 GPU 서버는 꺼요', async () => {

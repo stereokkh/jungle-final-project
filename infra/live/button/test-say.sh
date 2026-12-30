@@ -9,16 +9,13 @@ curl() {
   case "$*" in
   *api/token*) echo key ;;
   *StartedBy*) echo 7 ;;
-  *instance-type*) echo "$TYPE" ;;
   *users/@me*) grep -q 'Bot secret' && [[ $* == *'"recipient_id":"7"'* ]] && echo '{"type":1,"recipients":[{"id":"7"}],"id":"55"}' ;;
   *channels/55/messages*) grep -o '{.*}' <<<"$*" >>"$T/log" ;;
   esac
 }
 export -f aws curl
-TYPE=t3.small bash say.sh '준비됐어요'
-TYPE=g4dn.xlarge bash say.sh '준비됐어요'
+bash say.sh '준비됐어요'
 diff "$T/log" - <<'L'
-{"content":"<@7> 일반 서버: 준비됐어요","allowed_mentions":{"users":["7"]}}
 {"content":"<@7> GPU 서버: 준비됐어요","allowed_mentions":{"users":["7"]}}
 L
 echo 통과

@@ -28,7 +28,7 @@ template() { # 이름, 서버 종류, 이미지, 디스크 크기(GB)
     MetadataOptions: {HttpTokens: "required", HttpPutResponseHopLimit: 2, InstanceMetadataTags: "enabled"},
     InstanceInitiatedShutdownBehavior: "terminate",
     BlockDeviceMappings: [{DeviceName: "/dev/xvda", Ebs: {VolumeSize: $g, VolumeType: "gp3", Encrypted: true, DeleteOnTermination: true}}]
-  } + (if $t | startswith("t3.") then {CreditSpecification: {CpuCredits: "standard"}} else {} end)' >"$T/$1.json"
+  }' >"$T/$1.json"
   if aws ec2 describe-launch-templates --launch-template-names "$1" >/dev/null 2>&1; then
     local v
     v=$(aws ec2 create-launch-template-version --launch-template-name "$1" --launch-template-data "file://$T/$1.json" \
@@ -76,29 +76,30 @@ install)
   gzip -9 <<<"${BOOT/@BUCKET@/$BUCKET}" >"$T/boot.gz"
   (($(wc -c <"$T/boot.gz") <= 16384)) || { echo "서버에 넣을 파일이 AWS 한도(16KB)를 넘었어요."; exit 1; }
   base64 -w0 <"$T/boot.gz" >"$T/boot"
-  template audivia-live-small t3.small /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 8
   template audivia-live-gpu g4dn.xlarge \
     /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
 
-  # 2. 권한. 위의 두 모양으로만 켤 수 있고, 라이브 서버만 끌 수 있어요.
+  # 2. 권한. 위의 모양으로만 켤 수 있고, 라이브 서버만 끌 수 있어요. 메인 서버는 켤 수만 있어요.
   aws logs create-log-group --log-group-name /aws/lambda/$NAME 2>/dev/null || true
   aws logs put-retention-policy --log-group-name /aws/lambda/$NAME --retention-in-days 14
   new=
   aws iam get-role --role-name $NAME >/dev/null 2>&1 || { new=1; aws iam create-role --role-name $NAME \
     --tags Key=Project,Value=audivia Key=Owner,Value=hyeseong --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{
     "Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null; }
-  LT=$(aws ec2 describe-launch-templates --launch-template-names audivia-live-small audivia-live-gpu \
+  LT=$(aws ec2 describe-launch-templates --launch-template-names audivia-live-gpu \
     --query 'LaunchTemplates[].LaunchTemplateId' --output json | jq -c --arg p "arn:aws:ec2:$HERE:launch-template/" 'map($p + .)')
   jq -n --argjson lt "$LT" --arg ec2 "arn:aws:ec2:$HERE" --arg here "$HERE" --arg account "$ACCOUNT" --arg name $NAME \
     --arg region "$AWS_REGION" '{Version: "2012-10-17", Statement: [
     {Effect: "Allow", Action: "ec2:RunInstances", Resource: "\($ec2):instance/*",
-      Condition: {ArnEquals: {"ec2:LaunchTemplate": $lt}, StringEquals: {"ec2:InstanceType": ["t3.small", "g4dn.xlarge"]}}},
+      Condition: {ArnEquals: {"ec2:LaunchTemplate": $lt}, StringEquals: {"ec2:InstanceType": "g4dn.xlarge"}}},
     {Effect: "Allow", Action: "ec2:RunInstances", Condition: {ArnEquals: {"ec2:LaunchTemplate": $lt}}, Resource:
       ($lt + ["arn:aws:ec2:\($region)::image/*"] + (["subnet", "security-group", "volume", "network-interface"] | map("\($ec2):\(.)/*")))},
     {Effect: "Allow", Action: "ec2:CreateTags", Resource: ["\($ec2):instance/*", "\($ec2):volume/*"],
       Condition: {StringEquals: {"ec2:CreateAction": "RunInstances"}}},
     {Effect: "Allow", Action: ["ec2:TerminateInstances", "ec2:CreateTags"], Resource: "\($ec2):instance/*",
       Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-live"}}},
+    {Effect: "Allow", Action: "ec2:StartInstances", Resource: "\($ec2):instance/*",
+      Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-server"}}},
     {Effect: "Allow", Action: "ec2:DescribeInstances", Resource: "*"},
     {Effect: "Allow", Action: "iam:PassRole", Resource: "arn:aws:iam::\($account):role/audivia-server",
       Condition: {StringEquals: {"iam:PassedToService": "ec2.amazonaws.com"}}},
@@ -160,7 +161,7 @@ remove)
   aws iam delete-role --role-name $NAME
   aws logs delete-log-group --log-group-name /aws/lambda/$NAME
   aws ssm delete-parameter --name /audivia/discord-bot
-  for name in audivia-live-small audivia-live-gpu; do aws ec2 delete-launch-template --launch-template-name $name >/dev/null; done
+  aws ec2 delete-launch-template --launch-template-name audivia-live-gpu >/dev/null
   echo "지웠어요. 현황 메시지는 계속 나와요. 남은 버튼은 그 메시지를 지우면 1분 안에 버튼 없이 다시 떠요."
   ;;
 *) sed -n 3,4p "$0"; exit 1 ;;
