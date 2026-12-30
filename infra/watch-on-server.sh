@@ -7,18 +7,23 @@ fails=0 down='' quiet=0 last_id='' last_start=''
 
 say() {
   echo "$1"
-  local hook
-  # 웹후크 주소는 비밀값이라 출력하지 않아요. 아직 넣지 않았으면 기록만 남겨요.
-  hook=$(timeout 10 aws ssm get-parameter --region ap-northeast-2 --name /audivia/discord-webhook --with-decryption \
-    --query Parameter.Value --output text 2>/dev/null) || return 0
+  local hook name
+  # 웹후크 주소는 비밀값이라 출력하지 않아요. 알림용 주소가 없으면 현황 채널로 보내요.
+  for name in discord-webhook discord-status; do
+    hook=$(timeout 10 aws ssm get-parameter --region ap-northeast-2 --name /audivia/$name --with-decryption \
+      --query Parameter.Value --output text 2>/dev/null) && break
+  done
+  [[ $hook ]] || return 0
   curl -fsS -m 5 -o /dev/null -H 'Content-Type: application/json' -d "{\"content\":\"$1\"}" "$hook" 2>/dev/null ||
     echo "디스코드로 보내지 못했어요."
 }
 
-alert() { # 계속 죽었다 살아나도 5분에 한 번만 알려요
-  if ((SECONDS < quiet)); then echo "$1 (알림 생략)"; return; fi
-  quiet=$((SECONDS + 300)) down=$SECONDS
-  say "$1"
+alert() { # 맨션은 5분에 한 번만 해요. 그 안에는 회복했다가 또 죽었을 때만 맨션 없이 글을 보내요
+  local who=''
+  if ((SECONDS >= quiet)); then who='@everyone ' quiet=$((SECONDS + 300))
+  elif [[ $down ]]; then echo "$1 (알림 생략)"; return; fi
+  down=1
+  say "$who$1"
 }
 
 while sleep 5; do

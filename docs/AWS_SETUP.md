@@ -84,13 +84,18 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 ```
 
 ## 자동 재시작과 알림
-서버 안에서 `audivia-watch`가 5초마다 API를 확인해요. 꺼지면 도커가 바로 다시 켜고, 켜져 있는데 3번 연달아 응답이 없으면 `audivia-watch`가 다시 켜요. 두 경우 모두 디스코드로 알려요(5분에 한 번만).
+서버 안에서 `audivia-watch`가 5초마다 API를 확인해요. 꺼지면 도커가 바로 다시 켜고, 켜져 있는데 3번 연달아 응답이 없으면 `audivia-watch`가 다시 켜요. 두 경우 모두 디스코드로 알려요. `@everyone` 맨션은 5분에 한 번만 해요. 그 5분 동안 계속 안 살아나면 글도 보내지 않고, 살아났다가 또 죽으면 맨션 없이 글만 보내요.
 
 - **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
-- **디스코드 연결:** `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
+- **디스코드 연결:** 따로 하지 않으면 현황 채널로 알려요. 다른 채널로 받으려면 `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
 - **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
 - **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
-- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
+
+서버가 통째로 꺼지면 서버 안의 프로그램은 알릴 수 없어요. 그래서 서버 밖의 Lambda `audivia-outside`가 1분마다 `https://audivia.cloud/api/v1/health`를 확인하고, 3번 연달아 응답이 없으면 `@everyone`으로 한 번 알려요. 다시 응답하면 그것도 알려요. 무료 사용량 안이에요.
+
+- **설치:** CloudShell에서 `bash infra/outside/setup-outside.sh install`. 지우기는 `remove`예요.
+- **시험 알림:** `bash infra/outside/setup-outside.sh test`. 팀 모두에게 맨션이 가요.
+- **일부러 서버를 꺼 둘 때:** 먼저 `aws events disable-rule --name audivia-outside`, 켠 뒤에는 `enable-rule`을 해요.
 
 ## 디스코드에서 라이브 서버 켜고 끄기
 디스코드 현황 메시지 아래의 버튼을 눌러요. 메인 서버와 라이브 서버(GPU가 있는 g4dn.xlarge)가 한 줄씩이고, 같은 상태가 메시지 맨 위에도 나와요. 이미 켜져 있으면 누른 사람에게 DM으로 알려요. 서버 주소, 요금, 물어볼 시각은 켠 사람에게만 DM으로 가고, 누가 껐는지도 DM으로 알려요. DM을 막아 두면 받지 못해요. 켠 뒤 약 4분이 지나야 방송을 받을 수 있고, 준비되면 켠 사람에게 DM이 한 번 더 가요. 그때까지 메시지에는 "준비 중"으로 나와요.
