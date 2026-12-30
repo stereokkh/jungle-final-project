@@ -75,12 +75,13 @@ def s3(monkeypatch):
     return fake
 
 
-def broadcast(host, s3):  # noqa: F811
+def broadcast(host, s3, shown=True):  # noqa: F811
     key = studio(host, title="김장", category="요리")["stream_key"]
     live_id = hook("start", key=key).json()["live_id"]
     folder = f"hls/live/{live_id}"
     s3.files |= {f"{folder}/00000{n}.ts": piece() for n in (0, 2)}
     s3.files[f"{folder}/index.m3u8"] = PLAYLIST.encode()
+    hook("beat", key=key, live_id=live_id, shown=shown)
     hook("end", key=key, live_id=live_id)
     return "v" + live_id[1:]
 
@@ -113,6 +114,12 @@ def test_ended_live_becomes_a_video(host, s3):  # noqa: F811
 def test_replay_can_be_turned_off(host, s3):  # noqa: F811
     studio(host, save_replay=False)
     video_id = broadcast(host, s3)
+    replay.check()
+    assert watch(video_id).status_code == 404
+
+
+def test_unseen_live_is_not_saved(host, s3):  # noqa: F811
+    video_id = broadcast(host, s3, shown=False)  # 잘못 눌러 몇 초만 보낸 방송
     replay.check()
     assert watch(video_id).status_code == 404
 

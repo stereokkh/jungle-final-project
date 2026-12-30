@@ -229,7 +229,8 @@ def end(body: End) -> None:
     with connect() as conn:
         mine = find_key(conn, body.key)
         conn.execute(
-            """UPDATE lives SET ended_at = now(), replay_pending = %s
+            """UPDATE lives SET ended_at = now(),
+                   replay_pending = %s AND shown_at IS NOT NULL
                WHERE live_id = %s AND channel_id = %s AND ended_at IS NULL""",
             [mine["save_replay"], body.live_id, mine["channel_id"]],
         )
