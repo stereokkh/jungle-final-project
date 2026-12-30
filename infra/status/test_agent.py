@@ -1,6 +1,11 @@
 """python -m pytest test_agent.py — 서버 없이 숫자를 읽는 부분만 확인해요."""
 
 import os
+import sys
+from contextlib import nullcontext
+from types import SimpleNamespace
+
+import pytest
 
 os.environ.setdefault("SERVER", "main")
 import agent
@@ -24,3 +29,12 @@ def test_reads_proc_and_events(tmp_path, monkeypatch):
         "seg live/b /rec/live/b/991-5.ts 2\nseg live/old /rec/live/old/900-5.ts 2\n"
     )
     assert agent.broadcasts(1000) == 2
+
+
+def test_live_server_forgets_itself_when_it_stops(monkeypatch):
+    said = []
+    conn = SimpleNamespace(execute=said.append)
+    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(connect=lambda: nullcontext(conn)))
+    with pytest.raises(SystemExit):
+        agent.leave()
+    assert "server = 'live'" in said[0]

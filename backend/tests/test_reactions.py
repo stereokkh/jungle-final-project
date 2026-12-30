@@ -68,6 +68,7 @@ def test_subscribe_and_unsubscribe(me, you):
     assert reactions()["subscribed"] is False
     mine = client.get(f"{API}/subscriptions", headers=me).json()
     channel = {"id": 1, "handle": None, "name": "집밥"}
+    channel |= {"picture_url": None, "youtube_subscribers": None}
     assert mine == {"items": [channel], "next_page": None}
     res = client.delete(API + path, headers=me)
     assert res.json() == {"subscribed": False, "subscriber_count": 1}

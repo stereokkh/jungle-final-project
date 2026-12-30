@@ -16,7 +16,7 @@ import { LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample
 import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { session } from '../data/session'
 import { onFailure, useViewer } from '../data/ViewerProvider'
-import DonateDialog from '../features/live/DonateDialog'
+import DonateDialog, { VisualDonateDialog } from '../features/live/DonateDialog'
 import EmojiPicker from '../features/live/EmojiPicker'
 import Reactions from '../features/live/Reactions'
 import { reasonOf, unsent, useChat } from '../features/live/useChat'
@@ -254,8 +254,9 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     if (giving) return toast('후원을 보내고 있습니다. 잠시만 기다려 주세요.')
     setDonating(true)
   })
+  const Donate = support.visual ? VisualDonateDialog : DonateDialog
   const donateDialog = donating && (
-    <DonateDialog
+    <Donate
       channel={video.channel.name}
       onClose={() => setDonating(false)}
       onDonate={(amount, text) => {
