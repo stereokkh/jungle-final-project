@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ApiError, deleteHistory, fetchHistory, savePosition } from './api'
+import { ApiError, deleteHistory, fetchHistory, fetchSubscriptions, putSubscription, savePosition, USE_SAMPLE } from './api'
 import { mineOf, type Bell, type ListName, type Mine, type NoticeOption, type Playlist, type Vote } from './mine'
 import type { Comment } from './sample'
 import { endSession, expired, session } from './session'
@@ -12,6 +12,7 @@ type Changes = {
   forget: (id?: string) => Promise<void> // 시청 기록에서 하나 또는 전부를 지운다. 서버에서 지우지 못하면 실패로 끝나고 화면도 그대로다
   toggleHistory: () => void
   toggle: (list: ListName, id: string) => void
+  subscribe: (channel: string, on: boolean, id?: number) => Promise<void> // 서버에 저장하지 못하면 실패로 끝나고 화면도 그대로다
   addSearch: (words: string) => void
   setNotice: (notice: Mine['notice']) => void
   setBell: (channel: string, bell: Bell) => void
@@ -90,6 +91,18 @@ function changesOf(account: string | undefined, token: string | undefined, histo
       const old = store.get()[list]
       save({ [list]: old.includes(id) ? old.filter((item) => item !== id) : [...old, id] })
     },
+    async subscribe(channel, on, id) {
+      if (!USE_SAMPLE) {
+        if (!token || id === undefined) throw new Error('구독할 채널의 번호를 모른다')
+        await putSubscription(token, id, on)
+      }
+      const { subscribed, channelIds } = store.get()
+      const others = subscribed.filter((name) => name !== channel)
+      save({
+        subscribed: on ? [channel, ...others] : others,
+        channelIds: on && id !== undefined ? { ...channelIds, [channel]: id } : without(channelIds, channel),
+      })
+    },
     addSearch: (words) => save({ searches: [words, ...store.get().searches.filter((item) => item !== words)].slice(0, 20) }),
     setNotice: (notice) => save({ notice }),
     setBell: (channel, bell) => save({ bells: { ...store.get().bells, [channel]: bell } }),
@@ -116,6 +129,18 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
       const store = mineOf(account)
       if (current) store.set(mergeHistory(store.get(), items))
     }).catch((error) => { if (current) onFailure(error) }).finally(() => { if (current) setLoaded(token) })
+    return () => { current = false }
+  }, [account, token])
+
+  // 구독은 서버의 것을 쓴다. 다른 기기에서 구독한 채널도 보인다.
+  useEffect(() => {
+    if (!token) return
+    let current = true
+    fetchSubscriptions(token).then((channels) => {
+      if (!current) return
+      const store = mineOf(account)
+      store.set({ ...store.get(), subscribed: [...new Set(channels.map(({ name }) => name))], channelIds: Object.fromEntries(channels.map(({ id, name }) => [name, id])) })
+    }).catch((error) => { if (current) onFailure(error) })
     return () => { current = false }
   }, [account, token])
 

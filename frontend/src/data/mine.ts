@@ -10,7 +10,7 @@ export type Privacy = '공개' | '일부 공개' | '비공개'
 export type Playlist = { id: string; name: string; videos: string[]; privacy: Privacy }
 export type Vote = 'like' | 'dislike'
 
-// 계정마다 저장하는 것. 시청 기록만 서버(I6)에도 있고, 나머지는 API가 없어서 이 브라우저에만 저장한다.
+// 계정마다 저장하는 것. 시청 기록(I6)과 구독은 서버에도 있고, 나머지는 API가 없어서 이 브라우저에만 저장한다.
 // API가 생기면 ViewerProvider에서 그 항목을 바꾸는 함수만 서버에 보내도록 고친다.
 export type Mine = Record<ListName, string[]> & {
   watchedAt: Record<string, number> // 영상마다 마지막으로 본 때
@@ -22,8 +22,9 @@ export type Mine = Record<ListName, string[]> & {
   bells: Record<string, Bell>
   noticeOptions: Record<NoticeOption, boolean>
   playlists: Playlist[]
-  votes: Record<string, Vote> // 영상과 댓글의 좋아요, 싫어요
-  comments: Record<string, Comment[]> // 영상마다의 댓글
+  channelIds: Record<string, number> // 구독한 채널의 이름마다 서버의 번호
+  votes: Record<string, Vote> // 예시 모드와 라이브의 좋아요, 싫어요. 서버에 연결한 영상과 댓글은 data/community.ts
+  comments: Record<string, Comment[]> // 예시 모드의 댓글
 }
 
 const EMPTY: Mine = {
@@ -31,7 +32,7 @@ const EMPTY: Mine = {
   watchedAt: {}, positions: {}, forgotten: {}, clearedAt: 0, historyOn: true,
   notice: 'read', bells: {},
   noticeOptions: { subscriptions: true, recommended: true, channel: true, replies: true, making: true, news: false },
-  playlists: [], votes: {}, comments: {},
+  playlists: [], channelIds: {}, votes: {}, comments: {},
 }
 
 const DAY = 86_400_000

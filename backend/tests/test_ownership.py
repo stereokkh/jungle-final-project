@@ -22,6 +22,7 @@ PUBLIC = {
     "POST /videos/{video_id}/views",
     "GET /videos/{video_id}/reactions",
     "GET /videos/{video_id}/comments",
+    "GET /channels/{channel_id}/subscription",
     "GET /lives",
     "GET /lives/{live_id}",
     # 라이브 서버가 불러요. 토큰 대신 송출 키로 확인해요.
