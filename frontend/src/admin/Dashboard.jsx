@@ -140,7 +140,7 @@ function Aws({ aws }) {
   const pay = Number(month_usd) + Number(credit_usd)
   return (
     <>
-      <p className="note">하루에 한 번 받습니다. {dayTime(aws.fetched_at)}에 받은 값이고, AWS가 비용을 늦게 알려 줘서 최근 하루 이틀은 적게 보일 수 있습니다.</p>
+      <p className="note">영상 전송량은 1시간마다, 비용은 하루에 한 번 받습니다. 비용은 {dayTime(aws.fetched_at)}에 받은 값이고, AWS가 비용을 늦게 알려 줘서 최근 하루 이틀은 적게 보일 수 있습니다.</p>
       <dl className="facts">
         <div><dt>이번 달 쓴 금액</dt><dd>{awsDollars(month_usd)}</dd></div>
         <div><dt>크레딧으로 깎인 금액</dt><dd>{awsDollars(credit_usd)}</dd></div>
