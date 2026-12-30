@@ -1,8 +1,9 @@
 import hmac
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from src.config import settings
 from src.db import connect
@@ -12,23 +13,47 @@ from src.modules.users.auth import (
     CurrentUser,
     LoginResult,
     Sent,
+    check_password,
+    hash_password,
     hash_token,
     new_token,
 )
+from src.modules.users.social import REQUIRED, Term
 from src.modules.users.social import router as social
 
 router = APIRouter(tags=["users"])
 router.include_router(social)
 
+# 비밀번호를 계속 넣어 보는 것을 막아요. 아이디마다 틀린 시각을 적어요.
+# shortcut: API 서버가 한 대일 때만 정확해요. 여러 대가 되면 DB에 적어요.
+MAX_WRONG, WRONG_SECONDS = 10, 600
+wrong: dict[str, list[float]] = {}
+
+
+class SignupRequest(BaseModel):
+    account: Annotated[str, Field(pattern=r"^[a-z0-9]{4,20}$")]
+    password: Annotated[str, Field(min_length=8, max_length=100)]
+    # 영상을 올리면 채널 이름으로 보여요. PostgreSQL은 글자 속의 \0을 받지 않아요.
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=20, pattern=r"^[^\x00]*$"
+        ),
+    ]
+    agreed: list[Term]
+
 
 class LoginRequest(BaseModel):
     account: Annotated[str, Field(pattern=r"^[a-z0-9]{1,20}$")]
-    password: str = ""  # 관리자만 보내요
+    # 체험 계정만 비밀번호가 없어요
+    password: Annotated[str, Field(max_length=100)] = ""
 
 
 def can_login(user: dict | None, password: str) -> bool:
     if user is None:
         return False
+    if user["password_hash"]:
+        return check_password(password, user["password_hash"])
     if not user["is_admin"]:
         # 비밀번호 없이 들어가는 것은 체험 계정뿐이에요. 회사 계정은 안 돼요.
         return user["account"].startswith("demo")
@@ -37,14 +62,52 @@ def can_login(user: dict | None, password: str) -> bool:
     return bool(expected) and hmac.compare_digest(password.encode(), expected.encode())
 
 
+@router.post("/signup", status_code=201)
+def signup(body: SignupRequest, response: Response) -> LoginResult:
+    """가입하고 바로 로그인해요."""
+    if not REQUIRED <= set(body.agreed):
+        raise ApiError(400, "consent_required", "필수 약관에 동의해야 합니다.")
+    taken = ApiError(409, "account_taken", "이미 있거나 쓸 수 없는 아이디입니다.")
+    # demo로 시작하면 체험 계정으로 다뤄요. admin은 관리자로 속일 수 있어요.
+    if body.account.startswith(("demo", "admin")):
+        raise taken
+    password_hash = hash_password(body.password)
+    with connect() as conn:
+        user = conn.execute(
+            """INSERT INTO users (account, name, password_hash) VALUES (%s, %s, %s)
+               ON CONFLICT (account) DO NOTHING RETURNING *""",
+            [body.account, body.name, password_hash],
+        ).fetchone()
+        if user is None:
+            raise taken
+        conn.execute(
+            """INSERT INTO consents (user_id, term) SELECT %s, unnest(%s::text[])
+               ON CONFLICT DO NOTHING""",
+            [user["id"], body.agreed],
+        )
+        result = new_token(conn, user)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
 @router.post("/login")
 def login(body: LoginRequest, response: Response) -> LoginResult:
     with connect() as conn:
         user = conn.execute(
             "SELECT * FROM users WHERE account = %s", [body.account]
         ).fetchone()
+        by_password = user is not None and user["password_hash"] is not None
+        if by_password:
+            since = time.monotonic() - WRONG_SECONDS
+            recent = [t for t in wrong.get(body.account, []) if t > since]
+            if len(recent) >= MAX_WRONG:
+                message = "비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 해 주세요."
+                raise ApiError(429, "too_many_requests", message)
         if not can_login(user, body.password):
+            if by_password:
+                wrong[body.account] = [*recent, time.monotonic()]
             raise ApiError(401, "login_required", "계정이나 비밀번호가 틀렸습니다.")
+        wrong.pop(body.account, None)
         result = new_token(conn, user)
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -64,7 +127,8 @@ def logout(sent: Sent) -> None:
 @router.delete("/me", status_code=204)
 def leave(user: CurrentUser) -> None:
     """탈퇴. 계정, 시청 기록, 동의 기록, 올린 영상을 지워요. 되돌릴 수 없어요."""
-    if ":" not in user.account:  # 체험 계정과 관리자는 여러 사람이 함께 써요
+    if user.is_admin or user.account.startswith("demo"):
+        # 체험 계정과 관리자는 여러 사람이 함께 써요
         raise ApiError(403, "forbidden", "함께 쓰는 계정은 탈퇴할 수 없습니다.")
     with connect() as conn:
         # 이용자 줄을 잠가서, 지우는 동안 새 영상을 올리지 못하게 해요.

@@ -1,6 +1,8 @@
 import hashlib
+import hmac
 import secrets
 from datetime import datetime
+from threading import BoundedSemaphore
 from typing import Annotated
 
 import psycopg
@@ -29,6 +31,25 @@ class LoginResult(BaseModel):
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# 한 번에 16MB를 써요. 동시에 두 개까지만 계산해서 서버 메모리를 지켜요.
+hashing = BoundedSemaphore(2)
+
+
+def scrypt(password: str, salt: bytes) -> bytes:
+    with hashing:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5)
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    return f"{salt.hex()}:{scrypt(password, salt).hex()}"
+
+
+def check_password(password: str, stored: str) -> bool:
+    salt, expected = (bytes.fromhex(part) for part in stored.split(":"))
+    return hmac.compare_digest(scrypt(password, salt), expected)
 
 
 def new_token(conn: psycopg.Connection, user: dict) -> LoginResult:

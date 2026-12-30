@@ -43,3 +43,10 @@ CREATE TABLE IF NOT EXISTS videos (
 
 CREATE INDEX IF NOT EXISTS videos_published ON videos (category, published_at DESC) WHERE status = 'published';
 CREATE INDEX IF NOT EXISTS videos_channel ON videos (channel_id);
+
+-- 수집한 채널의 유튜브 프로필. load_channels.py가 넣고, 우리 이용자의 채널은 비어 있어요.
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS picture_url text;
+-- 소개에는 개인 연락처가 남아 있을 수 있어서 API로 내보내지 않아요.
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS about text;
+-- 유튜브의 구독자 수예요. 우리 서비스의 구독자는 subscriptions 표에서 세요.
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS youtube_subscribers bigint CHECK (youtube_subscribers >= 0);

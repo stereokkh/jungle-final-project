@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { announce } from '../a11y/announce'
 
 // columns: { name, value: 정렬할 값, show: 보여 줄 내용(없으면 value) }. 첫 칸은 줄의 이름이에요.
 export default function Table({ caption, columns, rows, empty }) {
@@ -12,8 +13,11 @@ export default function Table({ caption, columns, rows, empty }) {
     sorted = [...rows].sort((a, b) => compare(value(a), value(b)) * (sort.down ? -1 : 1))
   }
   // 숫자는 큰 것부터, 이름은 가나다순부터 보여요.
-  const change = (column) =>
-    setSort(sort?.column === column ? { column, down: !sort.down } : { column, down: column > 0 })
+  function change(column) {
+    const down = sort?.column === column ? !sort.down : column > 0
+    setSort({ column, down })
+    announce(`${columns[column].name}, ${down ? '내림차순' : '오름차순'}으로 정렬했습니다.`)
+  }
 
   return (
     <div className="scroll" role="region" aria-label={caption} tabIndex={0}>

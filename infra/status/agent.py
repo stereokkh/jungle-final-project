@@ -7,6 +7,8 @@ API와 따로 돌아서, API가 죽어도 디스코드에서 알 수 있어요.
 import os
 import re
 import shutil
+import signal
+import sys
 import time
 from pathlib import Path
 from urllib.request import urlopen
@@ -21,6 +23,7 @@ VALUES (%s, date_trunc('minute', now()), %s, %s, %s, %s, %s, %s,
         now() - make_interval(secs => %s), %s)
 ON CONFLICT (server, at) DO NOTHING
 """
+FORGET = "DELETE FROM server_stats WHERE server = 'live' AND at > now() - interval '3 minutes'"
 
 
 def cpu_times():
@@ -91,6 +94,18 @@ def save(row):
         conn.execute(SAVE, row)
 
 
+def leave(*_):
+    """라이브 서버가 꺼질 때 마지막 기록을 지워요. 안 그러면 현황이 3분쯤 늦게 꺼짐으로 바뀌어요."""
+    from src.db import connect
+
+    def forget():
+        with connect() as conn:
+            conn.execute(FORGET)
+
+    step("끄는 기록", forget)
+    sys.exit()
+
+
 def show():
     from src.modules.stats.discord import publish
 
@@ -98,9 +113,14 @@ def show():
 
 
 def main():
+    if SERVER == "live":
+        signal.signal(signal.SIGTERM, leave)
     before, sent_before = cpu_times(), network()
+    # 막 켜진 라이브 서버는 첫 기록을 바로 보내서 현황이 빨리 켜짐으로 바뀌어요.
+    first = 5 if SERVER == "live" else 0
     while True:
-        time.sleep(60 - time.time() % 60)
+        time.sleep(first or 60 - time.time() % 60)
+        first = 0
         after, sent = cpu_times(), network()
         cpu = round((after[0] - before[0]) / max(after[1] - before[1], 1) * 100)
         received, out = (max(0, a - b) for a, b in zip(sent, sent_before))

@@ -177,6 +177,8 @@
 .transcript button[aria-current]:focus-visible { outline-color: #111418; }
 
 .chat-list { display: flex; flex: 1; flex-direction: column; gap: 0.5625rem; max-height: 19rem; padding: 0.25rem; overflow: auto; }
+.chat-note { padding: 0.375rem 1.5rem; color: var(--danger); font-size: 0.875rem; }
+.chat-note:empty { display: none; }
 .donation { padding: 0.4375rem 0.625rem; border: 2px solid var(--accent); border-radius: 0.5625rem; background: var(--bg); }
 .past { max-height: 10.625rem; margin-top: 0.5rem; padding: 0.5rem; border: 2px solid var(--line); border-radius: 0.75rem; overflow: auto; }
 .past p { padding: 0.25rem 0.5rem; }

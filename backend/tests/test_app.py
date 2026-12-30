@@ -1,6 +1,9 @@
+from inspect import iscoroutinefunction
+
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api import health
 from src.config import Settings
 from src.main import app
 
@@ -16,6 +19,8 @@ def test_health():
     res = client.get("/api/v1/health")
     assert res.status_code == 200
     assert res.json() == {"status": "ok"}
+    # DB를 기다리는 요청이 스레드를 다 써도 답해야 해요.
+    assert iscoroutinefunction(health)
 
 
 @pytest.mark.parametrize(
@@ -25,6 +30,7 @@ def test_health():
         ("GET", "/history"),
         ("POST", "/history"),
         ("GET", "/admin/costs"),
+        ("GET", "/videos/a/comments"),
         ("PUT", "/videos/a/vote"),
     ],
 )
