@@ -67,8 +67,11 @@ export const sendDonation = (token: string | undefined, liveId: string, amount: 
 // 채팅은 WebSocket으로 받기만 한다. API가 빈 값이면 화면과 같은 주소다.
 export const openChat = (liveId: string) => new WebSocket(`${(API || location.origin).replace(/^http/, 'ws')}/api/v1${livePath(liveId)}/chat`)
 
-// 로그인(I6). 비밀번호가 없는 체험 계정으로 들어간다.
-export const logIn = (account: string) => request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login', { body: { account } })
+// 아이디로 가입하고 로그인한다(docs/interfaces/login.md). 가입하면 바로 로그인된다.
+type LoggedIn = { token: string; expires_at: string; user: { account: string; name: string } }
+export type SignUpInput = { account: string; password: string; name: string; agreed: string[] }
+export const signUp = (input: SignUpInput) => request<LoggedIn>('/signup', { body: input })
+export const logIn = (account: string, password: string) => request<LoggedIn>('/login', { body: { account, password } })
 
 // 시청 기록(I6). 최근에 본 순서다.
 type ApiHistory = { video: { video_id: string }; position_ms: number; watched_at: string }
@@ -88,6 +91,6 @@ export const fetchCompanies = async () => (await request<{ companies: Company[] 
 export const companyLoginUrl = (company: Company) => `${API}/api/v1/login/${company}`
 // 회사에서 돌아온 뒤 토큰을 받는다. 처음 온 사람은 409로 답하므로 약관 동의를 받아 다시 부른다.
 export const finishLogin = (agreed: string[]) =>
-  request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login/finish', { body: { agreed } })
+  request<LoggedIn>('/login/finish', { body: { agreed } })
 export const logOut = (token: string) => request('/logout', { token, method: 'POST' })
 export const leaveService = (token: string) => request('/me', { token, method: 'DELETE' })
