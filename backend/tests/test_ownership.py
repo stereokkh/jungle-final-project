@@ -24,7 +24,7 @@ PUBLIC = {
     "GET /videos/{video_id}/comments",
     "GET /lives",
     "GET /lives/{live_id}",
-    "GET /lives/{live_id}/detection",  # 해설 워커가 읽어요. 화면의 자리뿐이라 비밀이 아니에요
+    "GET /lives/{live_id}/detection",  # 해설 워커가 읽어요. 비밀이 아니에요
     # 라이브 서버가 불러요. 토큰 대신 송출 키로 확인해요.
     "POST /live-hooks/auth",
     "POST /live-hooks/start",
