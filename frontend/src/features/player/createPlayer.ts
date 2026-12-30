@@ -2,7 +2,7 @@ import type { Attach, Media, Player, PlayerEvents, PlayerState } from './types'
 
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
 
-export type OwnedPlayer = Player & { destroy: () => void }
+export type OwnedPlayer = Player & { replace: (attach: Attach) => void; destroy: () => void }
 
 // I8의 player를 만든다. 영상은 처음 재생하거나 이동할 때 받는다(I5: 목록만 볼 때는 영상을 받지 않는다).
 export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
@@ -12,8 +12,10 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   let attached: Promise<void> | null = null
   let attachment = new AbortController() // 취소하면 붙인 영상을 뗀다
   let wanted = false // 시청자가 재생을 원하는지. 영상이 준비되기 전에 누른 것도 기억한다
+  let stale = false // 멈춘 동안 다른 영상으로 바뀌었는지. 다시 재생할 때 새로 붙인다
   let ready = false // media에 영상이 붙었는지
   let targetMs: number | null = null // 영상 길이를 알기 전에 이동한 곳
+  let leftSec: number | null = null // 끝난 방송을 다른 주소로 바꿀 때 남아 있던 길이
   let volume = 1
   let chooseQuality: (height: number | null) => void = () => {}
   let state: PlayerState = {
@@ -47,7 +49,13 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
   function release() {
     ready = false // 떼면서 media가 보내는 이벤트를 넘기도록 먼저 바꾼다
     attached = null
+    stale = false
     attachment.abort()
+  }
+  // 끝난 방송은 새로 붙이면 처음부터 나온다. 두 주소는 끝나는 때가 같으므로 남은 길이로 자리를 찾는다. 방송 중에는 길이가 무한이다.
+  function swap() {
+    leftSec = Number.isFinite(media.duration) ? media.duration - media.currentTime : null
+    release()
   }
   function fail() {
     const { currentMs } = state
@@ -77,14 +85,17 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
 
   async function play() {
     wanted = true
+    if (stale) swap()
     const loading = prepare()
     update()
     if (!ready) await loading
     if (!ready || !wanted) return false
+    const { signal } = attachment
     try {
       await media.play()
       return true
     } catch {
+      if (signal.aborted) return false // 기다리는 사이에 다른 영상으로 바뀌었다
       // 브라우저가 막았거나, 시작하기 전에 멈췄다
       wanted = !media.paused
       update({ waiting: false })
@@ -119,7 +130,8 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
       if (targetMs !== null) {
         media.currentTime = targetMs / 1000
         targetMs = null
-      }
+      } else if (leftSec !== null && Number.isFinite(media.duration)) media.currentTime = Math.max(0, media.duration - leftSec)
+      leftSec = null
       update()
     },
     play() { wanted = true; update(); emit('play', now()) },
@@ -161,6 +173,14 @@ export function createPlayer(media: Media, attach: Attach): OwnedPlayer {
     setQuality(quality) { chooseQuality(quality); update({ quality }) },
     setDescription: (on) => update({ descriptionOn: on }),
     setCaptions: (on) => update({ captionsOn: on }),
+    // 같은 방송의 다른 주소로 바꾼다. 재생 중이면 바로 이어 가고, 멈춰 있으면 보던 화면을 그대로 둔다.
+    replace(next) {
+      attach = next
+      if (!attached) return
+      if (!wanted) { stale = true; return }
+      swap()
+      void play()
+    },
     // 화면을 떠날 때 영상을 떼어 더 받지 않게 한다. 다시 play()를 부르면 새로 붙는다.
     destroy() {
       wanted = false

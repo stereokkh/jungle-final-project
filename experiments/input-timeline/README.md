@@ -37,7 +37,7 @@ Git에 올린 기록(`vlm-caption/results`)은 지우지 않는다.
 python prepare.py 영상.mp4
 ```
 
-`prepare.py`는 없는 결과만 만들고, 처음 보는 영상은 `videos/`에 복사한다. `peek-poc`가 다른 곳에 있으면 두 명령 모두 `--peek 폴더`를 붙인다. 프레임은 기본이 PEEK으로 2초마다 한 장이고 `--interval`, `--method even`으로 바꾼다. 다시 고르려면 `--redo-frames`를 붙인다.
+`prepare.py`는 없는 결과만 만든다. 소리, 화면 글자, 프레임은 한 영상 안에서 동시에 뽑고, 영상은 한 편씩 처리한다. 처음 보는 영상은 `videos/`에 복사한다. `peek-poc`가 다른 곳에 있으면 두 명령 모두 `--peek 폴더`를 붙인다. 프레임은 기본이 PEEK으로 2초마다 한 장이고 `--interval`, `--method even`으로 바꾼다. 다시 고르려면 `--redo-frames`를 붙인다.
 
 ## 영상을 눌렀을 때 나오는 화면
 

@@ -6,6 +6,7 @@ import { startsWithButtons, useSupport } from '../a11y/support'
 import { expired } from '../data/session'
 import type { Video } from '../data/types'
 import MiniPlayer from '../features/player/MiniPlayer'
+import LookDialog from '../features/sound/LookDialog'
 import MicDialog from '../features/voice/MicDialog'
 import { AppContext, type DialogName, type MenuOptions, type ToastAction, type VoiceCommand } from './AppContext'
 import { AccountDialog, BarClosedDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
@@ -118,7 +119,7 @@ export default function AppLayout() {
   }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다
   const visual = support.visual
-  const supportBar = (pathname === '/' || pathname.startsWith('/login')) && !support.barClosed
+  const supportBar = (pathname === '/' || pathname.startsWith('/login') || pathname === '/signup') && !support.barClosed
 
   return (
     <AppContext value={app}>
@@ -169,6 +170,7 @@ export default function AppLayout() {
       {dialog?.name === 'start' && <StartDialog onClose={closeDialog} />}
       {dialog?.name === 'explore' && <ExploreDialog onClose={closeDialog} />}
       {dialog?.name === 'shortcuts' && <ShortcutsDialog onClose={closeDialog} />}
+      {dialog?.name === 'look' && <LookDialog onClose={closeDialog} />}
       {dialog?.name === 'account' && <AccountDialog anchor={dialog.anchor} onClose={closeDialog} />}
       {loginReason && <LoginDialog reason={loginReason} onClose={() => setLoginReason('')} />}
       {menu && <VideoMenu video={menu.video} anchor={menu.anchor} options={menu.options} onClose={() => setMenu(null)} />}

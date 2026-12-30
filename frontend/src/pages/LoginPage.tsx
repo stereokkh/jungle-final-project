@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import { ApiError, companyLoginUrl, failureText, fetchCompanies, finishLogin, USE_SAMPLE, type Company } from '../data/api'
 import { mineOf } from '../data/mine'
-import { BROWSER_SESSION, SAMPLE_SESSION, startSession } from '../data/session'
+import { SAMPLE_SESSION, startSession } from '../data/session'
 import { agreedWith } from '../data/terms'
 import { useViewer } from '../data/ViewerProvider'
 import AgreeForm from '../features/login/AgreeForm'
+import { enter as enterWithId } from '../features/account/idAccount'
+import { Field } from '../features/account/fields'
 
 // 버튼의 색과 글은 각 회사의 로그인 버튼 안내를 따랐다. 실제로 연결할 때 회사가 주는 그림으로 바꾼다.
 // 네이버는 초록 바탕에 흰 글자의 명암비가 낮아서(약 2.2:1) 흰 바탕에 초록 표시를 썼다(네이버 안내 확인 필요).
@@ -52,7 +54,7 @@ function Choose({ result }: { result: string | null }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const from: string = state?.from ?? (result ? readFrom() : '/')
-  // 서버에 키를 넣은 회사. 하나도 없으면 예시 계정으로 들어간다.
+  // 서버에 키를 넣은 회사. 하나도 없으면 버튼은 준비 중이라고 알린다.
   const [companies, setCompanies] = useState<Company[] | undefined>(USE_SAMPLE ? [] : undefined)
   const [problem, setProblem] = useState(result === 'failed' ? '로그인하지 못했습니다. 다시 시도해 주세요.' : '')
   const [keep, setKeep] = useState(readTab(KEEP_KEY) !== 'no')
@@ -78,11 +80,12 @@ function Choose({ result }: { result: string | null }) {
       location.href = companyLoginUrl(id)
       return
     }
-    if (USE_SAMPLE && !agreedWith.get().includes(name)) {
+    if (!USE_SAMPLE) return setProblem(`${name} 로그인은 아직 준비 중입니다. 아이디로 로그인하거나 가입해 주세요.`)
+    if (!agreedWith.get().includes(name)) {
       toast(`예시라서 ${name} 화면은 건너뛰었습니다.`)
       return setJoining(name)
     }
-    startSession(USE_SAMPLE ? SAMPLE_SESSION : BROWSER_SESSION, keep) // 회사 로그인이 꺼진 서버에서는 이 브라우저에만 저장하는 계정으로 들어간다
+    startSession(SAMPLE_SESSION, keep)
     toast(`예시 계정으로 로그인했습니다. ${name} 연결은 준비 중입니다.`)
     navigate(from, { replace: true })
   }
@@ -100,7 +103,7 @@ function Choose({ result }: { result: string | null }) {
     <div className="login">
       <p className="logo" aria-hidden="true">Audivia</p>
       <h1 ref={titleRef} tabIndex={-1}>로그인</h1>
-      <p className="sub">쓰던 계정으로 바로 시작합니다. 비밀번호를 새로 만들지 않습니다.</p>
+      <p className="sub">카카오, 네이버, Google 계정이나 아이디로 로그인합니다.</p>
       {result === 'cancelled' && <p role="status" className="box">로그인을 취소했습니다.</p>}
       {problem && <p role="alert" className="box">{problem}</p>}
       {!companies && !problem && <p role="status">로그인 방법을 불러오고 있습니다.</p>}
@@ -118,9 +121,59 @@ function Choose({ result }: { result: string | null }) {
         <span>이 기기에서 로그인 유지</span>
       </label>
       <p id="keep-note" className="hint">함께 쓰는 기기라면 꺼 주세요.</p>
+      <IdLogin from={from} keep={keep} />
+      <p className="login-more">처음이신가요? <Link to="/signup" state={{ from }} className="login-skip">아이디로 회원가입</Link></p>
       <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
       <p className="hint">시각 지원, 해설, 자막은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
     </div>
+  )
+}
+
+// 아이디로 가입한 사람의 로그인(#248). 어느 칸이 틀렸는지 알려 주지 않는다. 가입한 아이디인지 남이 알 수 없게 하려는 것이다.
+function IdLogin({ from, keep }: { from: string; keep: boolean }) {
+  const navigate = useNavigate()
+  const { toast } = useApp()
+  const [problem, setProblem] = useState('')
+  const [empty, setEmpty] = useState<'account' | 'password' | null>(null)
+  const [sending, setSending] = useState(false)
+  const accountRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (sending) return
+    const account = accountRef.current!.value.trim()
+    const password = passwordRef.current!.value
+    setProblem('')
+    if (!account || !password) {
+      setEmpty(account ? 'password' : 'account')
+      return (account ? passwordRef : accountRef).current?.focus()
+    }
+    setEmpty(null)
+    setSending(true)
+    try {
+      const session = await enterWithId(account, password)
+      startSession(session, keep)
+      toast(`로그인했습니다. ${session.name}님, 반갑습니다.`)
+      navigate(from, { replace: true })
+    } catch (error) {
+      setSending(false)
+      const status = error instanceof ApiError ? error.status : 0
+      setProblem([401, 422].includes(status)
+        ? '아이디 또는 비밀번호가 맞지 않습니다.'
+        : status === 429 ? '비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 해 주세요.' : failureText(error))
+      passwordRef.current?.focus()
+    }
+  }
+
+  return (
+    <form className="id-login" noValidate onSubmit={submit} aria-labelledby="id-login-title">
+      <h2 id="id-login-title" className="divider">또는 아이디로 로그인</h2>
+      <Field ref={accountRef} id="login-account" label="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false} error={empty === 'account' ? '아이디를 입력해 주세요.' : undefined} onChange={() => setEmpty(null)} />
+      <Field ref={passwordRef} id="login-password" label="비밀번호" type="password" autoComplete="current-password" error={empty === 'password' ? '비밀번호를 입력해 주세요.' : undefined} onChange={() => setEmpty(null)} />
+      {problem && <p role="alert" className="box">{problem}</p>}
+      <button type="submit" className="button primary" aria-disabled={sending || undefined}>{sending ? '로그인하는 중' : '아이디로 로그인'}</button>
+    </form>
   )
 }
 

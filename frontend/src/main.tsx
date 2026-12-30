@@ -8,6 +8,7 @@ import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
 import './styles/player.css'
+import './styles/caption-look.css'
 import './styles/basic.css'
 import './styles/visual.css'
 

@@ -1,7 +1,9 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import Modal from '../../a11y/Modal'
 import { amountOf, MOST, STEP, tierOf, won, wrongAmount } from '../../data/donation'
+
+const QUICK = [1000, 5000, 10_000] // 원래 후원 창에 있던 금액 버튼(#234 리뷰)
 import Avatar from '../../shared/Avatar'
 
 export type DonateProps = {
@@ -10,14 +12,21 @@ export type DonateProps = {
   onDonate: (amount: number, text: string) => void
 }
 
-// 기본 화면의 후원 창. 유튜브 슈퍼챗처럼 막대나 직접 입력으로 금액을 정하고 메시지를 쓴 뒤 [구매 후 보내기]를 누른다.
+// 기본 화면의 후원 창. 금액을 입력하거나 금액 버튼으로 고르고, 메시지를 쓴 뒤 [구매 후 보내기]를 누른다.
+// 창을 열면 금액 입력란에 초점이 가고 숫자가 골라져 있어서 바로 고쳐 쓸 수 있다(#234 리뷰).
 export default function DonateDialog({ channel, onClose, onDonate }: DonateProps) {
   const [typed, setTyped] = useState('5,000')
   const [text, setText] = useState('')
   const [wrong, setWrong] = useState('')
   const [paying, setPaying] = useState(false)
+  const amountRef = useRef<HTMLInputElement>(null)
   const amount = amountOf(typed)
-  const slider = Math.min(MOST, Math.max(STEP, Math.floor(amount / STEP) * STEP))
+  // 창(showModal)이 초점을 옮긴 다음에 금액 입력란으로 옮기고 숫자를 골라 둔다
+  useEffect(() => {
+    if (paying) return
+    const timer = setTimeout(() => { amountRef.current?.focus(); amountRef.current?.select() })
+    return () => clearTimeout(timer)
+  }, [paying])
   const tier = tierOf(amount)
   const message = text.trim().slice(0, tier.letters)
 
@@ -43,11 +52,15 @@ export default function DonateDialog({ channel, onClose, onDonate }: DonateProps
             {message && <p>{message}</p>}
           </div>
           <label className="donate-amount">금액
-            <input id="donate-amount" inputMode="numeric" autoComplete="off" value={typed} aria-invalid={wrong !== '' || undefined} aria-describedby="donate-wrong donate-note" onChange={(event) => change(event.target.value)} onBlur={() => { if (amount) setTyped(amount.toLocaleString('ko-KR')) }} />
+            <input ref={amountRef} id="donate-amount" inputMode="numeric" autoComplete="off" value={typed} aria-invalid={wrong !== '' || undefined} aria-describedby="donate-wrong donate-note" onChange={(event) => change(event.target.value)} onBlur={() => { if (amount) setTyped(amount.toLocaleString('ko-KR')) }} />
             <span aria-hidden="true">원</span>
           </label>
           <p id="donate-wrong" role="alert" className="form-error">{wrong}</p>
-          <input type="range" min={STEP} max={MOST} step={STEP} value={slider} aria-label="금액 막대" aria-valuetext={won(slider)} onChange={(event) => change(Number(event.target.value).toLocaleString('ko-KR'))} />
+          <div className="amounts" role="group" aria-label="금액 고르기">
+            {QUICK.map((value) => (
+              <button key={value} type="button" aria-pressed={amount === value} onClick={() => change(value.toLocaleString('ko-KR'))}>{won(value)}</button>
+            ))}
+          </div>
           <label className="donate-message">메시지(선택)
             <textarea rows={2} maxLength={tier.letters || undefined} disabled={tier.letters === 0} value={tier.letters === 0 ? '' : text} onChange={(event) => setText(event.target.value)} />
           </label>
