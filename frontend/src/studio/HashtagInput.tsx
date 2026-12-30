@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react'
 import { announce } from '../a11y/announce'
-import Icon from '../shared/Icon'
 
 const MAX = 5
 const MAX_LENGTH = 20
 // 추천 태그. 방송 기록 API가 생기면 지난 방송에서 많이 쓴 태그로 바꾼다
-const SUGGESTED = ['요리', '집밥', '겨울요리', '레시피', '같이만들어요']
+const SUGGESTED = ['저녁메뉴', '간단요리', '라이브쿠킹', '겨울요리', '레시피']
 
 // 라이브 시작 설정의 해시태그(건호 님 Figma 댓글: 분류 대신 해시태그 칩, 최대 5개, ×로 삭제, 추천 태그).
 // 입력칸에서 Enter나 쉼표로 넣고, 넣은 태그는 칩으로 보인다. 지우면 초점을 입력칸으로 돌려 길을 잃지 않게 한다.
-export default function HashtagInput({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+// 모양은 Figma 「스트리머 페이지」 S2를 따른다: 글자 수는 입력칸 안 오른쪽, 넣은 태그는 [#태그 지우기], 추천은 [+ #태그]
+export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tags: string[]; onChange: (tags: string[]) => void; id?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -33,39 +33,34 @@ export default function HashtagInput({ tags, onChange }: { tags: string[]; onCha
   }
 
   return (
-    <div className="hashtags">
-      <label className="field-label" htmlFor="live-tags">해시태그</label>
+    <div className="st-field">
+      <label className="st-label" htmlFor={id}>해시태그 (최대 {MAX}개 · 검색과 추천에 쓰입니다)</label>
+      <div className="st-tag-input">
+        <input ref={inputRef} id={id} className="st-input" value={text} maxLength={MAX_LENGTH + 1} placeholder={full ? '' : '태그를 쓰고 엔터 키를 누르세요'}
+          aria-invalid={!!error} aria-describedby={`${id}-hint`}
+          onChange={(event) => {
+            const value = event.target.value
+            if (value.endsWith(',')) add(value.slice(0, -1))
+            else setText(value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add(text) }
+            if (event.key === 'Backspace' && text === '' && tags.length > 0) remove(tags[tags.length - 1])
+          }} />
+        <span className="st-tag-count" aria-hidden="true">{tags.length} / {MAX}</span>
+      </div>
+      <p className="sr-only" id={`${id}-hint`}>{error || `${tags.length}/${MAX}개`}</p>
+      {error && <p className="st-hint error" aria-hidden="true">{error}</p>}
       {tags.length > 0 && (
-        <ul className="tag-chips" aria-label="넣은 해시태그">
-          {tags.map((tag) => (
-            <li key={tag}>
-              <span>#{tag}</span>
-              <button type="button" className="icon-button" aria-label={`#${tag} 빼기`} onClick={() => remove(tag)}><Icon name="close" /></button>
-            </li>
-          ))}
+        <ul className="st-tags" aria-label="넣은 해시태그">
+          {tags.map((tag) => <li key={tag}><button type="button" className="st-tag" onClick={() => remove(tag)}>#{tag} 지우기</button></li>)}
         </ul>
       )}
-      <input ref={inputRef} id="live-tags" className="field" value={text} maxLength={MAX_LENGTH + 1} placeholder={full ? '' : '태그를 쓰고 Enter'}
-        aria-invalid={!!error} aria-describedby="live-tags-hint"
-        onChange={(event) => {
-          const value = event.target.value
-          if (value.endsWith(',')) add(value.slice(0, -1))
-          else setText(value)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add(text) }
-          if (event.key === 'Backspace' && text === '' && tags.length > 0) remove(tags[tags.length - 1])
-        }} />
-      <p className="hint field-count" id="live-tags-hint"><span>{error}</span><span>{tags.length}/{MAX}</span></p>
-      <div className="suggested">
-        <p className="hint" id="suggested-title">추천 태그</p>
-        <ul className="studio-filter" aria-labelledby="suggested-title">
-          {SUGGESTED.filter((tag) => !tags.includes(tag)).map((tag) => (
-            <li key={tag}><button type="button" className="chip" disabled={full} onClick={() => add(tag)}>
-              <Icon name="plus" />#{tag}<span className="sr-only"> 넣기</span></button></li>
-          ))}
-        </ul>
-      </div>
+      <ul className="st-tags" aria-label="추천 태그">
+        {SUGGESTED.filter((tag) => !tags.includes(tag)).slice(0, 3).map((tag) => (
+          <li key={tag}><button type="button" className="st-tag add" disabled={full} onClick={() => add(tag)}>+ #{tag}<span className="sr-only"> 넣기</span></button></li>
+        ))}
+      </ul>
     </div>
   )
 }

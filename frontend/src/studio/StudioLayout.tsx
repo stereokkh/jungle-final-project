@@ -1,55 +1,116 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { useState, type FormEvent } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
-import { useIsMobile } from '../app/useIsMobile'
+import Modal from '../a11y/Modal'
 import { useMedia } from '../app/useMedia'
-import Icon from '../shared/Icon'
+import Icon, { type IconName } from '../shared/Icon'
+import AssistDialog from './AssistDialog'
 
-const WIDE = '(width >= 82rem)' // 시청 화면(AppLayout)과 같은 기준. 이보다 넓으면 왼쪽 메뉴를 펼쳐 둔다
+// 왼쪽 메뉴(Figma 「스트리머 페이지」의 「왼쪽 메뉴 순서」). 묶음 이름은 접고 펼치는 버튼이고, 그 아래가 화면이다
+export const MENU: { name: string; icon: IconName; to?: string; items?: [string, string][] }[] = [
+  { name: '대시보드', icon: 'dashboard', to: '/studio' },
+  { name: '방송 관리', icon: 'live', items: [['방송하기', '/studio/live'], ['설정', '/studio/live/settings'], ['알림', '/studio/live/notices'], ['리허설 방송 하기', '/studio/live/rehearsal']] },
+  { name: '분석', icon: 'chart', items: [['분석 개요', '/studio/stats'], ['라이브 분석', '/studio/stats/live'], ['동영상 분석', '/studio/stats/videos']] },
+  { name: '시청자 관리', icon: 'person', items: [['팔로워', '/studio/viewers/followers'], ['구독자', '/studio/viewers/subscribers'], ['활동 제한', '/studio/viewers/restricted'], ['권한 관리', '/studio/viewers/managers']] },
+  { name: '콘텐츠 관리', icon: 'playlist', items: [['라이브 스트리밍', '/studio/content/lives'], ['동영상', '/studio/content/videos'], ['내가 만든 클립', '/studio/content/my-clips'], ['내 채널의 클립', '/studio/content/channel-clips'], ['동영상 재생목록', '/studio/content/playlists']] },
+  { name: '수익 관리', icon: 'money', items: [['수익 창출', '/studio/revenue']] },
+]
 
-const MENU = [
-  { to: '/studio', icon: 'dashboard', label: '대시보드', end: true },
-  { to: '/studio/upload', icon: 'upload', label: '영상 올리기', end: false },
-  { to: '/studio/live', icon: 'live', label: '방송하기', end: false },
-  { to: '/studio/donations', icon: 'gift', label: '후원 내역', end: false },
-] as const
+const NARROW = '(width < 60rem)' // 이보다 좁으면 왼쪽 메뉴를 숨기고 메뉴 버튼으로 연다
 
-// 방송하는 사람이 쓰는 스튜디오의 틀. 시청 화면과 메뉴가 달라서 AppLayout과 따로 두지만,
-// 머리글(top-bar)과 왼쪽 메뉴(guide, guide-mini)는 시청 화면과 같은 부품과 자리를 써서 두 화면이 한 서비스로 보이게 한다(#170).
-// 그래서 메뉴 버튼 → 로고 순서와 간격, 메뉴를 펼치고 줄이는 방식도 시청 화면과 같다. 휴대폰은 시청 화면처럼 메뉴 버튼이 없다.
+// 방송하는 사람이 쓰는 스튜디오의 틀(Figma S1~S21 공통): 위쪽 줄 + 왼쪽 메뉴 + 본문.
+// 채널 그림과 이름은 다음 PR에서 넣기로 해서(12/28 결정) 왼쪽 메뉴 위에는 아직 두지 않는다.
 export default function StudioLayout() {
-  const mobile = useIsMobile()
-  const wide = useMedia(WIDE)
-  const [choice, setChoice] = useState<boolean | null>(null) // 메뉴 버튼으로 고른 것. 고르기 전에는 화면 폭을 따른다
-  const full = mobile || (choice ?? wide)
-  const links = MENU.map((item) => (
-    <li key={item.to}><NavLink to={item.to} end={item.end}><Icon name={item.icon} /><span>{item.label}</span></NavLink></li>
-  ))
+  const narrow = useMedia(NARROW)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false) // 좁은 화면에서 메뉴를 열었는지
+  const [closed, setClosed] = useState<string[]>([]) // 접은 묶음
+  const [dialog, setDialog] = useState<null | { kind: 'assist' | 'create' | 'account'; anchor?: HTMLElement }>(null)
+  const [query, setQuery] = useState('')
+
+  function search(event: FormEvent) {
+    event.preventDefault()
+    navigate(`/studio/content/videos?q=${encodeURIComponent(query.trim())}`)
+  }
+  const fold = (name: string) => setClosed(closed.includes(name) ? closed.filter((item) => item !== name) : [...closed, name])
+  const link = (name: string, to: string, icon?: IconName) => (
+    <NavLink to={to} end onClick={() => setOpen(false)}>
+      {({ isActive }) => <>{icon && <Icon name={icon} />}<span>{name}</span>{isActive && <span className="st-now" aria-hidden="true">지금</span>}</>}
+    </NavLink>
+  )
+
   return (
-    <div className="layout">
+    <div className="st-layout">
       <div className="skip">
         <button type="button" onClick={() => document.getElementById('main')?.focus()}>본문 바로가기</button>
       </div>
-      <header className="top-bar studio-bar">
-        <div className="top-start">
-          {!mobile && <button type="button" className="icon-button" aria-label="메뉴" aria-expanded={full} onClick={() => setChoice(!full)}><Icon name="menu" /></button>}
-          <Link to="/studio" className="logo" aria-label="Audivia 스튜디오 처음으로">Audivia<span className="studio-name">스튜디오</span></Link>
-        </div>
-        <div className="top-actions">
-          {/* 휴대폰은 시청 화면의 오른쪽 버튼들처럼 그림 버튼으로 둔다 */}
-          {mobile
-            ? <Link to="/" className="icon-button" aria-label="시청 화면으로"><Icon name="home" /></Link>
-            : <Link to="/" className="button"><Icon name="home" />시청 화면으로</Link>}
+      <header className="st-top">
+        {narrow && <button type="button" className="icon-button" aria-label="메뉴" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" /></button>}
+        <Link to="/studio" className="st-logo" aria-label="Audivia 스튜디오 대시보드">Audivia 스튜디오</Link>
+        <form className="st-search" role="search" onSubmit={search}>
+          <input type="search" aria-label="내 채널에서 검색" placeholder="내 채널에서 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </form>
+        <div className="st-top-actions">
+          <button type="button" className="button st-outline-accent" onClick={() => setDialog({ kind: 'assist' })}>접근성</button>
+          <button type="button" className="button primary" onClick={(event) => setDialog({ kind: 'create', anchor: event.currentTarget })}>+ 만들기</button>
+          <button type="button" className="button" onClick={(event) => setDialog({ kind: 'account', anchor: event.currentTarget })}>내 계정</button>
         </div>
       </header>
-      <div className="body">
-        {full
-          ? <nav className="guide studio-guide" aria-label="스튜디오 메뉴"><ul role="list">{links}</ul></nav>
-          : <nav className="guide-mini" aria-label="스튜디오 메뉴"><ul role="list">{links}</ul></nav>}
-        <main id="main" tabIndex={-1} className="studio-main">
+      <div className="st-body">
+        {(!narrow || open) && (
+          <nav className={narrow ? 'st-side open' : 'st-side'} aria-label="스튜디오 메뉴">
+            <ul role="list">
+              {MENU.map((group) => group.to ? (
+                <li key={group.name} className="st-single">{link(group.name, group.to, group.icon)}</li>
+              ) : (
+                <li key={group.name} className="st-group">
+                  <button type="button" className="st-group-head" aria-expanded={!closed.includes(group.name)} onClick={() => fold(group.name)}>
+                    <Icon name={group.icon} /><b>{group.name}</b>
+                    <span className="st-fold" aria-hidden="true">{closed.includes(group.name) ? '펼치기' : '접기'}<Icon name={closed.includes(group.name) ? 'down' : 'up'} /></span>
+                  </button>
+                  {!closed.includes(group.name) && (
+                    <ul role="list">
+                      {group.items!.map(([name, to]) => <li key={to}>{link(name, to)}</li>)}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <main id="main" tabIndex={-1} className="st-main" key={pathname}>
           <Outlet />
         </main>
       </div>
+      {dialog?.kind === 'assist' && <AssistDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'create' && (
+        <Modal title="만들기" anchor={dialog.anchor} onClose={() => setDialog(null)}>
+          {(close) => (
+            <>
+              <div className="menu">
+                <button type="button" onClick={() => { close(); navigate('/studio/upload') }}><Icon name="upload" />영상 올리기</button>
+                <button type="button" onClick={() => { close(); navigate('/studio/live') }}><Icon name="live" />방송하기</button>
+                <button type="button" onClick={() => { close(); navigate('/studio/content/my-clips') }}><Icon name="plus" />새 클립 만들기</button>
+              </div>
+              <button type="button" className="button" onClick={close}>닫기</button>
+            </>
+          )}
+        </Modal>
+      )}
+      {dialog?.kind === 'account' && (
+        <Modal title="내 계정" anchor={dialog.anchor} onClose={() => setDialog(null)}>
+          {(close) => (
+            <>
+              <div className="menu">
+                <button type="button" onClick={() => { close(); navigate('/') }}><Icon name="home" />시청 화면으로</button>
+                <button type="button" onClick={() => { close(); navigate('/studio/live/settings') }}><Icon name="settings" />방송 설정</button>
+              </div>
+              <button type="button" className="button" onClick={close}>닫기</button>
+            </>
+          )}
+        </Modal>
+      )}
       <AnnounceRegion page />
     </div>
   )

@@ -1,24 +1,5 @@
 /* 스튜디오(방송하는 사람의 화면). 색과 크기는 base.css의 이름만 쓴다 */
-/* 머리글과 왼쪽 메뉴는 시청 화면의 top-bar, guide를 그대로 쓰고, 스튜디오라는 것만 로고 옆에 덧붙인다 */
-.studio-name { margin-left: 0.375rem; color: var(--text-sub); font-weight: 500; }
-:root[data-visual] .guide.studio-guide { width: 15rem; }
-/* 본문은 남는 폭의 가운데에 둔다. 아주 넓은 화면에서도 한쪽으로 쏠리지 않게 한다 */
-.studio-main { padding-top: 1rem; }
 .studio-page { max-width: 72rem; margin: 0 auto; }
-/* 좁은 화면에서는 왼쪽 메뉴를 머리글 아래 한 줄로 둔다 */
-@media (width <= 48rem) {
-  .layout:has(.studio-guide) > .body { flex-direction: column; }
-  :root[data-visual] .guide.studio-guide { position: static; align-self: stretch; width: auto; height: auto; padding: 0; border-bottom: 1px solid var(--line); }
-  /* 메뉴 4개를 휴대폰 아래쪽 메뉴(.tabs)처럼 그림 위, 이름 아래로 한 줄에 둔다. 옆으로 밀지 않아도 다 보인다 */
-  :root[data-visual] .guide.studio-guide > ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem 0.5rem; }
-  :root[data-visual] .guide.studio-guide li > a { flex-direction: column; justify-content: center; gap: 0.25rem; width: auto; height: auto; min-height: 3.5rem; padding: 0.375rem 0.25rem; border-radius: 0.625rem; font-size: 0.8125rem; text-align: center; }
-  :root[data-visual] .guide.studio-guide li span { white-space: normal; }
-  /* 시각 지원 휴대폰의 머리글 여백은 시청 화면의 첫 줄(two-rows)과 같게 둔다 */
-  :root[data-visual='on'] .top-bar.studio-bar { padding: 0 0.75rem; }
-  :root[data-visual='on'] .studio-bar .top-actions { margin: 0 -0.5rem 0 auto; }
-  /* 시각 지원 휴대폰의 시청 화면은 검색창 때문에 위쪽 줄이 두 줄이다. 스튜디오는 검색창이 없어 한 줄 높이로 둔다 */
-  :root[data-visual='on'] .layout:has(.studio-bar) { --bar: 4rem; }
-}
 .studio-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
 .studio-title h1 { font-size: 2rem; line-height: 2.75rem; }
 .tag { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.6rem; border-radius: 0.4rem; background: var(--face); font-size: 0.875rem; font-weight: 700; }
