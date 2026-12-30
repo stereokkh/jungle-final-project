@@ -23,8 +23,9 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
   const { connection } = navigator as Navigator & { connection?: { downlink?: number } } // 파이어폭스에는 없다
   const speed = measured || (connection?.downlink ?? 0) * 1e6
   // 절반만 믿는다. 5Mbps에서 다 믿으면 1080p를 고르다가 첫 화면이 4~5초 늦어졌다
+  // liveDurationInfinity: Safari처럼 방송 중에는 길이를 무한으로 둔다. 끝난 방송인지 길이로 안다.
   // 미리 받는 길이를 60초로 막는다. 그냥 두면 낮은 화질을 100초 넘게 받아 두어 오래 흐리다.
-  const hls = new Hls({ maxMaxBufferLength: 60, ...(speed && { abrEwmaDefaultEstimate: speed / 2 }) })
+  const hls = new Hls({ maxMaxBufferLength: 60, liveDurationInfinity: true, ...(speed && { abrEwmaDefaultEstimate: speed / 2 }) })
   const heightOf = (level: number) => {
     const { width = 0, height = 0 } = hls.levels[level] ?? {} // 오류가 난 화질은 hls.js가 목록에서 뺀다
     return Math.min(width, height) // 세로 영상은 폭이 화질이다
