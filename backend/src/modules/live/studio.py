@@ -10,12 +10,14 @@ from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, StringConstraints
 
 from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.community.reactions import no_store
+from src.modules.live.detection import Detection
 from src.modules.live.replay import run_in_background
 from src.modules.live.router import GONE, Live, get_running, to_live
 from src.modules.upload.router import Category, Description, Title
@@ -33,6 +35,7 @@ class LiveSettings(BaseModel):
     description: str
     category: str
     save_replay: bool  # 방송이 끝나면 다시보기로 남겨요
+    detection: Detection | None = None  # 해설이 살필 곳. 정하지 않았으면 비어 있어요
     server_url: str  # OBS의 [서버] 칸
     stream_key: str  # OBS의 [스트림 키] 칸
     # off: 방송 전, preparing: 송출을 받았고 곧 보여요, on: 시청자에게 보여요
@@ -47,6 +50,7 @@ class LiveChanges(BaseModel):
     description: Description = None
     category: Category = None
     save_replay: bool = None
+    detection: Detection | None = None  # null을 보내면 정하지 않은 것으로 돌아가요
 
 
 class Publish(BaseModel):
@@ -125,6 +129,8 @@ def get_settings(user: CurrentUser) -> LiveSettings:
 def change(body: LiveChanges, user: CurrentUser) -> LiveSettings:
     """방송 중에 바꾸면 지금 방송에도 바로 적용돼요."""
     changes = body.model_dump(exclude_unset=True)
+    if body.detection:
+        changes["detection"] = Jsonb(body.detection.model_dump())
     with connect() as conn:
         channel_id = my_channel(conn, user)
         if changes:

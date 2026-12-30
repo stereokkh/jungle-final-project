@@ -107,6 +107,63 @@ def test_bad_settings(host, changes):
     assert error(answer) == (422, "invalid_request")
 
 
+BOX = [0.1, 0.2, 0.3, 0.4]
+
+
+def test_detection_is_kept_and_read_while_on_air(host):
+    assert studio(host)["detection"] is None
+    mine = {
+        "ocr": [{"name": " [킬]\n로그 ", "box": [0.123456, 0, 1, 0.5]}],
+        "pixel": [{"name": "체력", "box": BOX, "percent": 30}],
+    }
+    settings = studio(host, detection=mine)
+    kept = {
+        "ocr": [{"name": "킬로그", "box": [0.1235, 0, 1, 0.5]}],
+        "pixel": mine["pixel"],
+        "object": None,
+    }
+    assert settings["detection"] == kept
+    assert studio(host, title="제목만")["detection"] == kept  # 안 보낸 것은 그대로예요
+
+    key = settings["stream_key"]
+    live_id = hook("start", key=key).json()["live_id"]
+    url = f"{API}/lives/{live_id}/detection"
+    assert error(client.get(url)) == (404, "live_not_found")  # 아직 안 보여요
+    hook("beat", key=key, live_id=live_id, shown=True)
+    assert client.get(url).json() == {"detection": kept}
+    assert studio(host, detection=None)["detection"] is None
+    assert client.get(url).json() == {"detection": None}
+    hook("end", key=key, live_id=live_id)
+    assert error(client.get(url)) == (404, "live_not_found")
+
+
+def test_live_without_settings_has_no_detection(db):  # noqa: F811
+    db.execute(
+        """INSERT INTO lives (live_id, title, channel_id, category)
+           VALUES ('other', '남의 방송', 1, '요리')"""
+    )
+    assert client.get(f"{API}/lives/other/detection").json() == {"detection": None}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"ocr": [{"name": "[]", "box": BOX}]},
+        {"ocr": [{"name": "가", "box": BOX}, {"name": "가 ", "box": BOX}]},
+        {"ocr": [{"name": "가", "box": [0.3, 0.2, 0.1, 0.4]}]},
+        {"ocr": [{"name": "가", "box": [0.1, 0.2, 0.3]}]},
+        {"ocr": [{"name": "가", "box": [0, 0, 1.1, 1]}]},
+        {"ocr": [{"name": str(n), "box": BOX} for n in range(13)]},
+        {"pixel": [{"name": "가", "box": BOX}]},
+        {"pixel": [{"name": "가", "box": BOX, "percent": 0}]},
+        {"object": [0.5, 0.5, 0.501, 0.9]},
+    ],
+)
+def test_bad_detection(host, bad):
+    answer = client.patch(STUDIO, json={"detection": bad}, headers=host)
+    assert error(answer) == (422, "invalid_request")
+
+
 def test_leaving_removes_lives(host, db):  # noqa: F811
     key = studio(host)["stream_key"]
     hook("start", key=key)
