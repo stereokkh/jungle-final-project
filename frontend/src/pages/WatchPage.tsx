@@ -35,6 +35,7 @@ import ListStatus from '../features/videos/ListStatus'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import ListenButton from '../features/voice/ListenButton'
+import { rateOf, secondsOf } from '../features/voice/match'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import { WatchSkeleton } from '../shared/Skeleton'
@@ -164,7 +165,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   }
   function skip(seconds: number) {
     remote.seekBy(seconds * 1000)
-    announce(`10초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.max(0, time + seconds))}.`)
+    announce(`${spokenTime(Math.abs(seconds)).replace(/분 0초$/, '분')} ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.floor(remote.getCurrentMs() / 1000))}.`)
   }
   function resume() {
     stopSpeaking()
@@ -176,13 +177,28 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     requestAnimationFrame(() => resumeRef.current?.focus())
     speak(ANSWER, resume)
   }
+  function changeVolume(amount: number) {
+    remote.changeVolume(amount)
+    announce(`볼륨 ${Math.round(remote.getState().volume * 100)}퍼센트.`)
+  }
+  function describe(on: boolean) {
+    if (!hasDescription(video)) announce('이 영상에는 음성 해설이 없습니다.')
+    else if (on === descriptionOn) announce(`음성 해설이 이미 ${on ? '켜져' : '꺼져'} 있습니다.`)
+    else toggleDescription()
+  }
   const { videos } = useVideos()
   const navigate = useNavigate()
   const { next: nextVideos, previous } = nextOf(videos, video)
   const plays = usePlayCommands(nextVideos)
   useVoiceCommands([...(USE_SAMPLE ? [{ phrase: QUESTION, run: ask }] : []), { phrase: '10초 뒤로', run: () => skip(-10) },
     { phrase: '10초 앞으로', quiet: true, run: () => skip(10) },
-    { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
+    // 마이크 창이 열려 있는 동안은 늘 멈춰 있어서, 지금 상태와 관계없이 둘 다 둔다
+    { phrase: '재생해 줘', quiet: true, run: () => void remote.play() },
+    { phrase: '멈춰 줘', run: remote.pause },
+    { phrase: '볼륨 크게', run: () => changeVolume(0.2) },
+    { phrase: '볼륨 작게', quiet: true, run: () => changeVolume(-0.2) },
+    { phrase: '해설 켜 줘', quiet: descriptionOn, run: () => describe(true) },
+    { phrase: '해설 꺼 줘', quiet: !descriptionOn, run: () => describe(false) },
     ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []), ...plays] : []),
   ])
 
@@ -195,7 +211,40 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     if (key === 'default') navigate('/')
     else navigate(-1)
   }
-  const go = (to: Video | undefined) => to && (() => { navigate(pathOf(to)) })
+  // play는 말로 틀어 달라고 했을 때다. 시각 지원에서도 바로 재생한다
+  const go = (to: Video | undefined, play = false) => to && (() => { navigate(pathOf(to), { state: { play } }) })
+  function mute(on: boolean) {
+    remote.setMuted(on)
+    announce(on ? '소리를 껐습니다.' : '소리를 켰습니다.')
+  }
+  function caption(on: boolean) {
+    if (!hasCaptions(video)) announce('이 영상에는 자막이 없습니다.')
+    else if (on === captionsOn) announce(`자막이 이미 ${on ? '켜져' : '꺼져'} 있습니다.`)
+    else toggleCaptions()
+  }
+  function changeRate(rate: number) {
+    const next = Math.min(2, Math.max(0.25, rate))
+    remote.setRate(next)
+    announce(`${next}배속입니다.${next === rate ? '' : ' 0.25배속부터 2배속까지 됩니다.'}`)
+  }
+  function restart() {
+    remote.seekTo(0)
+    void remote.play()
+    announce('처음부터 재생합니다.')
+  }
+  useVoiceCommands([
+    { phrase: '30초 뒤로', quiet: true, numberOf: secondsOf, run: (seconds = -30) => skip(seconds) },
+    { phrase: '1.5배속', quiet: true, numberOf: rateOf, run: (rate = 1.5) => changeRate(rate) },
+    { phrase: '빠르게', quiet: true, run: () => changeRate(remote.getState().rate + 0.25) },
+    { phrase: '느리게', quiet: true, run: () => changeRate(remote.getState().rate - 0.25) },
+    { phrase: '음소거', quiet: true, run: () => mute(true) },
+    { phrase: '음소거 해제', quiet: true, run: () => mute(false) },
+    { phrase: '자막 켜 줘', quiet: true, run: () => caption(true) },
+    { phrase: '자막 꺼 줘', quiet: true, run: () => caption(false) },
+    { phrase: '처음부터', quiet: true, run: restart },
+    { phrase: '다음 영상', quiet: true, run: go(nextVideo, true) ?? (() => announce('다음 영상이 없습니다.')) },
+    { phrase: '이전 영상', quiet: true, run: go(inList?.previous ?? previous, true) ?? (() => announce('이전 영상이 없습니다.')) },
+  ])
   const player = (
     <WatchPlayer
       video={video}
