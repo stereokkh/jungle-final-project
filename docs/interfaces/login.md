@@ -40,7 +40,7 @@
 | `409` `account_taken` | 이미 있거나 쓸 수 없는 아이디 |
 | `422` `invalid_request` | 규칙에 맞지 않는 값. `fields`에 칸 이름이 있다 |
 | `400` `consent_required` | 필수 약관이 빠졌다 |
-| `429` `too_many_requests` | 한 인터넷 주소에서 10분 안에 50번 넘게 가입하려고 했다 |
+| `429` `too_many_requests` | 한 인터넷 주소에서 10분 안에 200번 넘게 가입하려고 했다 |
 
 ## 아이디로 로그인
 

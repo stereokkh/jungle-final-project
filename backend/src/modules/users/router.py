@@ -26,7 +26,7 @@ router.include_router(social)
 
 # 학교나 회사는 여러 사람이 주소 하나를 함께 써서, 주소로 세는 수는 넉넉해요.
 SECONDS = 600
-MAX_WRONG, MAX_WRONG_IP, MAX_SIGNUP_IP = 10, 50, 50
+MAX_WRONG, MAX_WRONG_IP, MAX_SIGNUP_IP = 10, 50, 200
 
 
 class SignupRequest(BaseModel):
