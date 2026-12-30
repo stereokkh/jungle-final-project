@@ -1,7 +1,11 @@
 """python -m pytest test_live.py — S3 없이 이어받기, 버퍼, 끊김, 이름 검사를 확인해요."""
 
+import io
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from threading import Event
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -16,19 +20,27 @@ import mpegts
 
 class FakeS3:
     def __init__(self):
-        self.saved, self.down = {}, False
+        self.saved, self.down, self.ad_down, self.calls = {}, False, False, []
 
-    def head_object(self, Bucket, Key):
+    def head_object(self, Bucket, Key, missing="403"):
+        self.calls.append(Key.rsplit("/")[-1])
+        if self.ad_down and "ad.m3u8" in Key:
+            raise OSError
         if Key not in self.saved:
-            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
-        return {"Metadata": self.saved[Key][1], "ETag": str(id(self.saved[Key]))}
+            raise ClientError({"Error": {"Code": missing}}, "HeadObject")
+        body, meta, at = self.saved[Key]
+        return {"Metadata": meta, "ETag": str(id(self.saved[Key])), "LastModified": at}
+
+    def get_object(self, Bucket, Key):
+        found = self.head_object(Bucket, Key, "AccessDenied")
+        return found | {"Body": io.BytesIO(self.saved[Key][0])}
 
     def put_object(self, Key, Body, Metadata, IfNoneMatch=None, IfMatch=None, **_):
         if self.down:
             raise OSError
         if IfNoneMatch and Key in self.saved or IfMatch and IfMatch != str(id(self.saved[Key])):
             raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
-        self.saved[Key] = (Body, Metadata)
+        self.saved[Key] = (Body, Metadata, datetime.fromtimestamp(live.time.time(), UTC))
 
     def get_paginator(self, _):
         return self
@@ -53,6 +65,7 @@ def world(tmp_path, monkeypatch):
     """두 서버가 같은 방송을 받는 모습. 메인 서버의 시각은 5초(450000) 늦게 시작해요."""
     now, s3 = [1000.0], FakeS3()
     monkeypatch.setattr(live.time, "time", lambda: now[0])
+    monkeypatch.setattr(live, "AD_JOBS", SimpleNamespace(submit=lambda f, n: f(n)))
     servers = {"live": (live.Stream(s3, "a"), 0, 0), "main": (live.Stream(s3, "a"), 3, 450000)}
 
     def send(k, *names, cut=0):
@@ -282,6 +295,155 @@ def test_unseen_broadcast_is_never_shown(world, api):
     world.run(5, "live")
     assert api.ended == ["l_1"]
     assert ("l_1", True) not in api.beats
+
+
+AD, INDEX = "hls/live/a/ad.m3u8", "hls/live/a/index.m3u8"
+
+
+def make(world, *numbers):
+    """해설을 만드는 프로그램 흉내. ad.json과 해설이 든 조각을 올려요."""
+    for file in ("ad.json", *(f"{n:06}-ad.ts" for n in numbers)):
+        world.s3.put_object(f"hls/live/a/{file}", b"ad", {})
+
+
+def ads(world):
+    """해설용 재생목록에 나온 {번호: 해설이 든 조각인지}."""
+    text = world.s3.saved.get(AD, (b"",))[0].decode()
+    return {int(n): bool(ad) for n, ad in re.findall(r"^(\d+)(-ad)?\.ts$", text, re.M)}
+
+
+def broadcast(world, numbers, *servers, each=lambda k: None):
+    for k in numbers:
+        world.send(k, *servers)
+        each(k)
+        world.run(2, *servers)
+
+
+def test_no_worker_no_ad_playlist(world):
+    broadcast(world, range(20), "live", "main")
+    world.run(60, "live", "main")
+    assert "ENDLIST" in world.text() and AD not in world.s3.saved
+
+
+def test_ad_piece_is_used_and_late_one_is_not(world):
+    seen = {}
+
+    def each(k):
+        if k in (2, 5, 6):
+            make(world, k)
+        if k == 25:
+            make(world, 13)  # 13번은 원래 조각으로 이미 나갔어요.
+        for n, ad in ads(world).items():
+            assert seen.setdefault(n, ad) == ad
+
+    broadcast(world, range(30), "live", "main", each=each)
+    assert len(ads(world)) == live.WINDOW and 13 in ads(world)
+    world.run(60, "live", "main")
+    assert [n for n, ad in ads(world).items() if ad] == [2, 5, 6]
+    # 이름 말고는 원래 재생목록과 같아요.
+    assert world.s3.saved[AD][0].decode().replace("-ad", "") == world.text()
+    assert "ENDLIST" in world.text() and len(names(world.text())) == 30
+
+
+def test_worker_starts_in_the_middle(world):
+    broadcast(world, range(20), "live", each=lambda k: k == 15 and make(world, 4, 8))
+    # 처음 나가는 번호는 늦게 올라온 것도 쓸 수 있어요.
+    assert ads(world)[4] and ads(world)[8]
+
+
+@pytest.mark.parametrize("alive", ["live", "main"])
+def test_restarted_server_keeps_published_names(world, alive):
+    def each(k):
+        if k == 1:
+            make(world, 1)
+        if k == 14:
+            make(world, 2)  # 늦었어요.
+
+    broadcast(world, range(30), "live", each=each)
+    assert min(ads(world)) > 2
+    world.servers["live"] = (live.Stream(world.s3, "a"), 0, 777)
+    broadcast(world, range(30, 40), alive)
+    world.run(60, alive)
+    # 새로 켜진 서버는 1, 2번이 나가는 것을 못 봐서, 올라온 시각으로 알아내요.
+    assert [n for n, ad in ads(world).items() if ad] == [1]
+    assert len(ads(world)) == 40
+
+
+def test_two_servers_writing_at_once_agree(world, monkeypatch):
+    make(world)
+    broadcast(world, range(15), "live", "main")
+    live_server, main = (world.servers[name][0] for name in ("live", "main"))
+    n, put = max(ads(world)) + 1, world.s3.put_object
+
+    def slow(Key, *a, **k):  # 라이브 서버가 쓰기 직전에 조각이 올라오고 메인 서버가 먼저 써요.
+        monkeypatch.setattr(world.s3, "put_object", put)
+        make(world, n)
+        main.publish(n, ad=True)
+        put(Key, *a, **k)
+
+    monkeypatch.setattr(world.s3, "put_object", slow)
+    live_server.publish(n, ad=True)
+    assert ads(world)[n]
+    live_server.publish(n + 1, ad=True)
+    assert ads(world)[n] and not ads(world)[n + 1]
+
+
+@pytest.mark.parametrize("delay", [10, 40])
+def test_ad_playlist_has_its_own_buffer(world, monkeypatch, delay):
+    monkeypatch.setattr(live, "AD_DELAY", float(delay))
+    make(world)
+    broadcast(world, range(30), "live", "main")
+    gap = max(ads(world)) - int(names(world.text())[-1])
+    assert gap == (live.DELAY - delay) / 2
+    world.run(10, "live", "main")
+    make(world, 29)
+    world.run(26, "live", "main")
+    if delay == 40:  # 해설용이 다 나갈 때까지 끝내지 않아요.
+        assert "ENDLIST" not in world.text()
+    world.run(20, "live", "main")
+    for key in (AD, INDEX):
+        assert world.s3.saved[key][0].endswith(b"#EXT-X-ENDLIST\n")
+    assert len(ads(world)) == 30 and ads(world)[29] == (delay == 40)
+
+
+def test_ad_failure_does_not_touch_the_original(world):
+    make(world, 3)
+    world.s3.ad_down = True
+    broadcast(world, range(20), "live")
+    assert names(world.text())[-1] == "000010" and AD not in world.s3.saved
+    with pytest.raises(OSError):  # 끝 표시를 쓸 때까지 다시 해 봐요.
+        world.run(60, "live")
+    assert "ENDLIST" in world.text()
+    world.s3.ad_down = False
+    world.run(1, "live")
+    assert ads(world)[3] and b"ENDLIST" in world.s3.saved[AD][0]
+
+
+def test_slow_ad_does_not_delay_the_original(world, monkeypatch):
+    go, get = Event(), world.s3.get_object
+    monkeypatch.setattr(world.s3, "get_object", lambda **k: go.wait(10) and get(**k))
+    with ThreadPoolExecutor(1) as jobs:
+        monkeypatch.setattr(live, "AD_JOBS", jobs)
+        broadcast(world, range(20), "live", each=lambda k: k == 12 and make(world, 3))
+        assert names(world.text())[-1] == "000010" and AD not in world.s3.saved
+        world.servers["live"][0].use("b")  # 쓰는 동안 새 방송이 시작돼도 예전 방송에 써요.
+        go.set()
+    assert AD in world.s3.saved and "hls/live/b/ad.m3u8" not in world.s3.saved
+
+
+def test_ad_asks_little(world):
+    make(world)
+    broadcast(world, range(20), "live")
+    world.s3.calls.clear()
+    broadcast(world, range(20, 30), "live")
+    asked = [c for c in world.s3.calls if "ad" in c]
+    assert asked == [f for n in range(11, 21) for f in ("ad.m3u8", f"{n:06}-ad.ts")]
+
+
+def test_ad_pieces_are_not_counted(world):
+    broadcast(world, range(3), "live")
+    make(world, 0, 1, 7)
+    assert world.servers["live"][0].stored() == [0, 1, 2]
 
 
 def test_time_wraps_around():
