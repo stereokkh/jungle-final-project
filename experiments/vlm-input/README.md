@@ -1,6 +1,6 @@
 # VLM에 보내기 직전의 묶음 만들기 (배틀그라운드)
 
-공유한 화면을 실시간으로 보고 들으며 **15초마다 VLM에 넘길 프레임·화면 글자·말·소리를 한 묶음으로 저장**한다. VLM은 부르지 않고, 지시문도 만들지 않는다. 보낼 재료까지만 만든다.
+공유한 화면을 실시간으로 보고 들으며 **15초마다 VLM에 넘길 프레임·화면 글자·말·소리를 한 묶음으로 저장**한다. 기본은 보낼 재료까지만 만들고, [`--vlm`](#vlm-연결-google-ai-studio)으로 켜면 Gemini에 보내 해설을 받는다.
 
 ## 실행
 
@@ -50,6 +50,7 @@ Chrome이나 Edge로 http://localhost:8830 을 열고 `화면 공유 시작`을 
 | `build.py`, `bundle.py` | 영상을 흘려보내며 묶음 만들기 |
 | `flow.py` | 자를 곳, 해설할 자리, VLM의 지난 답 |
 | `objects.py`, `pixels.py` | 물건 찾기, 정한 칸의 픽셀 변화 보기 |
+| `vlm.py` | 묶음을 Gemini에 보내 해설 받기. 지시문 |
 | `custom.py`, `reader.py`, `pixels.py` | 사용자가 그린 탐지 범위 저장, 칸마다 글자 읽기, 칸의 그림이 바뀐 정도 |
 | `pubg/` | 배틀그라운드에 맞춘 값. 다른 게임이면 이것을 바꾼다 |
 
@@ -101,9 +102,25 @@ $listen = (Resolve-Path live-narration\small\claude\.venv\Scripts\python.exe).Pa
 - VLM이 전에 답한 것을 넣는다. 최근 3번은 그대로, 그 앞은 답과 함께 받은 메모 하나로. 답이 안 왔으면 안 왔다고 적는다.
 - 해설할 자리(말이 없는 2초 이상)가 있는 묶음만 요청한다. 건너뛴 묶음의 추가 프레임·마지막 프레임·사건 글자·말은 다음 요청에 `[해설하지 않고 지나간 것]`으로 넘긴다.
 
-## VLM을 연결할 때
+## VLM 연결 (Google AI Studio)
 
-`send.txt`와 그 폴더의 그림을 보내고, 답이 오면 `Bundler.answer(묶음 번호, 해설, 새 메모)`를 부른다. 메모는 그때까지의 상황을 VLM이 답과 함께 줄여 쓴 것이다. 지금은 부르는 곳이 없어 모든 묶음에 `(아직 답이 오지 않음)`이 적힌다. `--think`는 그때 잰 값으로 바꾼다.
+`--vlm`을 붙여 켜면 요청하는 묶음마다 `send.txt`와 그림을 Gemini에 보내고, 받은 해설을 화면과 `answer.json`에 남긴다. 붙이지 않으면 아무것도 보내지 않는다.
+
+1. [Google AI Studio](https://aistudio.google.com/apikey)에서 API 키를 만든다.
+2. 키를 환경변수 `GEMINI_API_KEY`에 넣는다. 파일이나 Git에 적지 않는다. 아래 명령은 키를 물어보고 이 PC 계정에 저장한다. 넣은 뒤 터미널을 새로 연다. `GOOGLE_API_KEY`가 있으면 그것을 먼저 쓴다.
+
+```powershell
+[Environment]::SetEnvironmentVariable('GEMINI_API_KEY', (Read-Host 'Gemini API 키'), 'User')
+```
+
+3. `..\yolo-world\.venv\Scripts\python server.py --vlm`
+
+- **공유한 화면의 프레임과 글자·말이 구글로 전송된다.** 무료 등급에서는 보낸 내용이 구글 제품 개선에 쓰이고, 유료 등급에서는 쓰이지 않는다. 요청 저장은 끄고 보낸다(`store=False`).
+- 모델은 `gemini-3.5-flash-lite`다. 환경변수 `VLM_MODEL`로 바꾼다.
+- 20초 안에 답이 없으면 그 묶음의 해설은 버린다. 구글 서버가 바쁘다고 하면 한 번만 다시 부른다. 키가 틀리면 더 부르지 않는다. 까닭은 화면에 나온다.
+- 파일로 넣은 영상은 답을 받은 뒤 다음 묶음으로 가므로 그만큼 오래 걸린다.
+- 지시문은 `vlm.py`의 `GUIDE`다. 답은 해설(`say`)과, 그때까지의 상황을 줄인 메모(`memo`)다. `Bundler.answer`가 다음 묶음에 넣는다.
+- 답이 오는 데 걸린 초는 `answer.json`의 `took`에 있다. 이것을 재서 `flow.py`의 `THINK`(지금 5초)를 바꾼다.
 
 ## 이 폴더에서 정한 규칙
 

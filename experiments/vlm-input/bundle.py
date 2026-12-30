@@ -364,11 +364,11 @@ class Bundler:
             self.next = self.origin + (int((t - self.origin) / self.every + 1e-6) + 1) * self.every
         return done
 
-    def answer(self, n, say, memo):
-        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다."""
+    def answer(self, n, say, memo, took=None):
+        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다. took은 답이 오는 데 걸린 초다."""
         self.history.save(n, say, memo)
         (self.out / f"{n:03d}" / "answer.json").write_text(
-            json.dumps({"say": say, "memo": memo}, ensure_ascii=False, indent=1), encoding="utf-8")
+            json.dumps({"say": say, "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def finish(self, end):
         """영상이 끝났다. 15초가 안 되어도 남은 것을 모두 담는다. 남은 것이 없으면 None."""

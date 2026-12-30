@@ -132,7 +132,7 @@
   dialog img { display: block; margin: 10px auto; max-width: 100%; max-height: 68vh; }
 </style>
 
-<div class="line"><h1>VLM에 넘길 묶음 보기</h1><label class="line">결과 <select id="name" disabled></select></label><span class="muted">VLM은 아직 부르지 않습니다. 넘길 내용과 시각만 보여 줍니다.</span></div>
+<div class="line"><h1>VLM에 넘길 묶음 보기</h1><label class="line">결과 <select id="name" disabled></select></label><span id="vlm" class="muted"></span></div>
 <section id="drop" aria-labelledby="dropTitle">
   <div class="line">
     <h2 id="dropTitle">실시간 화면 공유</h2>
@@ -147,7 +147,7 @@
       <span class="muted">또는 이 화면에 끌어다 놓으세요. mp4, mkv, mov, webm · 2GB까지</span></div>
     </details>
     <span>탐지 설정 <strong id="customNow">기본</strong></span><button id="edit" aria-pressed="false">탐지 범위 정하기</button>
-    <span id="hint" class="muted">고르는 창에서 <b>오디오도 공유</b>를 켜야 말과 소리가 들어갑니다. 이 PC 안에서만 처리하고, 묶음에 들어간 프레임과 글만 out 폴더에 남깁니다.</span>
+    <span id="hint" class="muted">고르는 창에서 <b>오디오도 공유</b>를 켜야 말과 소리가 들어갑니다. <span id="where"></span></span>
   </div>
   <p id="live" role="status" hidden></p>
   <p id="liveNote" class="bad" role="status"></p>
@@ -330,6 +330,9 @@ async function finished(one) {
 
 async function names() {
   const got = await get('/names.json');
+  vlm = got.vlm;
+  set($('vlm'), vlm ? `VLM 켜짐: ${vlm}` : 'VLM은 꺼져 있습니다. 넘길 내용과 시각만 보여 줍니다.');
+  set($('where'), vlm ? '묶음에 들어간 프레임과 글은 구글(Gemini API)로 전송되고 out 폴더에도 남습니다.' : '이 PC 안에서만 처리하고, 묶음에 들어간 프레임과 글만 out 폴더에 남깁니다.');
   $('name').replaceChildren(...got.names.map(one => new Option(one, one)));
   $('name').disabled = !got.names.length || !!session; $('name').value = name;
   return got;
@@ -350,8 +353,22 @@ async function load(count) {
   await Promise.all([
     get(place(b.n, 'bundle.json')).then(v => Object.assign(b, v)),
     count.asked && get(place(b.n, 'send.txt'), 'text').then(v => { b.send = v; }),
+    hear(b),
   ].map(p => Promise.resolve(p).catch(why => { b.bad += why.message + ' '; })));
   return b;
+}
+
+/** VLM의 답. 아직 안 왔거나 부르지 않은 묶음에는 파일이 없다. */
+async function hear(b) {
+  if (!b.asked) return;
+  const got = await fetch(place(b.n, 'answer.json')).catch(() => null);
+  if (got?.ok) b.answer = await got.json();
+}
+function answered(b) {
+  const a = b.answer;
+  if (!a && !(vlm && session)) return [];
+  return [make('h3', '', `VLM의 해설${a?.took == null ? '' : ` · ${a.took.toFixed(1)}초 걸림`}`),
+    make('p', a?.error ? 'bad' : a?.say ? '' : 'muted', !a ? '답을 기다리는 중입니다.' : a.error ?? (a.say || '새로 알려 줄 것이 없다고 답했습니다.'))];
 }
 
 /** 영상이 없는 결과는 남은 프레임을 대신 보여 준다. */
@@ -562,6 +579,7 @@ function show(b) {
     b.bad && make('p', 'bad', b.bad),
     make('h3', '', '해설할 자리 (말이 없는 2초 이상)'),
     ...b.asked || b.told ? slotPart(b) : [make('p', 'muted', '15초가 차면 정합니다.')],
+    ...b.asked && stateOf(b) === 'sent' ? answered(b) : [],
     ...b.asked ? sentPart(b) : b.told ? skipPart(b) : [],
     make('h3', '', 'VLM이 기억하는 앞의 답'), ...memory(b.history),
     ...b.dropped?.length ? [make('h3', '', '넣지 않은 프레임'), ...b.dropped.map(d => make('p', 'muted', `${clock(d.why.t)} ${reason(d.why)} → ${d.reason}`))] : [],
@@ -609,6 +627,7 @@ function skipPart(b) {
 }
 
 /* ---- 실시간 화면 공유 ---- */
+let vlm = '';  // 해설을 받는 모델 이름. 꺼져 있으면 비어 있다
 let session = null;  // {name, stream, worker, sound, ...}. 공유하는 동안에만 있다
 
 // 이 화면이 가려져도 느려지지 않게 그림은 워커가 보낸다. 늘 가장 새 화면만 1초에 열 장까지 보낸다
@@ -683,7 +702,7 @@ async function startShare() {
 }
 
 function begin(made, stream) {
-  const mine = session = { name: made, stream, count: 0, sending: false, stopping: false };
+  const mine = session = { name: made, stream, count: 0, answers: 0, sending: false, stopping: false };
   name = made; bundles = []; madeWith = used; current = shown = null; now = 0; duration = 60;
   mode(true); say('');
   $('videoNote').textContent = ''; $('total').textContent = ''; $('ready').hidden = true;
@@ -746,6 +765,11 @@ async function watch(mine) {
       if ((got.state === 'on' || got.state === 'ready') && !mine.sending && !mine.stopping) feed(mine);
       const over = got.state === 'done' || got.state === 'fail';
       if (over || (got.bundles ?? 0) > mine.count) await grow(mine);
+      if (over || (got.vlm?.answers ?? 0) > mine.answers) {
+        mine.answers = got.vlm?.answers ?? 0;
+        await Promise.all(bundles.filter(b => !b.answer).map(hear));
+        if (shown) show(shown);
+      }
       status(mine, got);
       if (over) return end(mine, got.state === 'fail' ? `멈췄습니다: ${got.error}` : '');
     } catch (why) {
@@ -773,7 +797,7 @@ function status(mine, got) {
   if (got.state !== 'on') return set($('live'), { loading: '모델을 켜는 중입니다. 켜지면 바로 받기 시작합니다.', ready: '화면이 들어오기를 기다립니다.', ending: '남은 것을 묶고 있습니다.' }[got.state] ?? '');
   now = Math.max(now, got.t);
   const late = bundles.at(-1)?.count.late;
-  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'}${got.pixels ? ` · 바뀐 정도 ${Object.entries(got.pixels).map(([k, v]) => `${k} ${v}%`).join(', ')}` : ''}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}`);
+  set($('live'), `● 받는 중 ${clock(got.t)} · 1초에 ${got.looks}장 봄 · 화면 글자 ${got.read == null ? '아직 못 읽음' : got.read + '초 전 화면까지 읽음'} · ${got.sound ? '소리 들어옴' : '소리 없음'}${got.pixels ? ` · 바뀐 정도 ${Object.entries(got.pixels).map(([k, v]) => `${k} ${v}%`).join(', ')}` : ''}${late == null ? '' : ` · 앞 묶음은 15초가 찬 뒤 ${late.toFixed(1)}초에 완성`}${got.vlm?.error ? ` · 해설 오류: ${got.vlm.error}` : ''}`);
   changing(got.pixels ?? {}); madeWith = got.custom;
   mine.row.hidden = false;
   set(mine.title, `${got.bundles + 1}번 묶음 ${clock(got.start)} ~`);
@@ -802,7 +826,7 @@ async function end(mine, bad) {
 
 function memory(h) {
   const recent = h?.recent ?? [];
-  if (!h?.memo && !recent.some(r => r.say != null)) return [make('p', 'muted', '아직 VLM을 연결하지 않아 앞에서 받은 답이 없습니다.')];
+  if (!h?.memo && !recent.some(r => r.say != null)) return [make('p', 'muted', '앞에서 받은 답이 없습니다.')];
   return [
     make('p', '', h.memo ? `그 앞의 메모: ${h.memo}` : '그 앞의 메모는 아직 없습니다.'),
     ...recent.map(r => make('p', r.say == null ? 'muted' : '', `${r.n}번 묶음 ${range(r)}: ${r.say ?? '답이 아직 오지 않았습니다.'}`)),

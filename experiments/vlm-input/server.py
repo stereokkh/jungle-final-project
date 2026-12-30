@@ -1,6 +1,6 @@
 """화면을 공유하거나 영상을 넣으면 VLM에 넘길 묶음을 만들고 보여 주는 화면. 이 PC에서만 열린다.
 
-사용법: ..\\yolo-world\\.venv\\Scripts\\python server.py [--name 이름]   →  http://localhost:8830
+사용법: ..\\yolo-world\\.venv\\Scripts\\python server.py [--name 이름] [--vlm]   →  http://localhost:8830
 """
 
 import argparse
@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote
 from custom import Customs
 from jobs import BIGGEST, Jobs, Refused
 from share import Share
+from vlm import has_key, model, wanted
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
@@ -25,7 +26,7 @@ VIDEOS = {".mp4": "video/mp4", ".mov": "video/mp4", ".mkv": "video/x-matroska", 
 KINDS = {".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".jpg": "image/jpeg"}
 LIVE = {"/live/frame": (b"J", 8 << 20), "/live/sound": (b"S", 4 << 20), "/live/alive": (b"P", 0)}  # 종류와 가장 큰 크기
 # out/<이름>/ 아래에서 내보내는 파일은 이 모양뿐이다
-FILES = re.compile(r"index\.json|\d{3,}/(bundle\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
+FILES = re.compile(r"index\.json|\d{3,}/((bundle|answer)\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
 
 
 def results():
@@ -68,7 +69,7 @@ class Page(BaseHTTPRequestHandler):
         if path == "/":
             return self.answer(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/names.json":
-            return self.answer(200, {"names": results(), "first": self.server.first})
+            return self.answer(200, {"names": results(), "first": self.server.first, "vlm": model() if wanted() else ""})
         if path == "/jobs.json":
             return self.answer(200, {"jobs": self.server.jobs.view()})
         if path == "/custom.json":
@@ -273,7 +274,14 @@ def serve():
     ask = argparse.ArgumentParser()
     ask.add_argument("--name", help="처음에 열 결과 이름 (out/ 아래 폴더)")
     ask.add_argument("--port", type=int, default=8830)
+    ask.add_argument("--vlm", action="store_true", help="묶음을 Gemini에 보내 해설을 받는다. 화면이 구글로 전송된다")
     ask = ask.parse_args()
+    if ask.vlm:
+        if not has_key():
+            raise SystemExit("환경변수 GEMINI_API_KEY가 없습니다. README의 'VLM 연결'을 봐 주세요.")
+        os.environ["VLM"] = "gemini"  # 아래에서 켜는 live.py와 build.py가 물려받는다
+    else:
+        os.environ.pop("VLM", None)
     if ask.name and ask.name not in results():
         raise SystemExit(f"결과가 없습니다: {ask.name}\n있는 것: {', '.join(results()) or '없음'}")
     try:
