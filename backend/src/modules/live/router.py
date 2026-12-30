@@ -16,6 +16,7 @@ from src.db import connect
 from src.errors import ApiError
 from src.modules.community.reactions import no_store
 from src.modules.live import rooms
+from src.modules.live.detection import Detection
 from src.modules.live.words import has_blocked_word
 from src.modules.users.auth import CurrentUser, User
 
@@ -123,6 +124,21 @@ def list_lives() -> LiveList:
 def get_live(live_id: str) -> Live:
     with connect() as conn:
         return to_live(find_live(conn, live_id))
+
+
+class LiveDetection(BaseModel):
+    detection: Detection | None
+
+
+@router.get("/lives/{live_id}/detection", dependencies=[Depends(no_store)])
+def get_detection(live_id: str) -> LiveDetection:
+    """해설 프로그램이 방송 중에 여러 번 물어요. 비밀이 아니라 로그인은 없어요."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT detection FROM live_settings WHERE channel_id = %s",
+            [find_live(conn, live_id)["channel_id"]],
+        ).fetchone()
+    return LiveDetection(detection=row and row["detection"])
 
 
 def save(live_id: str, user: User, text: str, amount: int | None = None) -> Chat:
