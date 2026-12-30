@@ -15,7 +15,7 @@ const CARD = 60 // 위쪽 구석에 해설 카드나 단추가 있을 때 비켜
 export const inBars = (cue: Cue, cues: Cue[]) =>
   cue.cueType === 'bgm' && cues.some((other) => other.music && other.startMs <= cue.startMs && cue.startMs < other.music.endMs)
 
-// 음악이 흐르는 동안 영상의 구석에 떠 있는 막대. 높이는 그때의 실제 소리다. "음악" 글자는 시작할 때만 나온다.
+// 음악이 흐르는 동안 영상의 구석에 떠 있는 막대. 높이는 그때의 실제 소리다. 음악의 이름은 시작할 때만 나온다.
 export default function MusicBars({ cues, player, element, busy }: {
   cues: Cue[]
   player: Player
@@ -54,10 +54,11 @@ export default function MusicBars({ cues, player, element, busy }: {
     }
   }, [cue, still, player, element, left, right])
   if (!cue) return null
+  const name = cue.text.replace(/[[\]♬♪]/g, '').trim() || '음악' // [♬ 긴장되는 음악] → 긴장되는 음악
   return (
     <div ref={ref} className="music">
       <span className="sr-only">{cue.text}</span>
-      <span aria-hidden="true" className="music-name">♪ 음악</span>
+      <span aria-hidden="true" className="music-name">♪ {name}</span>
       <span aria-hidden="true" className="music-bars">{STILL.map((_, index) => <i key={index} />)}</span>
     </div>
   )
