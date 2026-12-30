@@ -5,6 +5,7 @@ import Modal from '../a11y/Modal'
 import { useMedia } from '../app/useMedia'
 import Icon, { type IconName } from '../shared/Icon'
 import AssistDialog from './AssistDialog'
+import { keepFocus } from './keepFocus'
 
 // 왼쪽 메뉴(Figma 「스트리머 페이지」의 「왼쪽 메뉴 순서」). 묶음 이름은 접고 펼치는 버튼이고, 그 아래가 화면이다
 export const MENU: { name: string; icon: IconName; to?: string; items?: [string, string][] }[] = [
@@ -79,7 +80,7 @@ export default function StudioLayout() {
             </ul>
           </nav>
         )}
-        <main id="main" tabIndex={-1} className="st-main" key={pathname}>
+        <main id="main" tabIndex={-1} className="st-main" key={pathname} onClickCapture={keepFocus}>
           <Outlet />
         </main>
       </div>

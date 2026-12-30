@@ -11,6 +11,7 @@ const SUGGESTED = ['저녁메뉴', '간단요리', '라이브쿠킹', '겨울요
 // 모양은 Figma 「스트리머 페이지」 S2를 따른다: 글자 수는 입력칸 안 오른쪽, 넣은 태그는 [#태그 지우기], 추천은 [+ #태그]
 export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tags: string[]; onChange: (tags: string[]) => void; id?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const suggestedRef = useRef<HTMLUListElement>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const full = tags.length >= MAX
@@ -23,6 +24,14 @@ export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tag
     onChange([...tags, tag])
     setText(''); setError('')
     announce(`#${tag}를 넣었습니다. ${tags.length + 1}/${MAX}개`)
+  }
+  // 누른 추천 태그는 목록에서 사라지므로, 초점을 그 자리에 온 추천 태그로 옮긴다. 더 넣을 수 없으면 입력칸으로 옮긴다
+  function addSuggested(tag: string, index: number) {
+    add(tag)
+    setTimeout(() => {
+      const rest = suggestedRef.current?.querySelectorAll<HTMLButtonElement>('button:enabled')
+      ;(rest?.[index] ?? rest?.[rest.length - 1] ?? inputRef.current)?.focus()
+    })
   }
   function fail(message: string) { setError(message); announce(message) }
   function remove(tag: string) {
@@ -56,9 +65,9 @@ export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tag
           {tags.map((tag) => <li key={tag}><button type="button" className="st-tag" onClick={() => remove(tag)}>#{tag} 지우기</button></li>)}
         </ul>
       )}
-      <ul className="st-tags" aria-label="추천 태그">
-        {SUGGESTED.filter((tag) => !tags.includes(tag)).slice(0, 3).map((tag) => (
-          <li key={tag}><button type="button" className="st-tag add" disabled={full} onClick={() => add(tag)}>+ #{tag}<span className="sr-only"> 넣기</span></button></li>
+      <ul ref={suggestedRef} className="st-tags" aria-label="추천 태그">
+        {SUGGESTED.filter((tag) => !tags.includes(tag)).slice(0, 3).map((tag, index) => (
+          <li key={tag}><button type="button" className="st-tag add" disabled={full} onClick={() => addSuggested(tag, index)}>+ #{tag}<span className="sr-only"> 넣기</span></button></li>
         ))}
       </ul>
     </div>
