@@ -1,10 +1,11 @@
 """소리 전용 모델(ATST-F)이 크게 확신한 소리를 자막에 더한다. 이 모델이 거의 못 들은 줄은 빼고, 남은 줄은 소리가 난 때에 맞춰 시작을 옮긴다. 박수와 환호는 이어지는 동안 한 줄로 계속 띄운다.
 
 python sure_sfx.py <영상> <자막.json> [분류]
+python sure_sfx.py --get    모델 파일을 받는다. 처음 한 번만 한다
 
 왜: 구글에 "이 소리가 나는가"를 물으면 말이나 음악과 겹친 웃음, 울음, 박수를 자주 "아니다"라고 한다. 이 모델은 그런 소리를 더 많이 들었다.
 처음 자막을 늦추지 않게 caption_job.py의 다듬기에서 따로 켜고, 끝나면 꺼져서 램을 비운다. 묻지 않고 이 컴퓨터에서만 셈한다.
-모델 파일이 없으면 아무것도 하지 않는다. 파일(atst_w8.onnx 87MB, atst_mel.npz)은 커서 저장소에 넣지 않았고, CAPTION_MODEL 폴더에 따로 둔다.
+모델 파일이 없으면 아무것도 하지 않는다. 파일(atst_w8.onnx 87MB, atst_mel.npz)은 커서 git에 넣지 않고 팀 저장소의 릴리스에 두었다. 서버 이미지를 만들 때 받아 CAPTION_MODEL 폴더에 둔다.
 자막에 넣기에는 약하게 들은 곳은 자막 옆에 후보 파일로 남긴다. maybe_sfx.py가 이어서 AI에게 묻는다. 음악 점수도 파일로 남겨 music_bars.py가 쓴다.
 출처(지우지 말 것): ATST-Frame, Audio-WestlakeU/audiossl, 모델 CC BY 4.0 / PretrainedSED, Florian Schmid, MIT. 숫자를 1바이트로 줄이고 28가지 소리만 내게 바꿨다.
 https://github.com/Audio-WestlakeU/audiossl https://github.com/fschmid56/PretrainedSED (확인 2026-12-28)
@@ -23,6 +24,8 @@ import quick_sfx as Q  # noqa: E402
 G = Q.G
 FOLDER = Path(os.environ.get("CAPTION_MODEL") or Path(__file__).parent / ".cache/yamnet")
 MODEL, MEL = FOLDER / "atst_w8.onnx", FOLDER / "atst_mel.npz"
+RELEASE = "https://github.com/stereokkh/jungle-final-project/releases/download/captions-model-1/"
+SHA256 = {MODEL: "209f455c7125f9c35c82f4fc00d6651bba1367706f291365b522fee556650c31", MEL: "d87a30bae13270c0afd20bcaa4210ef6202a583e63aa6dbea4eb6ae9232565de"}
 GROUPS = ("laugh", "scream", "clap", "cry", "body", "door", "siren", "cheer", "knock", "break", "horn", "dog", "cat", "toll", "rain", "wave", "fire", "flow", "thunder", "cracker", "boom", "phone", "alarm", "cough", "sneeze", "music", "ding", "wet")  # ding(띵, 띵동, 차임)과 wet(변기, 수도꼭지, 개울, 폭포, 첨벙)은 maybe_sfx.py의 후보에만 쓴다 (2026-12-29). 모델이 내는 점수의 차례. clap은 박수와 환호 가운데 큰 값, cheer는 환호만이다. knock과 그 뒤는 옛 모델 파일에는 없다. thunder부터는 maybe_sfx.py가 AI에게 물을 후보를 모으는 데만 쓰고, music은 음악 막대에 쓴다
 # 이 점수 이상이면 낸다. 녹음을 섞은 소리 12벌에서 정했고, 웃음과 문은 실제 영상의 결과를 본 뒤 올렸다. 새 영상으로는 확인하지 않은 임시값이다 (2026-12-28)
 # 숨소리(body)는 말하는 사이의 숨까지 모두 들어 내지 않는다
@@ -292,6 +295,23 @@ def add(track: dict, p, rule: Q.Rule) -> list[dict]:
     return rows
 
 
+def get() -> None:
+    """모델 파일을 받는다. 코드에 적힌 값과 다르면 두지 않고 멈춘다"""
+    import hashlib
+    from urllib.request import urlopen
+
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    for path, right in SHA256.items():
+        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == right:
+            continue
+        with urlopen(RELEASE + path.name, timeout=60) as reply:
+            data = reply.read()
+        if hashlib.sha256(data).hexdigest() != right:
+            raise SystemExit(f"{path.name}이 코드에 적힌 파일과 다릅니다.")
+        path.write_bytes(data)
+    print("모델 파일이 있음")
+
+
 def main() -> None:
     video, path = map(Path, sys.argv[1:3])
     rule = Q.rule_of(sys.argv[3] if len(sys.argv) > 3 else None)
@@ -315,4 +335,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    get() if sys.argv[1:] == ["--get"] else main()

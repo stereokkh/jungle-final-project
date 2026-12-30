@@ -67,6 +67,7 @@ jobs:
           mkdir -p "$CAPTION_MODEL"
           curl -fsSL --retry 3 -o "$CAPTION_MODEL/yamnet_wave15600.onnx" https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_wave15600.onnx
           python yamnet.py --split
+          python sure_sfx.py --get
       - name: 시험
         run: |
           bad=0

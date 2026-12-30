@@ -68,6 +68,13 @@ def one_window(pcm: Path) -> None:
     print(json.dumps({"open": opened * 1000, "middle": statistics.median(took), "slow": took[int(len(took) * 0.95)]}))
 
 
+def all_sounds(pcm: Path) -> None:
+    """처음 자막 뒤에 켜는 ATST-F가 그 소리를 모두 듣는다"""
+    import sure_sfx as S
+
+    S.listen(pcm)
+
+
 def run(cpus: int, *words: object) -> tuple[float, float, str]:
     """프로그램 하나를 CPU cpus개로 돌린다: (걸린 초, 가장 많이 쓴 램 MB, 낸 글)"""
     env = os.environ | {"PYTHON_CPU_COUNT": str(cpus)}  # yamnet.py가 나눌 갈래 수를 이것으로 정한다
@@ -100,6 +107,11 @@ def main() -> None:
         live = [run(cpus, me, "--window", pcm) for _ in range(TURNS)]
         w = [json.loads(g[2]) for g in live]
         say.append(f"| 라이브: 창 하나 | {cpus}개 | 보통 {statistics.median(x['middle'] for x in w):.1f}ms, 느릴 때 {max(x['slow'] for x in w):.1f}ms, 모델 열기 {statistics.median(x['open'] for x in w):.0f}ms | {max(g[1] for g in live):.0f}MB |")
+    import sure_sfx as S
+
+    if S.MODEL.exists():  # 오래 걸려서 한 번만 잰다. 갈래를 나누지 않아 CPU가 늘어도 빨라지지 않는다
+        took, ram, _ = run(1, me, "--all", pcm)
+        say.append(f"| ATST-F 전체 듣기 (1번) | 1개 | {took:.0f}초 | {ram:.0f}MB |")
     scores = json.loads(run(2, "yamnet.py", pcm)[2])
     say += ["", "점수 평균(다른 CPU와 견주는 값): " + ", ".join(f"{g} {statistics.mean(x for x in row if x is not None):.4f}" for g, row in sorted(scores.items()))]
     print("\n".join(say))
@@ -108,7 +120,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    jobs = {"--sound": make_sound, "--video": make_video, "--window": one_window}
+    jobs = {"--sound": make_sound, "--video": make_video, "--window": one_window, "--all": all_sounds}
     if len(sys.argv) > 1:
         jobs[sys.argv[1]](*map(Path, sys.argv[2:]))
     else:

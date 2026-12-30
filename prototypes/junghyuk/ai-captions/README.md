@@ -63,7 +63,7 @@
 - **아직 다듬는 중이다.** 단어 움직임은 글만 보고 고르기 때문에, 무서운 장면의 짧은 말은 거의 움직이지 않는다.
 - 단어 움직임의 정답은 AI가 글만 보고 적었다. 사람이 확인한 정답은 0줄이다. "강조"는 어느 줄에 써도 맞다고 셌다.
 - 단어 움직임은 채점용 코드로 불러서 쟀다. `word_motion.py`를 명령으로 직접 돌려 구글에 보내 보지는 않았다.
-- `onScreen`, `effect`, `fly`는 자막 형식(I3) 문서에 아직 없는 칸이다. 이름은 바뀔 수 있다.
+- `effect`와 `fly`는 자막 형식(I3) 문서와 팀 화면에 들어갔다. `onScreen`은 아직 없는 칸이라 이름이 바뀔 수 있다.
 
 ## 만드는 방법
 
@@ -84,7 +84,7 @@
 | `screen_text.py` | 화면 자막에 말이 이미 다 있는 줄에 표시 |
 | `word_motion.py` | 단어마다 시각을 붙이고, 움직일 단어와 움직임을 고름 |
 | `yamnet.py`, `classify.py`, `labels.py` | 이 컴퓨터에서 소리를 듣는 작은 모델과 소리 이름표 |
-| `sure_sfx.py` | 처음 자막이 나온 뒤, 소리 전용 모델 ATST-F가 확신한 소리를 더한다. 모델이 거의 못 들은 줄은 빼고, 시작을 소리가 난 때로 옮기고, 박수와 환호는 이어지는 동안 계속 띄운다. 약하게 들은 줄에는 `unsure`를 붙인다. 모델 파일이 없으면 건너뛴다 |
+| `sure_sfx.py` | 처음 자막이 나온 뒤, 소리 전용 모델 ATST-F가 확신한 소리를 더한다. 모델이 거의 못 들은 줄은 빼고, 시작을 소리가 난 때로 옮기고, 박수와 환호는 이어지는 동안 계속 띄운다. 약하게 들은 줄에는 `unsure`를 붙인다. 모델 파일이 없으면 건너뛴다. 서버 이미지에는 들어 있다 |
 | `maybe_sfx.py` | `sure_sfx.py`가 약하게 들은 알림음, 물, 문 같은 곳만 소리와 화면을 구글에 물어, 맞다고 하면 더한다 |
 | `music_bars.py` | 음악이 흐르는 동안 구석에 띄울 막대의 높이와 자리를 붙인다 |
 | `clap_beats.py` | 움직임을 소리에 맞출 시각을 붙인다: 박수, 노크, 문, 깨짐, 불은 `beats`, 웃음, 울음, 숨은 `swell`, 경적, 개, 고양이는 `spans`. 못 찾으면 붙이지 않는다 |
@@ -96,7 +96,7 @@
 2. 이 폴더에 `.cache` 폴더를 만들고 그 안에 두 파일을 둔다. `.cache`는 git에 올라가지 않는다.
    - `gemini.env`: `GEMINI_API_KEY=` 뒤에 자기 키를 붙여 넣는다. **키를 커밋하지 않는다.**
    - `yamnet_wave15600.onnx`: [YAMNet ONNX](https://huggingface.co/bragigmbh/yamnet-onnx) (16MB, Apache-2.0, 2026-12-19 확인)
-   - `atst_w8.onnx`, `atst_mel.npz`(87MB, 없어도 된다): [ATST-Frame](https://github.com/Audio-WestlakeU/audiossl)(모델 CC BY 4.0)을 [PretrainedSED](https://github.com/fschmid56/PretrainedSED)(MIT)가 더 가르친 것을 줄였다. 저장소에는 넣지 않았다 (2026-12-28 확인)
+   - `atst_w8.onnx`, `atst_mel.npz`(87MB, 없어도 된다): `python sure_sfx.py --get`으로 받는다. [ATST-Frame](https://github.com/Audio-WestlakeU/audiossl)(모델 CC BY 4.0)을 [PretrainedSED](https://github.com/fschmid56/PretrainedSED)(MIT)가 더 가르친 것을 줄였다. git에는 넣지 않고 이 저장소의 [릴리스](https://github.com/stereokkh/jungle-final-project/releases/tag/captions-model-1)에 두었다 (2026-12-30 확인)
 3. 시험은 구글에 보내지 않는다. `python test_live_sfx.py`처럼 하나씩 돌린다.
 
 | 할 일 | 명령 |
@@ -124,11 +124,11 @@
 
 ## 남은 일
 
-- [ ] 라이브 대사 자막 (아직 없음)
+- [ ] 라이브 대사 자막을 방송 서버와 라이브 화면에 잇기 (`live_talk.py`, `live_dress.py`, `live_who.py`는 있지만 부르는 곳이 없다)
 - [ ] 팀 라이브 서버와 메인 서버에 붙이기
 - [ ] 다시보기 효과음을 새 답과 다른 영상으로 다시 재기
 - [ ] 진짜 라이브 방송 녹화로 재기 (지금까지는 모두 편집이 끝난 영상이다)
 - [ ] 단어 움직임을 더 많은 줄에서 고르게 하기 (목소리도 함께 보내는 방법이 후보다)
-- [ ] 자막 형식(I3)과 팀 화면에 `onScreen`, `effect`, `fly` 넣기
+- [ ] 자막 형식(I3)과 팀 화면에 `onScreen` 넣기
 
 **팀이 정할 것:** 라이브에서는 방송하는 사람의 말소리도 구글로 간다. 방송하는 사람에게 알리고 동의를 받을지 정해야 한다.

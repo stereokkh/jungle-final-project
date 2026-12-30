@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/ai-captions-arm.yml
       - prototypes/junghyuk/ai-captions/measure_arm.py
+      - prototypes/junghyuk/ai-captions/sure_sfx.py
       - prototypes/junghyuk/ai-captions/requirements.txt
       - backend/**
       - frontend/**
@@ -40,6 +41,7 @@ jobs:
           mkdir -p "$CAPTION_MODEL"
           curl -fsSL --retry 3 -o "$CAPTION_MODEL/yamnet_wave15600.onnx" https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_wave15600.onnx
           python yamnet.py --split
+          python sure_sfx.py --get
       - name: 시간과 램 재기
         run: python measure_arm.py
       - name: 시험
