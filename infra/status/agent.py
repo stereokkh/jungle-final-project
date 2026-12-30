@@ -116,8 +116,11 @@ def main():
     if SERVER == "live":
         signal.signal(signal.SIGTERM, leave)
     before, sent_before = cpu_times(), network()
+    # 막 켜진 라이브 서버는 첫 기록을 바로 보내서 현황이 빨리 켜짐으로 바뀌어요.
+    first = 5 if SERVER == "live" else 0
     while True:
-        time.sleep(60 - time.time() % 60)
+        time.sleep(first or 60 - time.time() % 60)
+        first = 0
         after, sent = cpu_times(), network()
         cpu = round((after[0] - before[0]) / max(after[1] - before[1], 1) * 100)
         received, out = (max(0, a - b) for a, b in zip(sent, sent_before))

@@ -8,6 +8,7 @@ export const KEEP = 3 * HOUR // 라이브 서버는 이만큼 지나면 계속 �
 export const ANSWER = 20 * 60 // 이만큼 답이 없으면 꺼요
 const HOURLY = 0.647 + 0.0094 + 0.005 // 서울의 GPU 서버(g4dn.xlarge) + 디스크(75GB) + IP 주소 요금(달러, 2026년 12월)
 const PRICE = '$0.66'
+const READY = 10 * 60 // 준비는 3분쯤 걸려요. 이만큼 지나도 신호가 없으면 문제로 봐요
 // 방송 1개가 1시간 나갈 때 더 드는 돈: S3 요청 $0.03 + 조각을 7일 보관 $0.01(4Mbps)
 // shortcut: 데이터 전송은 $0으로 봐요(S3 전용 통로와 CloudFront 정액 요금제). 요금제를 바꾸면 GB당 요금을 더해야 해요.
 const AIR = 0.04
@@ -104,12 +105,16 @@ const MAIN = {
 }
 
 /** 현황 메시지 맨 위의 글과 아래의 버튼. 버튼은 서버마다 한 줄이고 상태 이름표(눌리지 않아요)가 맨 앞이에요.
- * 메인 서버를 끄면 홈페이지가 멈춰서 [끄기]를 두지 않아요. */
-export function panel(servers, main) {
+ * 메인 서버를 끄면 홈페이지가 멈춰서 [끄기]를 두지 않아요.
+ * signal: 라이브 서버가 상태를 보내고 있는지. 카드와 글이 서로 다른 말을 하지 않게 카드를 보고 정해요. */
+export function panel(servers, main, signal) {
   const mainState = MAIN[main.state] ?? '🔴 메인 서버를 찾지 못했어요'
   const gpu = pick(servers)
   let gpuState = gpu ? '🟠 라이브 서버 꺼지는 중 (요금 멈춤)' : '⚫ 라이브 서버 꺼짐'
-  if (isOn(gpu)) gpuState = `🟢 라이브 서버 켜짐 (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
+  if (isOn(gpu)) {
+    const now = signal ? '🟢 라이브 서버 켜짐' : io.now() - gpu.since < READY ? '🟠 라이브 서버 준비 중' : '🔴 라이브 서버 신호 없음'
+    gpuState = `${now} (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
+  }
   return {
     content: `${mainState}\n${gpuState}${isOn(gpu) ? ` · ${spent(gpu)}` : ''}`,
     components: [
@@ -161,10 +166,13 @@ async function onAir() {
 const looks = ({ content, components }) =>
   JSON.stringify([content, components.map((r) => r.components.map((b) => [b.label, !!b.disabled]))])
 
-/** 실제 상태로 버튼을 고쳐요. 바뀐 것이 없으면 건드리지 않아요. */
+/** 실제 상태로 버튼을 고쳐요. 바뀐 것이 없으면 건드리지 않아요. 켜지거나 꺼지는 중이면 true예요. */
 async function refresh() {
-  const [next, { path, old }] = [panel(await io.servers(), await io.main()), await status()]
+  const { path, old } = await status()
+  const signal = (old.embeds ?? []).some((e) => e.title === '🎥 라이브 서버') // 꺼지면 제목이 달라져요
+  const next = panel(await io.servers(), await io.main(), signal)
   if (looks(old) !== looks(next)) await io.discord('PATCH', path, next)
+  return next.content.includes('🟠')
 }
 
 /** DM을 보내고, 보냈는지 답해요. DM을 막아 둔 사람도 있어서, 보내지 못해도 하던 일은 계속해요. */
@@ -307,11 +315,11 @@ async function tick() {
       await io.tag(server.id, { Asked: asked.id, OffAt: until })
     }
   }
-  await refresh()
-  // 라이브 서버는 끄는 데 몇 분 걸려요. 꺼지는 중일 때만 5초마다 다시 봐서 다 꺼지면 바로 알려요.
-  for (let i = 0; i < 7 && (await io.servers()).some((s) => !isOn(s)); i++) {
+  let busy = await refresh()
+  // 라이브 서버는 켜고 끄는 데 몇 분 걸려요. 그동안만 5초마다 다시 봐서 끝나면 바로 바꿔요.
+  for (let i = 0; i < 7 && busy; i++) {
     await io.wait(5)
-    await refresh()
+    busy = await refresh()
   }
 }
 

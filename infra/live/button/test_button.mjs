@@ -16,7 +16,7 @@ const tagsOf = (input) => Object.fromEntries(input.TagSpecifications[0].Tags.map
 beforeEach(() => {
   main = { id: 'i-main', state: 'running' }
   now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
-  message = { id: '200', embeds: ['카드'], ...panel([], main) }
+  message = { id: '200', embeds: [{ title: '🎥 라이브 서버' }], ...panel([], main) }
   io.now = () => now
   io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
     servers = servers.filter((s) => s.state !== 'shutting-down')
@@ -238,7 +238,7 @@ test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름�
 })
 
 const air = (live, main = live) => {
-  message.embeds = [live, main].map((n) => ({ fields: [{ name: 'CPU', value: '9%' }, { name: '받는 방송', value: `${n}개` }] }))
+  message.embeds = [live, main].map((n) => ({ fields: [{ name: 'CPU', value: '9%' }, { name: '받는 방송', value: `${n}개` }], title: '🎥 라이브 서버' }))
 }
 
 test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물어요', async () => {
@@ -290,4 +290,19 @@ test('현황 메시지가 없어도 답이 없는 라이브 서버는 꺼요', a
   await assert.rejects(pass(ANSWER))
   assert.equal(servers[0]?.state ?? 'shutting-down', 'shutting-down')
   io.discord = discord
+})
+
+test('방송을 받을 수 있을 때까지는 준비 중으로 보여요', async () => {
+  message.embeds = [{ title: '⚫ 라이브 서버 (꺼짐)' }]
+  await press('on:gpu', '7')
+  assert.equal(label(GPU), '🟠 라이브 서버 준비 중 (켠 사람: 혜성7)')
+  assert.equal(noOff(), false)
+  let waits = 0 // 1분을 다 기다리지 않고 신호가 오면 바로 바꿔요
+  io.wait = async () => { if (++waits === 3) message.embeds = [{ title: '🎥 라이브 서버' }] }
+  await pass(60)
+  assert.equal(waits, 3)
+  assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성7)')
+  message.embeds = [{ title: '⚫ 라이브 서버 (꺼짐)' }]
+  await pass(600)
+  assert.equal(label(GPU), '🔴 라이브 서버 신호 없음 (켠 사람: 혜성7)')
 })
