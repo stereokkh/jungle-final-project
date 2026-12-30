@@ -1,0 +1,12 @@
+eeb6971b50009526c918a324b8816c83b266856830c375cb3181efbce0f727a3 audio-timeline/.cache/models/yamnet_wave15600.onnx https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_wave15600.onnx
+cdf24d193e196d9e95912a2667051ae203e92a2ba09449218ccb40ef787c6df2 audio-timeline/.cache/models/yamnet_class_map.csv https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_class_map.csv
+f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498 audio-timeline/.cache/models/speaker_embedding.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx
+a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d screen-text/.cache/models/det.onnx https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/main/inference.onnx
+92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08 screen-text/.cache/models/rec.onnx https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx/resolve/main/inference.onnx
+f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998 screen-text/.cache/models/rec.yml https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx/resolve/main/inference.yml
+ae805a9ac11c85214588b32da8248d68a516e1d071465e1e86a03cbfadb66ba7 yolo-world/models/yoloe-26n-seg-pf.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26n-seg-pf.pt
+b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e audio-timeline/.cache/models/whisper-large-v3-turbo/config.json https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/config.json
+e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da audio-timeline/.cache/models/whisper-large-v3-turbo/model.bin https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/model.bin
+7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711 audio-timeline/.cache/models/whisper-large-v3-turbo/preprocessor_config.json https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/preprocessor_config.json
+297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd audio-timeline/.cache/models/whisper-large-v3-turbo/tokenizer.json https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/tokenizer.json
+c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1 audio-timeline/.cache/models/whisper-large-v3-turbo/vocabulary.json https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/vocabulary.json
