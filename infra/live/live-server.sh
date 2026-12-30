@@ -1,26 +1,36 @@
 #!/bin/bash
 # 라이브 서버를 켜고 지우는 명령이에요. AWS CloudShell에서 실행해요.
 #   bash live-server.sh on <송출할 컴퓨터의 IP>    만들고 방송 받기까지 켜요. 1시간에 약 $0.03이에요.
-#   bash live-server.sh off                        지워요. 남는 요금은 없어요.
+#   bash live-server.sh off                        on으로 켠 서버를 지워요. 남는 요금은 없어요.
+#   bash live-server.sh delete-button              디스코드 버튼의 GPU 서버를 저장한 파일까지 지워요. 먼저 버튼으로 꺼요.
 # GPU가 필요하면 앞에 TYPE=g4dn.xlarge를 붙여요. 1시간에 약 $0.66이에요.
-# 지우는 것을 잊어도 켠 지 4시간이 지나면 스스로 지워져요.
+# on으로 켠 서버는 지우는 것을 잊어도 켠 지 4시간이 지나면 스스로 지워져요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
-find_live() {
-  aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live \
-    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text
+# 버튼은 시작 템플릿으로 서버를 만들어서 AWS가 이 태그를 붙여요. on으로 켠 서버에는 없어요.
+BUTTON="Tags[?Key=='aws:ec2launchtemplate:id']"
+find_live() { # 고르는 조건, 상태
+  aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=instance-state-name,Values="$2" \
+    --query "Reservations[].Instances[] | [?$1].InstanceId" --output text
 }
 
-if [[ ${1:-} == off ]]; then
-  IDS=$(find_live)
-  [[ -n $IDS ]] || { echo "라이브 서버가 없어요."; exit 0; }
+if [[ ${1:-} == off || ${1:-} == delete-button ]]; then
+  if [[ $1 == off ]]; then
+    IDS=$(find_live "!($BUTTON)" pending,running,stopping,stopped)
+    [[ -n $IDS ]] || { echo "on으로 켠 라이브 서버가 없어요. 버튼으로 켠 서버는 디스코드에서 꺼요."; exit 0; }
+  else
+    IDS=$(find_live "$BUTTON" stopped)
+    [[ -n $IDS ]] || { echo "꺼져 있는 버튼 서버가 없어요. 켜져 있으면 디스코드에서 끄고, 다 꺼진 뒤에 다시 실행해 주세요."; exit 1; }
+  fi
   aws ec2 terminate-instances --instance-ids $IDS --query 'TerminatingInstances[].CurrentState.Name' --output text
   aws ec2 wait instance-terminated --instance-ids $IDS
   echo "지웠어요. 디스크와 IP도 함께 없어져요."
   exit 0
 fi
-[[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,6p "$0"; exit 1; }
-[[ -z $(find_live) ]] || { echo "라이브 서버가 이미 있어요."; exit 1; }
+[[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,7p "$0"; exit 1; }
+[[ -z $(find_live "!($BUTTON)" pending,running,stopping,stopped) ]] || { echo "라이브 서버가 이미 있어요."; exit 1; }
+# 꺼 둔 버튼 서버는 괜찮아요. GPU 자리가 없을 때 싼 서버를 대신 켤 수 있어야 해요.
+[[ -z $(find_live "$BUTTON" pending,running) ]] || { echo "디스코드 버튼으로 켠 라이브 서버가 이미 켜져 있어요."; exit 1; }
 
 TYPE=${TYPE:-t3.small}
 if [[ $TYPE == t3.* ]]; then

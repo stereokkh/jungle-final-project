@@ -1,7 +1,7 @@
 #!/bin/bash
 # 디스코드에 라이브 서버 켜기·끄기 버튼을 만들어요. AWS CloudShell에서 실행해요. 버튼은 무료이고, 켠 서버의 요금만 나가요.
 #   bash setup-button.sh install   설치해요. infra/live나 infra/status를 고친 뒤에는 다시 실행해야 새 서버에 들어가요.
-#   bash setup-button.sh remove    모두 지워요. 라이브 서버는 남아서 디스크 요금이 나가요. ../live-server.sh off로 지워요.
+#   bash setup-button.sh remove    모두 지워요. 라이브 서버는 남아서 디스크 요금이 나가요. ../live-server.sh delete-button으로 지워요.
 # 봇을 만드는 방법은 docs/AWS_SETUP.md에 있어요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -80,7 +80,7 @@ install)
     /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
 
   # 이미 만든 라이브 서버에도 새 파일을 넣어요. AWS는 꺼져 있을 때만 바꿀 수 있게 해요.
-  read -r LIVE STATE < <(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=instance-type,Values=g4dn.xlarge \
+  read -r LIVE STATE < <(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=tag-key,Values=aws:ec2launchtemplate:id \
     Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[0].Instances[0].[InstanceId,State.Name]' --output text)
   if [[ $STATE == stopped ]]; then
     aws ec2 modify-instance-attribute --instance-id "$LIVE" --attribute userData --value "file://$T/boot"
