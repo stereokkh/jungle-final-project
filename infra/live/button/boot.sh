@@ -8,6 +8,7 @@ base64 -d <<<'@FILES@' | tar xz
 printf '[Service]\nExecStart=/bin/bash /opt/audivia/off.sh\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' \
   >/etc/systemd/system/audivia-off.service
 systemctl enable --now audivia-off
+trap 'bash say.sh "⚠️ 방송 준비에 실패했어요. 끄고 다시 켜 주세요." || true' ERR
 command -v docker || dnf install -y docker
 systemctl enable --now docker
 LIVE_PASS=$(aws ssm get-parameter --name /audivia/live-pass --with-decryption --query Parameter.Value --output text)
@@ -16,3 +17,6 @@ bash live/run.sh
 docker build -q -t audivia-status status
 docker run -d --name status --restart unless-stopped --network host --memory 250m -v live-rec:/rec:ro \
   -e SERVER=live --log-opt max-size=1m audivia-status
+# 방송을 받을 수 있게 되면 켠 사람에게 알려요
+timeout 90 bash -c 'until docker logs live-up 2>&1 | grep -q 준비됨 && ss -ltn | grep -q :1935; do sleep 2; done'
+bash say.sh '✅ 방송을 받을 준비가 됐습니다. 이제 방송을 시작해도 돼요.' || true

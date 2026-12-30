@@ -10,11 +10,11 @@ Object.assign(process.env, {
 })
 const { ANSWER, KEEP, handler, io, panel } = await import('./index.mjs')
 
-let now, servers, runs, full, later, message, dms, closed, posts, erased, whispers
+let now, servers, runs, full, later, message, dms, closed, posts, erased, whispers, asks
 const find = (id) => servers.find((s) => s.id === id)
 const tagsOf = (input) => Object.fromEntries(input.TagSpecifications[0].Tags.map((t) => [t.Key, t.Value]))
 beforeEach(() => {
-  now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers] = [[], [], [], [], []]
+  now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
   message = { id: '200', embeds: ['카드'], ...panel([]) }
   io.now = () => now
   io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
@@ -38,7 +38,8 @@ beforeEach(() => {
       assert.ok(!('embeds' in body)) // 카드는 상태 기록기의 것이에요
       return void Object.assign(message, body)
     }
-    if (path === '/webhooks/1/secret') return void whispers.push(body.content)
+    if (path === '/webhooks/1/secret') return void (whispers.push(body.content), asks.push(body.components))
+    if (path === '/webhooks/1/secret/messages/@original') return void whispers.push(body.content)
     if (path === '/channels/100/messages?limit=100') return [
       { id: '9', author: { username: '오디비아 현황' } }, // 사람이 이름만 같게 쓴 글
       { id: '8', webhook_id: '55', author: { username: '오디비아' } }, // 장애 알림
@@ -91,7 +92,7 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성7)')
   assert.equal(label(SMALL), '⚫ 일반 서버 꺼짐')
   assert.deepEqual(offs(), [true, false])
-  assert.equal(message.content, `${label(SMALL)}\n${label(GPU)}`)
+  assert.equal(message.content, `${label(SMALL)}\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
   assert.equal(dms[0].to, '7')
   assert.match(dms[0].content, /^<@7> .*실행했습니다/)
   assert.match(dms[0].embeds[0].title, /GPU 서버를 실행했습니다/)
@@ -231,4 +232,62 @@ test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름�
   io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
   await handler({})
   assert.deepEqual([...seen, label(GPU)], ['🟠 GPU 서버 꺼지는 중 (요금 멈춤)', '⚫ GPU 서버 꺼짐'])
+})
+
+const air = (live, main = live) => {
+  message.embeds = [live, main].map((n) => ({ fields: [{ name: 'CPU', value: '9%' }, { name: '받는 방송', value: `${n}개` }] }))
+}
+
+test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물어요', async () => {
+  await press('on:small', '7')
+  air(0, 1) // 카드 하나에만 방송이 보여도 물어요
+  await press('off:small', '8')
+  assert.equal(servers[0].state, 'running')
+  assert.match(whispers[0], /방송 중이에요. 일반 서버를 정말 끌까요/)
+  const [{ custom_id }] = asks[0][0].components
+  await press(custom_id, '8', '900')
+  assert.equal(servers.length, 0)
+  assert.equal(whispers[1], '서버를 끌게요.')
+  assert.match(dms.at(-1).content, /끈 사람: <@8>/)
+  await press('on:small', '7')
+  air(0) // 방송이 없으면 바로 꺼요
+  await press('off:small', '8')
+  assert.equal(servers.length, 0)
+})
+
+test('답이 없는 GPU 서버는 방송 중에도 묻지 않고 꺼요', async () => {
+  await press('on:gpu')
+  air(1)
+  await pass(KEEP)
+  await pass(ANSWER)
+  assert.equal(servers.length, 0)
+})
+
+test('켠 시간과 방송한 시간으로 총액을 보여 줘요', async () => {
+  await press('on:small', '7')
+  air(0)
+  await pass(10 * 3600)
+  assert.match(message.content, /켠 지 10시간 0분, 총 약 \$0\.32\n/) // 10시간 x 0.032
+  await press('on:gpu', '7')
+  air(2)
+  for (let i = 0; i < 60; i++) await pass(60)
+  assert.match(message.content, /11시간 0분, 총 약 \$0\.43\n/) // 11 x 0.032 + 방송 2개 1시간 0.08
+  assert.match(message.content, /1시간 0분, 총 약 \$0\.66$/) // 방송 요금은 한 번만 세요
+  air(0)
+  await press('off:small', '7')
+  assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 11시간 0분, 총 약 \$0\.43$/)
+})
+
+test('현황 메시지가 없어도 답이 없는 GPU 서버는 꺼요', async () => {
+  await press('on:gpu')
+  const { discord } = io
+  io.discord = async (method, path, body) => {
+    if (path.startsWith('/webhooks/55/')) throw new Error('404')
+    return discord(method, path, body)
+  }
+  await assert.rejects(pass(KEEP)) // 버튼은 못 고쳐도 질문은 해요
+  assert.equal(posts.length, 1)
+  await assert.rejects(pass(ANSWER))
+  assert.equal(servers[0]?.state ?? 'shutting-down', 'shutting-down')
+  io.discord = discord
 })

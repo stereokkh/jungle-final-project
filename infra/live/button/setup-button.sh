@@ -70,8 +70,8 @@ install)
   cp ../{live.py,mpegts.py,Dockerfile,run.sh} "$T/pack/live/"
   cp ../../status/{agent.py,Dockerfile} "$T/pack/status/"
   cp ../../../backend/src/{config,db}.py "$T/pack/status/src/"
-  cp off.sh "$T/pack/"
-  FILES=$(tar cz -C "$T/pack" live status off.sh | base64 -w0)
+  cp off.sh say.sh "$T/pack/"
+  FILES=$(tar cz -C "$T/pack" live status off.sh say.sh | base64 -w0)
   BOOT=$(<boot.sh) BOOT=${BOOT/@FILES@/$FILES}
   gzip -9 <<<"${BOOT/@BUCKET@/$BUCKET}" >"$T/boot.gz"
   (($(wc -c <"$T/boot.gz") <= 16384)) || { echo "서버에 넣을 파일이 AWS 한도(16KB)를 넘었어요."; exit 1; }

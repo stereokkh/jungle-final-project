@@ -8,9 +8,13 @@ export const KEEP = 3 * HOUR // GPU 서버는 이만큼 지나면 계속 켜 둘
 export const ANSWER = 20 * 60 // 이만큼 답이 없으면 꺼요
 const NEVER = 4102444800 // 2100년. 일반 서버는 [끄기]를 누를 때까지 켜 둬요
 const KINDS = {
-  small: { name: '일반 서버', template: 'audivia-live-small', price: '$0.03' },
-  gpu: { name: 'GPU 서버', template: 'audivia-live-gpu', price: '$0.66' },
+  // hourly: 서울의 서버 + 디스크(8GB, 75GB) + IP 주소 요금(달러, 2026년 12월)
+  small: { name: '일반 서버', template: 'audivia-live-small', price: '$0.03', hourly: 0.026 + 0.001 + 0.005 },
+  gpu: { name: 'GPU 서버', template: 'audivia-live-gpu', price: '$0.66', hourly: 0.647 + 0.0094 + 0.005 },
 }
+// 방송 1개가 1시간 나갈 때 더 드는 돈: S3 요청 $0.03 + 조각을 7일 보관 $0.01(4Mbps)
+// shortcut: 데이터 전송은 $0으로 봐요(S3 전용 통로와 CloudFront 정액 요금제). 요금제를 바꾸면 GB당 요금을 더해야 해요.
+const AIR = 0.04
 const FULL = ['InsufficientInstanceCapacity', 'Unsupported']
 
 const button = (custom_id, label, style, disabled = false) => ({ type: 2, custom_id, label, style, disabled })
@@ -77,6 +81,18 @@ const isOn = (server) => server && server.state !== 'shutting-down'
 /** 이 종류의 서버. 지워지는 중인 옛 서버와 새 서버가 함께 있으면 새 서버를 봐요. */
 const pick = (servers, kind) => servers.find((s) => s.kind === kind && isOn(s)) ?? servers.find((s) => s.kind === kind)
 
+/** 켠 뒤로 든 총액. Aired 태그는 방송한 시간(분)이에요. */
+function total({ kind, since, tags }) {
+  const cost = ((io.now() - since) / HOUR) * KINDS[kind].hourly + ((tags.Aired || 0) / 60) * AIR
+  return cost < 0.01 ? '$0.01 미만' : `약 $${cost.toFixed(2)}`
+}
+
+function spent(server) {
+  const minutes = Math.floor((io.now() - server.since) / 60)
+  const time = minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`
+  return `켠 지 ${time}, 총 ${total(server)}`
+}
+
 function stateOf(server, name) {
   if (isOn(server)) return `🟢 ${name} 켜짐 (켠 사람: ${server.tags.StartedName || '명령으로 켬'})`
   return server ? `🟠 ${name} 꺼지는 중 (요금 멈춤)` : `⚫ ${name} 꺼짐`
@@ -88,7 +104,7 @@ export function panel(servers) {
   const rows = Object.entries(KINDS).map(([kind, { name, price }]) => {
     const server = pick(servers, kind)
     const state = stateOf(server, name)
-    return { state, buttons: row(
+    return { state: isOn(server) ? `${state} · ${spent(server)}` : state, buttons: row(
       button(`state:${kind}`, state, 2, true),
       button(`on:${kind}`, `${name} 켜기 (${price}/시간)`, 2),
       button(`off:${kind}`, '끄기', 4, !isOn(server)),
@@ -105,9 +121,9 @@ export function details(server) {
     title: `🟢 ${name}를 실행했습니다`, color: 0x2e9e4f,
     fields: [
       field('서버 주소', server.ip ? `\`${server.ip}\`` : '확인하지 못했어요'),
-      field('요금', `1시간에 약 ${price}`),
+      field('요금', `1시간에 약 ${price}, 방송 중에는 방송 1개에 약 $${AIR} 더. 데이터 전송은 $0이에요`),
       field('켠 시각', at(server.since, 't')),
-      field('방송 가능', `약 ${at(server.since + 4 * 60, 't')}부터`),
+      field('방송 가능', `약 ${at(server.since + 4 * 60, 't')}부터. 준비되면 다시 알려 드려요`),
       server.kind === 'gpu' ? field('계속 켜 둘지 물어볼 시각', at(server.tags.OffAt - ANSWER, 't'))
         : field('자동으로 꺼지나요?', '아니요. 계속 켜져 있어요'),
       field('끄기', `<#${CHANNEL}>에서 [끄기]`),
@@ -123,6 +139,18 @@ async function status() {
   if (!found) throw new Error('현황 메시지를 찾지 못했어요')
   const path = `${hook}/messages/${found.id}` // 버튼은 웹후크로 읽어야 보여요
   return { path, old: await io.discord('GET', path) }
+}
+
+/** 지금 받는 방송의 수. 현황 카드에서 읽어서 1분쯤 늦을 수 있어요. 메인 서버도 같은 방송을 받아서 큰 수를 골라요.
+ * 읽지 못해도 서버를 끄는 일은 해야 해서 0으로 봐요. */
+async function onAir() {
+  try {
+    const fields = ((await status()).old.embeds ?? []).flatMap((e) => e.fields ?? [])
+    return Math.max(0, ...fields.filter((f) => f.name === '받는 방송').map((f) => parseInt(f.value) || 0))
+  } catch (error) {
+    console.error('방송 수', error.message)
+    return 0
+  }
 }
 
 const looks = ({ content, components }) =>
@@ -197,7 +225,7 @@ async function turnOff(server, why) {
   await io.terminate(server.id)
   if (server.tags.Asked) await erase(server.tags.Asked)
   await refresh()
-  await tell(server.tags.StartedBy, `🔴 ${KINDS[server.kind].name}를 껐습니다. ${why}`)
+  await tell(server.tags.StartedBy, `🔴 ${KINDS[server.kind].name}를 껐습니다. ${why}\n${spent(server)}`)
   // 다 꺼지면 바로 이름표를 바꿔요. 오래 걸리면 1분마다 보는 일이 바꿔요.
   for (let i = 0; i < 8; i++) {
     await io.wait(3)
@@ -216,25 +244,38 @@ async function keep(user, message) {
 }
 
 async function press({ id, user, nick, message, version, app, reply }) {
+  const mine = `/webhooks/${app}/${reply}` // 누른 사람에게만 보이는 답
   let problem
   try {
     if (id === 'keep') problem = await keep(user, message)
-    else if (id.startsWith('off:')) {
-      const server = pick(await io.servers(), id.split(':')[1])
+    else if (/^(off|sure):/.test(id)) {
+      const [asked, kind] = id.split(':')
+      const server = pick(await io.servers(), kind)
       if (!isOn(server)) problem = '서버가 이미 꺼져 있어요.'
-      else await turnOff(server, `끈 사람: ${person(user)}`)
+      else if (asked === 'off' && (await onAir())) {
+        const content = `⚠️ 지금 방송 중이에요. ${KINDS[kind].name}를 정말 끌까요?\n그대로 두려면 이 메시지를 닫아 주세요.`
+        return await io.discord('POST', mine, { content, flags: 64, components: row(button(`sure:${kind}`, '방송 중이지만 끄기', 4)) })
+      } else {
+        if (asked === 'sure') await io.discord('PATCH', `${mine}/messages/@original`, { content: '서버를 끌게요.', components: [] })
+        await turnOff(server, `끈 사람: ${person(user)}`)
+      }
     } else problem = await turnOn(id.split(':')[1], user, nick, version)
   } catch (error) {
     console.error(id, error.name, error.message)
     problem = `하지 못했어요. AWS 기록을 확인해 주세요. (${error.name})`
   }
   // 64: 누른 사람에게만 보여요.
-  if (problem) await io.discord('POST', `/webhooks/${app}/${reply}`, { content: problem, flags: 64 })
+  if (problem) await io.discord('POST', mine, { content: problem, flags: 64 })
 }
 
 /** 1분마다: 물어볼 때가 됐으면 묻고, 답이 없으면 끄고, 버튼을 실제 상태로 맞춰요. */
 async function tick() {
-  for (const server of await io.servers()) {
+  const servers = await io.servers()
+  const live = servers.find(isOn)
+  const air = live ? await onAir() : 0
+  // 둘 다 켜져 있으면 한 서버에만 더해서 방송 요금을 두 번 세지 않아요.
+  if (air) await io.tag(live.id, { Aired: Number(live.tags.Aired || 0) + air })
+  for (const server of servers) {
     const { StartedBy, Asked, OffAt } = server.tags
     if (!OffAt || !['pending', 'running'].includes(server.state)) continue
     if (Asked && io.now() >= OffAt) await turnOff(server, '20분 동안 답이 없어서 자동으로 껐어요.')
@@ -243,7 +284,7 @@ async function tick() {
       const hours = Math.round((io.now() - server.since) / HOUR)
       const { name, price } = KINDS[server.kind]
       const asked = await io.discord('POST', messages, {
-        content: `${person(StartedBy)} ⏰ ${name}가 ${hours}시간째 켜져 있어요(1시간에 약 ${price}). 계속 켜 둘까요?\n답이 없으면 ${at(until, 't')}에 자동으로 꺼요.`,
+        content: `${person(StartedBy)} ⏰ ${name}가 ${hours}시간째 켜져 있어요(1시간에 약 ${price}, 지금까지 총 ${total(server)}). 계속 켜 둘까요?\n답이 없으면 ${at(until, 't')}에 자동으로 꺼요.`,
         components: row(button('keep', '계속 켜 두기', 3), button(`off:${server.kind}`, '지금 끄기', 4)),
         allowed_mentions: { users: [StartedBy] },
       })
