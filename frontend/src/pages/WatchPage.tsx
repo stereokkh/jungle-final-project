@@ -6,8 +6,9 @@ import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
+import { useReactions, useSubscriberText, useViewCount } from '../data/community'
 import { headingOf, spokenTime } from '../data/format'
-import { CAN_MAKE, progressOf, useMadeTracks } from '../data/making'
+import { canMake, progressOf, useMadeTracks } from '../data/making'
 import { nextOf } from '../data/recommend'
 import { USE_SAMPLE } from '../data/api'
 import { LATE_NOTICE, SCRIPT } from '../data/sample'
@@ -97,6 +98,8 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
   const playing = !usePlayerState(remote, (state) => state.paused)
   const muted = usePlayerState(remote, (state) => state.muted)
+  const reactions = useReactions(found)
+  const views = useViewCount(found, playing)
   const captions = useCaptions(video)
   const hasCues = captions.status === 'ready'
   const captionsOn = usePlayerState(remote, (state) => state.captionsOn) && hasCues
@@ -278,18 +281,19 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       {note && <p className="box">{note}</p>}
     </>
   )
+  const subscribers = useSubscriberText(video.channel.name, video.channel)
   const owner = (
     <div className="owner">
-      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b>{USE_SAMPLE && <small>구독자 2.43만명</small>}</span></Link>
-      <SubscribeButton channel={video.channel.name} />
-      <div className="actions"><Actions video={video} seconds={time} /></div>
+      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} picture={video.channel.picture_url} /><span><b>{video.channel.name}</b>{subscribers && <small>{subscribers}</small>}</span></Link>
+      <SubscribeButton channel={video.channel.name} id={video.channel.id} />
+      <div className="actions"><Actions video={video} reactions={reactions} seconds={time} /></div>
     </div>
   )
   const description = (
     <Description
       video={video}
       foldable
-      heading={headingOf(video)}
+      heading={headingOf({ ...video, view_count: views })}
       onSeek={seekAndPlay}
       footer={(hasCues || chapters.length > 0) && (
         <div className="row description-more">
@@ -322,7 +326,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         <HeldNotices />
         {answer}
         {captionNote}
-        {!hasDescription(video) && !CAN_MAKE && <p className="box">{progressOf('description', video.tracks.description)?.text}</p>}
+        {!hasDescription(video) && !canMake(video, 'description') && <p className="box">{progressOf('description', video.tracks.description)?.text}</p>}
         <div className="big-buttons two">
           {/* 플레이어의 AD와 같은 일을 한다. AD라는 말을 모르거나 작은 글자를 읽기 어려운 사람이 찾기 쉽게 영상 아래에도 둔다 */}
           {hasDescription(video) ? (
@@ -330,7 +334,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
               <button type="button" className="big" onClick={toggleDescription}><Icon name={descriptionOn ? 'sound' : 'muted'} />해설 {descriptionOn ? '끄기' : '켜기'}</button>
               <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
             </>
-          ) : CAN_MAKE && <MakeButton video={video} name="description" big />}
+          ) : canMake(video, 'description') && <MakeButton video={video} name="description" big />}
           <ListenButton label={`다음 영상 ${Math.min(FIVE, nextVideos.length)}개 듣기`} text={() => { remote.pause(); return listOf('다음 영상', nextVideos.slice(0, FIVE)) }} />
         </div>
         {owner}

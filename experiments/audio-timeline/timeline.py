@@ -18,7 +18,7 @@ import speakers as voices
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / ".cache" / "models"
 QWEN = MODELS / "qwen3-asr-0.6b-int8"
-KOREAN = MODELS / "whisper-small-komixv2"  # 한국어 영상에 쓴다. 다른 언어는 원래 small을 쓴다
+KOREAN = Path(os.environ.get("KOREAN_MODEL", MODELS / "whisper-small-komixv2"))  # 한국어 영상에 쓴다. 다른 언어는 원래 small을 쓴다
 # 그래픽카드 계산에 쓰는 cublas64_12.dll이 있는 곳. 따로 받지 않고 frame-select의 PyTorch 것을 빌린다
 CUDA = Path(os.environ.get("CUDA_DLLS", ROOT.parent / "frame-select" / ".venv" / "Lib" / "site-packages" / "torch" / "lib"))
 SR = 16000

@@ -121,6 +121,20 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 
 `setup-status.sh discord`로 웹후크를 바꾸면 버튼이 사라져요. 그때도 `install`을 다시 실행해요. `infra/live`나 `infra/status`를 고쳤으면 라이브 서버를 끈 뒤 `install`을 다시 실행해야 다음에 켤 때 들어가요. 봇의 기록은 CloudWatch Logs의 `/aws/lambda/audivia-live-button`에 있어요.
 
+## 라이브 해설 워커 켜기 (GPU 라이브 서버)
+방송을 보고 AI 해설을 만드는 프로그램이에요. 디스코드 버튼으로 켠 라이브 서버(g4dn.xlarge) 안에서 방송을 받는 프로그램과 함께 돌아요. AWS CloudShell(서울)에서 저장소를 받은 뒤 실행해요.
+
+1. 처음 한 번 `bash infra/narration/narration.sh key`로 구글 키를 넣어요. 방송 화면과 말이 구글로 가니 결제를 연결한 키를 써요. 키는 SSM `/audivia/live-gemini-key`에만 있어요. AI 자막이 쓰는 `/audivia/gemini-key`와는 다른 키예요.
+2. 디스코드에서 라이브 서버를 켜고 준비됐다는 DM을 기다려요.
+3. `bash infra/narration/narration.sh on 채널번호`로 켜요. 적은 채널의 방송에만 해설이 들어가요. 처음에는 모델까지 받느라 오래 걸리고, 다음부터는 바뀐 코드만 받아요.
+4. `status`로 램과 그래픽카드, 최근 기록을 보고 `off`로 꺼요. 워커가 꺼져도 방송은 그대로 나가고 해설만 없어요.
+
+- **서버를 껐다 켜면** 워커도 저절로 다시 켜져요. 코드를 고쳤으면 깃허브에 올린 뒤 `on`을 다시 실행해요.
+- **요금:** 서버 요금은 그대로이고 구글 요금이 더 들어요. 하루에 해설을 만드는 시간은 3시간까지예요. `HOURS=1 bash infra/narration/narration.sh on 채널번호`처럼 바꿔요.
+- **한 번에 방송 하나만** 맡아요. 같은 때 다른 채널이 방송하면 앞 방송이 끝난 뒤에 맡아요.
+- **아직 재지 않은 것:** g4dn.xlarge에서 해설이 시간 안에 나오는지는 실제로 켜서 확인해야 해요. 개발 PC에서 CPU를 3.5개로 묶었을 때는 모두 올라갔지만, 가장 급할 때 0.26초밖에 남지 않았어요. `status`에 `"result": "올림"`이 이어지면 잘 되고 있는 거예요.
+- **모델의 사용 조건:** 목록은 `infra/narration/models.txt`예요. 물건을 찾는 YOLOE는 AGPL-3.0이라 이 저장소처럼 코드를 공개해 두어야 해요.
+
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
 - 결제 알림(Billing alarm)을 먼저 설정해 두세요.

@@ -17,6 +17,7 @@ import { LIVE_LINES, LIVE_QUESTION, LIVE_SCENE, type Chat } from '../data/sample
 import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { session } from '../data/session'
 import { onFailure, useViewer } from '../data/ViewerProvider'
+import { useReactions, useSubscriberText } from '../data/community'
 import DonateDialog, { VisualDonateDialog } from '../features/live/DonateDialog'
 import EmojiPicker from '../features/live/EmojiPicker'
 import Reactions from '../features/live/Reactions'
@@ -34,6 +35,7 @@ import { CompactCard, NumberedList, Picture } from '../features/videos/cards'
 import Description from '../features/videos/Description'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import ListenButton from '../features/voice/ListenButton'
+import ChannelAvatar from '../features/videos/ChannelAvatar'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
@@ -275,11 +277,13 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     />
   )
 
+  const reactions = useReactions(video)
+  const subscribers = useSubscriberText(video.channel.name, video.channel)
   const owner = (
     <div className="owner">
-      <Link to={channelPath(video.channel.name)}><Avatar name={video.channel.name} /><span><b>{video.channel.name}</b>{USE_SAMPLE && <small>구독자 2.43만명</small>}</span></Link>
-      <SubscribeButton channel={video.channel.name} />
-      <div className="actions"><Actions video={video} /></div>
+      <Link to={channelPath(video.channel.name)}><ChannelAvatar name={video.channel.name} /><span><b>{video.channel.name}</b>{subscribers && <small>{subscribers}</small>}</span></Link>
+      <SubscribeButton channel={video.channel.name} id={video.channel.id} />
+      <div className="actions"><Actions video={video} reactions={reactions} /></div>
     </div>
   )
   const description = <Description video={video} foldable heading={headingOf(video)} />

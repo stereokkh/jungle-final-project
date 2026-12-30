@@ -15,7 +15,7 @@ import { NumberedList, VideoCard } from '../features/videos/cards'
 import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
 import ShowMore from '../features/videos/ShowMore'
 import ListenButton from '../features/voice/ListenButton'
-import Avatar from '../shared/Avatar'
+import ChannelAvatar from '../features/videos/ChannelAvatar'
 import Icon from '../shared/Icon'
 import Skeleton from '../shared/Skeleton'
 
@@ -166,7 +166,7 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
       {channels.length > 0 && (
         <ul role="list" className="channel-rows" aria-label="채널">
           {channels.slice(0, filters.kind === 'channel' ? undefined : 1).map((name) => (
-            <li key={name}><Link to={channelPath(name)} className="channel-row"><Avatar name={name} /><span><b>{name}</b><small>채널</small></span></Link></li>
+            <li key={name}><Link to={channelPath(name)} className="channel-row"><ChannelAvatar name={name} /><span><b>{name}</b><small>채널</small></span></Link></li>
           ))}
         </ul>
       )}

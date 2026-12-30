@@ -5,11 +5,11 @@ export type Video = {
   video_id: string
   title: string
   description: string
-  channel: { name: string }
+  channel: { id?: number; name: string; picture_url?: string | null; youtube_subscribers?: number | null } // 예시 영상에는 name만, 라이브에는 id와 name만 있다
   category: string
   duration_ms: number
   view_count: number
-  like_count: number | null // I1은 평가 API에 맡긴 값. 서버가 주기 전까지 null이고, 그때는 수 없이 "좋아요"만 보인다
+  like_count: number | null // 목록에는 없어서 null이다. 시청 화면이 따로 받는다(data/community.ts)
   published_at: string
   tracks: { description: TrackStatus; captions: TrackStatus }
   thumbnail_url: string | null
@@ -17,6 +17,8 @@ export type Video = {
   license_url: string | null
   credit: string | null // 수집한 영상의 출처 한 줄. 화면에 꼭 보여 준다
   reviewed_at?: string | null // 올린 사람이 해설과 자막을 확인하고 공개한 때. 확인하지 않았으면 null
+  origin?: 'upload' | 'collected' // 올린 영상인지 모아 온 영상인지. 예시 영상과 라이브에는 없다
+  has_audio?: boolean | null
   live: { viewers: number } | null // I1에 없는 값. 라이브 형식이 정해지면 맞춘다
 }
 

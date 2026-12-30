@@ -1,15 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import Modal from '../../a11y/Modal'
 import { speak } from '../../a11y/speech'
 import { useApp, useVoiceCommands } from '../../app/AppContext'
+import { useAttempt } from '../../app/useAttempt'
 import { useMember } from '../../app/useMember'
 import { countOf } from '../../data/format'
-import { USE_SAMPLE } from '../../data/api'
 import type { Comment } from '../../data/sample'
 import { useViewer } from '../../data/ViewerProvider'
 import Avatar from '../../shared/Avatar'
 import Icon from '../../shared/Icon'
+import MoreComments from './MoreComments'
 import ListenButton from '../voice/ListenButton'
 import { useComments } from './useComments'
 
@@ -22,12 +23,11 @@ export default function VisualComments({ videoId, onListen }: { videoId: string;
   const { signedIn } = useViewer()
   const { soon } = useApp()
   const member = useMember()
-  const saved = useComments(videoId)
-  const { comments } = saved
-  const liked = (id: string) => saved.voteOf(id) === 'like'
+  const attempt = useAttempt()
+  const saved = useComments(videoId, 'popular')
+  const { comments, total } = saved
   const [chosen, setChosen] = useState<{ comment: Comment; parent: string } | null>(null)
-  const rows = comments.toSorted((a, b) => Number(b.name === '나') - Number(a.name === '나') || b.likes - a.likes)
-    .flatMap((comment) => [{ comment, parent: comment.id, reply: false }, ...(comment.replies ?? []).map((reply) => ({ comment: reply, parent: comment.id, reply: true }))])
+  const rows = comments.flatMap((comment) => [{ comment, parent: comment.id, reply: false }, ...(comment.replies ?? []).map((reply) => ({ comment: reply, parent: comment.id, reply: true }))])
 
   // 답글은 빼고 위에서부터 세 개를 쓴 그대로 읽는다
   const first = rows.filter(({ reply }) => !reply).slice(0, THREE).map(({ comment }) => comment)
@@ -37,32 +37,20 @@ export default function VisualComments({ videoId, onListen }: { videoId: string;
   }
   useVoiceCommands(first.length > 0 ? [{ phrase: '댓글 듣기', run: () => speak(readFirst()) }] : [])
 
-  function add(text: string) {
-    saved.add(text)
-    announce('댓글을 올렸습니다.')
-  }
-  function answer(text: string, parent: string) {
-    saved.reply(parent, text)
-    setTimeout(() => announce('답글을 올렸습니다.'), 100)
-  }
-  function remove(id: string) {
-    saved.remove(id)
-    setTimeout(() => {
-      document.getElementById('comments-title')?.focus() // 지운 줄에 있던 초점
-      announce('댓글을 삭제했습니다.')
-    }, 100)
+  const add = (text: string) => attempt(saved.add(text), '댓글을 올렸습니다.')
+  const answer = (text: string, parent: string) => attempt(saved.reply(parent, text), '답글을 올렸습니다.')
+  async function remove(id: string) {
+    if (await attempt(saved.remove(id), '댓글을 삭제했습니다.')) setTimeout(() => document.getElementById('comments-title')?.focus(), 50) // 지운 줄에 있던 초점
   }
 
   return (
     <section aria-labelledby="comments-title">
-      <h2 id="comments-title" tabIndex={-1}>댓글 {rows.length}개</h2>
+      <h2 id="comments-title" tabIndex={-1}>댓글 {total}개</h2>
       {first.length > 0 && <ListenButton label={`댓글 ${first.length}개 듣기`} text={readFirst} />}
       {signedIn ? <CommentForm label="댓글 쓰기" submit="올리기" onSubmit={add} /> : (
         // 다 쓴 뒤에 막히지 않게, 쓰기 전에 로그인을 안내한다
         <button type="button" className="button" onClick={() => member('댓글을 쓰려면', () => {})}>로그인하고 댓글 쓰기</button>
       )}
-      {!USE_SAMPLE && <p>댓글은 아직 이 브라우저에만 저장되고, 나에게만 보입니다.</p>}
-      {rows.length === 0 && <p>아직 댓글이 없습니다.</p>}
       <ul role="list" className="visual-comments">
         {rows.map(({ comment, parent, reply }) => (
           <li key={comment.id} className={reply ? 'reply' : undefined}>
@@ -71,28 +59,29 @@ export default function VisualComments({ videoId, onListen }: { videoId: string;
               <span>
                 <b>{comment.name}{reply && '의 답글'}</b><span className="sr-only">. </span>
                 <span className="comment-text">{comment.text}</span><span className="sr-only"> </span>
-                <small>좋아요 {countOf(comment.likes)}개, {comment.when}{liked(comment.id) && ', 내가 좋아요를 누름'}</small>
+                <small>좋아요 {countOf(comment.likes)}개, {comment.when}{comment.vote === 'like' && ', 내가 좋아요를 누름'}</small>
               </span>
               <Icon name="more" />
             </button>
           </li>
         ))}
       </ul>
+      <MoreComments saved={saved} />
       {chosen && (
         <Modal title={`${chosen.comment.name}님의 댓글`} onClose={() => setChosen(null)}>
           {(close) => {
             const { comment, parent } = chosen
-            const on = liked(comment.id)
+            const on = comment.vote === 'like'
             return (
               <>
                 <p>{comment.text}</p>
                 <div className="menu">
-                  <button type="button" onClick={() => { close(); member('댓글에 반응하려면', () => { saved.vote(comment.id, 'like'); setTimeout(() => announce(on ? '좋아요를 취소했습니다.' : '좋아요를 눌렀습니다.'), 100) }) }}><Icon name="like" />{on ? '좋아요 취소' : '좋아요'}</button>
-                  {comment.name === '나'
-                    ? <button type="button" onClick={() => { close(); remove(comment.id) }}><Icon name="trash" />삭제</button>
+                  <button type="button" onClick={() => { close(); member('댓글에 반응하려면', () => void attempt(saved.vote(comment, 'like'), on ? '좋아요를 취소했습니다.' : '좋아요를 눌렀습니다.')) }}><Icon name="like" />{on ? '좋아요 취소' : '좋아요'}</button>
+                  {comment.mine
+                    ? <button type="button" onClick={() => { close(); void remove(comment.id) }}><Icon name="trash" />삭제</button>
                     : <button type="button" onClick={() => { close(); member('신고하려면', () => soon('신고')) }}><Icon name="flag" />신고</button>}
                 </div>
-                {signedIn && <CommentForm label="답글 쓰기" submit="답글 올리기" onSubmit={(text) => { close(); answer(text, parent) }} />}
+                {signedIn && <CommentForm label="답글 쓰기" submit="답글 올리기" onSubmit={async (text) => { const ok = await answer(text, parent); if (ok) close(); return ok }} />}
                 <button type="button" className="button" onClick={close}>닫기</button>
               </>
             )
@@ -103,19 +92,24 @@ export default function VisualComments({ videoId, onListen }: { videoId: string;
   )
 }
 
-function CommentForm({ label, submit, onSubmit }: { label: string; submit: string; onSubmit: (text: string) => void }) {
+function CommentForm({ label, submit, onSubmit }: { label: string; submit: string; onSubmit: (text: string) => Promise<boolean> }) {
+  const sending = useRef(false) // 두 번 눌러도 한 번만 보낸다
   return (
     <form
       className="write"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+      onSubmit={async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        const text = String(new FormData(event.currentTarget).get('comment')).trim()
+        const form = event.currentTarget
+        const text = String(new FormData(form).get('comment')).trim()
         if (!text) return announce('쓸 말을 입력해 주세요.')
-        event.currentTarget.reset()
-        onSubmit(text)
+        if (sending.current) return
+        sending.current = true
+        const saved = await onSubmit(text)
+        sending.current = false
+        if (saved) form.reset() // 저장하지 못하면 쓴 글을 그대로 둔다
       }}
     >
-      <input name="comment" aria-label={label} placeholder={label} autoComplete="off" />
+      <input name="comment" aria-label={label} placeholder={label} maxLength={1000} autoComplete="off" />
       <button type="submit" className="button primary">{submit}</button>
     </form>
   )

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
+import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import { clock, hueOf, spokenTime } from '../../data/format'
-import { CAN_MAKE, makeTrack, progressOf, type TrackName } from '../../data/making'
+import { canMake, isMaking, makeTrack, progressOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
@@ -207,26 +208,38 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   const mobile = useIsMobile()
   const status = video.tracks[name]
   const label = NAMES[name]
-  const making = status === 'queued' || status === 'processing'
+  const making = isMaking(status)
 
-  // 만들기가 서버에 연결되기 전(#76)에는 버튼을 숨기고 만드는 중일 때만 알린다. 휴대폰에서는 자리가 좁아 설정 창에서만 알린다
-  if (!CAN_MAKE && (!making || mobile)) return null
+  const able = canMake(video, name) // 해설 만들기는 서버에 연결되기 전(#76)이라 숨긴다
+  // 누를 수 없는 것은 만드는 중일 때만 알린다. 휴대폰에서는 자리가 좁아 설정 창에서만 알린다
+  if (!able && (!making || mobile)) return null
 
-  function make() {
-    if (making) return toast(CAN_MAKE ? `${label}을 만들고 있습니다. 다 되면 알려 드립니다.` : progressOf(name, status)!.text) // 배포 화면에는 아직 완료 알림이 없다
-    toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
-    makeTrack(video, name, () => {
+  async function make() {
+    if (making) return toast(able ? `${label}을 만들고 있습니다. 다 되면 알려 드립니다.` : progressOf(name, status)!.text)
+    const start = () => toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
+    let finished = false
+    const done = (ok: boolean) => {
+      finished = true
+      if (!ok) return toast(`${video.title} 영상의 ${label}을 만들지 못했습니다.`)
       if (name === 'captions') setCaptions(support.captionKind)
       else change({ description: true })
       // 아직 그 영상을 보고 있으면 바로 알리고, 떠났으면 알림 목록에 넣는다
       if (watching.get()?.video_id === video.video_id) toast(`${label}을 다 만들었습니다. 이제 바로 ${name === 'captions' ? '볼' : '들을'} 수 있습니다.`)
       else arrive({ id: `${video.video_id}:${name}`, option: 'making', channel: video.channel.name, text: `요청한 ${label}이 준비됐습니다: ${video.title}`, when: '방금', important: true, video })
-    })
+    }
+    try {
+      await makeTrack(video, name, done)
+      if (!finished) start()
+    } catch (error) {
+      const code = error instanceof ApiError ? error.status : 0
+      toast(code === 429 ? `지금은 요청이 많아 ${label}을 만들 수 없습니다. 잠시 뒤에 다시 시도해 주세요.`
+        : code === 409 ? `이 영상은 ${label}을 만들 수 없습니다.` : failureText(error))
+    }
   }
   return (
     <button type="button" className={big ? 'big' : 'player-text make'} onClick={make}>
       {big && !making && <Icon name="sound" />}
-      {making ? <><span className="making" aria-hidden="true" />{label} {CAN_MAKE ? '만드는 중' : progressOf(name, status)!.short}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
+      {making ? <><span className="making" aria-hidden="true" />{label} {able ? '만드는 중' : progressOf(name, status)!.short}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
     </button>
   )
 }

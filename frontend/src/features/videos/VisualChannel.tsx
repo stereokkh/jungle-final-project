@@ -1,9 +1,10 @@
 import { Link, useNavigate } from 'react-router'
 import { usePage } from '../../a11y/usePage'
 import { useVoiceCommands } from '../../app/AppContext'
+import { useSubscriberText } from '../../data/community'
 import { aboutOf } from '../../data/sample'
 import { pathOf, type Video } from '../../data/types'
-import Avatar from '../../shared/Avatar'
+import ChannelAvatar from './ChannelAvatar'
 import Icon from '../../shared/Icon'
 import ListenButton from '../voice/ListenButton'
 import { NumberedList } from './cards'
@@ -20,6 +21,7 @@ export default function VisualChannel({ name, videos: all, ready }: { name: stri
   const live = all.find((video) => video.live)
   const videos = all.filter((video) => !video.live).toSorted((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
   const about = aboutOf(name)
+  const subscribers = useSubscriberText(name, all[0]?.channel)
   const plays = usePlayCommands(videos)
   useVoiceCommands([...(live ? [{ phrase: '라이브 바로 보기', run: () => { navigate(pathOf(live)) } }] : []), ...plays])
   const count = Math.min(FIVE, videos.length)
@@ -27,10 +29,10 @@ export default function VisualChannel({ name, videos: all, ready }: { name: stri
     <div className="channel-page">
       <div className="channel-banner" />
       <div className="channel-head">
-        {live ? <span className="on-air" aria-hidden="true"><Avatar name={name} /><small>라이브</small></span> : <Avatar name={name} />}
+        {live ? <span className="on-air" aria-hidden="true"><ChannelAvatar name={name} /><small>라이브</small></span> : <ChannelAvatar name={name} />}
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
-          <p className="sub">{live && '지금 라이브 중 · '}영상 {videos.length}개</p>
+          <p className="sub">{live && '지금 라이브 중 · '}{subscribers && `${subscribers} · `}영상 {videos.length}개</p>
           <div className="channel-buttons">
             {live && <Link to={pathOf(live)} className="wide-button strong"><Icon name="live" />라이브 바로 보기</Link>}
             {name !== '나' && <><SubscribeButton channel={name} /><FirstChannelButton name={name} /></>}
