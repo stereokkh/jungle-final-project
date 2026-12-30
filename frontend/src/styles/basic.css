@@ -241,7 +241,7 @@
   .description.folded { cursor: pointer; }
   .description.folded:hover { background: var(--face-hover); }
   .description > b { font-weight: 500; white-space: pre-wrap; }
-  .description .credit { font-size: 0.75rem; }
+  .description :is(.credit, .made-by) { font-size: 0.75rem; }
   .description .button { margin: 0.75rem 0 0; background: var(--face); }
   .text-button { display: block; min-height: 1.75rem; font-weight: 500; text-decoration: none; }
 
@@ -904,6 +904,12 @@
     .top-bar { gap: 0; padding: 0 0.25rem 0 0.75rem; }
     .top-actions { gap: 0; }
     .top-actions .dot { top: 0.1875rem; right: 0.125rem; }
+    /* 글자를 아주 크게 해도 로고와 버튼이 한 줄에 들어오게 한다. 누르는 곳은 48을 넘지 않아도 된다 */
+    .top-bar:not(.top-bar-search) .logo { font-size: 20px; }
+    .top-bar:not(.top-bar-search) .logo::before { width: 28px; height: 28px; margin-right: 6px; }
+    .top-bar .top-actions .icon-button { width: min(var(--target), 48px); min-width: 0; height: min(var(--target), 48px); min-height: 0; }
+    .top-bar .top-actions .quick { width: 48px; height: 48px; }
+    .top-bar .top-actions .icon-button::before { inset: min(0px, (100% - 48px) / 2); }
     .top-bar-search { padding: 0 0.25rem; }
     .search { margin: 0 0.25rem; }
     .search input { height: 2.25rem; }

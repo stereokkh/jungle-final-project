@@ -16,6 +16,7 @@ export type Video = {
   playback_url: string | null // 예시 영상은 null이다
   license_url: string | null
   credit: string | null // 수집한 영상의 출처 한 줄. 화면에 꼭 보여 준다
+  reviewed_at?: string | null // 올린 사람이 해설과 자막을 확인하고 공개한 때. 확인하지 않았으면 null
   live: { viewers: number } | null // I1에 없는 값. 라이브 형식이 정해지면 맞춘다
 }
 

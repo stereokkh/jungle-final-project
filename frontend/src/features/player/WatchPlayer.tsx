@@ -174,7 +174,7 @@ export default function WatchPlayer(props: Props) {
             ? <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} shortcut="C" pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
             : <MakeButton video={video} name="captions" />}
           {hasDescription(video)
-            ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} onClick={props.onToggleDescription} />
+            ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" shortcut="D" pressed={descriptionOn} onClick={props.onToggleDescription} />
             : <MakeButton video={video} name="description" />}
         </>
       }

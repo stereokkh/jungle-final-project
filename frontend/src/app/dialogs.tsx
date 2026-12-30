@@ -2,7 +2,8 @@ import { Fragment, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
-import { useSupport, type Theme } from '../a11y/support'
+import Segments from '../a11y/Segments'
+import { TEXT_SIZES, THEMES, useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
 import { channelPath, pathOf, type Video } from '../data/types'
@@ -22,7 +23,7 @@ type Props = { onClose: () => void }
 type Menu = Props & { anchor?: HTMLElement }
 
 export function QuickSettingsDialog({ onClose }: Props) {
-  const { support, setCaptions, toggle } = useSupport()
+  const { support, setCaptions, setTextSize, change, toggle } = useSupport()
   const toggleVisual = useVisualToggle()
   const sounds = support.captions && support.captionKind === 'all'
   const rows = [
@@ -41,6 +42,14 @@ export function QuickSettingsDialog({ onClose }: Props) {
               <Switch label={label} checked={on} onChange={change} />
             </div>
           ))}
+          <div className="setting">
+            <span>글자 크기</span>
+            <Segments label="글자 크기" choices={TEXT_SIZES} value={support.textSize} onChange={setTextSize} />
+          </div>
+          <div className="setting">
+            <span>화면 색{support.highContrast && <small>고대비를 켠 동안에는 고대비 색이 나옵니다</small>}</span>
+            <Segments label="화면 색" choices={THEMES} value={support.theme} onChange={(theme) => change({ theme })} />
+          </div>
           <div className="row">
             <Link to="/settings" className="button" onClick={close}>전체 설정 열기</Link>
             <button type="button" className="button primary" onClick={close}>닫기</button>
@@ -150,10 +159,6 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
     </Modal>
   )
 }
-
-const THEMES: { value: Theme; label: string }[] = [
-  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
-]
 
 export function AccountDialog({ anchor, onClose }: Menu) {
   const { name } = useViewer()
@@ -427,7 +432,7 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
   ] },
   { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키']] },
   { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
-  { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
+  { name: '자막과 해설', keys: [['자막 켜기, 끄기', 'C'], ['해설 켜기, 끄기', 'D'], ['자막 크게', '+'], ['자막 작게', '−']] },
 ]
 export function ShortcutsDialog({ onClose }: Props) {
   return (

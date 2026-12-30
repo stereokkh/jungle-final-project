@@ -13,6 +13,8 @@
   .sub, small, .hint, .list-count { font-size: 1rem; }
   .toast:not(:empty), .toast button { font-size: 1rem; }
   .toast button { min-height: var(--target); }
+  /* 시청과 라이브에서는 안내를 영상 위쪽에 띄운다. 아래에 두면 [해설 다시 듣기] 같은 버튼을 가린다 */
+  .layout:has(.visual-watch) .toast { position: fixed; top: 5rem; bottom: auto; left: 2.5rem; }
   .icon-more { stroke-width: 3.6; }
   .lines { white-space: pre-line; }
 
@@ -99,9 +101,13 @@
   .theater > .player:not(:fullscreen, .filled) .screen { height: min(56.25vw, max(20rem, 100dvh - 21rem)); aspect-ratio: auto; }
   .player:is(:fullscreen, .filled) { grid-template-rows: minmax(0, 1fr) auto; border-radius: 0; }
   .player:is(:fullscreen, .filled) .screen { height: 100%; aspect-ratio: auto; }
-  .controls { flex-wrap: wrap; }
+  .controls { flex-wrap: wrap; gap: 0.375rem; }
+  /* 큰 글자에서 두 줄이 되어도 모양이 잘려 보이지 않게 오른쪽 묶음도 따로 둥글게 둔다. 음량 막대를 줄여 넓은 화면에서는 한 줄에 들어온다 */
+  .options, .view { border-radius: 1.75rem; }
+  .view { margin-left: 0; }
+  .volume input { width: 3.5rem; }
   .player-pill { backdrop-filter: none; }
-  .player-time { font-size: 1.0625rem; font-weight: 600; }
+  .player-time { padding: 0 0.75rem; font-size: 1.0625rem; font-weight: 600; }
   .player-button .icon { width: 1.75rem; height: 1.75rem; }
   .letters { font-size: 0.9375rem; }
   .player-text { font-size: 1rem; }
@@ -127,7 +133,7 @@
   .votes .button:first-child { border-radius: 1.375rem 0 0 1.375rem; }
   .votes .button:last-child { border-radius: 0 1.375rem 1.375rem 0; }
   .description.box { font-size: 1rem; line-height: 1.5rem; }
-  .description .credit { font-size: 1rem; }
+  .description :is(.credit, .made-by) { font-size: 1rem; }
   /* 누르는 곳은 가로와 세로 모두 48px 이상(문장 속 링크만 예외) */
   .text-button { min-width: var(--target); min-height: var(--target); }
   .description .time-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); }
@@ -169,6 +175,7 @@
   .emoji-group { width: 3rem; height: 3rem; }
   .chat-write .wide-button { margin: 0; }
   .visual-watch .chat-list { flex: none; max-height: 24rem; border: 0; font-size: 1rem; line-height: 1.5rem; }
+  .visual-watch .chat > .setting { flex: none; padding: 0.25rem 1.5rem; border-top: 0; border-bottom: 1px solid var(--line); }
   .chat-line b { white-space: nowrap; }
   .donation :is(p, b) { font-size: 1rem; line-height: 1.5rem; }
 
@@ -238,6 +245,7 @@
     .support-bar { gap: 0.375rem; }
     .toggle { padding: 0 0.5rem; font-size: 0.8125rem; }
     .toggle .icon { display: none; }
+    .layout:has(.visual-watch) .toast { top: 7.5rem; left: 0; } /* 위쪽 줄이 두 줄이다 */
     .channel-tabs { overflow-x: auto; }
     /* 휴대폰에서는 듣기 버튼이 화면 폭을 채워 손으로 찾기 쉽다 */
     :is(.wide-button, .listen) { display: flex; width: 100%; margin-right: 0; }

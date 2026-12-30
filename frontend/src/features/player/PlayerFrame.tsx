@@ -221,6 +221,7 @@ export default function PlayerFrame(props: FrameProps) {
       '?': openShortcuts,
       m: () => player.setMuted(!muted),
       c: props.hasCaptions && props.onToggleCaptions,
+      d: props.hasDescription && props.onToggleDescription, // 유튜브에 없는 키. 버튼까지 가지 않고도 해설을 켜고 끈다
       f: toggleFullscreen,
       t: !mobile && !fullscreen && props.onToggleTheater,
       i: !support.visual && props.onMinimize,

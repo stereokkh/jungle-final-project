@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
-import { showsSounds, showsSpeech, useSupport, type Size, type Start, type SupportOption, type Theme } from '../a11y/support'
+import { showsSounds, showsSpeech, TEXT_SIZES, THEMES, useSupport, type Start, type SupportOption } from '../a11y/support'
 import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
@@ -19,10 +19,6 @@ import NotFoundPage from './NotFoundPage'
 import SettingsFrame, { GROUPS, useSplitSettings, type Group } from './SettingsFrame'
 
 // 화면 글자 크기. 자막 글자 크기(작게, 보통, 크게)와 이름이 달라서 따로 둔다. 이름을 바꿀지는 멘토링 뒤에 정한다
-const TEXT_SIZES: { value: Size; label: string }[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
-const THEMES: { value: Theme; label: string }[] = [
-  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
-]
 const MOTIONS = [{ value: 'auto', label: '기기 설정대로' }, { value: 'less', label: '항상 줄이기' }]
 const STARTS: { value: Start; label: string }[] = [{ value: 'home', label: '홈' }, { value: 'buttons', label: '큰 버튼' }]
 

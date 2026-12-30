@@ -316,7 +316,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         {description}
         {panels}
         <SkipToNext />
-        <VisualComments videoId={video.video_id} />
+        <VisualComments videoId={video.video_id} onListen={() => remote.pause()} />
         <section className="visual-next" aria-label="다음 영상">
           <h2 id="next-videos" tabIndex={-1}>다음 영상</h2>
           <ListStatus />
