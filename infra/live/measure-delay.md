@@ -27,10 +27,10 @@ docker rm -f live-in live-up live-s3; docker volume rm live-rec; docker network 
 
 ## 진짜 서버 (혜성 님 허락을 받고 해요)
 
-1. AWS CloudShell에서 `bash live-server.sh on <내 IP>`. 라이브 서버를 켜고 메인 서버에도 방송 받기를 올려요. 끝에 나오는 라이브 서버 주소를 적어 둬요.
+1. 디스코드 현황 채널에서 [라이브 서버 켜기]를 누르고 준비 완료 DM을 기다려요. DM에 온 라이브 서버 주소를 적어 둬요. 처음 쓰는 인터넷이면 AWS CloudShell에서 `bash setup-live.sh <내 IP>`도 실행해요.
 2. 내 컴퓨터에서 `LIVE_PASS=<송출 비밀번호> bash relay.sh <라이브 서버 주소> <메인 서버 주소>`. OBS로 방송할 때와 같은 길이에요.
 3. `LIVE_PASS`를 넣지 않고 `python measure_delay.py https://<CDN 주소>/hls/live`. 인터넷이 흔들릴 수 있으니 3번 재요.
-4. `docker rm -f live-relay`, CloudShell에서 `bash live-server.sh off`.
+4. `docker rm -f live-relay`를 하고 디스코드에서 [끄기]를 눌러요.
 5. 날짜, 조건(버퍼 길이, 인터넷), 평균, 잰 사람을 `docs/metrics.md`에 적어요. 리허설 값은 M2 기준선으로 쓰지 않아요.
 
 ## 눈으로 확인하기
