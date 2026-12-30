@@ -38,7 +38,7 @@ curl.exe -i -m 15 "https://audivia.cloud/api/v1/videos?size=1"
 | health | videos | 갈 곳 |
 | --- | --- | --- |
 | `200`이 아니거나 답이 없음 | (상관없음) | [상황 1. 서버 응답 없음](#상황-1-서버-응답-없음) |
-| `200` | `500` | [상황 2. DB 연결 실패](#상황-2-db-연결-실패) |
+| `200` | `200`이 아니거나 답이 없음 | [상황 2. DB 연결 실패](#상황-2-db-연결-실패) |
 | `200` | `200` | 영상만 안 나오면 [상황 3. 영상 재생 안 됨](#상황-3-영상-재생-안-됨) |
 
 DB가 멈춰도 health는 `200`이에요. 그래서 꼭 두 줄 다 확인해요. DB 알람(#268)을 서버에 설치한 뒤에는 1~2분 안에 디스코드에 🔴가 와요. 설치하기 전에는 알림이 오지 않아요.
@@ -95,7 +95,7 @@ aws ec2 reboot-instances --region ap-northeast-2 --instance-ids "$ID"
 
 ## 상황 2. DB 연결 실패
 
-**이렇게 보여요:** health는 `200`인데 videos가 `500`이에요. 화면에 "영상 목록을 불러오지 못했습니다"가 나와요. 디스코드 현황은 갱신이 멈추고, `/admin.html`은 로그인이 안 돼요. 현황도 DB를 쓰기 때문이에요.
+**이렇게 보여요:** health는 `200`인데 videos가 `500`이거나 답이 없어요. 화면에 "영상 목록을 불러오지 못했습니다"가 나와요. 디스코드 현황은 갱신이 멈추고, `/admin.html`은 로그인이 안 돼요. 현황도 DB를 쓰기 때문이에요.
 
 **1단계. DB 상태를 봐요.** (CloudShell)
 
@@ -145,11 +145,19 @@ aws rds reboot-db-instance --region ap-northeast-2 --db-instance-identifier audi
 - 한 영상만 안 되면 그 영상 문제예요. **다른 영상으로 진행해요.**
 - 한 컴퓨터나 와이파이에서만 안 되면 그 인터넷 문제예요. 다른 기기나 휴대폰 핫스팟을 써요.
 
-**2단계. 영상 주소가 열리는지 봐요.** (내 컴퓨터, PowerShell)
+**2단계. 영상 주소가 열리는지 봐요.** (내 컴퓨터)
+
+Windows (PowerShell):
 
 ```powershell
 $v = (Invoke-RestMethod "https://audivia.cloud/api/v1/videos?size=1").items[0]
 curl.exe -I -m 15 $v.playback_url
+```
+
+Mac (터미널):
+
+```bash
+curl -s -m 15 "https://audivia.cloud/api/v1/videos?size=1" | jq -r '.items[0].playback_url' | xargs curl -I -m 15
 ```
 
 - `200`: 파일은 정상이에요. 방금 배포한 뒤부터 안 되면 상황 1의 4단계대로 이전 버전으로 돌리고, 아니면 5단계로 가요.
@@ -199,4 +207,4 @@ aws cloudfront get-distribution --id E2FTJKDOJ7K4EZ --query 'Distribution.[Statu
 | 2 | DB는 끄지 않아요. 1~2단계의 확인 명령만 실행해요. `available`이 나오고 로그는 비어 있어야 정상이에요 |
 | 3 | 2단계와 4단계를 실행해요. `200`과 `Deployed True`가 나와야 정상이에요 |
 
-알림은 5분에 한 번만 와요. 다시 연습하려면 5분 기다려요. API가 꺼진 동안의 실패는 API가 세지 못해서, 강제로 꺼도 대시보드의 "서버 오류"는 오르지 않을 수 있어요.
+`@everyone` 맨션은 5분에 한 번만 와요(#279). 5분 안에 다시 연습하면 맨션 없이 글만 와요. API가 꺼진 동안의 실패는 API가 세지 못해서, 강제로 꺼도 대시보드의 "서버 오류"는 오르지 않을 수 있어요.
