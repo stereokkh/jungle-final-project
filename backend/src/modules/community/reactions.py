@@ -147,6 +147,12 @@ def vote_video(video_id: str, body: MyVote, user: CurrentUser) -> Reactions:
         return read_reactions(conn, video_id, video["channel_id"], user)
 
 
+@router.get("/channels/{channel_id}/subscription")
+def get_subscription(channel_id: int, user: MaybeUser) -> Subscription:
+    with connect() as conn:
+        return Subscription(**read_subscription(conn, channel_id, user))
+
+
 @router.put("/channels/{channel_id}/subscription")
 def subscribe(channel_id: int, user: CurrentUser) -> Subscription:
     with connect() as conn:

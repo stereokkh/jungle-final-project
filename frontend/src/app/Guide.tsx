@@ -5,7 +5,7 @@ import { channelsOf } from '../data/channels'
 import { TOPICS, topicPath } from '../data/topics'
 import { channelPath } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
-import Avatar from '../shared/Avatar'
+import ChannelAvatar from '../features/videos/ChannelAvatar'
 import Icon, { type IconName } from '../shared/Icon'
 import { useApp } from './AppContext'
 
@@ -91,7 +91,7 @@ export default function Guide({ onMove }: { onMove?: () => void }) {
             {channels.slice(0, all ? undefined : FEW).map(({ name, live }) => (
               <li key={name}>
                 <Link to={channelPath(name)} aria-current={pathname === channelPath(name) ? 'page' : undefined} onClick={onMove}>
-                  <Avatar name={name} /><span>{name}</span>{live && <small><Icon name="live" /><span className="sr-only">라이브 중</span></small>}
+                  <ChannelAvatar name={name} /><span>{name}</span>{live && <small><Icon name="live" /><span className="sr-only">라이브 중</span></small>}
                 </Link>
               </li>
             ))}

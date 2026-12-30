@@ -44,3 +44,6 @@ CREATE INDEX IF NOT EXISTS lives_channel ON lives (channel_id);
 -- 다시보기. 방송이 끝나면 replay_pending이 true가 되고, 영상으로 옮기고 나면 false가 돼요.
 ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS save_replay boolean NOT NULL DEFAULT true;
 ALTER TABLE lives ADD COLUMN IF NOT EXISTS replay_pending boolean NOT NULL DEFAULT false;
+
+-- 해설을 만들 때 화면에서 살필 곳. 모양은 detection.py에 있어요. 비어 있으면 정하지 않은 거예요.
+ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS detection jsonb;

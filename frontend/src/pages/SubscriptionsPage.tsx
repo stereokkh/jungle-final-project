@@ -18,7 +18,7 @@ import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
 import ListStatus from '../features/videos/ListStatus'
 import ShowMore from '../features/videos/ShowMore'
 import ListenButton from '../features/voice/ListenButton'
-import Avatar from '../shared/Avatar'
+import ChannelAvatar from '../features/videos/ChannelAvatar'
 import Icon from '../shared/Icon'
 
 export default function SubscriptionsPage() {
@@ -76,7 +76,7 @@ function Subscriptions() {
             {channels.map((channel) => (
               <li key={channel.name}>
                 <Link to={channelPath(channel.name)} className={channel.live ? 'on-air' : undefined}>
-                  <Avatar name={channel.name} /><span>{channel.name}</span>{channel.live && <small>라이브</small>}
+                  <ChannelAvatar name={channel.name} /><span>{channel.name}</span>{channel.live && <small>라이브</small>}
                 </Link>
               </li>
             ))}
@@ -106,7 +106,7 @@ function Subscriptions() {
         {ordered.map(({ name, news }) => (
           <li key={name}>
             <Link to={channelPath(name)} className="channel-row" aria-label={`${name}, ${news}${isFirst(name) ? ', 먼저 듣는 채널' : ''}`}>
-              <Avatar name={name} />
+              <ChannelAvatar name={name} />
               <span><b>{name}</b><small>{news}{isFirst(name) && ' · 먼저 듣는 채널'}</small></span>
             </Link>
           </li>

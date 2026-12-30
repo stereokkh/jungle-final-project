@@ -1,7 +1,7 @@
 import { USE_SAMPLE } from './api'
 import { hueOf } from './format'
 import type { Video } from './types'
-import type { NoticeOption } from './mine'
+import type { NoticeOption, Vote } from './mine'
 
 // 화면을 보기 위한 예시 자료. 영상, 채널, 숫자, 대본은 모두 지어낸 것이다.
 // 서버에 연결하면 진짜 영상 옆에 지어낸 내용이 섞이지 않게 모두 빈 목록이 된다.
@@ -112,7 +112,7 @@ export const NOTICES: Notice[] = sampleOnly([
 export const LATE_NOTICE: Notice | undefined = USE_SAMPLE ? notice('late', 'subscriptions', findVideo('k7'), '방금', `집밥연구소에서 영상을 올렸습니다: ${findVideo('k7')?.title}`) : undefined
 
 // 도움이 된 순서(likes)와 최신순(앞에 있을수록 최근)으로 줄을 세운다
-export type Comment = { id: string; name: string; when: string; text: string; likes: number; replies?: Comment[]; at?: number; edited?: boolean } // at: 내가 쓴 때
+export type Comment = { id: string; name: string; when: string; text: string; likes: number; replies?: Comment[]; at?: number; edited?: boolean; mine?: boolean; vote?: Vote | null } // at: 예시 모드에서 내가 쓴 때, vote: 내가 누른 것
 export const COMMENTS: Comment[] = sampleOnly([
   { id: 'c1', name: '소리찾는밤', when: '1일 전', likes: 48, text: '효과음 자막에 "기름 튀는 소리"가 나와서 불 조절할 때를 알았어요.' },
   { id: 'c2', name: '맑은하루', when: '2일 전', likes: 132, text: '음성 해설이 재료 위치까지 알려 줘서 따라 하기 편했어요.', replies: [

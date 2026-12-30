@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import sys
 import threading
@@ -22,7 +23,7 @@ from urllib.request import urlopen
 
 import voice
 from common import HERE
-from custom import Customs
+from custom import Customs, check
 from jobs import Refused
 from onair import Onair, Store, prepare, read_script, settings
 
@@ -30,7 +31,7 @@ LOOK = 5.0  # 새 방송이 있는지 묻는 간격
 TRIES = 3  # 모델이 이만큼 이어서 켜지지 않으면 그만둔다
 AGAIN, LONGEST = 10.0, 600.0  # 실패한 방송을 다시 맡을 때까지. 실패할 때마다 두 배로 늘린다
 CHECK = 10.0  # 맡은 방송이 아직 목록에 있는지 보는 간격
-MISSING = (OSError, HTTPException, ValueError, KeyError, TypeError)  # 목록을 받지 못했을 때 나는 오류
+MISSING = (OSError, HTTPException, ValueError, KeyError, TypeError)  # 사이트의 답을 받지 못했을 때 나는 오류
 TITLE = "워커"  # 결과 폴더 이름의 앞부분. 갑자기 꺼졌을 때 남은 그림을 다음에 켤 때 지운다
 ALONE = 8835  # 이 PC에서 워커가 둘 켜지지 않게 잡아 두는 포트
 
@@ -41,6 +42,16 @@ def lives(api):
         rows = json.loads(got.read())["items"]
     rows = sorted(rows, key=lambda r: r["started_at"])
     return [(r["live_id"], r["channel"].get("id"), r["channel"]["name"]) for r in rows if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", r["live_id"])]
+
+
+def detection(api, live_id):
+    """스트리머가 방송 화면에서 정한 탐지 영역. 정하지 않았으면 None."""
+    with urlopen(f"{api}/lives/{live_id}/detection", timeout=5) as got:
+        one = json.loads(got.read())["detection"]
+    try:
+        return one and check({**one, "name": "스트리머"})
+    except Refused as why:
+        raise ValueError(str(why)) from None
 
 
 class Budget:
@@ -88,11 +99,13 @@ class Budget:
 
 
 class Worker:
-    def __init__(self, find, wanted, take, warm, budget, keep=False):
-        """find(): 방송 목록. wanted: 맡을 채널 번호. 이름은 누구나 똑같이 지을 수 있어 번호로 가린다. take(방송 id, 채널 이름, 미리 켠 것): Onair. warm(): 미리 켠 (폴더, Feed)."""
+    def __init__(self, find, wanted, take, warm, budget, keep=False, areas=None):
+        """find(): 방송 목록. wanted: 맡을 채널 번호. 이름은 누구나 똑같이 지을 수 있어 번호로 가린다. take(방송 id, 채널 이름, 미리 켠 것): Onair. warm(): 미리 켠 (폴더, Feed). areas(방송 id, 채널 이름): 쓸 탐지 영역."""
         self.find, self.wanted, self.take, self.warm, self.budget, self.keep = find, wanted, take, warm, budget, keep
+        self.areas = areas or (lambda live_id, channel: None)
         self.ready, self.failed, self.broken, self.said = None, Counter(), 0, ""
         self.gone = threading.Event()  # 맡은 방송이 사이트에서 끝났다
+        self.awake = False  # 모델이 한 번은 켜졌다
         self.rest = {}  # 실패한 방송을 다시 맡아도 되는 때
 
     def say(self, text):
@@ -124,6 +137,9 @@ class Worker:
                 raise SystemExit("모델이 켜지지 않아 멈춥니다.")
         if self.ready and self.ready[1].ready.is_set():
             self.broken = 0
+            if not self.awake:
+                self.awake = True
+                self.say("모델이 준비됐습니다.")  # infra/narration/narration.sh가 이 말을 기다린다
         if not self.budget.left():
             self.say("오늘 쓸 시간을 다 써서 내일까지 쉽니다.")
             if self.ready:
@@ -151,7 +167,7 @@ class Worker:
         one = None
         try:
             one = self.take(live_id, channel, self.ready)
-            with self.watching(live_id):
+            with self.watching(live_id, channel, one):
                 one.go()
             if one.folders:
                 self.failed.pop(live_id, None)
@@ -178,19 +194,35 @@ class Worker:
     def spend(self, seconds):
         return "사이트에서 끝난 방송" if self.gone.is_set() else self.budget.spend(seconds)
 
+    def follow(self, live_id, channel, one):
+        try:
+            areas = self.areas(live_id, channel)
+        except (*MISSING, Refused) as why:
+            return self.say(f"탐지 영역을 받지 못함: {type(why).__name__}")
+        if areas != one.custom:
+            one.change(areas)
+            self.said = ""  # 칸 수가 같아도 바꿀 때마다 적는다
+            self.say("탐지 영역을 바꿈: " + (f"글자 {len(areas['ocr'])}, 변화 {len(areas['pixel'])}, 물건 {'영역 안' if areas['object'] else '전체'}" if areas else "기본"))
+
     @contextmanager
-    def watching(self, live_id):
-        """키를 새로 만들면 사이트에서는 바로 끝나지만 조각은 계속 올라온다. 두 번 이어서 목록에 없으면 그만둔다."""
+    def watching(self, live_id, channel, one):
+        """방송하는 동안 사이트를 살핀다.
+
+        키를 새로 만들면 사이트에서는 바로 끝나지만 조각은 계속 올라온다. 두 번 이어서 목록에 없으면 그만둔다.
+        스트리머가 탐지 영역을 바꾸면 해설을 끊지 않고 바꾼다. 받지 못하면 쓰던 것을 그대로 쓴다.
+        """
         self.gone.clear()
         over = threading.Event()
 
         def look():
             missed = 0
+            self.follow(live_id, channel, one)
             while not over.wait(CHECK) and missed < 2:
                 try:
                     missed = 0 if live_id in (r[0] for r in self.find()) else missed + 1
                 except MISSING:
                     pass  # 답을 못 받은 것은 끝난 것이 아니다
+                self.follow(live_id, channel, one)
             if missed >= 2:
                 self.gone.set()
 
@@ -204,9 +236,9 @@ class Worker:
 
 
 def clean(folder):
-    """방송 화면이 PC에 쌓이지 않게 지운다. 걸린 시간 기록만 남긴다."""
+    """방송 화면이 PC에 쌓이지 않게 지운다. 걸린 시간 기록과 사람이 남긴 평가만 둔다."""
     for left in reversed(range(10)):
-        rest = [x for x in folder.iterdir() if x.name != "onair.jsonl"]
+        rest = [x for x in folder.iterdir() if x.name not in ("onair.jsonl", "review.json")]
         for x in rest:
             try:
                 shutil.rmtree(x) if x.is_dir() else x.unlink()
@@ -224,7 +256,7 @@ def main():
     ask.add_argument("--channel", type=int, action="append", default=[], help="맡을 채널 번호. 여러 번 적을 수 있다")
     ask.add_argument("--all", action="store_true", help="모든 채널의 방송을 맡는다")
     ask.add_argument("--hours", type=float, default=3.0, help="하루에 해설을 만드는 시간의 한도")
-    ask.add_argument("--keep", action="store_true", help="방송이 끝난 뒤에도 묶음과 그림을 out/에 남긴다")
+    ask.add_argument("--keep", action="store_true", help="방송이 끝난 뒤에도 영상과 묶음, 그림을 out/에 남긴다. review.py로 돌아볼 때 쓴다")
     settings(ask)
     ask = ask.parse_args()
     if bool(ask.channel) == ask.all:
@@ -251,17 +283,24 @@ def main():
         for folder in out.glob(f"{TITLE} 2*"):
             clean(folder)
 
+    def own(channel):
+        """이 PC에 저장한 탐지 범위. 채널과 같은 이름이 있으면 그것을 쓴다."""
+        return next((x for x in customs.all() if x["name"] == channel), None) or customs.find(ask.custom)
+
+    def areas(live_id, channel):
+        return detection(api, live_id) or own(channel)
+
     def take(live_id, channel, ready):
-        # 채널 이름으로 저장한 탐지 범위가 있으면 그것을 쓴다
-        custom = next((x for x in customs.all() if x["name"] == channel), None) or customs.find(ask.custom)
-        return Onair(Store(live_id), live_id, speak, ask.delay, ask.every, custom, script, ask.think, warm=ready, spend=one.spend)
+        custom = own(channel)  # 스트리머가 정한 것은 watching이 곧 받아 바꾼다
+        return Onair(Store(live_id), live_id, speak, ask.delay, ask.every, custom, script, ask.think, warm=ready, spend=one.spend, keep=ask.keep)
 
     warm = lambda: prepare(out, TITLE + " 보관" * ask.keep, ask.every, not script)  # noqa: E731
-    one = Worker(lambda: lives(api), None if ask.all else set(ask.channel), take, warm, budget, ask.keep)
+    one = Worker(lambda: lives(api), None if ask.all else set(ask.channel), take, warm, budget, ask.keep, areas)
     one.go()
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # docker stop으로 꺼도 쓴 시간을 적고 끝낸다
     try:
         main()
     except KeyboardInterrupt:

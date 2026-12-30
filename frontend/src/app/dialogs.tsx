@@ -80,16 +80,17 @@ export function BarClosedDialog({ onClose }: Props) {
   )
 }
 
-const CREATE: { name: string; icon: IconName }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '라이브 시작', icon: 'live' }]
+const CREATE: { name: string; icon: IconName; to?: string }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '방송하기', icon: 'live', to: '/studio/live' }]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
   const { soon } = useApp()
+  const navigate = useNavigate()
   return (
     <Modal title="만들기" anchor={anchor} onClose={onClose}>
       {(close) => (
         <>
           <div className="menu">
-            {CREATE.map(({ name, icon }) => <button key={name} type="button" onClick={() => { close(); soon(name) }}><Icon name={icon} />{name}</button>)}
+            {CREATE.map(({ name, icon, to }) => <button key={name} type="button" onClick={() => { close(); if (to) navigate(to); else soon(name) }}><Icon name={icon} />{name}</button>)}
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>

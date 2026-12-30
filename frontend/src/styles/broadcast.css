@@ -1,0 +1,55 @@
+/* 방송하기 화면(#170)과 탐지 영역(ROI, #129) */
+.broadcast { max-width: 60rem; }
+.broadcast section { margin-bottom: 2rem; }
+.broadcast section section { margin: 1.25rem 0; }
+.broadcast :is(textarea, select) { width: 100%; min-height: var(--target); padding: 0.5rem 0.75rem; border: 1.5px solid var(--edge); border-radius: 0.5625rem; background: var(--bg); color: var(--text); font: inherit; }
+.broadcast details { margin-top: 0.75rem; }
+.broadcast summary { min-height: var(--target); padding: 0.625rem 0.75rem; font-weight: 600; cursor: pointer; }
+.broadcast ol { margin: 0; padding: 0 0.75rem 0.75rem 2rem; }
+.broadcast .field-error { margin: 0; }
+.broadcast-state { display: grid; justify-items: start; gap: 0.375rem; padding: 1rem; border: 2px solid var(--edge); border-radius: 0.75rem; }
+.broadcast-state.on { border-color: var(--good); background: var(--good-bg); }
+.broadcast-state.preparing { background: var(--notice); }
+.broadcast-keys { margin: 0 0 0.5rem; }
+.broadcast-keys > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.375rem 0; }
+.broadcast-keys dt { width: 5.5rem; font-weight: 600; }
+.broadcast-keys dd { flex: 1 1 12rem; margin: 0; }
+.broadcast-save { margin-top: 1rem; }
+.broadcast .hint + .row, .detection > .row { margin: 0.625rem 0; }
+
+.file-button { cursor: pointer; }
+.file-button:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.detection-screen { position: relative; margin: 0.75rem 0; user-select: none; background: #111418; color: #ffffff; overflow: hidden; }
+.detection-screen canvas { display: block; width: 100%; height: auto; }
+.detection-screen > p { position: absolute; inset: auto 0 0; padding: 0.75rem; text-align: center; }
+.detection-boxes { position: absolute; inset: 0; }
+/* 그림 위에 놓이므로 화면 색과 상관없이 어두운 테두리를 겹쳐 어떤 그림에서도 보이게 한다 */
+.detection-box { position: absolute; border: 2px solid var(--box); box-shadow: 0 0 0 1px #111418, inset 0 0 0 1px #111418; cursor: move; touch-action: none; }
+.detection-box.wide { pointer-events: none; } /* 다른 영역을 덮으므로 이름과 모서리만 잡힌다 */
+.detection-box.wide > * { pointer-events: auto; }
+.detection-box.on { z-index: 1; background: color-mix(in srgb, var(--box) 20%, transparent); }
+.detection-box b { position: absolute; bottom: 100%; left: -2px; padding: 0 0.3rem; background: var(--box); color: #111418; font-size: 0.8125rem; white-space: nowrap; }
+.detection-box.low b { top: 0; bottom: auto; } /* 화면 맨 위에서는 이름이 잘리지 않게 안에 둔다 */
+.detection-box i { position: absolute; width: 0.75rem; height: 0.75rem; margin: -0.375rem; border: 1px solid #111418; background: var(--box); }
+.detection-box:not(.on) i { opacity: 0; }
+.detection-box i[data-edge*='l'] { left: 0; cursor: ew-resize; }
+.detection-box i[data-edge*='r'] { left: 100%; cursor: ew-resize; }
+.detection-box i[data-edge*='t'] { top: 0; }
+.detection-box i[data-edge*='b'] { top: 100%; }
+.detection-box i:is([data-edge='t'], [data-edge='b']) { left: 50%; cursor: ns-resize; }
+.detection-box i:is([data-edge='l'], [data-edge='r']) { top: 50%; }
+.detection-box i:is([data-edge='lt'], [data-edge='rb']) { cursor: nwse-resize; }
+.detection-box i:is([data-edge='rt'], [data-edge='lb']) { cursor: nesw-resize; }
+
+.area-list { margin: 0.625rem 0; }
+.area-list li { padding: 0.75rem; border: 1.5px solid var(--line); border-radius: 0.75rem; }
+.area-list li + li { margin-top: 0.5rem; }
+.area-list li.on { border-color: var(--accent); }
+.area-name, .area-sides { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 0.75rem; }
+.area-sides { margin-top: 0.5rem; }
+.area-name > i { align-self: center; width: 1rem; height: 1rem; border: 1px solid var(--edge); }
+.area-name > label:first-of-type { flex: 1 1 10rem; }
+.detection label > span:first-child:not(:last-child) { display: block; font-size: 0.9375rem; }
+.detection :is(.area-name, .area-sides) input { width: 100%; height: var(--target); padding: 0 0.5rem; border: 1.5px solid var(--edge); border-radius: 0.5rem; background: var(--bg); }
+.detection input[aria-invalid='true'] { border: 2px solid var(--danger); }
+.area-number { width: 6.5rem; }

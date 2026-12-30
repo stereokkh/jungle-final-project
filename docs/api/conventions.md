@@ -197,7 +197,7 @@ FastAPI 기본 응답에는 사용자가 보낸 값(`input`)이 그대로 들어
 - 화면이 자동으로 다시 보내지 않는다. 음성 인식은 보낼 때마다 AI 비용이 든다.
 - 서버 앞에 있는 서비스(예: CloudFront)가 보낸 `502`, `504`는 본문이 이 형식이 아닐 수 있다. 그때도 상태 코드만 본다.
 - 오류 문구는 `role="alert"`로 넣어 스크린 리더가 바로 읽게 한다.
-- 최종 문구는 `docs/ux-messages.md`(#92)에서 정한다.
+- 위 표는 초안이다. 화면에 넣을 최종 문구는 [ux-messages.md](../ux-messages.md)를 따른다.
 
 ```ts
 export type ApiErrorBody = {
