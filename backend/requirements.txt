@@ -6,3 +6,4 @@ pydantic-settings==2.16.4
 psycopg[binary]==3.3.10
 boto3==1.45.8
 websockets==17.4
+av==19.1.0

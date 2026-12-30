@@ -79,6 +79,15 @@ def leave(user: CurrentUser) -> None:
             # 지금 지우면 변환이 끝나면서 파일이 다시 생겨요.
             message = "변환 중인 영상이 있습니다. 변환이 끝난 뒤 탈퇴할 수 있습니다."
             raise ApiError(409, "still_converting", message)
+        copying = conn.execute(
+            """SELECT 1 FROM lives l JOIN channels c ON c.id = l.channel_id
+               WHERE c.user_id = %s AND l.replay_pending
+                 AND l.ended_at > now() - interval '1 day'""",
+            [user.id],
+        ).fetchone()
+        if copying:
+            message = "다시보기를 만들고 있습니다. 몇 분 뒤에 탈퇴할 수 있습니다."
+            raise ApiError(409, "still_converting", message)
         ids = [video["video_id"] for video in videos]
         # 파일을 먼저 지워요. 실패하면 계정이 남아 있어서 다시 할 수 있어요.
         delete_files(ids)

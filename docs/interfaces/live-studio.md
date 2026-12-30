@@ -13,7 +13,7 @@
 | API | 보내는 것 | 하는 일 |
 | --- | --- | --- |
 | `GET /studio/live` | | 방송 설정과 지금 상태. 송출 키는 처음 열 때 만든다 |
-| `PATCH /studio/live` | `title`(1~100자), `description`(5,000자까지), `category` 가운데 바꿀 것만 | 설정을 바꾼다. 방송 중이면 지금 방송에도 바로 적용한다 |
+| `PATCH /studio/live` | `title`(1~100자), `description`(5,000자까지), `category`, `save_replay` 가운데 바꿀 것만 | 설정을 바꾼다. 방송 중이면 지금 방송에도 바로 적용한다 |
 | `POST /studio/live/key` | | 송출 키를 새로 만든다 |
 
 세 API 모두 같은 모양으로 답한다.
@@ -23,6 +23,7 @@
   "title": "함께 만드는 김장",
   "description": "",
   "category": "요리",
+  "save_replay": true,
   "server_url": "rtmp://origin.audivia.cloud/live",
   "stream_key": "0123456789abcdef0123456789abcdef",
   "state": "on",
@@ -32,6 +33,7 @@
 
 - `server_url`은 OBS의 [서버] 칸, `stream_key`는 [스트림 키] 칸에 그대로 넣는다.
 - `live`는 [live-chat.md](live-chat.md)의 "방송 1개"와 같다. 위에는 몇 칸만 적었다. 방송 중이 아니면 `null`이다. 채팅과 후원은 `live.live_id`로 받는다.
+- `save_replay`가 `true`면 방송이 끝난 뒤 다시보기 영상이 된다. 처음 값은 `true`이고, 방송이 끝날 때의 값을 따른다.
 - 상태는 5초마다 `GET /studio/live`를 불러 확인한다.
 
 | `state` | 뜻 |
@@ -41,6 +43,14 @@
 | `on` | 시청자에게 보인다 |
 
 키를 새로 만들면 옛 키로는 새로 연결할 수 없고, 하던 방송은 사이트에서 바로 사라진다. 이미 연결된 송출을 끊지는 않으므로 화면은 OBS도 멈추라고 안내한다.
+
+## 다시보기
+
+방송이 끝나고 1~2분 안에 영상 목록(`GET /videos`)에 저절로 올라간다. 방송은 이미 공개된 것이라 편집 창을 거치지 않는다. 제목과 분류는 방송과 같고, `PATCH /studio/videos/{video_id}`([upload.md](upload.md))로 고친다.
+
+- 방송 조각을 다시 변환하지 않고 옮긴다. 화질은 송출한 것 하나다.
+- 해설과 자막은 없다. 원본 파일(`raw/`)이 없어서 AI 작업도 만들지 않는다.
+- 라이브 서버와 메인 서버가 모두 갑자기 꺼져서 끝을 알리지 못한 방송, 방송 중에 키를 새로 만든 방송은 다시보기가 생기지 않는다.
 
 ## 라이브 서버가 쓰는 API
 
@@ -59,11 +69,12 @@
 
 ## 켜는 순서
 
-1. 운영 DB에 `backend/src/modules/live/schema.sql`을 넣는다.
-2. API를 배포한다.
-3. `infra/live/setup-live.sh <송출할 컴퓨터의 IP>`로 메인 서버의 방송 받기를 새것으로 바꾼다. 누구나 방송하게 하려면 IP 대신 `0.0.0.0/0`을 적는다.
+1. AWS CloudShell에서 `infra/create-upload.sh`를 다시 실행한다. 메인 서버가 다시보기를 저장할 권한이 더해진다.
+2. 운영 DB에 `backend/src/modules/live/schema.sql`을 넣는다.
+3. API를 배포한다.
+4. `infra/live/setup-live.sh <송출할 컴퓨터의 IP>`로 메인 서버의 방송 받기를 새것으로 바꾼다. 누구나 방송하게 하려면 IP 대신 `0.0.0.0/0`을 적는다.
 
-3번을 먼저 하면 키를 확인할 곳이 없어서 방송을 받지 못한다.
+4번을 먼저 하면 키를 확인할 곳이 없어서 방송을 받지 못한다.
 
 ## 여기에 없는 것
 

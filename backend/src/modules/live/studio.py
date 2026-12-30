@@ -16,11 +16,15 @@ from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.community.reactions import no_store
+from src.modules.live.replay import run_in_background
 from src.modules.live.router import GONE, Live, get_running, to_live
 from src.modules.upload.router import Category, Description, Title
 from src.modules.users.auth import CurrentUser, User
 
 router = APIRouter(tags=["studio"], dependencies=[Depends(no_store)])
+if settings.media_bucket and settings.database_url:
+    run_in_background()
+
 Key = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 
 
@@ -28,6 +32,7 @@ class LiveSettings(BaseModel):
     title: str
     description: str
     category: str
+    save_replay: bool  # 방송이 끝나면 다시보기로 남겨요
     server_url: str  # OBS의 [서버] 칸
     stream_key: str  # OBS의 [스트림 키] 칸
     # off: 방송 전, preparing: 송출을 받았고 곧 보여요, on: 시청자에게 보여요
@@ -41,6 +46,7 @@ class LiveChanges(BaseModel):
     title: Title = None
     description: Description = None
     category: Category = None
+    save_replay: bool = None
 
 
 class Publish(BaseModel):
@@ -130,10 +136,12 @@ def change(body: LiveChanges, user: CurrentUser) -> LiveSettings:
                 values,
             )
             conn.execute(
-                f"""UPDATE lives SET {columns}
-                    WHERE channel_id = %(channel_id)s AND ended_at IS NULL
-                      AND last_seen_at IS NOT NULL""",
-                values,
+                """UPDATE lives l SET title = s.title, description = s.description,
+                       category = s.category
+                   FROM live_settings s
+                   WHERE s.channel_id = l.channel_id AND l.channel_id = %s
+                     AND l.ended_at IS NULL AND l.last_seen_at IS NOT NULL""",
+                [channel_id],
             )
         return read(conn, channel_id)
 
@@ -221,7 +229,7 @@ def end(body: End) -> None:
     with connect() as conn:
         mine = find_key(conn, body.key)
         conn.execute(
-            """UPDATE lives SET ended_at = now()
+            """UPDATE lives SET ended_at = now(), replay_pending = %s
                WHERE live_id = %s AND channel_id = %s AND ended_at IS NULL""",
-            [body.live_id, mine["channel_id"]],
+            [mine["save_replay"], body.live_id, mine["channel_id"]],
         )
