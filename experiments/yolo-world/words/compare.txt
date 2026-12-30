@@ -1,0 +1,16 @@
+person
+car
+jeep
+motorcycle
+boat
+rifle
+backpack
+helmet
+house
+bridge
+door
+window
+tree
+smoke
+fire
+scope

@@ -12,7 +12,7 @@ from src.config import settings
 from src.main import app
 from src.modules.search.e5_small import _gelu
 from src.modules.search.index import index
-from src.modules.search.names import EPISODE, to_int
+from src.modules.search.names import EPISODE, find_episode, to_int
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 ADD = """
@@ -166,10 +166,23 @@ def series(videos):
         "저택의 비밀 21회를 틀어 줘",
         "저택의 비밀 21화부터 보여 줘",
         "저택의 비밀 21강",
+        "저태계 비밀 21회",
     ],
 )
 def test_same_episode_however_it_is_said(series, q):
     assert [v["video_id"] for v in search(q).json()["items"]] == ["a"]
+
+
+@pytest.mark.parametrize("q", ["저택의 비밀 마지막 회 틀어 줘", "저택의 비밀 최신화"])
+def test_last_published_episode(series, q):
+    assert [v["video_id"] for v in search(q).json()["items"]] == ["b"]
+
+
+def test_short_series_name_must_be_exact(videos, series):
+    conn, _ = videos
+    conn.execute("UPDATE videos SET series_title = '과학' WHERE video_id = 'a'")
+    assert find_episode("과학 21강") == [("a", 1.0)]
+    assert find_episode("화학 21강") is None
 
 
 def test_missing_or_unpublished_episode_is_empty(series):

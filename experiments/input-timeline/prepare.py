@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from server import HERE, OUT, TYPES, Library, frame_dir, read_json
@@ -91,6 +92,22 @@ def clash(video: Path, library: Library) -> str | None:
     return None
 
 
+def run_together(name: str, steps: list[tuple]) -> list[str]:
+    """서로의 결과를 쓰지 않는 작업들을 동시에 돌린다. 하나가 안 돼도 나머지는 뽑고, 뽑지 못한 것을 준다."""
+    left, broken = [step for step, _ in steps], []
+    with ThreadPoolExecutor(max(1, len(steps))) as pool:
+        running = {pool.submit(make): step for step, make in steps}
+        print(f"{name}: {', '.join(left)}", flush=True)
+        for done in as_completed(running):
+            left.remove(running[done])
+            if error := done.exception():
+                traceback.print_exception(error)
+                broken.append(running[done])
+            if left:
+                print(f"{name}: {', '.join(left)}", flush=True)
+    return broken
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__)
@@ -131,14 +148,7 @@ def main() -> None:
             steps.append(("화면 글자", lambda: run_tool("screen-text", "screen_text.py", video)))
         if a.redo_frames or not item["frames"]:
             steps.append(("프레임", lambda: pick_frames(video, peek, a.weights, a.interval, a.method, sound)))
-        broken = []
-        for step, make in steps:  # 하나가 안 돼도 나머지는 뽑는다
-            print(f"{video.name}: {step}", flush=True)
-            try:
-                make()
-            except Exception:
-                traceback.print_exc()
-                broken.append(step)
+        broken = run_together(video.name, steps)
         if broken:
             failed.append(f"{video.name}: 뽑지 못한 것 - {', '.join(broken)}")
         else:

@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     media_bucket: str = ""
     media_url: str = ""
     convert_role: str = ""
+    # 방송하는 사람이 OBS에 넣을 서버 주소.
+    live_url: str = "rtmp://localhost/live"
 
     @property
     def origins(self) -> list[str]:
