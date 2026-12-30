@@ -22,6 +22,7 @@ import Reactions from '../features/live/Reactions'
 import { reasonOf, unsent, useChat } from '../features/live/useChat'
 import { nowPlaying } from '../features/player/mini'
 import PlayerFrame, { PlayerButton } from '../features/player/PlayerFrame'
+import { useDescribed, useDescribedSource } from '../features/player/useLiveDescription'
 import { useCaptionKind } from '../features/player/captionKind'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
@@ -60,7 +61,10 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const { dialog, toast, soon } = useApp()
   const { signedIn, watch } = useViewer()
   const member = useMember()
-  const { player: remote, element } = usePlayer(video, autoplay, false)
+  const described = useDescribed(video)
+  // 해설을 켜 두고 쓰는 사람은 해설이 있는지 안 다음에 시작한다. 바로 시작하면 틀자마자 방송이 한 번 끊긴다.
+  const [waitsFirst] = useState(support.description)
+  const { player: remote, element } = usePlayer(video, autoplay && !(waitsFirst && described === 'checking'), false)
   const playing = !usePlayerState(remote, (state) => state.paused)
   const failed = usePlayerState(remote, (state) => state.failed)
   const waiting = usePlayerState(remote, (state) => state.waiting)
@@ -113,7 +117,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const captionsOn = hasCaptions(video) && usePlayerState(remote, (state) => state.captionsOn)
   const kind = useCaptionKind(remote)
   const withSounds = showsSounds(kind)
-  const descriptionOn = hasDescription(video) && usePlayerState(remote, (state) => state.descriptionOn)
+  const describable = hasDescription(video) || described === 'found'
+  const descriptionOn = useDescribedSource(video, remote, element, describable)
   const line = LIVE_LINES[lineIndex]
 
   function toggleCaptions() {
@@ -133,10 +138,11 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     return `최근 채팅 ${recent.length}개입니다. ${recent.map(({ name, text }) => `${name}님, ${text}`).join('. ')}. `
       + (gifts.length > 0 ? `후원 ${gifts.length}개입니다. ${gifts.map(({ name, text, amount }) => `${name}님, ${won(amount!)}${text && `, ${text}`}`).join('. ')}.` : '후원은 없습니다.')
   }
-  const replay = () => speak(LIVE_SCENE)
+  // 진짜 방송의 해설은 영상 소리에 섞여 있어 따로 다시 들려줄 것이 없다. 예시에서만 보인다(#93).
+  const replay = element ? undefined : () => speak(LIVE_SCENE)
   useVoiceCommands(support.visual ? [
     { phrase: '새 채팅 듣기', run: () => speak(chatsText()) },
-    ...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []),
+    ...(replay && hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []),
     { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
   ] : [])
 
@@ -155,7 +161,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       ) : waiting && <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>}
       overlay={
         <>
-          {descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
+          {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
           {/* 낭독기에는 받을 때 한 번 알렸고, 내용은 채팅 목록에도 있다 */}
           {gift && (
             <div key={gift.id} className="gift" aria-hidden="true" style={{ '--tier': tierOf(gift.amount!).back, '--on-tier': tierOf(gift.amount!).text } as CSSProperties}>
@@ -176,7 +182,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       options={
         <>
           <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={toggleCaptions} />
-          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!hasDescription(video)} onClick={toggleDescription} />
+          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
         </>
       }
       captionsOn={captionsOn}
@@ -184,7 +190,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       descriptionOn={descriptionOn}
       onToggleDescription={toggleDescription}
       hasCaptions={hasCaptions(video)}
-      hasDescription={hasDescription(video)}
+      hasDescription={describable}
       theater={theater}
       onToggleTheater={toggleTheater}
     />
@@ -285,9 +291,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
         {title}
         {player}
         <HeldNotices />
-        <div className="big-buttons two">
-          {/* 라이브의 해설을 다시 들을 수 있는지는 해설을 보내는 방식에 달려 있다(#93에서 확인 중) */}
-          <button type="button" className="big" disabled={!hasDescription(video)} onClick={replay}><Icon name="back" />해설 다시 듣기</button>
+        <div className={replay ? 'big-buttons two' : 'big-buttons'}>
+          {replay && <button type="button" className="big" disabled={!hasDescription(video)} onClick={replay}><Icon name="back" />해설 다시 듣기</button>}
           <ListenButton label="새 채팅 듣기" text={chatsText} />
         </div>
         <section className="chat" aria-label="실시간 채팅">
