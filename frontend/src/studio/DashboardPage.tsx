@@ -1,10 +1,11 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { speak } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
 import { Box, Page, Stats, Thumb } from './ui'
 
 // 예시 자료. 채널 통계 API가 생기면 같은 모양의 서버 값으로 바꾼다
 const CHECK: [string, string, string, string][] = [
+  ['검수 대기 1건', '겨울 무 조림 — AI가 자신 없는 곳 4곳을 확인해 주세요', '검수하기', '/studio/review/v1'],
   ['새 알림 3개', '구독 1개, 팔로우 1개, 클립 1개', '알림 보기', '/studio/live/notices'],
   ['신고된 클립 1개', '“방송인 말실수” 클립을 확인해 주세요', '내 채널의 클립 보기', '/studio/content/channel-clips'],
   ['활동 제한 중 5명', '2명은 오늘 안에 자동으로 풀려요', '활동 제한 보기', '/studio/viewers/restricted'],
@@ -22,15 +23,29 @@ const RECENT_DONATIONS: [string, string][] = [
 const REPORT = '방송을 1시간 52분 동안 했어요. 시청자가 가장 많을 때는 1,240명, 평균은 860명이었어요. 후원은 31건, 모두 156,000원이에요. 채팅은 2,310개였고 저녁 8시 20분쯤 가장 많았어요.'
 
 // 대시보드(Figma S1). 채널 숫자 · 지금 확인할 것 · 준비 중인 영상 · 채널 접근성 · 최근 영상과 후원 · 최근 방송 리포트
+// 휴대폰(Figma M4)에서는 위쪽 버튼 대신 큰 [영상 올리기]·[라이브 시작]을 먼저 보인다.
+// 영상을 게시하고 오면(Figma 6-3) 맨 위에 「게시했습니다」를 보인다.
 export default function DashboardPage() {
-  const titleRef = usePage('대시보드')
+  const { state } = useLocation()
+  const published = state?.published as { id: string; title: string; review: boolean } | undefined
+  const titleRef = usePage(published ? '게시했습니다' : '대시보드')
   return (
     <Page title="대시보드" titleRef={titleRef} actions={
       <>
-        <Link to="/studio/upload" className="button primary">영상 올리기</Link>
-        <Link to="/studio/live" className="button">라이브 시작</Link>
+        <Link to="/studio/upload" className="button primary st-dash-actions">영상 올리기</Link>
+        <Link to="/studio/live" className="button st-dash-actions">라이브 시작</Link>
       </>
     }>
+      {published && (
+        <div className="st-published" role="status">
+          <p>「{published.title}」을 게시했습니다. {published.review ? '검수한 음성 해설과 자막이' : 'AI가 만든 음성 해설과 자막이'} 영상과 함께 공개됩니다.</p>
+          <Link to={`/watch/${encodeURIComponent(published.id)}`} className="button primary">시청 화면에서 보기</Link>
+        </div>
+      )}
+      <nav className="st-phone-start" aria-label="만들기">
+        <Link to="/studio/upload" className="main"><b>영상 올리기</b><span>AI가 대사 자막⁠·⁠소리 자막⁠·⁠음성 해설을 자동으로 만듭니다.</span></Link>
+        <Link to="/studio/live"><b>라이브 시작</b><span>방송 제목과 실시간 자막⁠·⁠장면 해설을 고른 뒤 방송합니다.</span></Link>
+      </nav>
       <Stats items={[
         ['팔로워', '1만 8,200명', '지난 28일 동안 540명 늘었어요'],
         ['구독자', '1만 2,480명', '지난 28일 동안 320명 늘었어요'],

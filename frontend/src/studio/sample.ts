@@ -28,7 +28,7 @@ export const VIDEOS: StudioVideo[] = [
 ]
 
 // 검수할 줄. unsure는 AI가 자신 없다고 표시한 줄이다
-export interface Line { id: string; at: string; text: string; unsure?: boolean }
+export interface Line { id: string; at: string; text: string; unsure?: boolean; sound?: boolean } // sound: 소리 자막(효과음·음악)
 
 export const DESCRIPTION_LINES: Line[] = [
   { id: 'd1', at: '0:04', text: '나무 도마 위에 껍질을 벗긴 무 반 개가 놓여 있습니다.' },
@@ -43,7 +43,9 @@ export const CAPTION_LINES: Line[] = [
   { id: 'c2', at: '0:22', text: '무는 겨울에 제일 달아요.' },
   { id: 'c3', at: '1:05', text: '육수는 멸치랑 다시마로 냈어요.', unsure: true },
   { id: 'c4', at: '2:40', text: '양념은 간장 세 숟가락, 고춧가루 한 숟가락이에요.' },
-  { id: 'c5', at: '6:18', text: '[보글보글 끓는 소리]' },
+  { id: 'c7', at: '3:30', text: '[효과음] 기름 튀는 소리', unsure: true, sound: true },
+  { id: 'c5', at: '6:18', text: '[보글보글 끓는 소리]', sound: true },
+  { id: 'c8', at: '8:12', text: '[타이머 알림음]', sound: true },
   { id: 'c6', at: '9:50', text: '국물이 자작해지면 불을 꺼 주세요.' },
 ]
 
