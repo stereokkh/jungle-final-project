@@ -5,8 +5,9 @@ import { speak, stopSpeaking } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
+import { useMember } from '../app/useMember'
 import HeldNotices from '../app/HeldNotices'
-import { headingOf, spokenTime } from '../data/format'
+import { headingOf, spokenTime, withObjectParticle } from '../data/format'
 import { useMadeTracks } from '../data/making'
 import { nextOf } from '../data/recommend'
 import { USE_SAMPLE } from '../data/api'
@@ -28,6 +29,7 @@ import { useTheater } from '../features/player/theater'
 import Actions from '../features/videos/Actions'
 import { CompactCard, NumberedList } from '../features/videos/cards'
 import Comments from '../features/comments/Comments'
+import { useComments } from '../features/comments/useComments'
 import VisualComments from '../features/comments/VisualComments'
 import Description from '../features/videos/Description'
 import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
@@ -35,6 +37,7 @@ import ListStatus from '../features/videos/ListStatus'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import ListenButton from '../features/voice/ListenButton'
+import { rateOf, secondsOf, stepsOf } from '../features/voice/match'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import { WatchSkeleton } from '../shared/Skeleton'
@@ -90,7 +93,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const titleRef = usePage(video.title)
   const { support } = useSupport()
   const { dialog, toast } = useApp()
-  const { positions, watch } = useViewer()
+  const { positions, watch, subscribed, saved, votes, setVote, toggle } = useViewer()
+  const member = useMember()
+  const { comments } = useComments(found.video_id)
   const [answering, setAnswering] = useState(false)
   const { player: remote, element, taken } = usePlayer(found, autoplay, answering || dialog === 'mic')
   const time = usePlayerState(remote, (state) => Math.floor(state.currentMs / 1000))
@@ -164,7 +169,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   }
   function skip(seconds: number) {
     remote.seekBy(seconds * 1000)
-    announce(`10초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.max(0, time + seconds))}.`)
+    announce(`${spokenTime(Math.abs(seconds)).replace(/분 0초$/, '분')} ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다. ${spokenTime(Math.floor(remote.getCurrentMs() / 1000))}.`)
   }
   function resume() {
     stopSpeaking()
@@ -176,13 +181,28 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     requestAnimationFrame(() => resumeRef.current?.focus())
     speak(ANSWER, resume)
   }
+  function changeVolume(amount: number) {
+    remote.changeVolume(amount)
+    announce(`볼륨 ${Math.round(remote.getState().volume * 100)}퍼센트.`)
+  }
+  function describe(on: boolean) {
+    if (!hasDescription(video)) announce('이 영상에는 음성 해설이 없습니다.')
+    else if (on === descriptionOn) announce(`음성 해설이 이미 ${on ? '켜져' : '꺼져'} 있습니다.`)
+    else toggleDescription()
+  }
   const { videos } = useVideos()
   const navigate = useNavigate()
   const { next: nextVideos, previous } = nextOf(videos, video)
   const plays = usePlayCommands(nextVideos)
   useVoiceCommands([...(USE_SAMPLE ? [{ phrase: QUESTION, run: ask }] : []), { phrase: '10초 뒤로', run: () => skip(-10) },
     { phrase: '10초 앞으로', quiet: true, run: () => skip(10) },
-    { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
+    // 마이크 창이 열려 있는 동안은 늘 멈춰 있어서, 지금 상태와 관계없이 둘 다 둔다
+    { phrase: '재생해 줘', quiet: true, run: () => void remote.play() },
+    { phrase: '멈춰 줘', run: remote.pause },
+    { phrase: '볼륨 크게', run: () => changeVolume(0.2) },
+    { phrase: '볼륨 작게', quiet: true, run: () => changeVolume(-0.2) },
+    { phrase: '해설 켜 줘', quiet: descriptionOn, run: () => describe(true) },
+    { phrase: '해설 꺼 줘', quiet: !descriptionOn, run: () => describe(false) },
     ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []), ...plays] : []),
   ])
 
@@ -195,7 +215,66 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     if (key === 'default') navigate('/')
     else navigate(-1)
   }
-  const go = (to: Video | undefined) => to && (() => { navigate(pathOf(to)) })
+  // play는 말로 틀어 달라고 했을 때다. 시각 지원에서도 바로 재생한다
+  const go = (to: Video | undefined, play = false) => to && (() => { navigate(pathOf(to), { state: { play } }) })
+  function mute(on: boolean) {
+    remote.setMuted(on)
+    announce(on ? '소리를 껐습니다.' : '소리를 켰습니다.')
+  }
+  function caption(on: boolean) {
+    if (!hasCaptions(video)) announce('이 영상에는 자막이 없습니다.')
+    else if (on === captionsOn) announce(`자막이 이미 ${on ? '켜져' : '꺼져'} 있습니다.`)
+    else toggleCaptions()
+  }
+  function changeRate(rate: number) {
+    const next = Math.min(2, Math.max(0.25, rate))
+    remote.setRate(next)
+    announce(`${next}배속입니다.${next === rate ? '' : ' 0.25배속부터 2배속까지 됩니다.'}`)
+  }
+  function restart() {
+    remote.seekTo(0)
+    void remote.play()
+    announce('처음부터 재생합니다.')
+  }
+  useVoiceCommands([
+    { phrase: '30초 뒤로', quiet: true, numberOf: secondsOf, run: (seconds = -30) => skip(seconds) },
+    { phrase: '1.5배속', quiet: true, numberOf: rateOf, run: (rate = 1.5) => changeRate(rate) },
+    { phrase: '빠르게', quiet: true, run: () => changeRate(remote.getState().rate + 0.25) },
+    { phrase: '느리게', quiet: true, run: () => changeRate(remote.getState().rate - 0.25) },
+    { phrase: '음소거', quiet: true, run: () => mute(true) },
+    { phrase: '음소거 해제', quiet: true, run: () => mute(false) },
+    { phrase: '자막 켜 줘', quiet: true, run: () => caption(true) },
+    { phrase: '자막 꺼 줘', quiet: true, run: () => caption(false) },
+    { phrase: '처음부터', quiet: true, run: restart },
+    { phrase: '다음 영상', quiet: true, run: go(nextVideo, true) ?? (() => announce('다음 영상이 없습니다.')) },
+    { phrase: '이전 영상', quiet: true, run: go(inList?.previous ?? previous, true) ?? (() => announce('이전 영상이 없습니다.')) },
+  ])
+  // 화면의 버튼으로 하는 일을 말로도 한다. 이미 그렇게 되어 있으면 바꾸지 않는다.
+  const channel = video.channel.name
+  const like = (on: boolean) => member('영상에 반응하려면', () => {
+    if (on || votes[video.video_id] === 'like') setVote(video.video_id, on ? 'like' : null)
+    toast(on ? '좋아요를 눌렀습니다.' : '좋아요를 취소했습니다.')
+  })
+  const follow = (on: boolean) => member('구독하려면', () => {
+    if (subscribed.includes(channel) !== on) toggle('subscribed', channel)
+    toast(on ? `${withObjectParticle(channel)} 구독했습니다.` : `${channel} 구독을 취소했습니다.`)
+  })
+  const keep = (on: boolean) => member('영상을 담아 두려면', () => {
+    if (saved.includes(video.video_id) !== on) toggle('saved', video.video_id)
+    toast(on ? '나중에 볼 영상에 담았습니다.' : '나중에 볼 영상에서 뺐습니다.')
+  })
+  useVoiceCommands([
+    { phrase: '좋아요 눌러 줘', quiet: true, run: () => like(true) },
+    { phrase: '좋아요 취소해 줘', quiet: true, run: () => like(false) },
+    { phrase: '이 채널 구독해 줘', quiet: true, run: () => follow(true) },
+    { phrase: '이 채널 구독 취소해 줘', quiet: true, run: () => follow(false) },
+    { phrase: '나중에 볼 영상에 담아 줘', quiet: true, run: () => keep(true) },
+    { phrase: '나중에 볼 영상에서 빼 줘', quiet: true, run: () => keep(false) },
+    { phrase: '이 영상 제목 알려 줘', quiet: true, run: () => tell(`${video.title}. ${channel} 채널의 영상입니다.`) },
+    { phrase: '이 영상 무슨 내용이야?', quiet: true, run: () => tell(video.description.slice(0, 300) || '이 영상에는 설명이 없습니다.') },
+    { phrase: '댓글 읽어 줘', quiet: true, run: () => tell(comments.length > 0 ? `댓글입니다. ${comments.slice(0, FIVE).map(({ name, text }) => `${name}님, ${text}`).join('. ')}` : '아직 댓글이 없습니다.') },
+    { phrase: '볼륨 두 단계 올려 줘', quiet: true, numberOf: stepsOf, run: (steps = 2) => changeVolume(steps * 0.2) },
+  ])
   const player = (
     <WatchPlayer
       video={video}
@@ -261,11 +340,14 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       {panel === 'chapters' && <ChapterList ref={panelRef} video={video} chapters={chapters} time={time} onSeek={seekAndPlay} onClose={closePanel} />}
     </>
   )
-  // 다시 듣는 동안에는 영상을 멈춰서 소리가 겹치지 않게 한다
-  function replay() {
-    const again = playing
+  // 읽는 동안에는 영상을 멈춰서 소리가 겹치지 않게 한다
+  function tell(text: string) {
+    const again = !remote.getState().paused
     remote.pause()
-    speak(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.', () => { if (again) void remote.play() })
+    speak(text, () => { if (again) void remote.play() })
+  }
+  function replay() {
+    tell(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.')
   }
 
   if (support.visual) {
