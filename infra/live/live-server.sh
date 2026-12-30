@@ -2,6 +2,7 @@
 # 라이브 서버를 켜고 지우는 명령이에요. AWS CloudShell에서 실행해요.
 #   bash live-server.sh on <송출할 컴퓨터의 IP>    만들고 방송 받기까지 켜요. 1시간에 약 $0.03이에요.
 #   bash live-server.sh off                        지워요. 남는 요금은 없어요.
+# GPU가 필요하면 앞에 TYPE=g4dn.xlarge를 붙여요. 1시간에 약 $0.66이에요.
 # 지우는 것을 잊어도 켠 지 4시간이 지나면 스스로 지워져요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -18,30 +19,42 @@ if [[ ${1:-} == off ]]; then
   echo "지웠어요. 디스크와 IP도 함께 없어져요."
   exit 0
 fi
-[[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,5p "$0"; exit 1; }
+[[ ${1:-} == on && -n ${2:-} ]] || { sed -n 2,6p "$0"; exit 1; }
 [[ -z $(find_live) ]] || { echo "라이브 서버가 이미 있어요."; exit 1; }
 
-# DB와 메인 서버와 같은 구역(2b)이에요.
-# shortcut: 메인 서버의 역할과 보안 그룹을 같이 써요. GPU 서버로 바꿀 때 라이브 전용으로 나눠요.
+TYPE=${TYPE:-t3.small}
+if [[ $TYPE == t3.* ]]; then
+  IMAGE=/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 GB=8
+  MORE=(--credit-specification CpuCredits=standard)
+else # NVIDIA 드라이버가 들어 있는 AWS 이미지예요. 디스크는 이미지 크기(75GB)보다 작을 수 없어요.
+  IMAGE=/aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id GB=75 MORE=()
+fi
+# shortcut: 메인 서버의 역할과 보안 그룹을 같이 써요. 라이브 서버에만 줄 권한이 생기면 나눠요.
 SG=$(aws ec2 describe-security-groups --group-names audivia-server --query 'SecurityGroups[0].GroupId' --output text)
-SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=ap-northeast-2b \
-  --query 'Subnets[0].SubnetId' --output text)
-AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+AMI=$(aws ssm get-parameter --name $IMAGE --query Parameter.Value --output text)
 SPEC='{Key=Project,Value=audivia},{Key=Owner,Value=hyeseong},{Key=Name,Value=audivia-live}'
 # 서버가 꺼지면 지워지게(terminate) 하고, 켜질 때마다 4시간 뒤 꺼지도록 예약해요.
 cat >/tmp/live-boot.sh <<'B'
 #!/bin/bash
 OFF=/var/lib/cloud/scripts/per-boot/off.sh
 printf '#!/bin/bash\nshutdown -h +240\n' >$OFF && chmod +x $OFF && $OFF
-dnf install -y docker && systemctl enable --now docker
+command -v docker || dnf install -y docker
+systemctl enable --now docker
 B
-ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type t3.small --subnet-id "$SUBNET" --security-group-ids "$SG" \
-  --iam-instance-profile Name=audivia-server --credit-specification CpuCredits=standard \
-  --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2 --instance-initiated-shutdown-behavior terminate \
-  --block-device-mappings 'DeviceName=/dev/xvda,Ebs={VolumeSize=8,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}' \
-  --user-data file:///tmp/live-boot.sh \
-  --tag-specifications "ResourceType=instance,Tags=[$SPEC]" "ResourceType=volume,Tags=[$SPEC]" \
-  --query 'Instances[0].InstanceId' --output text)
+# DB와 메인 서버가 있는 2b부터 켜요. 그 구역에 남은 서버가 없으면 다른 구역에서 켜요.
+for ZONE in 2b 2a 2c; do
+  SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=ap-northeast-$ZONE \
+    --query 'Subnets[0].SubnetId' --output text)
+  ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --subnet-id "$SUBNET" --security-group-ids "$SG" \
+    --iam-instance-profile Name=audivia-server "${MORE[@]}" \
+    --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2 --instance-initiated-shutdown-behavior terminate \
+    --block-device-mappings "DeviceName=/dev/xvda,Ebs={VolumeSize=$GB,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}" \
+    --user-data file:///tmp/live-boot.sh \
+    --tag-specifications "ResourceType=instance,Tags=[$SPEC]" "ResourceType=volume,Tags=[$SPEC]" \
+    --query 'Instances[0].InstanceId' --output text) && break
+done
+[[ $ID == i-* ]] || { echo "라이브 서버를 켜지 못했어요. 방송은 메인 서버 혼자 받을 수 있어요."; exit 1; }
+echo "켰어요: $TYPE, ap-northeast-$ZONE. 방송 받기를 올리고 있어요."
 aws ec2 wait instance-running --instance-ids "$ID"
 until [[ $(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" \
   --query 'InstanceInformationList[0].PingStatus' --output text) == Online ]]; do sleep 3; done
