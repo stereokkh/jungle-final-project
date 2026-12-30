@@ -225,6 +225,23 @@ class Working(unittest.TestCase):
         desk = self.make(old=1)
         self.assertIsNone(desk.put(4, b"", time.time() - 0.1))
 
+    def test_kept_segments_are_what_viewers_heard(self):
+        desk = self.make(old=1)
+        with tempfile.TemporaryDirectory() as folder:
+            desk.keep = Path(folder)
+            self.ask(desk, [{"start": 9.0, "end": 14.0}])
+            desk.add(8, b"plain", time.time())
+            self.assertIsNone(desk.put(7, b"late", time.time() - 0.1))
+            self.assertEqual({x.name: x.read_bytes() for x in desk.keep.iterdir()},
+                             {**{f"00000{n}-ad.ts": f"mixed {n}".encode() for n in (4, 5, 6)}, "000008.ts": b"plain"})
+        # 폴더가 없어져 남기지 못해도 해설은 나간다
+        self.assertEqual(self.ask(desk, [{"start": 14.5, "end": 18.0}], n=2)["result"], "올림")
+
+    def test_an_unexpected_error_is_logged_with_its_bundle(self):
+        desk = self.make(old=1, speak=lambda text: 1 / 0)
+        row = self.ask(desk, [{"start": 9.0, "end": 14.0}], n=7)
+        self.assertEqual((row["n"], row["result"], row["text"]), (7, "실패", "문이 열린다."))
+
 
 class Placing(unittest.TestCase):
     def test_sound_with_a_time_goes_to_its_place_even_if_late(self):
@@ -241,7 +258,7 @@ class Placing(unittest.TestCase):
 class Following(unittest.TestCase):
     """진짜 조각과 시계, 가짜 live.py."""
 
-    def play(self, plan, change=lambda store: None, **more):
+    def play(self, plan, change=lambda store: None, look=lambda folder: None, **more):
         """plan: [(번호, 끊긴 횟수, 완성되는 때(초))]. change로 시작하기 전의 S3를 고친다."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -257,11 +274,22 @@ class Following(unittest.TestCase):
             one.go()
         finally:
             onair.IDLE, onair.SKIP = idle, skip
+        look(Path(folder.name))
         return store, [[json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
                        for f in sorted(Path(folder.name).glob("*/onair.jsonl"))]
 
     def test_clock_matches_and_lines_go_up_before_their_time(self):
-        store, (rows,) = self.play([(n, 0, n) for n in range(10)])
+        kept = {}
+
+        def keep(folder):  # 임시 폴더가 지워지기 전에 읽어 둔다
+            kept.update({x.name: x.read_bytes() for x in folder.glob("*/video/*.ts")})
+
+        store, (rows,) = self.play([(n, 0, n) for n in range(10)], look=keep, keep=True)
+        mixed = {name: body for name, body, _ in store.put_ if name.endswith("-ad.ts")}
+        self.assertEqual({k: v for k, v in kept.items() if k in mixed}, mixed)
+        plain = {k: v for k, v in kept.items() if k not in mixed}
+        self.assertGreater(len(plain), 6)
+        self.assertEqual(plain, {k: store.parts[int(k[:6])][1] for k in plain})
         done = [r for r in rows if r["result"] == "올림" and "text" in r]
         self.assertGreater(len(done), 3)
         self.assertLessEqual({r["text"] for r in done}, {"가", "나"})

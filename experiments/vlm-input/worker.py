@@ -204,9 +204,9 @@ class Worker:
 
 
 def clean(folder):
-    """방송 화면이 PC에 쌓이지 않게 지운다. 걸린 시간 기록만 남긴다."""
+    """방송 화면이 PC에 쌓이지 않게 지운다. 걸린 시간 기록과 사람이 남긴 평가만 둔다."""
     for left in reversed(range(10)):
-        rest = [x for x in folder.iterdir() if x.name != "onair.jsonl"]
+        rest = [x for x in folder.iterdir() if x.name not in ("onair.jsonl", "review.json")]
         for x in rest:
             try:
                 shutil.rmtree(x) if x.is_dir() else x.unlink()
@@ -224,7 +224,7 @@ def main():
     ask.add_argument("--channel", type=int, action="append", default=[], help="맡을 채널 번호. 여러 번 적을 수 있다")
     ask.add_argument("--all", action="store_true", help="모든 채널의 방송을 맡는다")
     ask.add_argument("--hours", type=float, default=3.0, help="하루에 해설을 만드는 시간의 한도")
-    ask.add_argument("--keep", action="store_true", help="방송이 끝난 뒤에도 묶음과 그림을 out/에 남긴다")
+    ask.add_argument("--keep", action="store_true", help="방송이 끝난 뒤에도 영상과 묶음, 그림을 out/에 남긴다. review.py로 돌아볼 때 쓴다")
     settings(ask)
     ask = ask.parse_args()
     if bool(ask.channel) == ask.all:
@@ -254,7 +254,7 @@ def main():
     def take(live_id, channel, ready):
         # 채널 이름으로 저장한 탐지 범위가 있으면 그것을 쓴다
         custom = next((x for x in customs.all() if x["name"] == channel), None) or customs.find(ask.custom)
-        return Onair(Store(live_id), live_id, speak, ask.delay, ask.every, custom, script, ask.think, warm=ready, spend=one.spend)
+        return Onair(Store(live_id), live_id, speak, ask.delay, ask.every, custom, script, ask.think, warm=ready, spend=one.spend, keep=ask.keep)
 
     warm = lambda: prepare(out, TITLE + " 보관" * ask.keep, ask.every, not script)  # noqa: E731
     one = Worker(lambda: lives(api), None if ask.all else set(ask.channel), take, warm, budget, ask.keep)

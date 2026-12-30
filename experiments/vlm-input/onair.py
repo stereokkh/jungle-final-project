@@ -1,7 +1,7 @@
 """방송 중인 라이브 하나에 화면 해설을 넣는다. S3에 올라오는 2초 조각을 받아 live.py에 흘려보내고,
 돌아온 해설을 목소리로 바꿔 말이 없는 자리에 섞은 조각(000012-ad.ts)을 시청자가 볼 차례가 되기 전에 올린다.
 
-사용법: python onair.py --live 방송id [--custom 설정 이름] [--voice gemini|windows] [--delay 20] [--script 대본.json]
+사용법: python onair.py --live 방송id [--custom 설정 이름] [--voice gemini|windows] [--delay 20] [--script 대본.json] [--keep]
 """
 
 import argparse
@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -46,6 +47,7 @@ FPS, WIDE = 8, 1920  # live.py에 보내는 그림. 폭은 화면 공유와 같�
 OLD = 0.3  # 이보다 늦은 그림은 버린다
 SAFE = 1.5  # 자리를 고른 뒤 첫 조각을 섞어 올릴 때까지 넉넉히 잡은 시간
 EDGE = 0.3  # 재생목록에 나가기 이만큼 전부터는 조각을 바꾸지 않는다
+ROOM = 3 << 30  # 디스크가 이만큼도 안 남으면 방송 영상을 그만 남긴다
 REST = 0.5  # 앞 해설과 띄우는 시간
 
 
@@ -250,19 +252,31 @@ def prepare(out, title, every, vlm, command=None):
 class Desk:
     """live.py 한 번이 도는 동안의 해설. 받은 답을 차례로 목소리로 바꾸고 자리를 골라 섞어 올린다."""
 
-    def __init__(self, store, speak, delay, log, lines, script=(), think=2.0, fit=voice.fit, mixer=None):
-        self.store, self.speak, self.delay, self.log, self.lines, self.fit = store, speak, delay, log, lines, fit
+    def __init__(self, store, speak, delay, log, lines, script=(), think=2.0, fit=voice.fit, mixer=None, keep=None):
+        """keep: 방송 조각을 남길 폴더. review.py가 이것으로 방송을 다시 튼다. None이면 남기지 않는다."""
+        self.keep, self.store, self.speak, self.delay, self.log, self.lines, self.fit = keep, store, speak, delay, log, lines, fit
         self.script, self.think, self.turn = script, think, 0
         self.mixer, self.lock, self.parts = mixer or Mixer(), threading.Lock(), deque(maxlen=60)
         self.bundles, self.jobs, self.free, self.feed = {}, Queue(), 0.0, None
         self.pool = ThreadPoolExecutor(4)
         threading.Thread(target=self.work, daemon=True).start()
 
+    def save(self, name, body):
+        if self.keep:
+            try:
+                if shutil.disk_usage(self.keep).free < ROOM:
+                    raise OSError(None, "디스크에 남은 자리가 적음")
+                (self.keep / name).write_bytes(body)
+            except OSError as why:  # 영상을 못 남겨도 해설은 계속 나가야 한다
+                self.keep = None
+                print(f"방송 영상을 그만 남김: {why.strerror}", flush=True)
+
     def add(self, n, ts, end):
         with self.lock:
             start, duration = self.mixer.add(n, ts)
             self.parts.append(part := Part(n, start, duration, end))
             owed = self.mixer.touched(n)
+        self.save(f"{n:06}.ts", ts)
         if owed:  # 앞 조각에 놓은 해설이 이 조각까지 이어진다
             self.jobs.put((self.rest, n))
         return part
@@ -284,7 +298,8 @@ class Desk:
             try:
                 job[0](*job[1:])
             except Exception as why:  # 해설 하나 때문에 방송 전체의 해설이 멈추면 안 된다
-                self.log(result="실패", why=f"{type(why).__name__}: {why}")
+                which = {"n": job[1]["n"], "text": job[2].get("text", "")} if job[0] == self.line else {}
+                self.log(**which, result="실패", why=f"{type(why).__name__}: {why}")
         self.pool.shutdown()  # 하던 해설을 다 올린 뒤에 닫는다
 
     def line(self, bundle, said, answered):
@@ -340,7 +355,10 @@ class Desk:
         except getattr(self.store, "errors", (OSError,)):
             return None
         left = until - self.store.now()
-        return left if left > 0 else None  # 올리는 사이에 이미 나갔다
+        if left <= 0:  # 올리는 사이에 이미 나갔다
+            return None
+        self.save(f"{n:06}-ad.ts", body)
+        return left
 
     def close(self):
         self.jobs.put(None)
@@ -353,11 +371,12 @@ def tell(store, lines):
 
 class Onair:
     def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=HERE / "out", command=None,
-                 warm=None, spend=lambda seconds: ""):
-        """warm: 미리 켜 둔 (폴더, Feed). spend(초): 해설을 만든 시간을 알리고, 그만둘 까닭을 듣는다. 비었으면 계속한다."""
+                 warm=None, spend=lambda seconds: "", keep=False):
+        """keep: 방송 조각도 남긴다. warm: 미리 켜 둔 (폴더, Feed). spend(초): 해설을 만든 시간을 알리고, 그만둘 까닭을 듣는다. 비었으면 계속한다."""
         self.store, self.id, self.speak, self.delay = store, live_id, speak, delay
         self.every, self.custom, self.script, self.think = every, custom, script, think
         self.out, self.command, self.warm, self.spend, self.folders = out, command, warm, spend, []
+        self.keep = keep
         self.lines, self.last, self.longest, self.bad = deque(maxlen=50), 0.0, 2.0, 0
         self.errors = getattr(store, "errors", (OSError,))
 
@@ -398,14 +417,20 @@ class Onair:
         def log(**row):
             row = {"time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trim(row)}
             text = json.dumps(row, ensure_ascii=False)
-            with (folder / "onair.jsonl").open("a", encoding="utf-8") as f:
-                f.write(text + "\n")
             print(text, flush=True)
+            try:
+                with (folder / "onair.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+            except OSError as why:  # 여기서 멈추면 남은 해설이 모두 나가지 않는다
+                print(f"기록하지 못함: {why.strerror}", flush=True)
 
         desk = Desk(self.store, self.speak, self.delay, log, self.lines, self.script, self.think)
         desk.feed, feed.hear, feed.custom = feed, desk.hear, self.custom
         try:
-            log(live=self.id, result="맡음")
+            log(live=self.id, result="맡음", **({"model": "대본"} if self.script else {}))
+            if self.keep:
+                desk.keep = folder / "video"
+                desk.keep.mkdir()
             feed.ready.wait()
             if feed.over.is_set():
                 raise SystemExit("live.py가 켜지지 않았습니다.")
@@ -507,6 +532,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--live", required=True)
+    ask.add_argument("--keep", action="store_true", help="방송 영상도 out/에 남긴다. review.py로 돌아볼 때 쓴다")
     settings(ask)
     ask = ask.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ask.live):
@@ -516,7 +542,7 @@ def main():
         custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice)
     except (Refused, voice.Failed) as why:
         raise SystemExit(str(why)) from None
-    Onair(Store(ask.live), ask.live, speak, ask.delay, ask.every, custom, script, ask.think).go()
+    Onair(Store(ask.live), ask.live, speak, ask.delay, ask.every, custom, script, ask.think, keep=ask.keep).go()
 
 
 if __name__ == "__main__":
