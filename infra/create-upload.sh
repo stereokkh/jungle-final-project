@@ -19,9 +19,10 @@ aws iam put-role-policy --role-name audivia-convert --policy-name files --policy
 {\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/raw/upload/*\"},
 {\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/hls/v_*\"}]}"
 
-# 2. 메인 서버가 올리기 주소를 만들고, 변환을 시키고, 탈퇴한 사람의 파일을 지울 수 있게 해요.
+# 2. 메인 서버가 올리기 주소를 만들고, 변환을 시키고, 다시보기를 저장하고, 탈퇴한 사람의 파일을 지울 수 있게 해요.
 aws iam put-role-policy --role-name audivia-server --policy-name upload --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
 {\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/raw/upload/*\"},
+{\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/hls/v_*\"},
 {\"Effect\":\"Allow\",\"Action\":\"s3:DeleteObject\",\"Resource\":[\"arn:aws:s3:::$BUCKET/raw/upload/*\",\"arn:aws:s3:::$BUCKET/hls/v_*\"]},
 {\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::$BUCKET\",\"Condition\":{\"StringLike\":{\"s3:prefix\":\"hls/v_*\"}}},
 {\"Effect\":\"Allow\",\"Action\":[\"mediaconvert:Probe\",\"mediaconvert:CreateJob\",\"mediaconvert:GetJob\",\"mediaconvert:TagResource\"],\"Resource\":\"*\"},

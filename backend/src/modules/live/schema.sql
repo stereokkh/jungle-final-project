@@ -40,3 +40,7 @@ ALTER TABLE lives ADD COLUMN IF NOT EXISTS shown_at timestamptz DEFAULT now();
 -- 라이브 서버가 30초마다 고쳐요. 직접 넣은 방송은 비어 있고, 저절로 끝나지 않아요.
 ALTER TABLE lives ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
 CREATE INDEX IF NOT EXISTS lives_channel ON lives (channel_id);
+
+-- 다시보기. 방송이 끝나면 replay_pending이 true가 되고, 영상으로 옮기고 나면 false가 돼요.
+ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS save_replay boolean NOT NULL DEFAULT true;
+ALTER TABLE lives ADD COLUMN IF NOT EXISTS replay_pending boolean NOT NULL DEFAULT false;
