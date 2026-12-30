@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>소리 분리 듣기</title>
+<style>
+  body { max-width: 860px; margin: 0 auto; padding: 24px 16px; font: 16px/1.6 system-ui, sans-serif; color: #1f2933; background: #f6f7f8; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  video { display: block; width: 100%; max-height: 60vh; background: #000; border-radius: 8px; margin: 12px 0; }
+  select, button { font: inherit; color: inherit; background: #fff; border: 1px solid #8a949e; border-radius: 8px; }
+  select { padding: 6px 10px; max-width: 100%; }
+  #pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #pick button { padding: 14px 4px; cursor: pointer; }
+  #pick button[aria-pressed=true] { background: #1b66c9; border-color: #1b66c9; color: #fff; font-weight: 700; }
+  :focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+</style>
+<h1>소리 분리 듣기</h1>
+<label>영상 <select id="name"></select></label>
+<label>나눈 방법 <select id="method"></select></label>
+<video id="video" controls playsinline></video>
+<div id="pick" role="group" aria-label="들을 소리"></div>
+<p id="note" role="status">재생한 채로 버튼을 누르면 같은 시점에서 소리만 바뀝니다.</p>
+<script>
+const $ = id => document.getElementById(id), video = $("video"), KINDS = ["대사", "음악", "효과음"];
+const url = (...parts) => "/" + parts.map(encodeURIComponent).join("/");
+const tracks = Object.fromEntries(KINDS.map(k => [k, Object.assign(new Audio(), { preload: "auto" })]));
+let now = "원본", made = {};
+
+// 네 소리를 늘 함께 틀어 두고 하나만 들리게 한다. 그래야 바꿀 때 끊기지 않는다.
+function choose(kind) {
+  now = kind;
+  video.muted = kind !== "원본";
+  for (const k of KINDS) tracks[k].muted = k !== kind;
+  for (const b of $("pick").children) b.setAttribute("aria-pressed", b.textContent === kind);
+}
+function match(limit) {
+  for (const a of Object.values(tracks)) {
+    a.volume = video.volume;
+    a.playbackRate = video.playbackRate;
+    if (Math.abs(a.currentTime - video.currentTime) > limit) a.currentTime = video.currentTime;
+  }
+}
+const stop = () => Object.values(tracks).forEach(a => a.pause());
+const start = () => { match(.02); for (const a of Object.values(tracks)) a.play().catch(e => { if (e.name !== "AbortError") $("note").textContent = "나눈 소리를 재생하지 못했습니다. 새로고침해 주세요."; }); };
+video.addEventListener("playing", start);
+for (const e of ["pause", "waiting", "ended"]) video.addEventListener(e, stop);
+video.addEventListener("seeked", () => match(.02));
+video.addEventListener("volumechange", () => match(1));
+setInterval(() => { if (!video.paused) match(.08); }, 500);
+
+for (const kind of ["원본", ...KINDS]) {
+  const b = document.createElement("button");
+  b.textContent = kind;
+  b.onclick = () => choose(kind);
+  $("pick").append(b);
+}
+// 방법만 바꾸면 영상은 그대로 두고 나눈 소리만 갈아 끼운다.
+function swap() {
+  for (const k of KINDS) tracks[k].src = url("stem", $("method").value, k, $("name").value);
+  choose(now);
+  if (!video.paused) start(); else match(.02);
+}
+function load() {
+  stop();
+  const name = $("name").value, before = $("method").value;
+  video.src = url("video", name);
+  $("method").replaceChildren(...made[name].map(m => new Option(m, m)));
+  if (made[name].includes(before)) $("method").value = before;
+  swap();
+}
+$("name").onchange = load;
+$("method").onchange = swap;
+fetch("/stems").then(r => r.json()).then(all => {
+  made = all;
+  const names = Object.keys(all).reverse();
+  if (!names.length) { $("note").textContent = "나눠 둔 영상이 없습니다."; return; }
+  $("name").append(...names.map(n => new Option(n, n)));
+  load();
+});
+</script>
+</html>
