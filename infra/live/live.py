@@ -4,11 +4,15 @@
 번호마다 먼저 올라온 조각 하나만 쓰고, 메인 서버는 WAIT초 기다렸다가 빈 번호만 채워요.
 누가 죽었는지 판단하지 않아도 방송이 이어져요.
 
+송출 이름은 비밀 키예요. 시청 주소에 쓸 방송 id는 우리 API(backend의 live/studio.py)에 물어봐요.
+API가 비어 있으면(내 컴퓨터 시험) 송출 이름을 방송 id로 그대로 써요.
+
 MediaMTX가 /rec/events에 한 줄씩 적어요.
   start <방송 경로>              방송이 시작되거나 다시 연결됨
   seg <방송 경로> <파일> <길이>   2초 조각 하나가 완성됨
 """
 
+import json
 import logging
 import os
 import re
@@ -19,6 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from typing import NamedTuple
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import boto3
 from botocore.config import Config
@@ -35,9 +41,12 @@ JOIN = 6
 CUT_WAIT = 5  # 잘렸을 수 있는 조각은 다른 서버가 온전한 것을 올릴 때까지 기다려요.
 WINDOW = 15  # 재생목록에 보여 줄 조각 수
 IDLE = 30  # 이만큼 조각이 없으면 방송이 끝난 것으로 봐요.
+API = os.environ.get("API", "")  # 예) https://audivia.cloud/api/v1
+BEAT = 30  # 방송 중이라고 API에 알리는 간격. API는 2분 동안 소식이 없으면 끝난 것으로 봐요.
 EVENTS = Path(os.environ.get("EVENTS", "/rec/events"))
 ERRORS = (BotoCoreError, ClientError, OSError, ValueError, KeyError)
 POOL = ThreadPoolExecutor(8)
+HOOKS = ThreadPoolExecutor(2)  # API가 느려도 조각 올리기가 기다리지 않게 따로 돌려요.
 log = logging.getLogger("live")
 
 
@@ -59,6 +68,13 @@ class Piece(NamedTuple):
     pts: int
     duration: float
     end: float
+
+
+def ask(hook, **body):
+    """API에 물어요. 오류 글에 키가 나오지 않게 주소와 보낸 것은 적지 않아요."""
+    data, head = json.dumps(body).encode(), {"Content-Type": "application/json"}
+    with urlopen(Request(f"{API}/live-hooks/{hook}", data, head), timeout=3) as reply:
+        return json.loads(reply.read() or "null")
 
 
 def began(path):
@@ -93,18 +109,54 @@ def playlist(rows, sequence, ended):
 
 
 class Stream:
-    def __init__(self, s3, live_id):
-        self.s3, self.id = s3, live_id
+    def __init__(self, s3, name):
+        self.s3, self.name = s3, name  # name은 송출 키라서 기록에 적지 않아요.
         self.inbox = SimpleQueue()  # Piece, 또는 다시 연결됐다는 뜻의 None
         self.reset()
 
     def reset(self):
-        self.parts = {}  # S3에 있는 것을 확인한 조각
+        self.last = None
         self.pending = deque()
+        self.use(None if API else self.name)
+
+    def use(self, live_id):
+        self.id = live_id
+        self.shown, self.beaten = False, 0
+        self.parts = {}  # S3에 있는 것을 확인한 조각
         self.due = deque()  # (재생목록에 넣을 시각, 번호)
         self.next = None  # 다음 번호. None이면 S3에 있는 번호와 아직 맞추지 않았어요.
         self.cuts = self.shift = 0
-        self.last = None
+
+    def enter(self):
+        """이 키가 지금 어느 방송인지 물어요. 다시 연결했으면 하던 방송이 그대로 와요."""
+        self.next = None
+        if not API:
+            return
+        try:
+            live_id = ask("start", key=self.name)["live_id"]
+        except HTTPError as e:
+            if e.code != 403:
+                raise
+            log.warning("쓸 수 없는 송출 키예요")  # 방송 중에 키를 새로 만들었어요.
+            self.reset()
+            return
+        except OSError:
+            if self.id is None:
+                raise
+            return  # API가 잠깐 안 돼도 하던 방송은 이어 가요.
+        if live_id != self.id:
+            self.use(live_id)
+
+    def beat(self, now):
+        if API and self.id and now - self.beaten >= BEAT:
+            self.beaten = now
+            HOOKS.submit(self.tell, key=self.name, live_id=self.id, shown=self.shown)
+
+    def tell(self, **body):
+        try:
+            ask("beat", **body)
+        except (OSError, ValueError) as e:  # 다음에 다시 알려요.
+            log.error("API에 알리지 못했어요 %s: %s", body["live_id"], type(e).__name__)
 
     def key(self, n):
         return f"{PREFIX}/{self.id}/{n:06}.ts"
@@ -220,6 +272,8 @@ class Stream:
     def publish(self, n, ended=False):
         key = f"{PREFIX}/{self.id}/index.m3u8"
         now = self.head(key)
+        if (now or n >= 2) and not self.shown:
+            self.shown, self.beaten = True, 0  # 이제 볼 수 있다고 바로 알려요.
         if now:
             last, done = int(now["Metadata"].get("last", -1)), "ended" in now["Metadata"]
             if last > n or last == n and (done or not ended):
@@ -243,6 +297,8 @@ class Stream:
         # 이 서버만 방송을 못 받는 중이면 끝내지 않아요. 받고 있는 서버가 끝내요.
         if numbers and self.part(numbers[-1]).end < time.time() - IDLE + 5:
             self.publish(numbers[-1], ended=True)
+            if API:
+                ask("end", key=self.name, live_id=self.id)
             log.info("방송 끝 %s: 조각 %d개", self.id, len(numbers))
         self.reset()
 
@@ -250,9 +306,10 @@ class Stream:
         now = time.time()
         while self.pending:
             piece = self.pending[0]
-            if piece is None:
-                self.next = None
-                self.pending.popleft()
+            if piece is None or self.id is None:
+                self.enter()
+                if piece is None and self.pending:
+                    self.pending.popleft()
                 continue
             if now < piece.end + WAIT or now < piece.end + CUT_WAIT and not whole(piece):
                 break
@@ -270,6 +327,7 @@ class Stream:
             ready = self.due.popleft()[1]
         if ready is not None:
             self.publish(ready)
+        self.beat(now)
         if self.last and not self.pending and not self.due and now - self.last > max(IDLE, DELAY):
             self.finish()
 
@@ -286,13 +344,14 @@ class Stream:
                 self.tick()
             except ERRORS as e:  # 다음 조각이 나올 때 다시 써요.
                 log.error("다시 해 볼게요 %s: %s", self.id, type(e).__name__)
+                time.sleep(1)
 
 
 def read(line):
-    """이벤트 한 줄을 (방송 id, 조각)으로 바꿔요. 다시 연결된 것이면 조각이 None이에요."""
+    """이벤트 한 줄을 (송출 이름, 조각)으로 바꿔요. 다시 연결된 것이면 조각이 None이에요."""
     kind, _, rest = line.partition(" ")
     path, *rest = rest.split(" ")
-    # 송출 경로는 live/<id>예요. 이상한 이름은 S3 주소가 되지 않게 버려요.
+    # 송출 경로는 live/<송출 이름>이에요. 이상한 이름은 S3 주소가 되지 않게 버려요.
     m = re.fullmatch(r"live/([A-Za-z0-9_-]{1,64})", path)
     if not m or kind not in ("start", "seg"):
         return None
@@ -319,11 +378,11 @@ def main():
                 continue
             try:
                 if found := read(line.strip()):
-                    live_id, piece = found
-                    if live_id not in streams:
-                        streams[live_id] = Stream(s3, live_id)
-                        threading.Thread(target=streams[live_id].run, daemon=True).start()
-                    streams[live_id].inbox.put(piece)
+                    name, piece = found
+                    if name not in streams:
+                        streams[name] = Stream(s3, name)
+                        threading.Thread(target=streams[name].run, daemon=True).start()
+                    streams[name].inbox.put(piece)
             except (OSError, ValueError, IndexError) as e:
                 log.error("이벤트를 처리하지 못했어요: %s", type(e).__name__)
             line = ""

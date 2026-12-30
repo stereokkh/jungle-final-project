@@ -3,6 +3,7 @@
 import os
 import re
 from types import SimpleNamespace
+from urllib.error import HTTPError
 
 import pytest
 from botocore.exceptions import ClientError
@@ -187,6 +188,71 @@ def test_same_still_picture_keeps_the_order(world):
         world.run(2, "main")
     world.run(10, "main")
     assert len(world.pictures()) == 8
+
+
+@pytest.fixture
+def api(world, monkeypatch):
+    """송출 키를 확인하는 우리 API 흉내. 방송이 끝나면 다음 번호를 줘요."""
+    calls = SimpleNamespace(down=False, refused=False, ended=[], beats=[], live="l_1")
+
+    def ask(hook, **body):
+        assert body["key"] == "secret"
+        if calls.down:
+            raise OSError
+        if calls.refused:
+            raise HTTPError("", 403, "", {}, None)
+        if hook == "end":
+            calls.ended.append(body["live_id"])
+            calls.live = "l_2"
+        if hook == "beat":
+            calls.beats.append((body["live_id"], body["shown"]))
+        return {"live_id": calls.live}
+
+    monkeypatch.setattr(live, "API", "http://api")
+    monkeypatch.setattr(live, "ask", ask)
+    monkeypatch.setattr(live, "HOOKS", SimpleNamespace(submit=lambda f, **body: f(**body)))
+    for name, (_, *rest) in world.servers.items():
+        world.servers[name] = (live.Stream(world.s3, "secret"), *rest)
+        world.servers[name][0].pending.append(None)
+    return calls
+
+
+def test_key_is_never_in_an_address(world, api):
+    for k in range(20):
+        world.send(k, "live", "main")
+        world.run(2, "live", "main")
+        if k == 5:
+            assert set(api.beats) == {("l_1", False)}
+    assert ("l_1", True) in api.beats
+    world.run(60, "live", "main")
+    assert set(api.ended) == {"l_1"}
+    world.servers["live"][0].pending.append(None)  # 한참 뒤에 다시 시작하면 새 방송이에요.
+    world.send(20, "live")
+    world.run(2, "live")
+    assert {k.split("/")[2] for k in world.s3.saved} == {"l_1", "l_2"}
+
+
+def test_broadcast_goes_on_while_api_is_down(world, api):
+    for k in range(20):
+        api.down = k > 2
+        if k == 10:  # 방송하는 사람의 인터넷이 잠깐 끊겼어요.
+            world.servers["live"][0].pending.append(None)
+        world.send(k, "live")
+        world.run(2, "live")
+    assert len(world.pictures()) == 20
+    world.run(25, "live")
+    with pytest.raises(OSError):  # 끝났다는 것을 알릴 때까지 다시 해 봐요.
+        world.run(20, "live")
+    api.down = False
+    world.run(1, "live")
+    assert api.ended == ["l_1"]
+
+
+def test_refused_key_uploads_nothing(world, api):
+    api.refused = True
+    world.send(0, "live")
+    world.run(5, "live")
+    assert not world.s3.saved
 
 
 def test_time_wraps_around():

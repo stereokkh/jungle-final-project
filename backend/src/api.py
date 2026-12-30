@@ -6,6 +6,7 @@ from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
 from src.modules.history.router import router as history
 from src.modules.live.router import router as live
+from src.modules.live.studio import router as live_studio
 from src.modules.search.router import router as search
 from src.modules.sound.router import router as sound
 from src.modules.stats.router import router as stats
@@ -29,3 +30,4 @@ for module in (videos, description, search, voice, sound):
 login_api = APIRouter(prefix="/api/v1")
 for module in (users, history, cost, stats, upload, reactions, comments, live):
     login_api.include_router(module)
+login_api.include_router(live_studio)
