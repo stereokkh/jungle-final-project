@@ -1,6 +1,6 @@
 """켜 두면 새 방송을 스스로 찾아 해설을 넣는다. 한 번에 방송 하나만 맡고, 기다리는 동안 모델을 미리 켜 둔다.
 
-사용법: python worker.py --channel "채널 이름" [--channel "다른 채널"] [--hours 3]
+사용법: python worker.py --channel 채널번호 [--channel 다른번호] [--hours 3]
 환경변수: API(예: https://audivia.cloud/api/v1), BUCKET
 방송 화면과 말이 구글로 가고 돈이 들기 때문에, 적어 준 채널의 방송만 맡는다.
 """
@@ -36,11 +36,11 @@ ALONE = 8835  # 이 PC에서 워커가 둘 켜지지 않게 잡아 두는 포트
 
 
 def lives(api):
-    """지금 시청자에게 보이는 방송. 먼저 시작한 것부터 [(방송 id, 채널 이름)]."""
+    """지금 시청자에게 보이는 방송. 먼저 시작한 것부터 [(방송 id, 채널 번호, 채널 이름)]."""
     with urlopen(f"{api}/lives", timeout=5) as got:
         rows = json.loads(got.read())["items"]
     rows = sorted(rows, key=lambda r: r["started_at"])
-    return [(r["live_id"], r["channel"]["name"]) for r in rows if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", r["live_id"])]
+    return [(r["live_id"], r["channel"].get("id"), r["channel"]["name"]) for r in rows if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", r["live_id"])]
 
 
 class Budget:
@@ -89,7 +89,7 @@ class Budget:
 
 class Worker:
     def __init__(self, find, wanted, take, warm, budget, keep=False):
-        """find(): 방송 목록. wanted: 맡을 채널. take(방송 id, 채널, 미리 켠 것): Onair. warm(): 미리 켠 (폴더, Feed)."""
+        """find(): 방송 목록. wanted: 맡을 채널 번호. 이름은 누구나 똑같이 지을 수 있어 번호로 가린다. take(방송 id, 채널 이름, 미리 켠 것): Onair. warm(): 미리 켠 (폴더, Feed)."""
         self.find, self.wanted, self.take, self.warm, self.budget, self.keep = find, wanted, take, warm, budget, keep
         self.ready, self.failed, self.broken, self.said = None, Counter(), 0, ""
         self.gone = threading.Event()  # 맡은 방송이 사이트에서 끝났다
@@ -136,16 +136,14 @@ class Worker:
         except MISSING as why:
             self.say(f"방송 목록을 받지 못함: {type(why).__name__}")
             return time.sleep(LOOK)
-        names = Counter(name for _, name in rows)
-        if twins := [x for x in self.wanted or () if names[x] > 1]:  # 채널 하나는 방송을 하나만 한다. 이름은 누구나 똑같이 지을 수 있다
-            self.say(f"이름이 같은 채널이 함께 방송 중이라 누구인지 알 수 없어 맡지 않습니다: {', '.join(twins)}")
-            rows = [r for r in rows if r[1] not in twins]
+        if self.wanted is not None and any(channel is None for _, channel, _ in rows):
+            self.say("방송 목록에 채널 번호가 없어 맡지 않습니다. 사이트의 서버를 새로 올려야 합니다.")
+            return time.sleep(LOOK)
         rows = [r for r in rows if (self.wanted is None or r[1] in self.wanted) and self.rest.get(r[0], 0) <= time.monotonic()]
         if not rows:
-            if not twins:
-                self.say("새 방송을 기다립니다.")
+            self.say("새 방송을 기다립니다.")
             return time.sleep(LOOK)
-        live_id, channel = rows[0]
+        live_id, _, channel = rows[0]
         self.say(f"{live_id}를 맡습니다." + (f" 다른 방송 {len(rows) - 1}개에는 해설이 없습니다." if rows[1:] else ""))
         self.serve(live_id, channel)
 
@@ -223,7 +221,7 @@ def clean(folder):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("--channel", action="append", default=[], help="맡을 채널 이름. 여러 번 적을 수 있다")
+    ask.add_argument("--channel", type=int, action="append", default=[], help="맡을 채널 번호. 여러 번 적을 수 있다")
     ask.add_argument("--all", action="store_true", help="모든 채널의 방송을 맡는다")
     ask.add_argument("--hours", type=float, default=3.0, help="하루에 해설을 만드는 시간의 한도")
     ask.add_argument("--keep", action="store_true", help="방송이 끝난 뒤에도 묶음과 그림을 out/에 남긴다")

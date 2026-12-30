@@ -61,7 +61,7 @@ class Working(unittest.TestCase):
         self.taken.append((live_id, channel))
         return FakeOnair(live_id, ready, lambda one: self.act(one))
 
-    def make(self, wanted=("가",), hours=1, **more):
+    def make(self, wanted=(1,), hours=1, **more):
         return Worker(lambda: self.rows, wanted and set(wanted), self.take, self.warm, Budget(hours, self.out / "worker.json"), **more)
 
     def test_models_are_ready_before_the_broadcast_and_again_after_it(self):
@@ -69,7 +69,7 @@ class Working(unittest.TestCase):
         one.step()
         one.step()
         self.assertEqual((len(self.made), self.taken), (1, []))
-        self.rows = [("a", "가")]
+        self.rows = [("a", 1, "가")]
         one.step()
         self.assertEqual((self.taken, one.ready), ([("a", "가")], None))
         self.rows = []
@@ -77,17 +77,18 @@ class Working(unittest.TestCase):
         self.assertEqual(len(self.made), 2)
 
     def test_only_chosen_channels_are_sent_to_google(self):
-        self.rows = [("a", "나"), ("b", "가")]
+        self.rows = [("a", 2, "가"), ("b", 1, "가"), ("c", 3, "나")]
         self.make().step()
         self.assertEqual(self.taken, [("b", "가")])
-        self.rows.append(("c", "가"))  # 같은 이름을 쓰는 다른 사람
+        self.rows = [("a", None, "가")]  # 번호를 주지 않는 옛 서버
         self.make().step()
         self.assertEqual(len(self.taken), 1)
+        self.rows = [("a", 2, "가")]
         self.make(wanted=None).step()
-        self.assertEqual(self.taken[1], ("a", "나"))
+        self.assertEqual(self.taken[1], ("a", "가"))
 
     def test_pictures_are_removed_but_the_record_stays(self):
-        self.rows = [("a", "가")]
+        self.rows = [("a", 1, "가")]
         self.make().step()
         self.assertEqual([x.name for x in self.made[0][0].iterdir()], ["onair.jsonl"])
         self.make(keep=True).step()
@@ -99,8 +100,8 @@ class Working(unittest.TestCase):
                 raise RuntimeError("S3")
             one.use()
 
-        self.act, self.rows = act, [("a", "가"), ("b", "나")]
-        one = self.make(wanted=("가", "나"))
+        self.act, self.rows = act, [("a", 1, "가"), ("b", 2, "나")]
+        one = self.make(wanted=(1, 2))
         with mock.patch("traceback.print_exc"):
             one.step()
             self.assertEqual(len(self.made), 1)
@@ -112,7 +113,7 @@ class Working(unittest.TestCase):
 
     def test_dead_broadcast_still_listed_does_not_block_others(self):
         self.act = lambda one: one.use() if one.id == "b" else None  # a는 조각이 오지 않아 그냥 끝난다
-        self.rows, one = [("a", "가"), ("b", "나")], self.make(wanted=("가", "나"))
+        self.rows, one = [("a", 1, "가"), ("b", 2, "나")], self.make(wanted=(1, 2))
         one.step()
         one.step()
         self.assertEqual([x for x, _ in self.taken], ["a", "b"])
@@ -133,7 +134,7 @@ class Working(unittest.TestCase):
 
     def test_unanswered_list_keeps_waiting(self):
         one = self.make()
-        one.find = mock.Mock(side_effect=[OSError, IncompleteRead(b""), [("a", "가")], [("a", "가")]])
+        one.find = mock.Mock(side_effect=[OSError, IncompleteRead(b""), [("a", 1, "가")], [("a", 1, "가")]])
         one.step()
         one.step()
         self.assertEqual(self.taken, [])
@@ -153,7 +154,7 @@ class Working(unittest.TestCase):
         one = self.make(hours=1)
         one.step()
         one.budget.spend(3600)
-        self.rows = [("a", "가")]
+        self.rows = [("a", 1, "가")]
         one.step()
         self.assertEqual((self.taken, one.ready, self.made[0][1].closed), ([], None, 1))
 
@@ -162,7 +163,7 @@ class Working(unittest.TestCase):
             one.use()
             raise KeyboardInterrupt
 
-        self.act, self.rows = act, [("a", "가")]
+        self.act, self.rows = act, [("a", 1, "가")]
         with self.assertRaises(KeyboardInterrupt):
             self.make().go()
         self.assertEqual([x.name for x in self.made[0][0].iterdir()], ["onair.jsonl"])
@@ -198,10 +199,10 @@ class Budgets(unittest.TestCase):
 
 class Listing(unittest.TestCase):
     def test_oldest_first_and_strange_ids_are_dropped(self):
-        rows = [{"live_id": i, "channel": {"name": "가"}, "started_at": at} for i, at in (("b", "2"), ("a", "1"), ("../x", "0"))]
+        rows = [{"live_id": i, "channel": {"id": 7, "name": "가"}, "started_at": at} for i, at in (("b", "2"), ("a", "1"), ("../x", "0"))]
         with mock.patch("worker.urlopen") as opened:
             opened.return_value.__enter__.return_value.read.return_value = json.dumps({"items": rows}).encode()
-            self.assertEqual(worker.lives("http://x"), [("a", "가"), ("b", "가")])
+            self.assertEqual(worker.lives("http://x"), [("a", 7, "가"), ("b", 7, "가")])
 
 
 class Cleaning(unittest.TestCase):
