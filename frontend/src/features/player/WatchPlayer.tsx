@@ -13,6 +13,7 @@ import Icon from '../../shared/Icon'
 import CaptionBox, { type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
 import FlyingWord from '../sound/FlyingWord'
+import MusicBars, { inBars } from '../sound/MusicBars'
 import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
@@ -61,7 +62,7 @@ export default function WatchPlayer(props: Props) {
   const kind = useCaptionKind(player)
   const withSounds = captionsOn && showsSounds(kind)
   const speech = captionsOn && showsSpeech(kind) ? cues.filter((cue) => !isSound(cue)) : []
-  const sounds = withSounds ? cues.filter(isSound) : []
+  const sounds = withSounds ? cues.filter((cue) => isSound(cue) && !(element && inBars(cue, props.cues))) : [] // 음악은 구석의 막대로 보여 준다
   const scenes = useCues(player, SCENES)
   const scene = descriptionOn && !answering ? scenes[0] : undefined
   const languages = useMemo(() => languageTags(props.cues), [props.cues])
@@ -127,6 +128,7 @@ export default function WatchPlayer(props: Props) {
       overlay={
         <>
           {element && <FlyingWord cues={withSounds ? props.cues : NONE} player={player} element={element} />}
+          {element && <MusicBars cues={withSounds ? props.cues : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
           {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
           {spot && captionsOn && <button type="button" className="player-text caption-reset" onClick={resetSpot}>자막 자리 되돌리기</button>}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}

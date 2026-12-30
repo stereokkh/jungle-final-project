@@ -1,7 +1,10 @@
 // 소리 자막 한 줄. 이름은 docs/interfaces/sound-caption.md(I3)를 따르고, 화면이 쓰는 것만 적었다.
 export type Effect =
   | 'slam' | 'hit' | 'ring' | 'shatter' | 'scream' | 'far' | 'fear' | 'sad'
-  | 'laugh' | 'clap' | 'cheer' | 'whistle' | 'breath'
+  | 'laugh' | 'clap' | 'cheer' | 'crowd' | 'whistle' | 'breath'
+  | 'siren' | 'phone' | 'alarm' | 'doorbell' | 'bell' | 'beep' | 'blow' | 'honk'
+  | 'knock' | 'open' | 'shut' | 'rattle' | 'thud' | 'burst'
+  | 'bark' | 'meow' | 'fire' | 'flow'
 
 export type Fly = {
   text: string
@@ -11,6 +14,15 @@ export type Fly = {
   path?: [number, number, number][] // [startMs 뒤 ms, x, y]
   startMs?: number
   lastMs?: number
+}
+
+// 음악이 흐르는 동안 구석에 띄울 막대. stepMs마다 숫자 다섯 개(낮은 소리부터 0~9)다
+export type Music = {
+  endMs: number // 음악이 꺼지는 때. 줄이 먼저 끝날 수 있다
+  stepMs: number
+  bars: string
+  corner: 'lt' | 'rt' | 'lb' | 'rb'
+  beats?: number[]
 }
 
 export type Word = {
@@ -35,7 +47,12 @@ export type Cue = {
   important?: boolean
   urgent?: boolean
   words?: Word[]
-  beats?: number[] // 박자를 맞춰 친 박수의 때(영상 시작부터 ms). 그때마다 글씨가 커졌다 돌아온다
+  // 움직임을 소리에 맞추는 칸. 때는 모두 영상 시작부터 ms다
+  beats?: number[] // 박수, 노크, 문, 깨짐, 불처럼 순간에 나는 소리의 때
+  swell?: [number, number, number][] // 웃음, 울음, 숨 하나하나의 [시작, 끝, 크기(0~1)]
+  spans?: [number, number][] // 경적, 개, 고양이가 소리 낸 [시작, 끝]
+  force?: number // 큰 소리는 크게, 작은 소리는 작게 움직인다. 1이 보통이다
+  music?: Music
   turn?: boolean // 앞줄과 다른 사람이 말할 때 앞에 "- "를 붙인다
   song?: boolean // 노래 가사일 때 ♪로 감싼다
   original?: string // 옮기기 전의 원문
