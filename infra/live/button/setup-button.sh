@@ -1,7 +1,8 @@
 #!/bin/bash
 # 디스코드에 라이브 서버 켜기·끄기 버튼을 만들어요. AWS CloudShell에서 실행해요. 버튼은 무료이고, 켠 서버의 요금만 나가요.
 #   bash setup-button.sh install   설치해요. infra/live나 infra/status를 고친 뒤에는 다시 실행해야 새 서버에 들어가요.
-#   bash setup-button.sh remove    모두 지워요. 라이브 서버는 남아서 디스크 요금이 나가요. ../live-server.sh delete-button으로 지워요.
+#   bash setup-button.sh remove    버튼을 지워요. 라이브 서버는 남아서 디스크 요금이 나가요.
+#   bash setup-button.sh delete-live  라이브 서버를 저장한 파일까지 지워요. 먼저 버튼으로 꺼요.
 # 봇을 만드는 방법은 docs/AWS_SETUP.md에 있어요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -21,6 +22,10 @@ settings() { # Lambda의 환경 변수를 바꾸고 적용될 때까지 기다�
     '{Variables: {PUBLIC_KEY: $k, CHANNEL: $c, SUBNETS: $s}}' >"$T/env.json"
   aws lambda update-function-configuration --function-name $NAME --environment "file://$T/env.json" >/dev/null
   aws lambda wait function-updated --function-name $NAME
+}
+find_live() { # 라이브 서버의 번호와 상태
+  aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=instance-type,Values=g4dn.xlarge \
+    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[0].Instances[0].[InstanceId,State.Name]' --output text
 }
 template() { # 이름, 서버 종류, 이미지, 디스크 크기(GB)
   jq -n --arg t "$2" --arg i "resolve:ssm:$3" --argjson g "$4" --arg sg "$SG" --rawfile u "$T/boot" '{
@@ -80,8 +85,7 @@ install)
     /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
 
   # 이미 만든 라이브 서버에도 새 파일을 넣어요. AWS는 꺼져 있을 때만 바꿀 수 있게 해요.
-  read -r LIVE STATE < <(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=tag-key,Values=aws:ec2launchtemplate:id \
-    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[0].Instances[0].[InstanceId,State.Name]' --output text)
+  read -r LIVE STATE < <(find_live)
   if [[ $STATE == stopped ]]; then
     aws ec2 modify-instance-attribute --instance-id "$LIVE" --attribute userData --value "file://$T/boot"
   elif [[ $LIVE == i-* ]]; then
@@ -173,5 +177,13 @@ remove)
   aws ec2 delete-launch-template --launch-template-name audivia-live-gpu >/dev/null
   echo "지웠어요. 현황 메시지는 계속 나와요. 남은 버튼은 그 메시지를 지우면 1분 안에 버튼 없이 다시 떠요."
   ;;
-*) sed -n 3,4p "$0"; exit 1 ;;
+delete-live)
+  read -r LIVE STATE < <(find_live)
+  [[ $LIVE == i-* ]] || { echo "라이브 서버가 없어요."; exit 0; }
+  [[ $STATE == stopped ]] || { echo "라이브 서버가 켜져 있거나 꺼지는 중이에요. 디스코드에서 끄고, 다 꺼진 뒤에 다시 실행해 주세요."; exit 1; }
+  aws ec2 terminate-instances --instance-ids "$LIVE" >/dev/null
+  aws ec2 wait instance-terminated --instance-ids "$LIVE"
+  echo "지웠어요. 디스크도 함께 없어져요. 버튼으로 켜면 새로 만들어요."
+  ;;
+*) sed -n 3,5p "$(basename "$0")"; exit 1 ;;
 esac

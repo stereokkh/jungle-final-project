@@ -40,7 +40,7 @@ export const io = {
   async servers() {
     const Filters = [
       { Name: 'tag:Name', Values: ['audivia-live'] },
-      { Name: 'tag-key', Values: ['aws:ec2launchtemplate:id'] }, // 버튼으로 만든 서버만. live-server.sh로 켠 서버에는 없어요
+      { Name: 'instance-type', Values: ['g4dn.xlarge'] },
       { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped'] },
     ]
     const { Reservations } = await aws('DescribeInstancesCommand', { Filters })

@@ -43,8 +43,7 @@ deploy() { # 이름, 기다리는 시간
     "cloud-init status --wait >/dev/null || true", "mkdir -p /opt/audivia-live && cd /opt/audivia-live", "echo \($f) | base64 -d | tar xz",
     "export BUCKET=\($b) DELAY=\($d) WAIT=\($w)",
     "export LIVE_PASS=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/live-pass --with-decryption --query Parameter.Value --output text)",
-    "bash run.sh", "sleep 4", "docker ps --format \"{{.Names}} {{.Status}}\"", "docker logs live-up 2>&1 | tail -3",
-    "if command -v nvidia-smi >/dev/null; then docker run --rm --gpus all --entrypoint nvidia-smi audivia-live -L; fi"]}' >"/tmp/$1.json"
+    "bash run.sh", "sleep 4", "docker ps --format \"{{.Names}} {{.Status}}\"", "docker logs live-up 2>&1 | tail -3"]}' >"/tmp/$1.json"
   cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript --parameters "file:///tmp/$1.json" \
     --query Command.CommandId --output text)
   # 새 서버는 Docker부터 설치해서 aws ssm wait의 한도(100초)를 넘어요.
