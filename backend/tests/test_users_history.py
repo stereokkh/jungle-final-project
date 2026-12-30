@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src import limits
 from src.api import login_api
 from src.config import settings
 from src.errors import add_error_handlers
@@ -38,6 +39,7 @@ def db(monkeypatch):
     if not url:
         pytest.skip("TEST_DATABASE_URL이 없어요")
     monkeypatch.setattr(settings, "database_url", url)
+    limits.times.clear()
     monkeypatch.setattr(settings, "admin_password", "test-admin")
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(f"DROP TABLE IF EXISTS {TABLES}")
