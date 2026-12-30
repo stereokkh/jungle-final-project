@@ -2,7 +2,6 @@
 
 import os
 import re
-from contextlib import suppress
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -272,10 +271,12 @@ def test_unseen_broadcast_is_never_shown(world, api):
         world.send(k, "live")
         world.run(2, "live")
     world.run(25, "live")
-    api.down = True
-    for _ in range(20):
-        with suppress(OSError):
-            world.run(1, "live")
+    api.down, failed = True, 0
+    while failed < 2:  # 끝을 두 번 알리지 못한 뒤에 API가 돌아와요.
+        try:
+            world.run(0.5, "live")
+        except OSError:
+            failed += 1
     api.down = False
     world.run(5, "live")
     assert api.ended == ["l_1"]
