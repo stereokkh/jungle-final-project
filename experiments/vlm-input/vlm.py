@@ -76,12 +76,12 @@ def parts(folder):
     return out
 
 
-def connect():
+def connect(version=None):
     from google import genai
     from google.genai import types
 
     # 늦은 답은 쓸모가 없으므로 SDK가 스스로 다시 부르지 않게 한다
-    return genai.Client(http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)))
+    return genai.Client(http_options=types.HttpOptions(api_version=version, retry_options=types.HttpRetryOptions(attempts=1)))
 
 
 def explain(why):
