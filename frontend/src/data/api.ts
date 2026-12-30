@@ -36,6 +36,9 @@ type ApiVideo = Omit<Video, 'live' | 'like_count'> & { like_count?: number | nul
 const toVideo = (video: ApiVideo): Video => ({ ...video, like_count: video.like_count ?? null, live: null })
 type Page<T> = { items: T[]; next_page: number | null }
 
+// 내 채널(docs/interfaces/upload.md). 채널 이름은 겹칠 수 있어서 내가 올린 영상에서 찾는다. 올린 영상이 없으면 채널도 없다(null).
+export const fetchMyChannel = async (token: string) => (await request<Page<ApiVideo>>('/studio/videos?size=1', { token })).items.at(0)?.channel ?? null
+
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
 export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)

@@ -28,7 +28,7 @@ export default function VisualLibrary({ unfinished, leftOf, history, later }: { 
   return (
     <div className="me-page">
       <div className="me-head">
-        <Avatar name="나" />
+        <Avatar name={me} />
         <div>
           <h1 ref={titleRef} tabIndex={-1}><span className="sr-only">내 페이지, </span>{me}</h1>
           <Link to={channelPath('나')} className="button dark">채널 보기</Link>

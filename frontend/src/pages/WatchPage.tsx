@@ -352,9 +352,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
 }
 
 // 다음 영상. 위에서 같은 채널이나 같은 주제만 골라 볼 수 있다.
-// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 보인다.
+// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 댓글 제목 줄의 오른쪽 끝에 보인다.
 function SkipToNext() {
-  return <button type="button" className="button skip-inline" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button>
+  return <div className="skip-next"><button type="button" className="button" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button></div>
 }
 
 function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
