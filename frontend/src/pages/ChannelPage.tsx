@@ -6,6 +6,7 @@ import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import { useMember } from '../app/useMember'
 import { USE_SAMPLE } from '../data/api'
+import { useSubscriberText } from '../data/community'
 import { countOf } from '../data/format'
 import { aboutOf, isCommenter, profileOf } from '../data/sample'
 import { channelPath, pathOf, type Video } from '../data/types'
@@ -16,7 +17,7 @@ import Shelf, { SHELF } from '../features/videos/Shelf'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import VisualChannel from '../features/videos/VisualChannel'
-import Avatar from '../shared/Avatar'
+import ChannelAvatar from '../features/videos/ChannelAvatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
 
@@ -50,7 +51,8 @@ function Channel({ name }: { name: string }) {
   const listed = channel.filter((video) => tab !== '재생목록' && (tab === '라이브') === (video.live !== null))
   const videos = listed.toSorted(SORTS[sort])
   const about = aboutOf(name)
-  const subscribers = own.length === 0 && isCommenter(name) ? `구독자 ${profileOf(name).subscribers}명` : '구독자 2.43만명'
+  const counted = useSubscriberText(name, channel[0]?.channel)
+  const subscribers = USE_SAMPLE && own.length === 0 && isCommenter(name) ? `구독자 ${profileOf(name).subscribers}명` : counted
 
   // [모두 보기]를 누르면 그 메뉴로 옮기고, 누른 버튼이 사라지므로 초점도 메뉴로 옮긴다
   function showAll(next: string, order: keyof typeof SORTS) {
@@ -71,10 +73,10 @@ function Channel({ name }: { name: string }) {
       <div className="channel-banner" />
       <div className="channel-head">
         {/* 방송 중이면 아이콘을 눌러 바로 라이브로 간다 */}
-        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><Avatar name={name} /><small aria-hidden="true">라이브</small></Link> : <Avatar name={name} />}
+        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><ChannelAvatar name={name} /><small aria-hidden="true">라이브</small></Link> : <ChannelAvatar name={name} />}
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
-          <p className="sub">{USE_SAMPLE && `${subscribers} · `}영상 {own.length}개</p>
+          <p className="sub">{subscribers && `${subscribers} · `}영상 {own.length}개</p>
           {about && (
             <button type="button" className="channel-about" aria-haspopup="dialog" onClick={() => setAboutOpen(true)}>
               <span>{about.split('\n')[0]}</span><b>...더보기</b>
@@ -112,7 +114,7 @@ function Channel({ name }: { name: string }) {
         <About
           name={name}
           about={about}
-          facts={[subscribers, `영상 ${own.length}개`, `조회수 ${countOf(own.reduce((sum, video) => sum + video.view_count, 0))}회`]}
+          facts={[...(subscribers ? [subscribers] : []), `영상 ${own.length}개`, `조회수 ${countOf(own.reduce((sum, video) => sum + video.view_count, 0))}회`]}
           onClose={() => setAboutOpen(false)}
         />
       )}

@@ -42,7 +42,7 @@
 
 - `id`와 `name`은 꼭 있고, 나머지는 `null`일 수 있다. 우리 이용자의 채널은 `picture_url`과 `youtube_subscribers`가 `null`이다.
 - `picture_url`: 프로필 사진. 유튜브 서버의 주소라서 사진이 바뀌면 열리지 않을 수 있다. 그때는 `null`일 때처럼 이름의 첫 글자를 보여 준다. `<img referrerpolicy="no-referrer">`로 넣는다.
-- `youtube_subscribers`: **유튜브**의 구독자 수. 우리 서비스의 구독자 수([community.md](community.md)의 `subscriber_count`)와 다르므로 화면에 "유튜브 구독자 3.8만명"처럼 적고, 두 수를 더하지 않는다.
+- `youtube_subscribers`: 영상을 모을 때 한 번 가져온 **유튜브**의 구독자 수. 화면은 여기에 우리 서비스의 구독자 수([community.md](community.md)의 `subscriber_count`)를 더해 "구독자 24,601명"처럼 하나로 적는다.
 - `GET /channels/{id}`는 이 값 다섯 개를 그대로 준다. 채널 소개는 개인 연락처가 남아 있을 수 있어서 API로 주지 않는다.
 
 ### `status`: 영상의 상태
