@@ -100,6 +100,8 @@ const STYLES: Record<Exclude<Preset, 'basic'>, (stage: Stage, time: number, size
     plain(stage, time, { size: ['open', 'shut', 'rattle'].includes(effect) ? 1.1 : 1.35 })
     if (LIVELY.has(effect)) letters.forEach((letter, index) => { letter.style.scale = String(popped((time - start - index * 0.05) / 0.28)) })
     if (effect === 'burst') put(line, 0, 0, 0, 1 + 0.3 * heard(hits, time, 0.5).loud * size)
+    if (effect === 'shatter') put(line, 0, 0, 0, 1 + 0.3 * hump((time - hits[0].peak + 0.05) / 0.4) * size) // 깨지는 순간 팡 하고 커진다
+    if (effect === 'siren') put(line, 0, -0.3 * hump(((time - start) % 1) / 0.45) * size) // 색이 한 바퀴 돌 때마다 튄다
   },
   // 영화: 기본의 0.55배로 잔잔하게. 소리가 나면 밝아졌다가 천천히 잦아든다
   film(stage, time, size) {
@@ -181,8 +183,8 @@ const STYLES: Record<Exclude<Preset, 'basic'>, (stage: Stage, time: number, size
         put(letter, 0, broken >= 0 && odd ? 0.12 * size : 0, broken < 0 ? 0 : (odd ? 12 : -3) * size)
       }
       sum += light / count
-      letter.style.opacity = String(1 - 0.42 * (1 - light) * size)
-      letter.style.textShadow = `var(--outline, 0 0 0 transparent),0 0 .1em currentColor,0 0 ${(0.25 + 0.65 * light * strong) * size}em currentColor${light > 0.3 ? `,0 0 ${1.5 * light * strong * size}em currentColor` : ''}`
+      letter.style.opacity = String(1 - (line.matches('.back-toon, .back-tag') ? 0.2 : 0.42) * (1 - light) * size) // 밝은 바탕에서는 덜 흐리게 해야 읽힌다
+      if (effect !== 'siren') letter.style.textShadow = `var(--outline, 0 0 0 transparent),0 0 .1em var(--glow),0 0 ${(0.25 + 0.65 * light * strong) * size}em var(--glow)${light > 0.3 ? `,0 0 ${1.5 * light * strong * size}em var(--glow)` : ''}`
     })
     // 상자의 빛. 빛나는 상자를 고른 때만 보인다(caption-look.css)
     if (effect !== 'siren') {

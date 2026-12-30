@@ -5,7 +5,7 @@ import { forgetCaptionKinds } from '../player/captionKind'
 import type { Clock } from '../player/followPlayer'
 import { CAPTION_COLORS } from '../player/captionStyle'
 import CaptionLine from './CaptionLine'
-import { FIRST_LOOK, FIT, lineLookOf, MIX_PARTS, mixFrom, PRESETS, SOUNDS, soundLookOf, swatches, WAYS, withSound, type Amp, type CaptionLook, type Mix, type SoundId, type Way } from './look'
+import { FIRST_LOOK, FIT, lineLookOf, MIX_PARTS, mixFrom, partsOf, PRESETS, SOUNDS, soundLookOf, swatches, WAYS, withSound, type Amp, type CaptionLook, type Mix, type SoundId, type Way } from './look'
 import type { Cue } from './types'
 
 const REST = 400 // 한 바퀴가 끝나고 다시 시작하기 전에 쉬는 시간(ms)
@@ -18,15 +18,16 @@ const never = () => () => {}
 // 본보기는 진짜 자막과 같은 부품으로 그린다. 영상 대신 저절로 되풀이되는 시계를 준다
 function Sample({ cue, look, still, said = false }: { cue: Cue; look: CaptionLook; still: boolean; said?: boolean }) {
   const bare = useSupport().support.captionBack === 0
+  const rest = partsOf(look).move === 'film' ? 0 : REST // 영화는 끝에서 사라지므로 쉬면 칸이 비어 보인다
   const clock = useMemo<Clock>(() => {
     const from = performance.now()
-    return { getCurrentMs: () => (performance.now() - from) % (cue.endMs + REST), getState: () => ({ paused: still }), on: never }
-  }, [cue, still])
+    return { getCurrentMs: () => (performance.now() - from) % (cue.endMs + rest), getState: () => ({ paused: still }), on: never }
+  }, [cue, still, rest])
   const line = { player: clock, look, still, letterByLetter: false, withSpeaker: false }
   return (
     <span className="look-scene" aria-hidden="true">
       <span className={bare ? 'captions bare' : 'captions'}>
-        <CaptionLine cue={cue} {...line} />
+        <CaptionLine key={cue.text} cue={cue} {...line} />{/* 소리가 바뀌면 새로 그린다. 앞 소리의 움직임이 글자에 남지 않게 하려는 것이다 */}
         {said && <CaptionLine cue={SAID} {...line} />}
       </span>
     </span>
@@ -112,11 +113,15 @@ export default function LookDialog({ onClose }: { onClose: () => void }) {
                 {MIX_PARTS.map(({ part, name, choices }) => (
                   <div key={part}>
                     <h4>{name}</h4>
+                    {part === 'color' && id === 'siren' && <p className="hint">사이렌은 어느 색을 골라도 빨강과 파랑입니다. 다른 소리의 색만 바뀝니다.</p>}
+                    {part === 'move' && mine.how !== '' && <p className="hint">{sound.name}에는 따로 고른 움직임이 있어서, 여기서 골라도 그 움직임으로 나옵니다.</p>}
+                    {part === 'move' && look.amp === 0 && <p className="hint">모든 소리의 세기가 [끄기]라서 멈춰 있습니다.</p>}
                     <Group title={name} className="look-ways">
                       {choices.map(({ value, label }) => {
                         const mixed: CaptionLook = { ...look, mix: { ...look.mix!, [part]: value } }
+                        const shown = part === 'move' ? withSound(mixed, id, { how: '' }) : mixed // 이 소리에 따로 고른 움직임이 있으면 칸마다 똑같아진다
                         return (
-                          <Choice key={value} label={label} on={look.mix![part] === value} cue={sound.sample} look={mixed} still={stopped} onPick={() => save({ mix: mixed.mix })}>
+                          <Choice key={value} label={label} on={look.mix![part] === value} cue={sound.sample} look={shown} still={stopped} onPick={() => save({ mix: mixed.mix })}>
                             {part === 'color' && <span className="look-dots" aria-hidden="true">{DOTS.map((one) => <i key={one} style={{ background: toneOf(one, mixed).tone }} />)}</span>}
                           </Choice>
                         )

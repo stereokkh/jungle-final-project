@@ -222,10 +222,10 @@ export function contrast(one: string, other: string) {
   const [a, b] = [brightness(one), brightness(other)]
   return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 }
-// 바탕과의 대비가 4.5가 될 때까지 밝기만 옮긴다
-function readable([hue, rich, light]: Hsl, ground: string) {
+// 바탕과의 대비가 need가 될 때까지 밝기만 옮긴다
+function readable([hue, rich, light]: Hsl, ground: string, need = 4.5) {
   const step = brightness(ground) > 0.3 ? -0.01 : 0.01
-  for (let tries = 0; tries < 90 && contrast(hexOf([hue, rich, light]), ground) < 4.5; tries++) light = max(0.05, min(0.97, light + step))
+  for (let tries = 0; tries < 90 && contrast(hexOf([hue, rich, light]), ground) < need; tries++) light = max(0.05, min(0.97, light + step))
   return hexOf([hue, rich, light])
 }
 // 원래 색에서 색감과 밝기를 조금 옮긴 색. 옮기지 않았으면 정해 둔 색 그대로다
@@ -256,11 +256,13 @@ export function lineLookOf(look: CaptionLook, cue: Cue, highContrast: boolean): 
   if (highContrast) return line
   const ground = GROUND[parts.back]
   const moved = hue !== 0 || light !== 0
-  const { base, tint } = COLORS[parts.color]
   const preset = look.style !== 'mix'
+  const { base, tint } = COLORS[parts.color === 'basic' && parts.back === 'tag' ? 'tag' : parts.color] // 기본과 이름표는 색 칸이 하나라 색 상자에서는 이름표의 색을 쓴다
   // 한 가지 색뿐인 영화 프리셋도 색을 만진 소리는 기본의 색에서 시작한다
   const plain = (effect && (tint[effect] ?? (moved && preset ? TINT[effect] : undefined))) ?? base
-  const fit = preset || contrast(plain, ground) >= 4.5 ? plain : readable(hslOf(plain), ground) // 섞은 색이 바탕에 묻힐 때만 밝기를 맞춘다
+  // 섞은 색이 바탕에 묻힐 때만 밝기를 맞춘다. 만화의 색은 밝은 말풍선에 맞춘 어두운 색이라 다른 바탕에서는 더 밝힌다
+  const need = parts.color === 'toon' && parts.back !== 'toon' ? 7.5 : 4.5
+  const fit = preset || contrast(plain, ground) >= need ? plain : readable(hslOf(plain), ground, need)
   line.tone = effect === 'siren' ? fit : shade(fit, { hue, light }, ground) // 사이렌은 아래의 두 색을 옮긴다
   if (effect === 'siren' && (moved || parts.back === 'toon')) {
     const [red, blue] = parts.back === 'toon' ? ['#c4161c', '#1457b8'] : ['#ff5050', '#4da3ff']
