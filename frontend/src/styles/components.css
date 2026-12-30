@@ -223,8 +223,6 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
 .setting small { display: block; }
 /* 밝은 곳과 어두운 곳이 함께 있는 바탕에서 자막이 어떻게 보이는지 */
 .caption-preview { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; margin: 0.75rem 1rem 1rem; padding: 1.5rem 0.875rem; border-radius: 0.75rem; background: linear-gradient(120deg, #35506b, #b9c7bd); font-weight: 500; line-height: 1.35; text-align: center; }
-.caption-preview span { padding: 0.1em 0.4em; border-radius: 0.2em; }
-.caption-preview.bare span { text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 1px 4px #000000; }
 .modal .setting { padding: 0.5rem 0; border-top: 0; border-bottom: 1px solid var(--line); }
 
 /* 로그인 */

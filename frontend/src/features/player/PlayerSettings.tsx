@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSupport, type CaptionColor, type CaptionKind, type Size } from '../../a11y/support'
 import Icon from '../../shared/Icon'
 import { setCaptionKind, useCaptionKind } from './captionKind'
+import { styleNameOf } from '../sound/look'
 import { setSleep, sleep, SLEEP_CHOICES } from './sleep'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
@@ -48,7 +49,7 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onShortcuts, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onShortcuts, onLook, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
@@ -56,6 +57,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
   onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
+  onLook?: () => void // [자막 옵션] 창을 연다. 라이브 자막에는 아직 쓰지 않아서 없다
   onClose: () => void
 }) {
   const { support, change, toggle } = useSupport()
@@ -126,6 +128,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}
       {view === 'style' && page('자막 모양', (
         <>
+          {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
           <Choices name="player-size" legend="글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} />
           <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
           <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />

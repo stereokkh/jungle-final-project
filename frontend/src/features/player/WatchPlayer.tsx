@@ -12,6 +12,7 @@ import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
 import CaptionBox, { type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
+import { useShownCues } from '../sound/useShownCues'
 import FlyingWord from '../sound/FlyingWord'
 import MusicBars, { inBars } from '../sound/MusicBars'
 import { isSound, languageTags, type Cue } from '../sound/types'
@@ -58,11 +59,13 @@ export default function WatchPlayer(props: Props) {
   const { support, toggle } = useSupport()
 
   // 대사만, 소리만, 대사와 소리 가운데 고른 것을 보여 준다. 말하는 사람은 대사와 소리를 켰을 때만 적는다
-  const cues = useCues(player, props.cues)
+  // 자막 옵션에서 숨긴 소리는 자막, 튀어나오는 글자, 음악 막대에서 모두 뺀다. 대본에는 남는다
+  const shown = useShownCues(props.cues)
+  const cues = useCues(player, shown)
   const kind = useCaptionKind(player)
   const withSounds = captionsOn && showsSounds(kind)
   const speech = captionsOn && showsSpeech(kind) ? cues.filter((cue) => !isSound(cue)) : []
-  const sounds = withSounds ? cues.filter((cue) => isSound(cue) && !(element && inBars(cue, props.cues))) : [] // 음악은 구석의 막대로 보여 준다
+  const sounds = withSounds ? cues.filter((cue) => isSound(cue) && !(element && inBars(cue, shown))) : [] // 음악은 구석의 막대로 보여 준다
   const scenes = useCues(player, SCENES)
   const scene = descriptionOn && !answering ? scenes[0] : undefined
   const languages = useMemo(() => languageTags(props.cues), [props.cues])
@@ -127,8 +130,8 @@ export default function WatchPlayer(props: Props) {
       status={statusOf()}
       overlay={
         <>
-          {element && <FlyingWord cues={withSounds ? props.cues : NONE} player={player} element={element} />}
-          {element && <MusicBars cues={withSounds ? props.cues : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
+          {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
+          {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
           {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
           {spot && captionsOn && <button type="button" className="player-text caption-reset" onClick={resetSpot}>자막 자리 되돌리기</button>}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}

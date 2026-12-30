@@ -8,6 +8,7 @@ import { pathOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { isSound } from '../sound/types'
 import { useCaptions } from '../sound/useCaptions'
+import { useShownCues } from '../sound/useShownCues'
 import { Picture } from '../videos/cards'
 import { aroundInQueue, closeMini, mini, playInMini, queue, type Held } from './mini'
 import { useSleep } from './sleep'
@@ -29,7 +30,7 @@ function Player({ video, player, element }: Held) {
   const { toast } = useApp()
   const { paused, currentMs, durationMs, captionsOn } = usePlayerState(player)
   const kind = useCaptionKind(player)
-  const cues = useCues(player, useCaptions(video).cues).filter((cue) => captionsOn && (isSound(cue) ? showsSounds : showsSpeech)(kind))
+  const cues = useCues(player, useShownCues(useCaptions(video).cues)).filter((cue) => captionsOn && (isSound(cue) ? showsSounds : showsSpeech)(kind))
   const list = queue.use()
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)

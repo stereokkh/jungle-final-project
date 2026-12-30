@@ -42,10 +42,10 @@ export const SHARDS: [string, number, number, number, [number, number]][] = [
 ]
 
 const { sin, cos, PI } = Math
-const part = (value: number) => Math.max(0, Math.min(1, value))
-const ease = (value: number) => part(value) ** 2 * (3 - 2 * part(value))
-const hump = (value: number) => (value > 0 && value < 1 ? sin(PI * value) : 0)
-const most = (values: number[]) => Math.max(0, ...values)
+export const part = (value: number) => Math.max(0, Math.min(1, value))
+export const ease = (value: number) => part(value) ** 2 * (3 - 2 * part(value))
+export const hump = (value: number) => (value > 0 && value < 1 ? sin(PI * value) : 0)
+export const most = (values: number[]) => Math.max(0, ...values)
 function between(frames: Frames, time: number) {
   const next = frames.findIndex((frame) => frame[0] > time)
   if (next === 0) return frames[0].slice(1)
@@ -55,6 +55,10 @@ function between(frames: Frames, time: number) {
   return from.slice(1).map((value, index) => value + (to[index + 1] - value) * share)
 }
 const swing = (time: number) => (time > 0 && time < 0.5 ? sin(4 * PI * time) : 0)
+
+// 움직임의 크기. amp는 사용자가 고른 세기(1 많이, 0.5 조금)이고, "조금"은 많이를 줄인 것이 아니라 떨지 않는 다른 모양이다.
+// size는 스타일이 정하는 배수, colored가 거짓이면(고대비) 색으로 보이는 움직임은 하지 않는다
+export type Amount = { colored?: boolean; amp?: number; size?: number }
 
 export type Move = { effect: Effect; at: number; tokens: string[] }
 
@@ -94,12 +98,17 @@ function pulse(beats: number[], now: number) {
 // 박자가 있으면 줄 전체가 커졌다 돌아온다. 아래 움직임은 박자를 자기 모양으로 쓰므로 뺀다
 const OWN_BEAT = new Set<Effect | undefined>(['knock', 'rattle', 'fire', 'shatter', 'crowd'])
 export const beatsOf = (cue: Cue, effect: Effect | undefined) => (OWN_BEAT.has(effect) ? undefined : cue.beats)
-export const beatScale = (beats: number[], now: number, force = 1) => 1 + 0.2 * pulse(beats, now) * force
+export function paintBeats(line: HTMLElement, cue: Cue, effect: Effect | undefined, now: number, { amp = 1, size = 1 }: Amount = {}) {
+  const beats = beatsOf(cue, effect)
+  if (!beats || (effect === 'clap' && amp < 1)) return // 박수의 "조금"은 글자가 저마다 커진다(poseOf)
+  line.querySelector<HTMLElement>('.whole')!.style.transform = `scale(${1 + 0.2 * pulse(beats, now) * (cue.force ?? 1) * size * amp})`
+}
 
 type Pose = { x: number; y: number; wide: number; tall: number; turn: number; blur?: number }
 
 // 글자 하나의 모양. 거리는 글자 크기의 배수(em), now는 ms, time은 줄이 시작한 뒤의 초다
-function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: number, count: number): Pose {
+function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: number, count: number, amp: number): Pose {
+  const big = amp >= 1
   const pose: Pose = { x: 0, y: 0, wide: 1, tall: 1, turn: 0 }
   const side = index - (count - 1) / 2 // 가운데에서 얼마나 떨어진 글자인지
   const grow = (share: number) => { pose.wide += share; pose.tall += share }
@@ -134,6 +143,13 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
     }
     case 'phone': { // 1초 떨고 1초 쉰다
       const at = time % 2
+      if (!big) { // 떨지 않고 글자가 번갈아 오르내린다. 줄여도 보이도록 세기로 나눠 둔다
+        const late = at - index * 0.08
+        const wave = late > 0 && late < 1 ? sin(4.8 * PI * late) * ease((1 - late) / 0.15) : 0
+        pose.y = (-wave * 0.127) / amp
+        pose.turn = (wave * 6.36) / amp
+        break
+      }
       const shake = at < 1 ? sin(at * 18 * PI) * ease(at / 0.06) * ease((1 - at) / 0.06) : 0
       pose.x = shake * 0.05
       pose.turn = shake * 3
@@ -154,9 +170,12 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       pose.turn = time > 0.4 ? sin((time - 0.4) * 3.2 * PI) * Math.max(0, 1 - (time - 0.4) / 1.8) * 8 : 0
       break
     }
+    case 'alarm': // "많이"는 말 전체가 흔들린다(paintWord). "조금"은 천천히 커졌다 작아진다
+      if (!big) grow((hump((time % 1.2) / 0.4) + hump(((time % 1.2) - 0.5) / 0.4)) * 0.2)
+      break
     case 'beep': {
       const at = time % 1.5
-      grow((ease(at / 0.2) - ease((at - 0.8) / 0.2)) * 0.6)
+      grow((ease(at / 0.2) - ease((at - 0.8) / 0.2)) * (big ? 0.6 : 0.25))
       break
     }
     case 'meow': { // 운 길이만큼 위로 늘어난다. 짧게 울면 낮게 솟는다
@@ -164,7 +183,8 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
         const long = Math.max(0.24, (to - from) / 1000)
         return Math.min(1, 0.3 + long * 0.875) * hump(((now - from) / 1000 - index * long * 0.11) / (long * (1 - 0.11 * (count - 1))))
       }))
-      pose.y = -up * 0.22
+      pose.y = -up * (big ? 0.22 : 0.28)
+      if (!big) break
       pose.tall += up * 0.5
       pose.wide -= up * 0.08
       pose.turn = side * 5 * up
@@ -172,19 +192,28 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
     }
     case 'blow': {
       const at = time % 1.5
-      pose.x = side * 0.105 * (ease(at / 0.12) - ease((at - 0.6) / 0.12))
+      pose.x = side * (big ? 0.105 : 0.07) * (ease(at / 0.12) - ease((at - 0.6) / 0.12))
       break
     }
     case 'laugh': { // "하" 한 번에 한 글자씩 튄다
-      const hop = cue.swell
-        ? most(cue.swell.map(([, to, size], nth) => (nth % count === index ? size * hump((now - to + 100) / 320) : 0))) * 0.36
-        : hump((time - index * 0.12) / 0.36) * 0.28
-      pose.y = -hop
-      pose.tall += cue.swell ? hop / 3.6 : hop / 2.8
+      if (!cue.swell) {
+        const hop = hump((time - index * 0.12) / 0.36)
+        pose.y = -hop * 0.28
+        pose.tall += hop * 0.1
+        break
+      }
+      // "조금"은 두 글자씩 낮게 튄다
+      const mine = (nth: number) => (big ? nth % count === index : nth % Math.ceil(count / 2) === Math.floor(index / 2))
+      const hop = most(cue.swell.map(([, to, size], nth) => (mine(nth) ? size * hump((now - to + 100) / 320) : 0)))
+      pose.y = -hop * (big ? 0.36 : 0.24)
+      pose.tall += hop * (big ? 0.1 : 0.07)
       break
     }
     case 'clap': { // 가운데로 두 번 맞부딪힌다. 박자를 알면 줄 전체가 박자에 맞춰 커진다
-      if (cue.beats) break
+      if (cue.beats) {
+        if (!big) grow(pulse(cue.beats, now) * 0.34)
+        break
+      }
       const meet = time < 0.5 ? hump((time % 0.25) / 0.25) : 0
       pose.x = -side * 0.16 * meet
       pose.wide += meet * 0.12
@@ -192,7 +221,7 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       break
     }
     case 'cheer': { // 커진 채로 머문다
-      const swell = ease(time / 0.5) * 1.5
+      const swell = ease(time / 0.5) * (big ? 1.5 : 1)
       pose.wide += swell * 0.16
       pose.tall += swell * 0.22
       pose.x = side * 0.16 * swell
@@ -206,6 +235,15 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       break
     }
     case 'knock': { // 들어 올렸다가 두드리는 순간에 내리꽂는다
+      if (!big) { // 두드릴 때마다 아래로 콕 찍고, 다음 노크 전에 멈춰 있다
+        const press = most((cue.beats ?? []).map((beat) => {
+          const past = (now - beat) / 1000
+          return past <= -0.04 || past >= 0.16 ? 0 : past < 0 ? 1 + past / 0.04 : 1 - ease(past / 0.16)
+        }))
+        pose.y = press * 0.22
+        pose.turn = press * (index ? 6 : -6)
+        break
+      }
       const last = cue.beats?.findLast((beat) => beat <= now)
       const next = cue.beats?.find((beat) => beat > now)
       const lift = next === undefined ? 0 : (last === undefined ? 1 : ease((now - last - 90) / 130)) * (1 - Math.max(0, 1 - (next - now) / 45) ** 2)
@@ -235,6 +273,10 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       break
     }
     case 'whistle': {
+      if (!big) { // 낮은 물결이 한 번만 지나간다
+        pose.y = -hump((time - index * 0.16) / 0.9) * 0.24
+        break
+      }
       const wave = ((time % 1.7) - index * 0.16) / 0.9
       pose.y = -hump(wave) * 0.6
       pose.turn = wave > 0 && wave < 1 ? sin(2 * PI * wave) * -10 : 0
@@ -244,12 +286,20 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       const out = cue.swell
         ? most(cue.swell.map(([from, to, size]) => size * (now < to ? ease((now - from) / (to - from)) : 1 - ease((now - to) / 600))))
         : ease(time / 0.8) - ease(time - 0.8)
+      if (!big) { // 흐려지지 않고 벌어졌다 모인다
+        pose.x = side * 0.22 * out
+        break
+      }
       pose.y = -out * 0.1
       pose.blur = out
       break
     }
     case 'fire': { // 불길처럼 일렁이고, 불이 튄 때마다 글자 하나가 솟는다
-      const wave = 0.5 + 0.5 * sin(time * 5.2 + index * 1.7)
+      const wave = 0.5 + 0.5 * sin(time * (big ? 5.2 : 4) + index * 1.7)
+      if (!big) {
+        pose.tall += wave * 0.14
+        break
+      }
       const spark = most((cue.beats ?? []).map((beat, nth) => (nth % count === index ? hump((now - beat + 50) / 180) : 0)))
       pose.y = -spark * 0.15
       pose.tall += wave * 0.14 + spark * 0.1
@@ -258,9 +308,19 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
       break
     }
     case 'flow': {
+      if (!big) { // 말 전체가 천천히 오르내린다
+        pose.y = sin((2 * PI * time) / 2.4) * 0.11
+        break
+      }
       const wave = 2 * PI * (time * 0.95 - index * 0.22)
       pose.y = sin(wave) * 0.09
       pose.turn = cos(wave) * 3.2
+      break
+    }
+    case 'shatter': { // "조금"은 쏟아지지 않고, 깨진 순간 글자끼리 어긋난 채로 남는다
+      const off = ease((now - brokeAt(cue)) / 70) * (index % 2 ? 1 : -1)
+      pose.y = off * 0.08
+      pose.turn = off * 9
       break
     }
   }
@@ -268,26 +328,29 @@ function poseOf(effect: Effect, cue: Cue, now: number, time: number, index: numb
 }
 
 // 소리를 낸 동안들. 때를 모르는 줄은 처음 1초로 본다
-const called = (cue: Cue): [number, number][] => cue.spans ?? [[cue.startMs, Math.min(cue.endMs, cue.startMs + 1000)]]
+export const called = (cue: Cue): [number, number][] => cue.spans ?? [[cue.startMs, Math.min(cue.endMs, cue.startMs + 1000)]]
 // 말이 넓어진 만큼 앞의 괄호와 뒤의 말을 민다
-function push(line: HTMLElement, before: string, after = before) {
+export function push(line: HTMLElement, before: string, after = before) {
   line.querySelectorAll<HTMLElement>('.before').forEach((node) => { node.style.transform = before && `translateX(-${before})` })
   line.querySelectorAll<HTMLElement>('.after').forEach((node) => { node.style.transform = after && `translateX(${after})` })
 }
-const PUSHING = new Set<Effect>(['cheer', 'crowd', 'beep', 'blow', 'clap'])
+const PUSHING = new Set<Effect>(['cheer', 'crowd', 'beep', 'blow', 'clap', 'breath'])
 
-// 줄 안의 단어를 now(ms)의 모양으로 그린다. colored가 거짓이면(고대비) 색으로 보이는 움직임은 하지 않는다
-export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: number, colored: boolean) {
+// 줄 안의 단어를 now(ms)의 모양으로 그린다
+export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: number, amount: Amount = {}) {
+  const { colored = true, amp = 1, size = 1 } = amount
   const time = (now - cue.startMs) / 1000
-  const force = cue.force ?? 1
-  if (effect === 'siren') return paintSiren(line, time, colored)
-  if (effect === 'burst') return paintBurst(line, time)
-  if (effect === 'shatter') return paintShatter(line, cue, now)
+  const force = (cue.force ?? 1) * size * amp
+  const big = amp >= 1
+  paintBeats(line, cue, effect, now, amount)
+  if (effect === 'siren') return paintSiren(line, time, colored, big)
+  if (effect === 'burst') return paintBurst(line, time, big)
+  if (effect === 'shatter' && big) return paintShatter(line, cue, now)
 
   const letters = [...line.querySelectorAll<HTMLElement>('.moving-letter')]
   let widest = 0
   letters.forEach((letter, index) => {
-    const { x, y, wide, tall, turn, blur } = poseOf(effect, cue, now, time, index, letters.length)
+    const { x, y, wide, tall, turn, blur } = poseOf(effect, cue, now, time, index, letters.length, amp)
     letter.style.transform = `translate(${x * force}em,${y * force}em) rotate(${turn * force}deg) scale(${1 + (wide - 1) * force},${1 + (tall - 1) * force})`
     if (blur !== undefined) {
       letter.style.filter = `blur(${blur * 0.07}em)`
@@ -304,25 +367,31 @@ export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: numb
     word.style.transform = transform
   }
   if (effect === 'fear') word.style.paddingRight = `${(letters.length - 1) * 0.16 + 0.08}em` // 벌어질 자리를 미리 비워 둔다
-  if (effect === 'alarm') { // 자명종처럼 좌우로 흔들린다
+  if (effect === 'alarm' && big) { // 자명종처럼 좌우로 흔들린다
     const at = time % 1.4
     const shake = at < 0.9 ? sin(at * 10 * PI) * ease(at / 0.06) * ease((0.9 - at) / 0.1) * force : 0
     put('50% 50%', `translateX(${shake * 0.05}em) rotate(${shake * 8}deg)`)
   }
   if (effect === 'honk') { // 울리는 동안 커져서 떤다
     const on = most(called(cue).map(([from, to]) => ease((now - from) / 70) - ease((now - to) / 160))) * force
-    put('50% 70%', `translateX(${sin(time * 22 * PI) * 0.035 * on}em) scale(${1 + on * 0.6})`)
-    push(line, `${(on * 0.6 * word.offsetWidth) / 2}px`)
+    const more = on * (big ? 0.6 : 0.36)
+    put('50% 70%', `translateX(${big ? sin(time * 22 * PI) * 0.035 * on : 0}em) scale(${1 + more})`)
+    push(line, `${(more * word.offsetWidth) / 2}px`)
   }
   if (effect === 'bark') { // 짖을 때마다 고개를 치켜들며 튀어 오른다
     const past = (now - (called(cue).findLast(([from]) => from <= now)?.[0] ?? -Infinity)) / 1000
-    const up = hump(past / 0.26) * force
-    const land = hump((past - 0.26) / 0.14) * force
-    put('0 100%', `translate(${up * 0.26}em,${-up * 0.3}em) rotate(${-up * 11}deg) scale(${1 + up * 0.14 + land * 0.05},${1 + up * 0.14 - land * 0.16})`)
-    push(line, '0px', `${(up * 0.14 + land * 0.05) * word.offsetWidth}px`)
+    const up = hump(past / (big ? 0.26 : 0.3)) * force
+    const land = big ? hump((past - 0.26) / 0.14) * force : 0
+    if (!big) put('0 100%', `translateX(${up * 0.2}em) rotate(${-up * 8}deg)`) // 고개만 든다
+    else put('0 100%', `translate(${up * 0.26}em,${-up * 0.3}em) rotate(${-up * 11}deg) scale(${1 + up * 0.14 + land * 0.05},${1 + up * 0.14 - land * 0.16})`)
+    push(line, '0px', `${big ? (up * 0.14 + land * 0.05) * word.offsetWidth : 0}px`)
   }
   if (effect === 'rattle') { // 소리 난 때마다 왼쪽을 축으로 덜컥 흔들린다
     const past = (now - ((cue.beats ?? [cue.startMs + 180]).findLast((beat) => beat <= now) ?? -Infinity)) / 1000
+    if (!big) {
+      put('0 50%', `rotate(${(past < 0.13 ? -8 * hump(past / 0.13) : 4 * hump((past - 0.13) / 0.13)) * force}deg)`)
+      return
+    }
     const on = past < 0.36
     const angle = on ? (past < 0.12 ? -18 * hump(past / 0.12) : 7 * hump((past - 0.12) / 0.14)) * force : 0
     put('0 50%', on ? `perspective(6em) translateX(${sin(past * 20 * PI) * 0.035 * (1 - past / 0.36) * force}em) rotateY(${angle}deg)` : '')
@@ -339,50 +408,65 @@ export function paintWord(line: HTMLElement, cue: Cue, effect: Effect, now: numb
     const jolt = after > 0 && after < 0.25 ? sin(after * 16 * PI) * 0.05 * (1 - after / 0.25) * force : 0
     put('0 50%', `perspective(6em) translateX(${jolt}em) rotateY(${-55 * force * (1 - close * close)}deg)`)
   }
-  if (effect === 'scream' && !flySpanOf(cue)) { // 위로 길게 늘어나 떨다가 돌아온다
+  if (effect === 'scream' && !flySpanOf(cue) && !big) put('50% 80%', `skewX(${-12 * (ease((time - 0.3) / 0.15) - ease((time - 0.65) / 0.35))}deg)`) // 기울었다 돌아온다
+  else if (effect === 'scream' && !flySpanOf(cue)) { // 위로 길게 늘어나 떨다가 돌아온다
     const long = ease(time / 0.12) - ease((time - Math.min(0.95, (cue.endMs - cue.startMs) / 1000 - 0.3)) / 0.3)
     put('50% 85%', `translateX(${sin(time * 22 * PI) * 0.035 * long}em) scale(1,${1 + long * 0.75})`)
   }
 }
 
-// 글자는 제자리에 있고 빨강과 파랑이 1초에 한 바퀴 밀려간다. 더 빠르면 광과민성 기준(1초에 3번)에 가까워진다
-function paintSiren(line: HTMLElement, time: number, colored: boolean) {
+// 글자는 제자리에 있고 빨강과 파랑이 1초에 한 바퀴 밀려간다. 더 빠르면 광과민성 기준(1초에 3번)에 가까워진다.
+// "조금"은 밀려가지 않고 말 전체가 3초에 한 번 빨강과 파랑을 오간다. 두 색은 자막 옵션에서 바꿀 수 있다
+const [RED, BLUE] = ['var(--siren-red, #ff5050)', 'var(--siren-blue, #4da3ff)']
+function paintSiren(line: HTMLElement, time: number, colored: boolean, big: boolean) {
   const { style } = line.querySelector<HTMLElement>('.whole')!
+  if (!big) {
+    style.color = colored ? `color-mix(in srgb, ${BLUE} ${50 - 50 * cos((2 * PI * time) / 3)}%, ${RED})` : ''
+    return
+  }
   style.color = colored ? 'transparent' : ''
   style.textShadow = colored ? 'none' : ''
-  style.background = colored ? `linear-gradient(90deg,#ff5050 0 46%,#4da3ff 50% 96%,#ff5050) ${(time * 7.2) % 7.2}em 0/7.2em 100% repeat-x` : ''
+  style.backgroundImage = colored ? `linear-gradient(90deg,${RED} 0 46%,${BLUE} 50% 96%,${RED})` : ''
+  style.backgroundSize = colored ? '7.2em 100%' : ''
+  style.backgroundRepeat = colored ? 'repeat-x' : ''
+  style.backgroundPosition = colored ? `${(time * 7.2) % 7.2}em 0` : ''
   style.backgroundClip = colored ? 'text' : ''
 }
 
-// 폭발: 글자마다 여섯 조각으로 터져 흩어진 뒤 제 글자로 돌아온다. 무슨 소리인지는 읽혀야 해서 사라진 채로 두지 않는다
-function paintBurst(line: HTMLElement, time: number) {
-  const go = (time - 0.12) / 0.8
+// 폭발: 글자마다 여섯 조각으로 터져 흩어진 뒤 제 글자로 돌아온다. 무슨 소리인지는 읽혀야 해서 사라진 채로 두지 않는다. "조금"은 살짝 갈라졌다 붙는다
+function paintBurst(line: HTMLElement, time: number, big: boolean) {
+  const go = (time - 0.12) / (big ? 0.8 : 0.6)
   const apart = go > 0 && go < 1
-  const far = 1.5 * (1 - (1 - part(go)) ** 2.4)
+  const far = big ? 1.5 * (1 - (1 - part(go)) ** 2.4) : 0.16 * hump(go)
   line.querySelectorAll<HTMLElement>('.solid').forEach(({ style }) => {
     style.visibility = apart ? 'hidden' : ''
-    style.opacity = String(time > 0.12 ? ease((time - 0.92) / 0.2) : 1)
-    style.transform = time > 0.12 ? '' : `scale(${1 + 0.4 * hump(time / 0.24)})`
+    style.opacity = String(big && time > 0.12 ? ease((time - 0.92) / 0.2) : 1)
+    style.transform = time > 0.12 ? '' : `scale(${1 + (big ? 0.4 : 0.15) * hump(time / 0.24)})`
   })
   line.querySelectorAll<HTMLElement>('.bit').forEach(({ style }, nth) => {
     const [, angle, , turn] = SHARDS[nth % SHARDS.length]
     const way = (angle * PI) / 180
     style.visibility = apart ? 'visible' : 'hidden'
-    style.opacity = String((1 - part(go)) ** 1.2)
+    style.opacity = String(big ? (1 - part(go)) ** 1.2 : 1)
     style.transform = `translate(${cos(way) * far}em,${sin(way) * far * 0.7}em) rotate(${turn * far * 2}deg)`
   })
 }
 
+// 깨진 때(ms). 모르는 줄은 뜨고 0.15초 뒤로 본다
+const brokeAt = (cue: Cue) => cue.beats?.[0] ?? cue.startMs + 150
 // 깨진 순간에는 금만 가서 읽을 수 있고, 줄이 끝날 때 여섯 조각으로 쏟아진다
 function paintShatter(line: HTMLElement, cue: Cue, now: number) {
-  const broke = cue.beats?.[0] ?? cue.startMs + 150
-  const crack = ease((now - broke) / 80)
+  const broke = brokeAt(cue)
   const falls = Math.max(cue.endMs - SHATTER.fall * 1000, broke + 300)
-  const go = part((now - falls) / (SHATTER.fall * 1000))
+  tear(line, ease((now - broke) / 80), part((now - falls) / (SHATTER.fall * 1000)))
+}
+// 줄을 여섯 조각으로 가른다. crack은 금이 간 정도, go는 쏟아진 정도(0~1)
+export function tear(line: HTMLElement, crack: number, go: number) {
   const far = go * go
   line.querySelector<HTMLElement>('.whole')!.style.visibility = crack > 0 ? 'hidden' : ''
-  // 빈 상자만 남지 않게 조각과 함께 흐려진다
+  // 빈 상자만 남지 않게 조각과 함께 흐려진다. 테두리와 빛은 스타일이 --left를 보고 흐린다(caption-look.css)
   line.style.background = go > 0 ? `color-mix(in srgb, var(--caption-back) ${(1 - far) * 100}%, transparent)` : ''
+  line.style.setProperty('--left', `${(1 - far) * 100}%`)
   line.querySelectorAll<HTMLElement>('.shard').forEach(({ style }, index) => {
     const [, angle, distance, turn, [x, y]] = SHARDS[index]
     const way = (angle * PI) / 180

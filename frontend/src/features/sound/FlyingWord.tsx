@@ -3,7 +3,8 @@ import { useSupport } from '../../a11y/support'
 import { followPlayer } from '../player/followPlayer'
 import type { Player } from '../player/types'
 import { useCues } from '../player/useCues'
-import { flyScaleOf, flySpanOf, paintFly, SOUND_COLOR, TINT } from './motion'
+import { lineLookOf, lookClass } from './look'
+import { flyScaleOf, flySpanOf, paintFly } from './motion'
 import { pictureOf } from './picture'
 import type { Cue } from './types'
 
@@ -17,7 +18,9 @@ export default function FlyingWord({ cues, player, element }: { cues: Cue[]; pla
     [cues],
   )
   const cue = useCues(player, flying).at(-1)?.cue
-  const { lessMotion: still, support } = useSupport()
+  const { lessMotion, support } = useSupport()
+  const look = useMemo(() => cue && lineLookOf(support.captionLook, cue, support.highContrast), [cue, support.captionLook, support.highContrast])
+  const still = lessMotion || look?.amp === 0
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     if (!cue || still) return
@@ -26,9 +29,8 @@ export default function FlyingWord({ cues, player, element }: { cues: Cue[]; pla
       paintFly(node, cue, now, pictureOf(element, node.offsetParent!))
     })
   }, [cue, still, player, element])
-  if (!cue || still) return null
-  const { effect, fly } = cue.words!.find((word) => word.effect && word.fly)!
+  if (!cue || !look || still) return null
+  const { fly } = cue.words!.find((word) => word.effect && word.fly)!
   const { text } = fly!
-  const color = support.highContrast ? undefined : TINT[effect!] ?? SOUND_COLOR
-  return <span key={cue.id} ref={ref} aria-hidden="true" className="flying-word" style={{ color, fontSize: `calc(var(--caption-size) * ${flyScaleOf(cue)})` }}>{[...text].map((letter, index) => <span key={index} className="moving-letter">{letter}</span>)}</span>
+  return <span key={cue.id} ref={ref} aria-hidden="true" className={`flying-word ${lookClass(look)}`} style={{ color: look.tone, fontSize: `calc(var(--caption-size) * ${flyScaleOf(cue)})` }}>{[...text].map((letter, index) => <span key={index} className="moving-letter">{letter}</span>)}</span>
 }

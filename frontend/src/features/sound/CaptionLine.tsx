@@ -1,43 +1,48 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useSupport } from '../../a11y/support'
-import { followPlayer } from '../player/followPlayer'
-import type { Player } from '../player/types'
-import { beatScale, beatsOf, moveOf, paintWord, SHARDS, SOUND_COLOR, TINT } from './motion'
+import { followPlayer, type Clock } from '../player/followPlayer'
+import { effectOf, lineLookOf, lookClass, lookStyle, type CaptionLook, type LineLook } from './look'
+import { marksOf, painterOf } from './lookMotion'
+import { beatsOf, moveOf, SHARDS } from './motion'
 import type { Cue } from './types'
 
 // 자막 한 줄. 움직이거나 한 글자씩 나오는 줄도 스크린 리더에는 한 문장으로 읽힌다.
-export default function CaptionLine({
-  cue,
-  player,
-  letterByLetter,
-  withSpeaker,
-  language,
-}: {
+type Props = {
   cue: Cue
-  player: Player
+  player: Clock
   letterByLetter: boolean
   withSpeaker: boolean // 말하는 사람도 적을지
   language?: string
-}) {
+}
+// look과 still은 자막 옵션의 본보기만 따로 준다. 시청 화면은 저장된 설정을 따른다
+export default function CaptionLine({ look: given, still: stopped, ...props }: Props & { look?: CaptionLook; still?: boolean }) {
+  const { lessMotion, support } = useSupport()
+  const settings = given ?? support.captionLook
+  const { cue } = props
+  const look = useMemo(() => lineLookOf(settings, cue, support.highContrast), [settings, cue, support.highContrast])
+  const still = (stopped ?? lessMotion) || look.amp === 0
+  // 설정을 바꾸면 줄을 새로 그린다. 앞의 움직임이 글자에 남긴 모양이 섞이지 않게 하려는 것이다
+  return <Line key={JSON.stringify([look, still])} {...props} look={look} still={still} />
+}
+
+function Line({ cue, player, letterByLetter, withSpeaker, language, look, still }: Props & { look: LineLook; still: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const { lessMotion: still, support } = useSupport()
-  const colored = !support.highContrast // 고대비에서는 사용자가 고른 자막 색만 쓴다
   const move = useMemo(() => (still || cue.cueType !== 'sfx' ? null : moveOf(cue)), [cue, still])
   const effect = move?.effect
+  const source = effectOf(cue) // 짧은 줄이면 effect와 다를 수 있다(moveOf)
   const beats = still || cue.cueType !== 'sfx' ? undefined : beatsOf(cue, effect)
-  const color = colored && cue.cueType === 'sfx' ? (effect && TINT[effect]) ?? SOUND_COLOR : undefined
   // 단어와 글이 서로 맞을 때만 한 글자씩 보여 준다
   const typing = letterByLetter && cue.cueType === 'dialogue' && cue.words?.map((word) => word.text).join(' ') === cue.text
 
   useLayoutEffect(() => {
     if (!effect && !typing && !beats) return
+    const line = ref.current!
+    const paint = effect || beats ? painterOf(line, cue, effect, source, look) : undefined
     return followPlayer(player, (now) => {
-      const line = ref.current!
-      if (beats) line.querySelector<HTMLElement>('.whole')!.style.transform = `scale(${beatScale(beats, now, cue.force)})`
-      if (effect) paintWord(line, cue, effect, now, colored)
+      paint?.(now)
       if (typing) for (const letter of line.querySelectorAll<HTMLElement>('[data-at]')) letter.style.visibility = now >= Number(letter.dataset.at) ? '' : 'hidden'
     })
-  }, [player, cue, effect, typing, beats, colored])
+  }, [player, cue, effect, source, typing, beats, look])
 
   const prefix = (
     <>
@@ -47,11 +52,12 @@ export default function CaptionLine({
     </>
   )
   const spoken = cue.song ? `♪ ${cue.text} ♪` : cue.text
-  const className = cue.cueType === 'dialogue' ? 'speech' : cue.important ? 'sound important' : 'sound'
-  if (!move && !typing && !beats) return <span className={className} style={{ color }}>{prefix}{spoken}</span>
+  const className = `${cue.cueType === 'dialogue' ? 'speech' : cue.important ? 'sound important' : 'sound'} ${lookClass(look)}`
+  const style = lookStyle(look)
+  if (!move && !typing && !beats) return <span className={className} style={style}>{prefix}{spoken}</span>
 
   return (
-    <span ref={ref} className={className} style={{ color }}>
+    <span ref={ref} className={className} style={style}>
       {prefix}<span className="sr-only">{spoken}</span>
       <span aria-hidden="true" className="moving">
         <span className="whole">
@@ -59,8 +65,9 @@ export default function CaptionLine({
           {move ? <Moving at={move.at} tokens={move.tokens} breaks={effect === 'burst'} /> : typing ? <Typed cue={cue} /> : cue.text}
           {cue.song && ' ♪'}
         </span>
-        {effect === 'shatter' && SHARDS.map(([clipPath]) => <span key={clipPath} className="shard" style={{ clipPath }}>{cue.text}</span>)}
+        {source === 'shatter' && SHARDS.map(([clipPath]) => <span key={clipPath} className="shard" style={{ clipPath }}>{cue.text}</span>)}
       </span>
+      {move && Array.from({ length: marksOf(look) }, (_, index) => <i key={index} aria-hidden="true" className="mark" />)}
     </span>
   )
 }

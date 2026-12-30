@@ -24,7 +24,8 @@ export default function MusicBars({ cues, player, element, busy }: {
 }) {
   const songs = useMemo(() => cues.flatMap((cue) => (cue.music ? [{ cue, startMs: cue.startMs, endMs: cue.music.endMs }] : [])), [cues])
   const cue = useCues(player, songs)[0]?.cue
-  const { lessMotion: still } = useSupport()
+  const { lessMotion, support } = useSupport()
+  const still = lessMotion || support.captionLook.amp === 0
   const ref = useRef<HTMLDivElement>(null)
   const { left, right } = busy
   useLayoutEffect(() => {
