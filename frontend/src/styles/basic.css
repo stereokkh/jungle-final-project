@@ -966,6 +966,10 @@
     .owner b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .owner > .button { flex: none; margin-left: auto; }
     .owner .actions { flex-basis: 100%; }
+    /* 글자를 키운 사람에게는 채널 이름을 자르지 않는다. 한 줄에 들어가지 않으면 구독 버튼을 다음 줄로 보낸다 */
+    &:not([data-text-size='1']) .owner > a { flex: 1 1 auto; }
+    &:not([data-text-size='1']) .owner > .button { margin-left: 0; }
+    &:not([data-text-size='1']) .owner b { overflow: visible; white-space: normal; }
     .actions { flex-wrap: nowrap; width: calc(100% + 1.5rem); margin: 0 -0.75rem; padding: 0.25rem 0.75rem; overflow-x: auto; scrollbar-width: none; }
     .actions > * { flex: none; }
     .actions .button { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; }
@@ -1123,10 +1127,6 @@
     .player-button .letters { font-size: min(0.75rem, 13px); }
     .player-time { bottom: 20px; height: min(1.75rem, 28px); font-size: min(0.75rem, 14px); }
     .view { bottom: 18px; }
-  }
-  :root[data-visual='off'][data-text-size='3'] {
-    .owner > a { flex-basis: 100%; }
-    .owner > .button { margin-left: 0; }
   }
 }
 /* 옆으로 눕힌 휴대폰이나 400%로 확대한 화면처럼 높이가 낮으면 머리글, 조건 칩, 영상을 위에 붙여 두지 않는다.

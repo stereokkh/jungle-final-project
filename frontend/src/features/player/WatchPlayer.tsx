@@ -24,6 +24,7 @@ import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { watching } from './mini'
 import type { Player } from './types'
+import { usePauseAway } from './usePauseAway'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
 
@@ -101,6 +102,7 @@ export default function WatchPlayer(props: Props) {
     setLeft(COUNTDOWN)
     announce(`${COUNTDOWN}초 뒤에 다음 영상이 재생됩니다. ${props.nextVideo!.title}`)
   }), [player, follow, props.nextVideo, props.inList])
+  usePauseAway(player, element)
   const { toast } = useApp()
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
   useEffect(() => player.on('play', () => setLeft(null)), [player])

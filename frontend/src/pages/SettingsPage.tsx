@@ -116,6 +116,7 @@ function useSections() {
       <Row label="배경 진하기"><Segments label="자막 배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} /></Row>
       <Row label="자막 옵션" hint={`프리셋을 고르고, 소리마다 움직임과 색을 바꾸거나 숨깁니다. 지금은 ${styleNameOf(support.captionLook)}입니다.`}>{openButton('자막 옵션', () => openDialog('look'))}</Row>
       <Row label="한 글자씩 보기" hint="대사가 말에 맞춰 한 글자씩 나옵니다.">{option('letterByLetter', '한 글자씩 보기')}</Row>
+      <Row label="화면을 떠나면 멈추기" hint="다른 탭이나 창으로 가서 영상이 보이지 않으면 멈춥니다. 옆 모니터에 보이면 멈추지 않습니다. 라이브와 작은 창(PIP)은 그대로 재생합니다.">{option('pauseAway', '화면을 떠나면 멈추기')}</Row>
       <div className="caption-preview" role="img" aria-label="자막 미리 보기">
         <div className={support.captionBack === 0 ? 'captions bare' : 'captions'} style={preview}>
           {showsSounds(support.captionKind) && <CaptionLine cue={SOUND_LINE} player={PAUSED} letterByLetter={false} withSpeaker={false} />}

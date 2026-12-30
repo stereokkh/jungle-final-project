@@ -136,7 +136,12 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
         </>
       )}
-      {view === 'captions' && page('자막', <Choices name="player-captions" legend="자막" choices={CAPTION_CHOICES} value={captions} onChange={chooseCaptions} />)}
+      {view === 'captions' && page('자막', (
+        <>
+          <Choices name="player-captions" legend="자막" choices={CAPTION_CHOICES} value={captions} onChange={chooseCaptions} />
+          {!live && onOff('화면을 떠나면 멈추기', support.pauseAway, () => toggle('pauseAway'))}
+        </>
+      ))}
       {view === 'rate' && page('재생 속도', <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
       {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
       {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}
