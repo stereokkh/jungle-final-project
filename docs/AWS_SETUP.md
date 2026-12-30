@@ -89,24 +89,11 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 - **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
 - **디스코드 연결:** `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
 - **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
-- **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
 - **DB 연결:** 약 30초마다 API와 같은 방법으로 DB에 연결해 봐요. 3번 연달아 안 되면(1~2분) 🔴, 다시 되면 🟢를 한 번씩 보내요. 다시 끊겨도 5분 안에는 또 알리지 않아요. DB 때문에 API를 다시 켜지는 않아요.
+- **DB 알림 켜기:** `main`에 합쳐 배포한 뒤 `bash infra/setup-watch.sh install`을 다시 실행해요. 마지막 줄에 `active`가 나와야 해요. 배포가 먼저예요. DB가 답하지 않을 때도 health가 바로 답하게 하는 코드가 들어 있어요.
 - **DB를 일부러 끌 때:** 서버에서 `sudo systemctl stop audivia-watch`, 끝나면 `start`. 그동안은 API 자동 재시작과 알림도 멈춰요.
-
-### 서버 컴퓨터가 꺼졌을 때
-서버 안에서는 알 수 없어서 AWS의 CloudWatch 알람이 밖에서 봐요. 서버가 꺼지거나 멈추면 Lambda(`infra/down_alarm.py`)가 같은 웹후크로 🔴, 돌아오면 🟢를 한 번씩 보내요. 멈추면 약 3~4분, 완전히 꺼지면 약 5~7분 걸릴 것으로 봐요(재 보지 않았어요). 한 달에 $0.10 이하예요.
-
-컴퓨터가 꺼졌거나 멈췄는지만 봐요. 컴퓨터는 켜져 있는데 도커나 `audivia-watch`가 멈춘 것은 알리지 않아요.
-
-**적용 순서** (CloudShell, 최신 `main`을 받은 저장소 폴더에서)
-1. main에 합쳐 배포해요. DB가 답하지 않을 때도 health가 바로 답하게 하는 코드가 들어 있어요.
-2. `bash infra/setup-watch.sh install`: DB 알람이 켜져요. 마지막 줄에 `active`가 나와야 해요.
-3. `bash infra/setup-down.sh install`: 서버 컴퓨터 알람이 켜져요. 몇 분 안에 🟢가 한 번 와요. 서버를 새로 만들면 다시 실행해요.
-4. `bash infra/setup-down.sh test`: 서버는 그대로 두고 알람만 울려 봐요. 🔴와 🟢가 한 번씩 와야 해요.
-
-**끄기**
-- 서버를 일부러 끌 때: `aws cloudwatch disable-alarm-actions --region ap-northeast-2 --alarm-names audivia-server-down`. 끝나면 `enable-alarm-actions`로 켜요.
-- 완전히 지우기: `bash infra/setup-down.sh remove`
+- **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
+- 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
 
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
