@@ -69,8 +69,8 @@ const press = async (...args) => {
   await handler(later.pop())
 }
 const [SMALL, GPU] = [0, 1]
-const label = (line) => message.components[line].components[2].label
-const offs = () => message.components.map((r) => r.components[1].disabled)
+const label = (line) => message.components[line].components[0].label
+const offs = () => message.components.map((r) => r.components[2].disabled)
 const pass = async (seconds) => { now += seconds; await handler({}) }
 
 test('디스코드가 보내지 않은 요청은 거절해요', async () => {
@@ -88,10 +88,10 @@ test('디스코드가 보내지 않은 요청은 거절해요', async () => {
 test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM으로만 가요', async () => {
   await press('on:gpu', '7')
   assert.equal(runs[0].LaunchTemplate.LaunchTemplateName, 'audivia-live-gpu')
-  assert.equal(label(GPU), '🟢 켠 사람: 혜성7')
-  assert.equal(label(SMALL), '⚫ 꺼져 있어요')
+  assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성7)')
+  assert.equal(label(SMALL), '⚫ 일반 서버 꺼짐')
   assert.deepEqual(offs(), [true, false])
-  assert.equal(message.content, '')
+  assert.equal(message.content, `${label(SMALL)}\n${label(GPU)}`)
   assert.equal(dms[0].to, '7')
   assert.match(dms[0].content, /^<@7> .*실행했습니다/)
   assert.match(dms[0].embeds[0].title, /GPU 서버를 실행했습니다/)
@@ -101,15 +101,15 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.equal(servers.length, 0)
   assert.equal(dms[1].to, '7')
   assert.match(dms[1].content, /껐습니다. 끈 사람: <@8>/)
-  assert.equal(label(GPU), '⚫ 꺼져 있어요')
+  assert.equal(label(GPU), '⚫ GPU 서버 꺼짐')
 })
 
 test('두 서버를 따로 켜고 꺼요', async () => {
   await press('on:small', '7')
-  assert.ok(message.components.every((r) => !r.components[0].disabled)) // 켜기 버튼은 막지 않아요
+  assert.ok(message.components.every((r) => !r.components[1].disabled)) // 켜기 버튼은 막지 않아요
   await press('on:gpu', '8')
   assert.deepEqual(servers.map((s) => s.id), ['i-small', 'i-gpu'])
-  assert.deepEqual([label(SMALL), label(GPU)], ['🟢 켠 사람: 혜성7', '🟢 켠 사람: 혜성8'])
+  assert.deepEqual([label(SMALL), label(GPU)], ['🟢 일반 서버 켜짐 (켠 사람: 혜성7)', '🟢 GPU 서버 켜짐 (켠 사람: 혜성8)'])
   await press('off:small', '7')
   assert.deepEqual(servers.map((s) => s.id), ['i-gpu'])
 })
@@ -137,7 +137,7 @@ test('끈 직후에 다시 켜면 기다리라고 해요', async () => {
 test('DM을 막아 둬도 서버는 켜지고 꺼져요', async () => {
   closed = true
   await press('on:small', '8')
-  assert.equal(label(SMALL), '🟢 켠 사람: 혜성8')
+  assert.equal(label(SMALL), '🟢 일반 서버 켜짐 (켠 사람: 혜성8)')
   await press('off:small', '8')
   assert.equal(servers.length, 0)
   assert.equal(whispers.length, 0)
@@ -230,5 +230,5 @@ test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름�
   const { wait } = io
   io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
   await handler({})
-  assert.deepEqual([...seen, label(GPU)], ['🟠 꺼지는 중 (요금 멈춤)', '⚫ 꺼져 있어요'])
+  assert.deepEqual([...seen, label(GPU)], ['🟠 GPU 서버 꺼지는 중 (요금 멈춤)', '⚫ GPU 서버 꺼짐'])
 })

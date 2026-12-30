@@ -77,18 +77,24 @@ const isOn = (server) => server && server.state !== 'shutting-down'
 /** 이 종류의 서버. 지워지는 중인 옛 서버와 새 서버가 함께 있으면 새 서버를 봐요. */
 const pick = (servers, kind) => servers.find((s) => s.kind === kind && isOn(s)) ?? servers.find((s) => s.kind === kind)
 
-/** 현황 메시지 아래의 버튼. 서버 종류마다 한 줄: 켜기, 끄기, 켠 사람 이름표(눌리지 않아요). */
+function stateOf(server, name) {
+  if (isOn(server)) return `🟢 ${name} 켜짐 (켠 사람: ${server.tags.StartedName || '명령으로 켬'})`
+  return server ? `🟠 ${name} 꺼지는 중 (요금 멈춤)` : `⚫ ${name} 꺼짐`
+}
+
+/** 현황 메시지 맨 위의 글과 아래의 버튼. 버튼은 서버 종류마다 한 줄: 상태 이름표(눌리지 않아요), 켜기, 끄기.
+ * 라이브 서버 카드에는 어느 서버인지 나오지 않아서, 글로 맨 위에 한 번 더 적어요. */
 export function panel(servers) {
-  const components = Object.entries(KINDS).flatMap(([kind, { name, price }]) => {
+  const rows = Object.entries(KINDS).map(([kind, { name, price }]) => {
     const server = pick(servers, kind)
-    const label = isOn(server) ? `🟢 켠 사람: ${server.tags.StartedName || '명령으로 켬'}` : server ? '🟠 꺼지는 중 (요금 멈춤)' : '⚫ 꺼져 있어요'
-    return row(
-      button(`on:${kind}`, `${name} 켜기 (${price}/시간)`, kind === 'gpu' ? 1 : 3),
+    const state = stateOf(server, name)
+    return { state, buttons: row(
+      button(`state:${kind}`, state, 2, true),
+      button(`on:${kind}`, `${name} 켜기 (${price}/시간)`, 2),
       button(`off:${kind}`, '끄기', 4, !isOn(server)),
-      button(`state:${kind}`, label, 2, true),
-    )
+    ) }
   })
-  return { content: '', components }
+  return { content: rows.map((r) => r.state).join('\n'), components: rows.flatMap((r) => r.buttons) }
 }
 
 /** 켠 사람에게만 DM으로 보내는 자세한 내용. */
@@ -155,7 +161,7 @@ async function turnOn(kind, user, nick, version) {
   const { name, template } = KINDS[kind]
   const old = pick(await io.servers(), kind)
   if (isOn(old)) return already(user, kind)
-  if (old) return `${name}가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼져 있어요"로 바뀌면 다시 눌러 주세요.`
+  if (old) return `${name}가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼짐"으로 바뀌면 다시 눌러 주세요.`
   const tags = { Project: 'audivia', Owner: 'hyeseong', Name: 'audivia-live' }
   const mine = { ...tags, StartedBy: user, StartedName: nick, OffAt: kind === 'gpu' ? io.now() + KEEP + ANSWER : NEVER }
   // DB와 메인 서버가 있는 구역부터 켜요. 자리가 없으면 다음 구역에서 켜요.
