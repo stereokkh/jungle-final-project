@@ -25,6 +25,7 @@ TRY_AGAIN = 1013  # WebSocket에서 "잠시 뒤에 다시 연결"이라는 번�
 
 
 class Channel(BaseModel):
+    id: int  # 이름은 겹칠 수 있어서, 어느 채널인지는 번호로 가려요.
     name: str
 
 
@@ -83,7 +84,7 @@ def to_live(row: dict) -> Live:
     live_id = row["live_id"]
     return Live(
         **row,
-        channel=Channel(name=row["channel_name"]),
+        channel=Channel(id=row["channel_id"], name=row["channel_name"]),
         viewer_count=rooms.viewers(live_id),
         playback_url=f"{settings.media_url}/hls/live/{live_id}/index.m3u8",
     )
