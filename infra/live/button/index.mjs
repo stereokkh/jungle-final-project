@@ -21,7 +21,7 @@ const person = (id) => (id ? `<@${id}>` : '명령으로 켠 사람')
 
 async function secret(name) {
   const { SSMClient, GetParameterCommand } = await import('@aws-sdk/client-ssm')
-  const input = { Name: `/audivia/GPU 서버`, WithDecryption: true }
+  const input = { Name: `/audivia/${name}`, WithDecryption: true }
   return (await new SSMClient({}).send(new GetParameterCommand(input))).Parameter.Value
 }
 
