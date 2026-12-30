@@ -59,18 +59,18 @@ function FindVideo({ id }: { id: string }) {
   return <Watch video={video} autoplay={autoplay} />
 }
 
-function Loading() {
-  const titleRef = usePage('영상을 불러오고 있습니다', { moveFocus: false }) // 영상이 오면 시청 화면의 제목으로 한 번만 옮긴다
+export function Loading({ title = '영상을 불러오고 있습니다' }) {
+  const titleRef = usePage(title, { moveFocus: false }) // 영상이 오면 시청 화면의 제목으로 한 번만 옮긴다
   const { support } = useSupport()
   return (
     <>
-      <div className={support.visual ? 'page' : undefined}><h1 ref={titleRef} tabIndex={-1} role="status" className={support.visual ? undefined : 'sr-only'}>영상을 불러오고 있습니다</h1></div>
+      <div className={support.visual ? 'page' : undefined}><h1 ref={titleRef} tabIndex={-1} role="status" className={support.visual ? undefined : 'sr-only'}>{title}</h1></div>
       {!support.visual && <WatchSkeleton />}
     </>
   )
 }
 
-function Message({ title, onRetry }: { title: string; onRetry: () => void }) {
+export function Message({ title, onRetry }: { title: string; onRetry: () => void }) {
   const titleRef = usePage(title)
   return (
     <div className="page">

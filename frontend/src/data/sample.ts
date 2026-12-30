@@ -166,11 +166,11 @@ export const LIVE_LINES: { text: string; sound?: boolean; answer?: boolean }[] =
   { text: '잎 사이사이에 넣어 주세요.' },
 ]
 
-export type Chat = { name: string; text: string; amount?: number; at?: number } // at: 보낸 때(고정 시간을 재는 데 쓴다)
-export const CHATS: Chat[] = [
+export type Chat = { id?: number; name: string; text: string; amount?: number; at?: number } // id: 서버의 채팅 번호, at: 보낸 때(고정 시간을 재는 데 쓴다)
+export const CHATS: Chat[] = sampleOnly([
   { name: '시청자1', text: LIVE_QUESTION },
   { name: '시청자4', text: '오늘도 잘 봤어요!', amount: 5000 },
   { name: '시청자7', text: '화면이 잘 보여요' },
   { name: '시청자2', text: '배추는 몇 포기예요?' },
   { name: '시청자6', text: '다시보기도 올라오나요?' },
-]
+])
