@@ -17,20 +17,23 @@ beforeEach(() => {
   now = 1_800_000_000; main = { id: 'i-main', state: 'running', since: now - 9999 }; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers, asks] = [[], [], [], [], [], []]
   message = { id: '200', embeds: [{ title: '🎥 라이브 서버' }], ...panel([], main, { live: false, main: true }) }
   io.now = () => now
-  io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
-    servers = servers.filter((s) => s.state !== 'shutting-down')
+  io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 다 꺼져요
+    for (const s of servers) if (s.state === 'stopping') s.state = 'stopped'
     for (const s of servers) s.ip = '1.2.3.4'
   }
   io.servers = async () => structuredClone(servers)
   io.main = async () => ({ ...main })
-  io.start = async (id) => { assert.equal(id, 'i-main'); main.state = 'pending' }
-  io.stop = async (id) => { assert.equal(id, 'i-main'); main.state = 'stopping' }
+  io.start = async (id) => {
+    if (id === 'i-main') return void (main.state = 'pending')
+    if (full.length) throw Object.assign(new Error(), { name: 'InsufficientInstanceCapacity' })
+    Object.assign(find(id), { state: 'running', since: now })
+  }
+  io.stop = async (id) => { (id === 'i-main' ? main : find(id)).state = 'stopping' }
   io.run = async (input) => {
     runs.push(input)
     if (full.includes(input.SubnetId)) throw Object.assign(new Error(), { name: 'InsufficientInstanceCapacity' })
     servers.push({ id: 'i-gpu', state: 'running', since: now, tags: tagsOf(input) })
   }
-  io.terminate = async (id) => { find(id).state = 'shutting-down' }
   io.tag = async (id, tags) => { for (const k in tags) find(id).tags[k] = String(tags[k]) }
   io.later = async (event) => { later.push(event) }
   io.hook = async () => '/webhooks/55/secret'
@@ -100,7 +103,7 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.match(JSON.stringify(dms[0].embeds), /1\.2\.3\.4/)
   assert.doesNotMatch(JSON.stringify([message, posts]), /1\.2\.3\.4/)
   await press('off:gpu', '8')
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
   assert.equal(dms[1].to, '7')
   assert.match(dms[1].content, /껐습니다. 끈 사람: <@8>/)
   assert.equal(label(GPU), '⚫ 라이브 서버 꺼짐')
@@ -141,7 +144,7 @@ test('이미 켜져 있으면 누른 사람에게 DM으로 알려요', async () 
 
 test('끈 직후에 다시 켜면 기다리라고 해요', async () => {
   await press('on:gpu')
-  find('i-gpu').state = 'shutting-down'
+  find('i-gpu').state = 'stopping'
   await press('on:gpu')
   assert.match(whispers[0], /꺼지는 중/)
   assert.equal(runs.length, 1)
@@ -152,7 +155,7 @@ test('DM을 막아 둬도 서버는 켜지고 꺼져요', async () => {
   await press('on:gpu', '8')
   assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성8)')
   await press('off:gpu', '8')
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
   assert.equal(whispers.length, 0)
 })
 
@@ -162,7 +165,7 @@ test('자리가 없으면 다음 구역에서 켜고, 모두 없으면 알려요
   assert.deepEqual(runs.map((r) => r.SubnetId), ['b', 'a'])
   servers = []; full = ['b', 'a', 'c']
   await press('on:gpu')
-  assert.match(whispers[0], /자리가 없어요/)
+  assert.match(whispers[0], /자리가 없어서/)
 })
 
 test('동시에 눌러도 한 대만 켜요', async () => {
@@ -206,7 +209,7 @@ test('20분 동안 답이 없으면 꺼요', async () => {
   await pass(ANSWER - 60)
   assert.equal(servers[0].state, 'running')
   await pass(60)
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
   assert.match(dms.at(-1).content, /답이 없어서 자동으로 껐어요/)
   assert.deepEqual(erased, ['/channels/100/messages/300'])
   await press('keep', '7', '300')
@@ -228,7 +231,7 @@ test('실패하면 누른 사람에게 알려요', async () => {
 })
 
 test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름표가 바뀌어요', async () => {
-  servers.push({ id: 'i-gpu', state: 'shutting-down', since: now, tags: {} })
+  servers.push({ id: 'i-gpu', state: 'stopping', since: now, tags: {} })
   const seen = []
   const { wait } = io
   io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
@@ -248,13 +251,13 @@ test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물�
   assert.match(whispers[0], /방송 중이에요. 라이브 서버를 정말 끌까요/)
   const [{ custom_id }] = asks[0][0].components
   await press(custom_id, '8', '900')
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
   assert.equal(whispers[1], '서버를 끌게요.')
   assert.match(dms.at(-1).content, /끈 사람: <@8>/)
   await press('on:gpu', '7')
   air(0) // 방송이 없으면 바로 꺼요
   await press('off:gpu', '8')
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
 })
 
 test('답이 없는 라이브 서버는 방송 중에도 묻지 않고 꺼요', async () => {
@@ -262,7 +265,7 @@ test('답이 없는 라이브 서버는 방송 중에도 묻지 않고 꺼요', 
   air(1)
   await pass(KEEP)
   await pass(ANSWER)
-  assert.equal(servers.length, 0)
+  assert.equal(servers[0].state, 'stopped')
 })
 
 test('켠 시간과 방송한 시간으로 총액을 보여 줘요', async () => {
@@ -287,7 +290,7 @@ test('현황 메시지가 없어도 답이 없는 라이브 서버는 꺼요', a
   await assert.rejects(pass(KEEP)) // 버튼은 못 고쳐도 질문은 해요
   assert.equal(posts.length, 1)
   await assert.rejects(pass(ANSWER))
-  assert.equal(servers[0]?.state ?? 'shutting-down', 'shutting-down')
+  assert.equal(servers[0].state, 'stopping')
   io.discord = discord
 })
 
@@ -329,4 +332,26 @@ test('메인 서버 끄기는 항상 한 번 더 묻고, 꺼지면 카드도 꺼
   message.embeds[1] = { title: '🖥️ 메인 서버' }
   await pass(60)
   assert.equal(label(MAIN), '🟢 메인 서버 켜짐')
+})
+
+test('껐다 켜면 같은 서버를 쓰고, 기한과 요금은 새로 세요', async () => {
+  await press('on:gpu', '7')
+  air(1)
+  await pass(KEEP) // 질문을 띄운 채로 꺼요
+  air(0)
+  await press('off:gpu', '7')
+  now += 24 * 3600
+  await press('on:gpu', '8')
+  assert.deepEqual([runs.length, servers.length, servers[0].state], [1, 1, 'running'])
+  assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성8)')
+  assert.match(message.content, /켠 지 0분, 총 \$0\.01 미만$/)
+  await pass(KEEP - 60)
+  assert.equal(posts.length, 1) // 어제 띄운 것뿐이에요
+  await pass(60)
+  assert.equal(posts.length, 2)
+  await press('off:gpu', '8')
+  full = ['b']
+  await press('on:gpu', '8')
+  assert.match(whispers.at(-1), /GPU 자리가 없어서/)
+  assert.equal(servers.length, 1)
 })

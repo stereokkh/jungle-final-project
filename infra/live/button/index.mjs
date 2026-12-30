@@ -41,7 +41,7 @@ export const io = {
     const Filters = [
       { Name: 'tag:Name', Values: ['audivia-live'] },
       { Name: 'instance-type', Values: ['g4dn.xlarge'] },
-      { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped', 'shutting-down'] },
+      { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped'] },
     ]
     const { Reservations } = await aws('DescribeInstancesCommand', { Filters })
     return Reservations.flatMap((r) => r.Instances).map((it) => ({
@@ -58,9 +58,8 @@ export const io = {
     return { id: it?.InstanceId, state: it?.State.Name, since: Math.floor((it?.LaunchTime.getTime() ?? 0) / 1000) }
   },
   start: (id) => aws('StartInstancesCommand', { InstanceIds: [id] }),
-  stop: (id) => aws('StopInstancesCommand', { InstanceIds: [id] }), // 지우지 않고 멈춰요. 데이터와 주소가 남아요
+  stop: (id) => aws('StopInstancesCommand', { InstanceIds: [id] }), // 지우지 않고 멈춰요. 디스크에 있는 것이 남아요
   run: (input) => aws('RunInstancesCommand', input),
-  terminate: (id) => aws('TerminateInstancesCommand', { InstanceIds: [id] }),
   tag: (id, tags) => aws('CreateTagsCommand', { Resources: [id], Tags: tagList(tags) }),
   // 디스코드는 3초 안에 답을 받아야 해서, 오래 걸리는 일은 이 Lambda를 한 번 더 불러서 해요.
   async later(event) {
@@ -85,8 +84,8 @@ export const io = {
 const tagList = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Value: String(Value) }))
 const messages = `/channels/${CHANNEL}/messages`
 
-const isOn = (server) => server && server.state !== 'shutting-down'
-/** 라이브 서버. 지워지는 중인 옛 서버와 새 서버가 함께 있으면 새 서버를 봐요. */
+const isOn = (server) => ['pending', 'running'].includes(server?.state)
+/** 라이브 서버. 한 대를 껐다 켜면서 계속 써요. */
 const pick = (servers) => servers.find(isOn) ?? servers[0]
 
 /** 켠 뒤로 든 총액. Aired 태그는 방송한 시간(분)이에요. */
@@ -114,7 +113,7 @@ export function panel(servers, main, signal) {
   let mainState = MAIN[main.state] ?? '🔴 메인 서버를 찾지 못했어요'
   if (main.state === 'running' && !signal.main) mainState = waiting(main, '메인 서버')
   const gpu = pick(servers)
-  let gpuState = gpu ? '🟠 라이브 서버 꺼지는 중 (요금 멈춤)' : '⚫ 라이브 서버 꺼짐'
+  let gpuState = gpu?.state === 'stopping' ? '🟠 라이브 서버 꺼지는 중 (요금 멈춤)' : '⚫ 라이브 서버 꺼짐'
   if (isOn(gpu)) {
     const now = signal.live ? '🟢 라이브 서버 켜짐' : waiting(gpu, '라이브 서버')
     gpuState = `${now} (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
@@ -209,39 +208,51 @@ async function already(user) {
   return (await tell(user, text)) ? null : text
 }
 
-async function turnOn(user, nick, version) {
-  const old = pick(await io.servers())
-  if (isOn(old)) return already(user)
-  if (old) return '라이브 서버가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼짐"으로 바뀌면 다시 눌러 주세요.'
+/** 처음 한 번만 라이브 서버를 만들어요. DB와 메인 서버가 있는 구역부터 보고, 자리가 없으면 다음 구역에 만들어요. */
+async function create(mine, version) {
   const tags = { Project: 'audivia', Owner: 'hyeseong', Name: 'audivia-live' }
-  const mine = { ...tags, StartedBy: user, StartedName: nick, OffAt: io.now() + KEEP + ANSWER }
-  // DB와 메인 서버가 있는 구역부터 켜요. 자리가 없으면 다음 구역에서 켜요.
   for (const SubnetId of SUBNETS.split(',')) {
     try {
       await io.run({
         LaunchTemplate: { LaunchTemplateName: 'audivia-live-gpu', Version: '$Default' }, MinCount: 1, MaxCount: 1, SubnetId,
-        // 두 사람이 같은 메시지에서 동시에 눌러도 한 대만 켜져요.
+        // 두 사람이 같은 메시지에서 동시에 눌러도 한 대만 만들어요.
         ClientToken: createHash('sha256').update(`${version}:${SubnetId}`).digest('hex'),
         TagSpecifications: [
-          { ResourceType: 'instance', Tags: tagList(mine) },
+          { ResourceType: 'instance', Tags: tagList({ ...tags, ...mine }) },
           { ResourceType: 'volume', Tags: tagList(tags) },
         ],
       })
+      return
     } catch (error) {
-      if (error.name === 'IdempotentParameterMismatch') return already(user)
       if (!FULL.includes(error.name)) throw error
-      continue
     }
-    await refresh()
-    let server = pick(await io.servers())
-    for (let i = 0; i < 10 && !server?.ip; i++) { // 주소는 켜고 몇 초 뒤에 정해져요
-      await io.wait(2)
-      server = pick(await io.servers())
-    }
-    if (server) await tell(user, '라이브 서버를 실행했습니다.', [details(server)])
-    return null
   }
-  return '지금 서울에 라이브 서버 자리가 없어요. 방송은 메인 서버 혼자 받을 수 있어요.'
+  throw Object.assign(new Error(), { name: FULL[0] })
+}
+
+async function turnOn(user, nick, version) {
+  const old = pick(await io.servers())
+  if (isOn(old)) return already(user)
+  if (old?.state === 'stopping') return '라이브 서버가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼짐"으로 바뀌면 다시 눌러 주세요.'
+  const mine = { StartedBy: user, StartedName: nick, OffAt: io.now() + KEEP + ANSWER }
+  try {
+    if (old) {
+      await io.tag(old.id, { ...mine, Asked: '', Aired: 0 }) // 켜기 전에 바꿔야 옛 시각을 보고 바로 꺼지지 않아요
+      await io.start(old.id)
+    } else await create(mine, version)
+  } catch (error) {
+    if (error.name === 'IdempotentParameterMismatch') return already(user)
+    if (!FULL.includes(error.name)) throw error
+    return '지금 서울에 GPU 자리가 없어서 켜지 못했어요. 잠시 뒤에 다시 눌러 주세요. 방송은 메인 서버 혼자 받을 수 있어요.'
+  }
+  await refresh()
+  let server = pick(await io.servers())
+  for (let i = 0; i < 10 && !server?.ip; i++) { // 주소는 켜고 몇 초 뒤에 정해져요
+    await io.wait(2)
+    server = pick(await io.servers())
+  }
+  if (server) await tell(user, '라이브 서버를 실행했습니다.', [details(server)])
+  return null
 }
 
 async function startMain(user) {
@@ -265,15 +276,12 @@ async function stopMain(user) {
 }
 
 async function turnOff(server, why) {
-  await io.terminate(server.id)
+  await io.stop(server.id)
   if (server.tags.Asked) await erase(server.tags.Asked)
   await refresh()
   await tell(server.tags.StartedBy, `🔴 라이브 서버를 껐습니다. ${why}\n${spent(server)}`)
   // 다 꺼지면 바로 이름표를 바꿔요. 오래 걸리면 1분마다 보는 일이 바꿔요.
-  for (let i = 0; i < 8; i++) {
-    await io.wait(3)
-    if (!(await io.servers()).some((s) => s.id === server.id)) return refresh()
-  }
+  for (let i = 0; i < 8 && (await refresh()); i++) await io.wait(3)
 }
 
 async function keep(user, message) {

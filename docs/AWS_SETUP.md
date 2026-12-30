@@ -96,6 +96,7 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 디스코드 현황 메시지 아래의 버튼을 눌러요. 메인 서버와 라이브 서버(GPU가 있는 g4dn.xlarge)가 한 줄씩이고, 같은 상태가 메시지 맨 위에도 나와요. 이미 켜져 있으면 누른 사람에게 DM으로 알려요. 서버 주소, 요금, 물어볼 시각은 켠 사람에게만 DM으로 가고, 누가 껐는지도 DM으로 알려요. DM을 막아 두면 받지 못해요. 켠 뒤 약 4분이 지나야 방송을 받을 수 있고, 준비되면 켠 사람에게 DM이 한 번 더 가요. 그때까지 메시지에는 "준비 중"으로 나와요.
 
 - **메인 서버:** 홈페이지가 도는 서버라 평소에는 항상 켜 둬요. [끄기]를 누르면 한 번 더 묻고, 지우지 않고 멈추기만 해서 데이터와 주소는 남아요. 멈추면 홈페이지가 안 열리고 몇 분 뒤 `@everyone` 장애 알림이 가요. [켜기]를 누르면 몇 분 뒤 다시 열려요.
+- **라이브 서버는 한 대를 껐다 켜면서 계속 써요:** 처음 켤 때 만들고, 그다음부터는 같은 서버를 다시 켜요. 서버에 저장한 파일은 남아요. 꺼 둬도 디스크 요금이 한 달에 약 $7 나가요. 완전히 지우려면 `bash infra/live/live-server.sh off`를 실행해요(저장한 파일도 지워져요). 그 구역에 GPU 자리가 없으면 자리가 날 때까지 켤 수 없어요.
 - **라이브 서버를 켜지 않아도 방송할 수 있어요:** 메인 서버가 대신 받아요.
 - **라이브 서버는 계속 켜 둘지 물어요:** 켠 지 3시간마다 켠 사람을 맨션해서 물어요. 누구나 답할 수 있어요. 20분 동안 답이 없으면 꺼요. Lambda가 고장 나도 서버가 5분 뒤 스스로 꺼져요.
 - **방송 중에 [끄기]를 누르면:** 누른 사람에게만 정말 끌지 한 번 더 물어요. 방송 수는 현황 카드에서 읽어서, 방송을 시작한 지 1분이 안 됐으면 묻지 않을 수 있어요.
@@ -111,7 +112,7 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 3. 디스코드 **설정 → 고급 → 개발자 모드**를 켜고, 현황 채널을 오른쪽 클릭해서 채널 ID를 복사해요.
 4. CloudShell에서 `bash infra/live/button/setup-button.sh install`을 실행하고 토큰과 채널 ID를 넣어요. 봇이 만든 웹후크로 새 현황 메시지가 떠요. 버튼이 없는 옛 메시지는 지워요. 지우기는 `remove`예요.
 
-`setup-status.sh discord`로 웹후크를 바꾸면 버튼이 사라져요. 그때도 `install`을 다시 실행해요. `infra/live`나 `infra/status`를 고쳤으면 `install`을 다시 실행해야 버튼으로 켜는 서버에 들어가요. 봇의 기록은 CloudWatch Logs의 `/aws/lambda/audivia-live-button`에 있어요.
+`setup-status.sh discord`로 웹후크를 바꾸면 버튼이 사라져요. 그때도 `install`을 다시 실행해요. `infra/live`나 `infra/status`를 고쳤으면 라이브 서버를 끈 뒤 `install`을 다시 실행해야 다음에 켤 때 들어가요. 봇의 기록은 CloudWatch Logs의 `/aws/lambda/audivia-live-button`에 있어요.
 
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**

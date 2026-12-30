@@ -1,7 +1,7 @@
 #!/bin/bash
 # 디스코드에 라이브 서버 켜기·끄기 버튼을 만들어요. AWS CloudShell에서 실행해요. 버튼은 무료이고, 켠 서버의 요금만 나가요.
 #   bash setup-button.sh install   설치해요. infra/live나 infra/status를 고친 뒤에는 다시 실행해야 새 서버에 들어가요.
-#   bash setup-button.sh remove    모두 지워요. 켜져 있는 라이브 서버는 정한 시각에 스스로 꺼져요.
+#   bash setup-button.sh remove    모두 지워요. 라이브 서버는 남아서 디스크 요금이 나가요. ../live-server.sh off로 지워요.
 # 봇을 만드는 방법은 docs/AWS_SETUP.md에 있어요.
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -26,7 +26,7 @@ template() { # 이름, 서버 종류, 이미지, 디스크 크기(GB)
   jq -n --arg t "$2" --arg i "resolve:ssm:$3" --argjson g "$4" --arg sg "$SG" --rawfile u "$T/boot" '{
     ImageId: $i, InstanceType: $t, IamInstanceProfile: {Name: "audivia-server"}, SecurityGroupIds: [$sg], UserData: $u,
     MetadataOptions: {HttpTokens: "required", HttpPutResponseHopLimit: 2, InstanceMetadataTags: "enabled"},
-    InstanceInitiatedShutdownBehavior: "terminate",
+    InstanceInitiatedShutdownBehavior: "stop",
     BlockDeviceMappings: [{DeviceName: "/dev/xvda", Ebs: {VolumeSize: $g, VolumeType: "gp3", Encrypted: true, DeleteOnTermination: true}}]
   }' >"$T/$1.json"
   if aws ec2 describe-launch-templates --launch-template-names "$1" >/dev/null 2>&1; then
@@ -79,7 +79,16 @@ install)
   template audivia-live-gpu g4dn.xlarge \
     /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
 
-  # 2. 권한. 위의 모양으로만 켤 수 있고, 라이브 서버만 끌 수 있어요. 메인 서버는 켜고 멈출 수만 있고 지울 수 없어요.
+  # 이미 만든 라이브 서버에도 새 파일을 넣어요. AWS는 꺼져 있을 때만 바꿀 수 있게 해요.
+  read -r LIVE STATE < <(aws ec2 describe-instances --filters Name=tag:Name,Values=audivia-live Name=instance-type,Values=g4dn.xlarge \
+    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[0].Instances[0].[InstanceId,State.Name]' --output text)
+  if [[ $STATE == stopped ]]; then
+    aws ec2 modify-instance-attribute --instance-id "$LIVE" --attribute userData --value "file://$T/boot"
+  elif [[ $LIVE == i-* ]]; then
+    echo "라이브 서버가 켜져 있어서 새 파일을 넣지 못했어요. 끈 뒤에 install을 다시 실행해 주세요."
+  fi
+
+  # 2. 권한. 위의 모양으로만 만들 수 있고, 메인 서버와 라이브 서버를 켜고 멈출 수만 있어요. 지울 수는 없어요.
   aws logs create-log-group --log-group-name /aws/lambda/$NAME 2>/dev/null || true
   aws logs put-retention-policy --log-group-name /aws/lambda/$NAME --retention-in-days 14
   new=
@@ -96,10 +105,10 @@ install)
       ($lt + ["arn:aws:ec2:\($region)::image/*"] + (["subnet", "security-group", "volume", "network-interface"] | map("\($ec2):\(.)/*")))},
     {Effect: "Allow", Action: "ec2:CreateTags", Resource: ["\($ec2):instance/*", "\($ec2):volume/*"],
       Condition: {StringEquals: {"ec2:CreateAction": "RunInstances"}}},
-    {Effect: "Allow", Action: ["ec2:TerminateInstances", "ec2:CreateTags"], Resource: "\($ec2):instance/*",
+    {Effect: "Allow", Action: "ec2:CreateTags", Resource: "\($ec2):instance/*",
       Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-live"}}},
     {Effect: "Allow", Action: ["ec2:StartInstances", "ec2:StopInstances"], Resource: "\($ec2):instance/*",
-      Condition: {StringEquals: {"aws:ResourceTag/Name": "audivia-server"}}},
+      Condition: {StringEquals: {"aws:ResourceTag/Name": ["audivia-server", "audivia-live"]}}},
     {Effect: "Allow", Action: "ec2:DescribeInstances", Resource: "*"},
     {Effect: "Allow", Action: "iam:PassRole", Resource: "arn:aws:iam::\($account):role/audivia-server",
       Condition: {StringEquals: {"iam:PassedToService": "ec2.amazonaws.com"}}},
