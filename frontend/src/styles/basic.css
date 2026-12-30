@@ -1111,6 +1111,24 @@
     .settings-open { overflow: visible; }
   }
 }
+/* 폭이 좁은 휴대폰에서 글자를 아주 크게 하면 영상 위의 버튼이 서로 겹친다. 누르는 곳은 48px을 지키고 그보다 커지지는 않게 한다. */
+@media (width <= 23rem) {
+  :root[data-visual='off'] {
+    .player { --pill: min(2.5rem, 40px); }
+    .play { gap: min(1.5rem, 24px); }
+    .play .player-button, .options .player-button, .view .player-button { width: min(3rem, 48px); height: min(3rem, 48px); }
+    .play .player-button:nth-child(2) { width: min(3.75rem, 60px); height: min(3.75rem, 60px); }
+    .options .autoplay { width: min(3.25rem, 52px); }
+    .player .player-button .icon { width: min(1.5rem, 24px); height: min(1.5rem, 24px); }
+    .player-button .letters { font-size: min(0.75rem, 13px); }
+    .player-time { bottom: 20px; height: min(1.75rem, 28px); font-size: min(0.75rem, 14px); }
+    .view { bottom: 18px; }
+  }
+  :root[data-visual='off'][data-text-size='3'] {
+    .owner > a { flex-basis: 100%; }
+    .owner > .button { margin-left: 0; }
+  }
+}
 /* 옆으로 눕힌 휴대폰이나 400%로 확대한 화면처럼 높이가 낮으면 머리글, 조건 칩, 영상을 위에 붙여 두지 않는다.
    붙여 두면 고정된 것만으로 화면이 차서 본문이 보이지 않는다(WCAG 1.4.10). 시각 지원 화면의 같은 규칙(visual.css)을 기본 화면에도 쓴다. */
 @media (height <= 30rem) { :root[data-visual] { .top-bar, .watch-player, .chips-top { position: static; } } }

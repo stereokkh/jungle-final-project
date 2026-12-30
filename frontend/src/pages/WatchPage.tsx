@@ -234,7 +234,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       onMinimize={minimize}
       chapters={chapters}
       onOpenChapters={() => openPanel('chapters')}
-      resumed={resumed}
+      resumed={support.visual ? resumed : null}
       onRestart={restart}
       onCloseResumed={closeResumed}
       answering={answering}
