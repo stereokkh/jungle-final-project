@@ -1,0 +1,94 @@
+/* 자막 옵션의 글자(face)와 바탕(back). 이름은 features/sound/look.ts가 줄마다 붙인다. 기본(basic)은 player.css의 모양 그대로다.
+   --tone은 그 소리의 색, --edge는 글자 테두리의 색이다. */
+:is(.captions, .caption-box) > span {
+  --edge: #000000;
+  --glow: currentColor; /* 네온의 빛 */
+  &:is(.move-toon, .move-tag) { position: relative; } /* 둘레의 선과 물결이 이 줄을 기준으로 놓인다 */
+
+  /* 바탕 */
+  &.back-none { --caption-back: transparent; }
+  &.back-toon { --edge: #ffffff; --caption-back: #ffffff; border: 3px solid color-mix(in srgb, #111111 var(--left, 100%), transparent); border-radius: 1rem; color: #111111; text-shadow: none; }
+  &.back-toon.sound { --caption-back: #fff2b3; }
+  &.back-tag.sound { --edge: #ffffff; --caption-back: var(--tone); padding: 0.1em 0.7em; border-radius: 99px; color: #111111 !important; text-shadow: none; }
+  &.back-tag .whole { background-clip: border-box !important; }
+  &.back-tag.sound .whole { margin: -0.1em -0.7em; padding: 0.1em 0.7em; border-radius: 99px; color: #111111 !important; }
+  &.back-neon { --caption-back: rgb(7 7 15 / 85%); text-shadow: none; }
+  &.back-neon.sound {
+    box-shadow:
+      0 0 0 0.07em color-mix(in srgb, color-mix(in srgb, var(--tone) var(--ring, 100%), transparent) var(--left, 100%), transparent),
+      0 0 var(--halo, 0.7em) color-mix(in srgb, color-mix(in srgb, var(--tone) 55%, transparent) var(--left, 100%), transparent);
+  }
+
+  &:is(.back-toon, .back-tag.sound) { --glow: #ffffff; } /* 밝은 바탕의 어두운 글자는 제 색으로 빛나면 번져 보인다 */
+
+  /* 글자 */
+  &.face-film.speech:not(.back-toon) { color: #f4ecd8; }
+  &:is(.face-film, .back-none.face-basic, .back-none.face-toon) { text-shadow: 0 0 0.08em var(--edge), 0 0 0.08em var(--edge), 0 0 0.12em var(--edge), 0 0 0.3em var(--edge), 0 0 0.5em var(--edge); }
+  &.face-film.sound { font-size: 0.88em; }
+  &:is(.face-toon, .face-neon) { font-weight: 700; }
+  &.face-neon { text-shadow: 0 0 0.12em var(--glow), 0 0 0.5em var(--glow); }
+  &.back-none.face-neon { text-shadow: 0 0 0.1em #000000, 0 0 0.1em #000000, 0 0 0.2em #000000, 0 0 0.6em currentColor; }
+  &.face-show { --outline: 2px 0 var(--edge), -2px 0 var(--edge), 0 2px var(--edge), 0 -2px var(--edge); font-weight: 900; text-shadow: var(--outline); }
+  &.face-show.sound { font-size: 1.15em; }
+  /* 움직이는 글자는 저마다 겹쳐 그려져서 text-shadow가 옆 글자를 덮는다. 말 전체에 테두리를 두른다 */
+  &.face-show .whole { text-shadow: none; filter: drop-shadow(2px 0 var(--edge)) drop-shadow(-2px 0 var(--edge)) drop-shadow(0 2px var(--edge)) drop-shadow(0 -2px var(--edge)); }
+  &.face-show.move-neon .whole { text-shadow: var(--outline); filter: none; } /* 빛까지 테두리를 두르면 까맣게 번진다 */
+}
+.mark { position: absolute; opacity: 0; pointer-events: none; }
+.move-toon > .mark { left: 50%; top: 50%; width: 0.5em; height: 3px; border-radius: 2px; background: #111111; box-shadow: 0 0 0 1.5px #ffffff; }
+.move-tag > .mark { border: 0.1em solid var(--tone); border-radius: 99px; }
+
+/* 화면에서 튀어나오는 글자 */
+.flying-word {
+  --edge: #000000;
+  &.back-toon { --edge: #ffffff; }
+  &:is(.face-show, .back-toon) { font-weight: 900; text-shadow: none; filter: drop-shadow(2px 0 var(--edge)) drop-shadow(-2px 0 var(--edge)) drop-shadow(0 2px var(--edge)) drop-shadow(0 -2px var(--edge)); }
+  &.face-neon:not(.back-toon) { text-shadow: 0 0 0.12em #000000, 0 0 0.12em currentColor, 0 0 0.5em currentColor; }
+}
+
+/* 자막 옵션 창(LookDialog.tsx). 누르는 곳은 모두 2.75rem(44px) 이상이다 */
+.look-options .button { min-height: max(2.75rem, var(--target)) !important; }
+.modal:has(.look-options) { width: min(76rem, calc(100vw - 1.5rem)); max-width: none; }
+.look-options {
+  & h3 { margin: 1.25rem 0 0.5rem; font-size: 1.0625rem; }
+  & h4 { margin: 1rem 0 0.375rem; font-size: 0.9375rem; }
+  & small { font-size: 0.8125rem; }
+}
+.look-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.look-head > :first-child { flex: 1 1 8rem; margin: 0; }
+.look-note { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--face); font-size: 0.875rem; }
+.look-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, calc(50% - 0.375rem)), 1fr)); gap: 0.625rem; }
+.look-card { display: flex; flex-direction: column; border: 2px solid var(--edge); border-radius: 0.75rem; overflow: hidden; }
+.look-card > :is(b, small) { padding: 0 0.625rem; }
+.look-card > b { padding-top: 0.5rem; }
+.look-card > small { padding-bottom: 0.625rem; color: var(--text-sub); }
+:is(.look-card, .look-way)[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+:is(.look-card, .look-way):focus-visible { outline-offset: 5px; }
+.look-box { margin-top: 1rem; padding: 0.875rem; border: 1px solid var(--line); border-radius: 0.75rem; }
+.look-parts, .look-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(25rem, 100%), 1fr)); align-items: start; gap: 0 1.25rem; }
+.look-columns .hint { margin: 0.75rem 0 0.5rem; }
+.look-ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8rem, calc(50% - 0.25rem)), 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
+.look-way { display: flex; flex-direction: column; align-items: center; gap: 0.375rem; min-height: max(2.75rem, var(--target)); padding: 0.25rem 0.25rem 0.5rem; border: 1px solid var(--edge); border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.3; text-align: center; }
+.look-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; }
+.look-dots i, .look-dot { flex: none; width: 0.8125rem; height: 0.8125rem; border: 1px solid var(--edge); border-radius: 50%; }
+.look-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.look-chip { display: flex; align-items: center; gap: 0.375rem; min-height: max(2.75rem, var(--target)); padding: 0 0.75rem; border: 1px solid var(--edge); border-radius: 0.5rem; font-weight: 500; }
+.look-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.look-chip.off { border-style: dashed; text-decoration: line-through; }
+.look-chip small { display: inline-block; text-decoration: none; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: max(2.75rem, var(--target)); margin-top: 0.25rem; }
+.look-row > span:first-child { min-width: 5rem; }
+.look-row input { flex: 1; min-width: 8rem; height: 2.75rem; appearance: none; background: none; }
+.look-row input::-webkit-slider-runnable-track { height: 1.25rem; border: 1px solid var(--edge); border-radius: 0.625rem; background: var(--track); }
+.look-row input::-moz-range-track { height: 1.25rem; border: 1px solid var(--edge); border-radius: 0.625rem; background: var(--track); }
+.look-row input::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 1.75rem; margin-top: calc(-0.25rem - 1px); border: 3px solid #111111; border-radius: 50%; background: #ffffff; cursor: grab; }
+.look-row input::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border: 3px solid #111111; border-radius: 50%; background: #ffffff; cursor: grab; }
+/* 밝은 영상과 어두운 영상 사이의 색을 바탕으로 둔다 */
+.look-scene { display: flex; align-items: center; justify-content: center; width: 100%; height: 4.5rem; border-radius: 0.375rem; container-type: inline-size; background: linear-gradient(100deg, #3b3026, #6d5a43 60%, #2b2a30); overflow: hidden; }
+.look-scene .captions { font-size: min(1rem, 11.5cqw); white-space: nowrap; } /* 좁은 칸에서는 글자가 칸 안에 들어가게 줄인다 */
+:is(.look-scene, .caption-preview) .captions { padding: 0 !important; } /* 휴대폰의 플레이어가 버튼 자리로 비워 두는 아래쪽을 여기서는 두지 않는다 */
+.look-card .look-scene { height: 6.5rem; align-items: flex-end; border-radius: 0; }
+.look-card .captions { margin-bottom: 0.5rem; font-size: min(0.9375rem, 9.5cqw); }
+.look-big .look-scene { height: 9.5rem; margin-top: 0.5rem; }
+.look-big .captions { font-size: min(1.75rem, 9.5cqw); }
+.look-big.gone .captions > .sound { visibility: hidden; }

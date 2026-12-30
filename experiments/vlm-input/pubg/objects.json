@@ -1,0 +1,14 @@
+{
+  "groups": {
+    "사람": {"score": 0.35, "names": ["person", "man", "woman", "boy", "girl", "soldier", "troop", "army", "officer", "police", "player", "paratrooper", "pilot", "warrior", "military uniform", "motorcyclist", "biker"]},
+    "차": {"kind": "탈것", "score": 0.3, "names": ["car", "jeep", "suv", "truck", "van", "minivan", "bus", "city bus", "vehicle", "motor vehicle", "land vehicle", "recreational vehicle", "emergency vehicle", "sedan", "coupe", "convertible", "sports car", "muscle car", "race car", "family car", "concept car", "police car", "police van", "taxi", "ambulance", "monster truck", "tow truck", "trailer truck", "garbage truck", "fire truck", "army tank"]},
+    "오토바이": {"kind": "탈것", "score": 0.35, "names": ["motorcycle", "motorbike", "dirt bike", "scooter", "sidecar", "motorcycle racer", "moped", "atv"]},
+    "헬기·비행기": {"kind": "탈것", "score": 0.5, "names": ["helicopter", "plane", "airliner", "jet", "fighter jet", "biplane", "seaplane"]},
+    "배": {"kind": "탈것", "score": 0.5, "names": ["boat", "motorboat", "speedboat", "fishing boat", "inflatable boat", "raft"]},
+    "낙하산": {"score": 0.4, "names": ["parachute", "parasail"]}
+  },
+  "hud": [[0.845, 0.7, 1.0, 1.0], [0.0, 0.74, 0.17, 1.0], [0.38, 0.915, 0.62, 1.0], [0.0, 0.0, 1.0, 0.06]],
+  "me": {"center": [0.12, 0.66], "gun": [0.3, 0.66], "bottom": 0.8, "height": 0.2, "edge": 0.96, "wide": 1.0, "scope": 0.78, "close": 0.4},
+  "seen": 0.5,
+  "again": 1.5
+}

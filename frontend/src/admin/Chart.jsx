@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { announce } from '../a11y/announce'
 import { day, dayTime, dollars, megabytes, number, time } from './format.js'
 
 const count = (value) => `${number(value)}번`
@@ -30,7 +31,8 @@ export default function Chart({ series, hours, target }) {
   const views = CHARTS[target]
   const [view, setView] = useState(views[0])
   const [picked, setPicked] = useState(null)
-  const values = series.map((bar) => bar[view.key] ?? 0) // 서버가 꺼져 있던 때는 null이에요
+  const valuesOf = (v) => series.map((bar) => bar[v.key] ?? 0) // 서버가 꺼져 있던 때는 null이에요
+  const values = valuesOf(view)
   const max = Math.max(...values)
   const top = view.top ?? roundUp(Math.max(max, view.least))
   const label = (at) => (hours === 720 ? day(at) : dayTime(at))
@@ -38,37 +40,43 @@ export default function Chart({ series, hours, target }) {
   // 고르지 않았을 때는 가장 많은 때를 알려 줘요.
   const shown = picked !== null && picked < series.length ? picked : values.indexOf(max)
   const every = Math.ceil(series.length / 6)
+  const textAt = (v, i) => `${label(series[i].at)} · ${series[i][v.key] === null ? '기록 없음' : v.show(series[i][v.key])}`
+  function summary(v) {
+    const all = valuesOf(v)
+    const most = Math.max(...all)
+    return most ? `가장 많은 때 · ${textAt(v, all.indexOf(most))}` : '이 기간에는 기록이 없습니다.'
+  }
+  const readout = picked === null ? summary(view) : textAt(view, shown)
 
   function move(event) {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-    if (!step) return
+    const last = series.length - 1
+    const to = { ArrowLeft: shown - 1, ArrowDown: shown - 1, ArrowRight: shown + 1, ArrowUp: shown + 1, Home: 0, End: last }[event.key]
+    if (to === undefined) return
     event.preventDefault()
-    setPicked(Math.min(series.length - 1, Math.max(0, shown + step)))
+    setPicked(Math.min(last, Math.max(0, to)))
   }
 
   return (
     <>
       <div className="choices" role="group" aria-label="차트에서 볼 것">
         {views.map((v) => (
-          <button key={v.key} aria-pressed={v === view} onClick={() => setView(v)}>{v.name}</button>
+          <button key={v.key} aria-pressed={v === view} onClick={() => { setView(v); announce(summary(v)) }}>{v.name}</button>
         ))}
       </div>
-      <p className="readout" aria-live="polite">
-        {max === 0 && picked === null ? (
-          '이 기간에는 기록이 없습니다.'
-        ) : (
-          <>{picked === null && '가장 많은 때 · '}{label(series[shown].at)} · <strong>{series[shown][view.key] === null ? '기록 없음' : view.show(values[shown])}</strong></>
-        )}
-      </p>
+      <p className="readout">{readout}</p>
       <div className="plot">
         <div className="ticks" aria-hidden="true">
           {[top, top / 2, 0].map((tick) => <span key={tick}>{view.show === count ? number(tick) : view.show(tick)}</span>)}
         </div>
         <div
           className="bars"
-          role="img"
+          role="slider"
           tabIndex={0}
-          aria-label={`${view.name} 추이. 왼쪽, 오른쪽 화살표로 시간을 옮기면 위에 숫자가 나옵니다.`}
+          aria-label={`${view.name} 추이. 왼쪽, 오른쪽 화살표로 시간을 옮깁니다.`}
+          aria-valuemin={0}
+          aria-valuemax={series.length - 1}
+          aria-valuenow={shown}
+          aria-valuetext={readout}
           onKeyDown={move}
           onPointerLeave={() => setPicked(null)}
           onBlur={() => setPicked(null)}
@@ -76,7 +84,7 @@ export default function Chart({ series, hours, target }) {
           {values.map((value, i) => (
             <div key={series[i].at} className="slot" data-on={i === picked || undefined} onPointerEnter={() => setPicked(i)} onPointerDown={() => setPicked(i)}>
               <i style={{ height: `${(value / top) * 100}%`, minHeight: value ? 2 : 0 }} />
-              {i % every === 0 && <span>{axis(series[i].at)}</span>}
+              {i % every === 0 && <span data-odd={(i / every) % 2 || undefined}>{axis(series[i].at)}</span>}
             </div>
           ))}
         </div>

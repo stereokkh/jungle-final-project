@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Video } from '../../data/types'
 import { useViewer } from '../../data/ViewerProvider'
 import type { Player } from './types'
@@ -10,11 +10,20 @@ export const startOf = (video: Video, ms: number | undefined) => (ms && ms > 500
 
 // 보던 곳을 기억한다. 5초마다, 그리고 멈추거나 떠날 때.
 export function useKeepPosition(video: Video, player: Player) {
-  const { signedIn, keepPosition } = useViewer()
+  const { signedIn, historyReady, positions, keepPosition } = useViewer()
+  const early = useRef(false) // 서버의 시청 기록이 오기 전에 재생했다
   useEffect(() => {
     if (!signedIn) return
     let started = !player.getState().paused
-    const save = () => { if (started) keepPosition(video.video_id, player.getCurrentMs()) }
+    // 기록이 늦게 와서 앞에서부터 보고 있으면, 전에 보던 곳을 지날 때까지 그 기록을 덮어쓰지 않는다
+    const last = historyReady && early.current ? startOf(video, positions[video.video_id]) : 0
+    let keepFrom = last > player.getCurrentMs() ? last : 0
+    const save = () => {
+      const ms = player.getCurrentMs()
+      if (!started || ms < keepFrom) return
+      keepFrom = 0
+      keepPosition(video.video_id, ms)
+    }
     const offs = [player.on('play', () => { started = true }), player.on('pause', save)]
     addEventListener('pagehide', save) // 탭을 닫거나 새로 고칠 때
     const timer = setInterval(() => { if (!player.getState().paused) save() }, EVERY)
@@ -23,6 +32,7 @@ export function useKeepPosition(video: Video, player: Player) {
       removeEventListener('pagehide', save)
       offs.forEach((off) => off())
       save()
+      early.current = !historyReady && started
     }
-  }, [signedIn, keepPosition, video, player])
+  }, [signedIn, historyReady, keepPosition, video, player]) // positions는 기록이 온 때의 값만 쓴다
 }

@@ -1,14 +1,21 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { announce } from '../../a11y/announce'
-import { useSupport } from '../../a11y/support'
+import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
 import { clock, hueOf, spokenTime } from '../../data/format'
 import { CAN_MAKE, makeTrack, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
+import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
 import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
+import CaptionBox, { type Spot } from '../sound/CaptionBox'
+import CaptionLine from '../sound/CaptionLine'
+import { useShownCues } from '../sound/useShownCues'
+import FlyingWord from '../sound/FlyingWord'
+import MusicBars, { inBars } from '../sound/MusicBars'
+import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
 import { useCaptionKind } from './captionKind'
@@ -18,6 +25,8 @@ import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
 
+const SCENES = SCRIPT.filter((line) => line.cueType === 'description') // 해설(#80)이 생기면 그것으로 바꾼다
+const NONE: Cue[] = []
 const COUNTDOWN = 8 // 다음 영상을 재생하기 전에 기다리는 시간(초)
 const NAMES: Record<TrackName, string> = { captions: '자막', description: '해설' }
 
@@ -32,6 +41,9 @@ type Props = {
   onOpenChapters: () => void
   onMove: { previous: (() => void) | undefined; next: (() => void) | undefined }
   answering: boolean
+  cues: Cue[]
+  hasCues: boolean // 받아 온 자막이 있는지
+  noCaptions: boolean // 아직 없거나, 만들어도 낼 것이 없는 영상인지
   captionsOn: boolean
   onToggleCaptions: () => void
   descriptionOn: boolean
@@ -46,12 +58,24 @@ export default function WatchPlayer(props: Props) {
   const time = Math.floor(currentMs / 1000)
   const { support, toggle } = useSupport()
 
-  // 대사만 켜면 대사만, 대사와 소리를 켜면 말하는 사람과 효과음, 음악까지 보여 준다
-  const cues = useCues(player)
-  const withSounds = useCaptionKind(player) === 'all'
-  const speech = captionsOn ? cues.filter((cue) => cue.cueType === 'dialogue') : []
-  const sounds = captionsOn && withSounds ? cues.filter((cue) => cue.cueType === 'sfx' || cue.cueType === 'bgm') : []
-  const scene = descriptionOn && !answering ? cues.find((cue) => cue.cueType === 'description') : undefined
+  // 대사만, 소리만, 대사와 소리 가운데 고른 것을 보여 준다. 말하는 사람은 대사와 소리를 켰을 때만 적는다
+  // 자막 옵션에서 숨긴 소리는 자막, 튀어나오는 글자, 음악 막대에서 모두 뺀다. 대본에는 남는다
+  const shown = useShownCues(props.cues)
+  const cues = useCues(player, shown)
+  const kind = useCaptionKind(player)
+  const withSounds = captionsOn && showsSounds(kind)
+  const speech = captionsOn && showsSpeech(kind) ? cues.filter((cue) => !isSound(cue)) : []
+  const sounds = withSounds ? cues.filter((cue) => isSound(cue) && !(element && inBars(cue, shown))) : [] // 음악은 구석의 막대로 보여 준다
+  const scenes = useCues(player, SCENES)
+  const scene = descriptionOn && !answering ? scenes[0] : undefined
+  const languages = useMemo(() => languageTags(props.cues), [props.cues])
+  const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
+  function resetSpot(event: MouseEvent) {
+    // 누른 버튼이 사라지므로 초점을 자막으로 옮긴다
+    event.currentTarget.closest('.player')!.querySelector<HTMLElement>('.caption-box')!.focus()
+    setSpot(null)
+    announce('자막을 원래 자리로 옮겼습니다.')
+  }
 
   const duration = Math.round((durationMs || video.duration_ms) / 1000)
   const { chapters } = props
@@ -106,6 +130,10 @@ export default function WatchPlayer(props: Props) {
       status={statusOf()}
       overlay={
         <>
+          {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
+          {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
+          {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
+          {spot && captionsOn && <button type="button" className="player-text caption-reset" onClick={resetSpot}>자막 자리 되돌리기</button>}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
           {left !== null && (
             <div className="up-next" role="group" aria-label="다음 영상">
@@ -121,10 +149,13 @@ export default function WatchPlayer(props: Props) {
         </>
       }
       captions={
-        <>
-          {sounds.map((cue) => <span key={cue.startMs} className={cue.important ? 'sound important' : 'sound'}>[{cue.text}]</span>)}
-          {speech.map((cue) => <span key={cue.startMs} className="speech">{withSounds && <b>{cue.speaker}: </b>}{cue.text}</span>)}
-        </>
+        captionsOn && (
+          <CaptionBox spot={spot} onMove={setSpot}>
+            {[...sounds, ...speech].map((cue) => (
+              <CaptionLine key={cue.id} cue={cue} player={player} letterByLetter={support.letterByLetter} withSpeaker={withSounds} language={languages.get(cue.id)} />
+            ))}
+          </CaptionBox>
+        )
       }
       timeline={<Timeline video={video} player={player} time={time} duration={duration} chapters={chapters} />}
       time={`${clock(time)} / ${clock(duration)}`}
@@ -140,7 +171,7 @@ export default function WatchPlayer(props: Props) {
             </button>
           )}
           {hasCaptions(video)
-            ? <PlayerButton text="CC" label="자막 CC" shortcut="C" pressed={captionsOn} onClick={props.onToggleCaptions} />
+            ? <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} shortcut="C" pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
             : <MakeButton video={video} name="captions" />}
           {hasDescription(video)
             ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} onClick={props.onToggleDescription} />
@@ -151,7 +182,7 @@ export default function WatchPlayer(props: Props) {
       onToggleCaptions={props.onToggleCaptions}
       descriptionOn={descriptionOn}
       onToggleDescription={props.onToggleDescription}
-      hasCaptions={hasCaptions(video)}
+      hasCaptions={props.hasCues}
       hasDescription={hasDescription(video)}
       theater={props.theater}
       onToggleTheater={props.onToggleTheater}
@@ -162,15 +193,16 @@ export default function WatchPlayer(props: Props) {
 
 // 자막이나 해설이 없는 영상에서 그 버튼 자리에 나온다. 한 번 만들면 다음 사람은 바로 쓴다.
 export function MakeButton({ video, name, big = false }: { video: Video; name: TrackName; big?: boolean }) {
-  const { soon, toast } = useApp()
+  const { toast } = useApp()
   const { change, setCaptions, support } = useSupport()
   const status = video.tracks[name]
   const label = NAMES[name]
   const making = status === 'queued' || status === 'processing'
 
+  if (!CAN_MAKE && !making) return null // 만들기가 서버에 연결되기 전(#76)에는 버튼을 숨긴다
+
   function make() {
     if (making) return toast(`${label}을 만들고 있습니다. 다 되면 알려 드립니다.`)
-    if (!CAN_MAKE) return soon(`${label} 만들기`)
     toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
     makeTrack(video, name, () => {
       if (name === 'captions') setCaptions(support.captionKind)

@@ -6,20 +6,20 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; font: 16px/1.5 system-ui, 'Malgun Gothic', sans-serif; color: var(--text); background: #f7f8fa; word-break: keep-all; }
+body { margin: 0; font: 1rem/1.5 system-ui, 'Malgun Gothic', sans-serif; color: var(--text); background: #f7f8fa; word-break: keep-all; }
 main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 64px; }
-h1 { margin: 0; font-size: 26px; }
-h2 { margin: 0 0 4px; font-size: 20px; }
-h3 { margin: 24px 0 4px; font-size: 17px; }
-small, .note { font-size: 14px; color: var(--sub); }
+h1 { margin: 0; font-size: 1.625rem; }
+h2 { margin: 0 0 4px; font-size: 1.25rem; }
+h3 { margin: 24px 0 4px; font-size: 1.0625rem; }
+small, .note { font-size: 0.875rem; color: var(--sub); }
 .note { margin: 0 0 8px; }
-header { display: flex; justify-content: space-between; align-items: center; }
+header { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 form { display: grid; gap: 8px; max-width: 320px; }
 input, button { font: inherit; min-height: 44px; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 8px; }
 button { color: #fff; background: var(--blue); border-color: var(--blue); cursor: pointer; }
 button.plain, .choices button { color: var(--text); background: #fff; border-color: var(--edge); }
 .choices button[aria-pressed='true'] { color: #fff; background: var(--blue); border-color: var(--blue); font-weight: 600; }
-button:disabled { opacity: 0.6; cursor: default; }
+button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 :focus-visible { outline: 3px solid #b34700; outline-offset: 2px; }
 [role='alert'] { margin: 8px 0; color: var(--bad); font-weight: 600; }
 [role='alert']:empty { margin: 0; }
@@ -27,33 +27,35 @@ button:disabled { opacity: 0.6; cursor: default; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 0; background: #f7f8fa; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 기간 버튼은 아래로 내려도 계속 보여요. 휴대전화에서는 화면을 많이 가려서 뺐어요 */
-@media (min-width: 700px) {
+@media (min-width: 44rem) {
+  html { scroll-padding-top: 9rem; } /* 초점을 받은 것이 기간 버튼 뒤에 가려지지 않게 */
   .toolbar { position: sticky; top: 0; z-index: 1; }
-  section { scroll-margin-top: 80px; }
 }
 .content { display: grid; gap: 16px; }
-.content[data-old] { opacity: 0.55; }
 section { min-width: 0; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .state { color: var(--good); background: var(--good-bg); border-color: currentColor; }
 .state[data-bad] { color: var(--bad); background: var(--bad-bg); }
-.state strong { font-size: 18px; }
+.state strong { font-size: 1.125rem; }
 .state ul { margin: 6px 0 0; padding-left: 20px; color: var(--text); }
 .state a { color: var(--blue); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .card { display: grid; align-content: start; gap: 2px; padding: 14px 16px; color: inherit; text-decoration: none; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .card:hover { border-color: var(--blue); }
-.card strong { font-size: 30px; line-height: 1.25; }
+.card strong { font-size: 1.875rem; line-height: 1.25; }
 
-.readout { min-height: 24px; margin: 12px 0 6px; }
-.plot { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding-bottom: 26px; }
-.ticks { display: flex; flex-direction: column; justify-content: space-between; margin: -9px 0; font-size: 13px; line-height: 18px; color: var(--sub); text-align: right; font-variant-numeric: tabular-nums; }
+.readout { min-height: 1.5rem; font-weight: 600; margin: 12px 0 6px; }
+.plot { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding-bottom: 1.625rem; }
+.ticks { display: flex; flex-direction: column; justify-content: space-between; margin: -0.5625rem 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--sub); text-align: right; font-variant-numeric: tabular-nums; }
 .bars { display: flex; height: 180px; border-bottom: 1px solid #c2c2c2; background: linear-gradient(#e7e7e7 0 0) top / 100% 1px no-repeat, linear-gradient(#e7e7e7 0 0) center / 100% 1px no-repeat; }
 .slot { position: relative; flex: 1; display: flex; justify-content: center; align-items: flex-end; padding: 0 1px; }
 .slot i { width: 100%; max-width: 24px; background: var(--bar); border-radius: 4px 4px 0 0; }
 .slot[data-on] { background: rgb(0 0 0 / 6%); }
 .slot[data-on] i { background: var(--blue); }
-.slot span { position: absolute; top: calc(100% + 4px); left: 0; font-size: 13px; color: var(--sub); white-space: nowrap; }
+.slot span { position: absolute; top: calc(100% + 4px); left: 0; font-size: 0.8125rem; color: var(--sub); white-space: nowrap; }
+/* 좁거나 글자가 크면 시각이 겹쳐서 줄여요. 모든 시각은 표에 있어요 */
+@media (max-width: 40rem) { .slot span[data-odd] { display: none; } }
+@media (max-width: 19rem) { .slot:not(:first-child) span { display: none; } }
 summary { min-height: 44px; padding: 10px 0; color: var(--blue); cursor: pointer; }
 
 .scroll { overflow-x: auto; }
@@ -64,7 +66,7 @@ th:first-child { padding-left: 0; text-align: left; white-space: normal; min-wid
 thead th { padding-block: 0; }
 tbody tr:hover { background: #f4f7fc; }
 td small, th small { display: block; font-weight: 400; }
-.sort { padding: 0; color: var(--sub); background: none; border: 0; font-size: 14px; }
+.sort { padding: 0; color: var(--sub); background: none; border: 0; font-size: 0.875rem; }
 .empty { margin: 8px 0 0; color: var(--sub); }
 nav { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
 
@@ -76,7 +78,7 @@ nav { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
 .meter[data-high] i { background: #dc3c3d; }
 .meter small { grid-column: 1 / -1; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 12px 0; }
-.facts dt { font-size: 14px; color: var(--sub); }
-.facts dd { margin: 0; font-size: 20px; font-weight: 600; }
+.facts dt { font-size: 0.875rem; color: var(--sub); }
+.facts dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

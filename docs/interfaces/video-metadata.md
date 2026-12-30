@@ -15,7 +15,7 @@
 | `origin` | `upload` \| `collected` | 아니요 | 크리에이터가 올린 영상인지, 시연용으로 수집한 영상인지 |
 | `title` | 글자 | 아니요 | 제목 |
 | `description` | 글자 | 아니요 | 설명. 없으면 `""` |
-| `channel` | `{id, handle, name}` | 아니요 | 올린 채널. 수집한 채널에 핸들이 없으면 `handle`만 `null` |
+| `channel` | `{id, handle, name, picture_url, youtube_subscribers}` | 아니요 | 올린 채널. 아래 "채널" |
 | `category` | 글자 | 아니요 | 분류 1개. 아래 "분류"의 값만 쓴다 |
 | `tags` | 글자 목록 | 아니요 | 검색에 쓰는 말: 출연자, 인물, 주제. 없으면 `[]` |
 | `series_title` | 글자 | 예 | 시리즈 이름. 시리즈가 아니면 `null` |
@@ -37,6 +37,13 @@
 
 "공개 전"은 공개되기 전까지만 `null`일 수 있고, 공개된 영상에는 꼭 있어야 한다는 뜻이다.
 "올린 영상"은 `origin`이 `upload`일 때만 `null`이라는 뜻이다.
+
+### `channel`: 채널
+
+- `id`와 `name`은 꼭 있고, 나머지는 `null`일 수 있다. 우리 이용자의 채널은 `picture_url`과 `youtube_subscribers`가 `null`이다.
+- `picture_url`: 프로필 사진. 유튜브 서버의 주소라서 사진이 바뀌면 열리지 않을 수 있다. 그때는 `null`일 때처럼 이름의 첫 글자를 보여 준다. `<img referrerpolicy="no-referrer">`로 넣는다.
+- `youtube_subscribers`: **유튜브**의 구독자 수. 우리 서비스의 구독자 수([community.md](community.md)의 `subscriber_count`)와 다르므로 화면에 "유튜브 구독자 3.8만명"처럼 적고, 두 수를 더하지 않는다.
+- `GET /channels/{id}`는 이 값 다섯 개를 그대로 준다. 채널 소개는 개인 연락처가 남아 있을 수 있어서 API로 주지 않는다.
 
 ### `status`: 영상의 상태
 
@@ -98,7 +105,7 @@
   "origin": "upload",
   "title": "요리 초보도 30분이면 끝나는 저녁 3가지",
   "description": "재료 손질부터 마무리까지 한 번에 따라 하는 저녁 세 가지입니다.",
-  "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소" },
+  "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소", "picture_url": null, "youtube_subscribers": null },
   "category": "기타",
   "tags": ["집밥", "초보"],
   "series_title": null,
@@ -128,7 +135,7 @@
   "origin": "upload",
   "title": "5분 반찬 3종",
   "description": "",
-  "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소" },
+  "channel": { "id": 1, "handle": "@집밥연구소", "name": "집밥연구소", "picture_url": null, "youtube_subscribers": null },
   "category": "기타",
   "tags": ["집밥", "초보"],
   "series_title": null,
@@ -158,7 +165,7 @@
   "origin": "collected",
   "title": "피아골(1955) 복원본 -Piagol (Pi-agol) Restoration Ver",
   "description": "2016년도에 복원한 영화입니다. 감독: 이강천",
-  "channel": { "id": 2, "handle": "@koreanfilm", "name": "한국고전영화 Korean Classic Film" },
+  "channel": { "id": 2, "handle": "@koreanfilm", "name": "한국고전영화 Korean Classic Film", "picture_url": null, "youtube_subscribers": null },
   "category": "드라마",
   "tags": ["이강천", "노경희", "이예춘"],
   "series_title": null,
@@ -193,8 +200,7 @@
 ## 여기에 없는 것
 
 - 라이브 방송 정보: I5에서 정한다.
-- 좋아요 수, 구독자 수: [community.md](community.md)에서 정한다.
-- 댓글: 댓글 API에서 정한다.
+- 좋아요 수, 댓글, 구독자 수: [community.md](community.md)에서 정한다.
 
 ## 스케줄의 I1과 다른 점
 

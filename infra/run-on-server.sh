@@ -21,11 +21,13 @@ LOGIN_KEYS=$(secret login-keys) || LOGIN_KEYS='{}'
 export MEDIA_BUCKET MEDIA_URL=https://d1vj7lxk8dtcnh.cloudfront.net CONVERT_ROLE
 MEDIA_BUCKET=$(secret media-bucket) || echo "영상 버킷을 읽지 못했어요. 영상을 올릴 수 없어요. create-upload.sh를 실행해요."
 CONVERT_ROLE=arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):role/audivia-convert
+# 방송하는 사람이 OBS에 넣을 주소. 메인 서버가 받아요. 1935번 문은 setup-live.sh가 열어요.
+export LIVE_URL=rtmp://origin.audivia.cloud/live
 
 start() {
   docker rm -f api >/dev/null 2>&1
   docker run -d --name api --restart unless-stopped -p 80:8000 -e ALLOWED_ORIGINS -e DATABASE_URL -e ADMIN_PASSWORD -e LOGIN_ENABLED -e SITE_URL -e LOGIN_KEYS \
-    -e MEDIA_BUCKET -e MEDIA_URL -e CONVERT_ROLE \
+    -e MEDIA_BUCKET -e MEDIA_URL -e CONVERT_ROLE -e LIVE_URL \
     --log-opt max-size=10m --log-opt max-file=3 "$1" >/dev/null
   for _ in $(seq 30); do
     curl -fsS -m 2 http://localhost/api/v1/health 2>/dev/null && return 0

@@ -3,6 +3,7 @@
 python -m src.modules.videos.load_collected <s3-videos/raw/youtube 폴더>
 접속 정보는 환경 변수 DATABASE_URL에서 읽어요.
 넣은 영상은 `processing`이라 아직 목록에 나오지 않아요. 변환이 끝나면 공개해요.
+채널마다 이용자도 하나씩 만들어요(channel_users.sql). 그 계정으로는 로그인할 수 없어요.
 """
 
 import json
@@ -98,5 +99,8 @@ def load(conn: psycopg.Connection, folder: Path) -> int:
 
 if __name__ == "__main__":
     with connect() as conn:
-        conn.execute(Path(__file__).with_name("schema.sql").read_text("utf-8"))
+        here = Path(__file__).parent
+        for name in ("users", "videos", "upload"):
+            conn.execute((here.parent / name / "schema.sql").read_text("utf-8"))
         print(load(conn, Path(sys.argv[1])), "개 넣음")
+        conn.execute((here / "channel_users.sql").read_text("utf-8"))

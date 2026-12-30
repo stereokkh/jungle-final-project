@@ -12,7 +12,10 @@ cat >$DIR/Caddyfile <<EOF
 }
 https://$NAME {
 	tls /etc/letsencrypt/live/$NAME/fullchain.pem /etc/letsencrypt/live/$NAME/privkey.pem
-	reverse_proxy 127.0.0.1:80
+	# 접속한 사람의 주소. 요청을 너무 많이 하는 사람을 막을 때 써요(backend/src/limits.py).
+	reverse_proxy 127.0.0.1:80 {
+		header_up X-Viewer-Ip {http.request.header.X-Forwarded-For}
+	}
 }
 EOF
 

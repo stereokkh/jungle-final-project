@@ -17,7 +17,8 @@ function failure(error: string) {
   if (['NotSupportedError', 'language-not-supported', 'service-not-allowed'].includes(error)) {
     return '이 브라우저는 한국어 음성 인식을 지원하지 않습니다. 크롬에서 열거나 글로 입력해 주세요.'
   }
-  if (error === 'network') return '음성 인식에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'
+  // 크롬이 아닌 브라우저는 인터넷이 되어도 network로 실패하는 때가 많다
+  if (error === 'network') return '음성 인식에 연결하지 못했습니다. 인터넷 연결을 확인하거나, 크롬에서 열거나 글로 입력해 주세요.'
   return '잘 듣지 못했습니다. 다시 말해 주세요.'
 }
 
