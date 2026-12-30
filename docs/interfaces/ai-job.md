@@ -42,7 +42,7 @@
 | `POST /api/v1/videos/{video_id}/description-jobs` | 해설 만들기를 요청한다 |
 | `GET /api/v1/videos/{video_id}/description-jobs` | 지금 `version`의 작업 상태를 본다. 새 작업을 만들지 않는다 |
 
-자막 작업도 같은 규칙을 쓴다. 주소는 정혁이 #77에서 정한다.
+자막 작업도 같은 규칙을 쓴다. 주소는 `POST /api/v1/videos/{video_id}/caption-jobs`이고, 누가 요청할 수 있는지와 응답은 I3에 적었다.
 
 ### `POST`의 응답
 
