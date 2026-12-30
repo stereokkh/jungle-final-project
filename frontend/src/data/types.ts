@@ -7,6 +7,8 @@ export type Video = {
   description: string
   channel: { id?: number; name: string; picture_url?: string | null; youtube_subscribers?: number | null } // 예시 영상에는 name만, 라이브에는 id와 name만 있다
   category: string
+  tags?: string[] // 검색에 쓰는 말. 예시 영상의 일부와 라이브에는 없다
+  series_title?: string | null
   duration_ms: number
   view_count: number
   like_count: number | null // 목록에는 없어서 null이다. 시청 화면이 따로 받는다(data/community.ts)

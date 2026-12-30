@@ -32,6 +32,23 @@ test('검색창에 글자를 쳐도 본문이 움직이지 않는다', async ({ 
   expect(await page.evaluate(() => window.scrollY)).toBe(400)
 })
 
+test('추천 검색어는 영상 제목이 아니라 검색어이고, 고르면 그 말로 찾는다', async ({ signedIn: page }) => {
+  await page.goto('/')
+  await expect(page.locator('main li h3 a').first()).toBeVisible()
+  await page.getByRole('combobox', { name: '검색' }).fill('김장')
+  const words = page.getByRole('listbox', { name: '추천 검색어' }).getByRole('option')
+  await expect(words.nth(0)).toHaveText('김장')
+  await expect(words.nth(1)).toHaveText('김장 양념') // 두 채널이 쓰는 말이 한 채널만 쓰는 말보다 앞이다
+  await expect(words.filter({ hasText: '김장 담그는 법' })).toHaveCount(1)
+  await expect(words.filter({ hasText: '김장 양념 비율 정리' })).toHaveCount(0) // 영상 제목
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('combobox', { name: '검색' })).toHaveValue('김장 양념')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/q=%EA%B9%80%EC%9E%A5\+%EC%96%91%EB%85%90/)
+  await expect(page.locator('main li h3 a').first()).toBeVisible()
+})
+
 test('추천에서 뺀 영상을 설정에서 되돌린다', async ({ signedIn: page }) => {
   await page.goto('/')
   const card = page.locator('main li h3 a').nth(1)
