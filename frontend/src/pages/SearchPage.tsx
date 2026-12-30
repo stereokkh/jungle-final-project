@@ -23,7 +23,8 @@ const DAY = 86_400_000
 const KINDS = [{ value: 'all', label: '전체' }, { value: 'video', label: '영상' }, { value: 'channel', label: '채널' }, { value: 'live', label: '라이브' }]
 const SORTS = [{ value: 'match', label: '관련순' }, { value: 'recent', label: '최신순' }, { value: 'views', label: '조회수순' }]
 const SINCE = [{ value: 0, label: '전체' }, { value: 1, label: '오늘' }, { value: 7, label: '이번 주' }, { value: 30, label: '이번 달' }, { value: 365, label: '올해' }]
-const AIDS = [{ value: 'all', label: '전체' }, { value: 'description', label: '해설 있음' }, { value: 'captions', label: '자막 있음' }]
+// "있음"이라고 하면 특정 영상에만 넣는 기능처럼 들린다. 모든 영상에 만들 수 있으므로 다 만든 것을 "완성"이라고 부른다
+const AIDS = [{ value: 'all', label: '전체' }, { value: 'description', label: '해설 완성' }, { value: 'captions', label: '자막 완성' }]
 const LENGTHS = [{ value: 'all', label: '전체' }, { value: 'short', label: '3분 미만' }, { value: 'middle', label: '3~20분' }, { value: 'long', label: '20분 초과' }]
 // 영상 정보(I1)의 분류 가운데 실제로 쓰는 것
 const TOPICS = ['전체', '요리', '여행', '음악', '교육', '다큐', '드라마', '연예·일상', '게임', '스포츠', '뉴스', '기타'].map((name) => ({ value: name, label: name }))
@@ -149,7 +150,7 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
     ...(chosen.length > 0 ? [{ phrase: '필터 지워 줘', run: () => change(NO_FILTERS) }] : []),
     // "최신순으로", "요리만", "이번 주만"
     ...GROUPS.flatMap(({ name, choices }) => choices.filter(({ value }) => value !== NO_FILTERS[name]).map(({ value, label }) => ({
-      phrase: name === 'sort' ? `${label}으로` : name === 'aid' ? `${label.replace('있음', '있는 것')}만` : `${label}만`,
+      phrase: name === 'sort' ? `${label}으로` : name === 'aid' ? `${label.replace('완성', '완성된 것')}만` : `${label}만`,
       quiet: label !== '최신순' && label !== '요리',
       run: () => change({ [name]: value }),
     }))),

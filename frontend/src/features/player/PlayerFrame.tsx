@@ -3,6 +3,7 @@ import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport, type Size } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
+import type { Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { CAPTION_COLORS } from './captionStyle'
 import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
@@ -38,6 +39,7 @@ type FrameProps = {
   onToggleDescription: () => void
   hasCaptions: boolean
   hasDescription: boolean
+  tracks?: Video['tracks'] // 라이브에는 없다
   theater?: boolean
   onToggleTheater?: () => void
   onMinimize?: () => void // 소형 플레이어로 줄인다
@@ -327,6 +329,7 @@ export default function PlayerFrame(props: FrameProps) {
           live={live}
           captionsOn={props.captionsOn}
           hasCaptions={props.hasCaptions}
+          tracks={props.tracks}
           descriptionOn={props.descriptionOn}
           onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
           onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다

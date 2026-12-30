@@ -54,8 +54,8 @@ export function tidy(text: string): string {
 // 시각 지원에서 카드 하나를 읽는 문장. 고르는 데 덜 중요한 조회수와 올린 때는 맨 끝에 읽는다.
 export function sentenceOf(video: Video): string {
   if (video.live) return tidy(`${video.title}, ${video.channel.name}, 지금 라이브. ${viewsOf(video)}.`)
-  // 해설이 있을 때만 읽는다. 없는 영상까지 말하면 들을 것이 길어진다
-  return tidy(`${video.title}, ${video.channel.name}, ${spokenTime(Math.round(video.duration_ms / 1000))}${hasDescription(video) ? ', 해설 있음' : ''}. ${viewsOf(video).replace(' · ', ', ')}.`)
+  // 해설이 완성됐을 때만 읽는다. 모든 영상의 상태를 말하면 들을 것이 길어진다
+  return tidy(`${video.title}, ${video.channel.name}, ${spokenTime(Math.round(video.duration_ms / 1000))}${hasDescription(video) ? ', 해설 완성' : ''}. ${viewsOf(video).replace(' · ', ', ')}.`)
 }
 
 // '집밥연구소' -> '집밥연구소를', '소리공방' -> '소리공방을'

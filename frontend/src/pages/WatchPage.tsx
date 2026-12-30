@@ -7,7 +7,7 @@ import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
 import { headingOf, spokenTime } from '../data/format'
-import { useMadeTracks } from '../data/making'
+import { CAN_MAKE, progressOf, useMadeTracks } from '../data/making'
 import { nextOf } from '../data/recommend'
 import { USE_SAMPLE } from '../data/api'
 import { LATE_NOTICE, SCRIPT } from '../data/sample'
@@ -90,7 +90,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const video = useMadeTracks(found)
   const titleRef = usePage(video.title)
   const { support } = useSupport()
-  const { dialog, toast } = useApp()
+  const { dialog } = useApp()
   const { positions, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
   const { player: remote, element, taken } = usePlayer(found, autoplay, answering || dialog === 'mic')
@@ -110,6 +110,15 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const [params] = useSearchParams()
   // 서버의 시청 기록은 영상보다 늦게 올 수 있다. 그때는 아직 재생하거나 옮기지 않았을 때만 그곳으로 간다.
   const start = (Number(params.get('t')) * 1000) || startOf(found, positions[found.video_id])
+  const [resumed, setResumed] = useState<string | null>(null) // 이어 보기 안내
+  const closeResumed = useCallback(() => setResumed(null), [])
+  function restart() {
+    setResumed(null)
+    remote.seekTo(0)
+    void remote.play()
+  }
+  // 다른 곳으로 옮기면 안내가 틀린 말이 되므로 지운다
+  useEffect(() => remote.on('seek', ({ currentMs }) => { if (Math.abs(currentMs - (placed.current ?? currentMs)) > 1000) setResumed(null) }), [remote])
   const placed = useRef<number | null>(null) // 이 화면이 맞춰 둔 위치
   useEffect(() => () => { placed.current = null }, [remote])
   useEffect(() => {
@@ -119,7 +128,10 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     placed.current = remote.getCurrentMs()
     if (start === 0) return
     // 화면을 보지 않으면 중간부터 나오는 것을 알기 어려우므로 알려 준다
-    if (support.visual) toast(`${spokenTime(Math.floor(start / 1000))}부터 이어서 ${autoplay ? '재생합니다' : '봅니다. 재생을 누르면 시작합니다'}.`, { label: '처음부터 재생', run: () => { remote.seekTo(0); void remote.play() } })
+    if (!support.visual) return
+    const text = `${spokenTime(Math.floor(start / 1000))}부터 이어서 ${autoplay ? '재생합니다' : '봅니다'}.`
+    setResumed(text)
+    announce(`${text}${autoplay ? '' : ' 재생을 누르면 시작합니다.'} 플레이어의 첫 버튼은 처음부터 재생입니다.`)
   }, [remote, start, taken])
   useKeepPosition(found, remote)
   useEffect(() => {
@@ -196,8 +208,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const plays = usePlayCommands(nextVideos)
   useVoiceCommands([...(USE_SAMPLE ? [{ phrase: QUESTION, run: ask }] : []), { phrase: '10초 뒤로', run: () => skip(-10) },
     { phrase: '10초 앞으로', quiet: true, run: () => skip(10) },
+    ...(resumed ? [{ phrase: '처음부터 재생', quiet: true, run: restart }] : []),
     { phrase: playing ? '멈춰 줘' : '재생해 줘', run: remote.toggle },
-    ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }] : []), ...plays] : []),
+    ...(support.visual ? [...(hasDescription(video) ? [{ phrase: '해설 다시 듣기', run: replay }, { phrase: descriptionOn ? '해설 꺼 줘' : '해설 켜 줘', quiet: true, run: toggleDescription }] : []), ...plays] : []),
   ])
 
   const list = queue.use()
@@ -221,6 +234,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       onMinimize={minimize}
       chapters={chapters}
       onOpenChapters={() => openPanel('chapters')}
+      resumed={resumed}
+      onRestart={restart}
+      onCloseResumed={closeResumed}
       answering={answering}
       cues={captions.cues}
       hasCues={hasCues}
@@ -255,7 +271,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
   const note = captions.status === 'failed' ? <>자막을 불러오지 못했습니다. <button type="button" className="button" onClick={retryCaptions}>자막 다시 받기</button></>
     : !support.captions || !hasCaptions(video) ? null
     : captions.status === 'empty' ? '이 영상에는 자막으로 보여 줄 말이나 효과음이 없습니다.'
-    : captions.status === 'missing' ? '자막이 아직 없습니다.' : null
+    : captions.status === 'missing' ? progressOf('captions', null)!.text : null
   const captionNote = (
     <>
       {captionsOn && captions.credit && <p className="sub">{captions.credit}</p>}
@@ -306,10 +322,15 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
         <HeldNotices />
         {answer}
         {captionNote}
+        {!hasDescription(video) && !CAN_MAKE && <p className="box">{progressOf('description', video.tracks.description)?.text}</p>}
         <div className="big-buttons two">
-          {hasDescription(video)
-            ? <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
-            : <MakeButton video={video} name="description" big />}
+          {/* 플레이어의 AD와 같은 일을 한다. AD라는 말을 모르거나 작은 글자를 읽기 어려운 사람이 찾기 쉽게 영상 아래에도 둔다 */}
+          {hasDescription(video) ? (
+            <>
+              <button type="button" className="big" onClick={toggleDescription}><Icon name={descriptionOn ? 'sound' : 'muted'} />해설 {descriptionOn ? '끄기' : '켜기'}</button>
+              <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
+            </>
+          ) : CAN_MAKE && <MakeButton video={video} name="description" big />}
           <ListenButton label={`다음 영상 ${Math.min(FIVE, nextVideos.length)}개 듣기`} text={() => { remote.pause(); return listOf('다음 영상', nextVideos.slice(0, FIVE)) }} />
         </div>
         {owner}

@@ -293,6 +293,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
         {player}
         <HeldNotices />
         <div className={replay ? 'big-buttons two' : 'big-buttons'}>
+          {describable && <button type="button" className="big" onClick={toggleDescription}><Icon name={descriptionOn ? 'sound' : 'muted'} />해설 {descriptionOn ? '끄기' : '켜기'}</button>}
           {replay && <button type="button" className="big" disabled={!hasDescription(video)} onClick={replay}><Icon name="back" />해설 다시 듣기</button>}
           <ListenButton label="새 채팅 듣기" text={chatsText} />
         </div>

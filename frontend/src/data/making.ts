@@ -40,3 +40,17 @@ export function useMadeTracks(video: Video): Video {
   const status = (name: TrackName) => made.get(keyOf(video, name)) ?? video.tracks[name]
   return { ...video, tracks: { captions: status('captions'), description: status('description') } }
 }
+
+// 아직 완성되지 않은 자막과 해설을 어디까지 만들었는지 알리는 말(docs/ux-messages.md 3.3). "없다"고 하면 특정 영상에만 있는 기능으로 들린다.
+// 실제 상태와 다르게 말하지 않도록 상태마다 나눈다. short는 설정 창의 짧은 말이다.
+export function progressOf(name: TrackName, status: Status): { short: string; text: string } | null {
+  const what = name === 'captions' ? '자막' : '해설'
+  const later = `완성되면 이 영상에서 ${name === 'captions' ? '볼' : '들을'} 수 있습니다.`
+  switch (status) {
+    case 'done': return null
+    case 'processing': return { short: '만드는 중', text: `AI가 ${what}을 만들고 있습니다. ${later}` }
+    case 'queued': return { short: '차례 기다리는 중', text: `AI가 ${what}을 만들 차례를 기다리고 있습니다. ${later}` }
+    case 'failed': return { short: '만들지 못함', text: `AI가 ${what}을 만들지 못했습니다. 영상은 그대로 볼 수 있습니다.` }
+    default: return { short: '만들기 전', text: `이 영상의 ${what}은 아직 만들기 전입니다.` }
+  }
+}
