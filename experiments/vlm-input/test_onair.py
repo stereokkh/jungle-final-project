@@ -255,6 +255,19 @@ class Placing(unittest.TestCase):
         self.assertTrue(got[:3200].all() and not got[3200:7990].any() and got[8010:].all())
 
 
+class Changing(unittest.TestCase):
+    def test_areas_go_once_the_clock_starts_and_again_when_changed(self):
+        feed = onair.Feed.__new__(onair.Feed)
+        feed.order, feed.begin, feed.custom, sent = threading.Lock(), None, None, []
+        feed.give, feed.show, feed.play = lambda kind, t, body: sent.append((kind, json.loads(body))), lambda: None, lambda: None
+        feed.change({"ocr": [1]})
+        self.assertEqual(sent, [])
+        feed.start(1.0)
+        feed.change({"ocr": [2]})
+        feed.change(None)
+        self.assertEqual(sent, [(b"C", {"ocr": [1]}), (b"C", {"ocr": [2]}), (b"C", None)])
+
+
 class Following(unittest.TestCase):
     """진짜 조각과 시계, 가짜 live.py."""
 
