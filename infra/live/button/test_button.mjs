@@ -274,10 +274,10 @@ test('켠 시간과 방송한 시간으로 총액을 보여 줘요', async () =>
   assert.match(message.content, /켠 지 1시간 0분, 총 약 \$0\.66$/)
   air(2)
   for (let i = 0; i < 60; i++) await pass(60)
-  assert.match(message.content, /2시간 0분, 총 약 \$1\.40$/) // 2 x 0.6614 + 방송 2개 1시간 0.08
+  assert.match(message.content, /2시간 0분, 총 약 \$1\.41$/) // 2 x 0.6645 + 방송 2개 1시간 0.08
   air(0)
   await press('off:gpu', '7')
-  assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 2시간 0분, 총 약 \$1\.40$/)
+  assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 2시간 0분, 총 약 \$1\.41$/)
 })
 
 test('현황 메시지가 없어도 답이 없는 라이브 서버는 꺼요', async () => {

@@ -6,7 +6,7 @@ const { PUBLIC_KEY, CHANNEL, SUBNETS = '' } = process.env
 const HOUR = 3600
 export const KEEP = 3 * HOUR // 라이브 서버는 이만큼 지나면 계속 켜 둘지 물어요
 export const ANSWER = 20 * 60 // 이만큼 답이 없으면 꺼요
-const HOURLY = 0.647 + 0.0094 + 0.005 // 서울의 GPU 서버(g4dn.xlarge) + 디스크(75GB) + IP 주소 요금(달러, 2026년 12월)
+const HOURLY = 0.647 + 0.0125 + 0.005 // 서울의 GPU 서버(g4dn.xlarge) + 디스크(100GB) + IP 주소 요금(달러, 2026년 12월)
 const PRICE = '$0.66'
 const READY = 10 * 60 // 준비는 3분쯤 걸려요. 이만큼 지나도 신호가 없으면 문제로 봐요
 // 방송 1개가 1시간 나갈 때 더 드는 돈: S3 요청 $0.03 + 조각을 7일 보관 $0.01(4Mbps)
