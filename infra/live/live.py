@@ -45,6 +45,8 @@ AD_DELAY = float(os.environ.get("AD_DELAY") or DELAY)
 WAIT = float(os.environ.get("WAIT", "0"))  # 라이브 서버는 0, 메인 서버는 3
 # 같은 조각을 이만큼 찾아도 없으면 새 방송으로 봐요. 메인 서버가 기다리는 3초보다 길어야 해요.
 JOIN = 6
+# 조각을 못 올리면 이만큼 다시 해 봐요. 버퍼가 짧아도 잠깐의 오류로 조각을 버리지 않게 따로 정해요.
+RETRY = max(18, DELAY - 2)
 CUT_WAIT = 5  # 잘렸을 수 있는 조각은 다른 서버가 온전한 것을 올릴 때까지 기다려요.
 WINDOW = 15  # 재생목록에 보여 줄 조각 수
 IDLE = 30  # 이만큼 조각이 없으면 방송이 끝난 것으로 봐요.
@@ -366,8 +368,8 @@ class Stream:
                     break
             except ERRORS as e:
                 log.error("조각을 못 올렸어요 %s: %s", self.id, type(e).__name__)
-                if now < piece.end + DELAY - 2:
-                    break  # 재생목록에 나갈 때까지는 다시 해 봐요.
+                if now < piece.end + RETRY:
+                    break
                 self.drop(self.pending.popleft())
                 self.next = None if self.next is None else self.next + 1
         ready = None
