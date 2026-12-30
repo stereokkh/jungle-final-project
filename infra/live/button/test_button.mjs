@@ -1,0 +1,234 @@
+// node --test test_button.mjs — AWS와 디스코드 없이 켜기, 끄기, 물어보기, 자동으로 끄기를 확인해요.
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { beforeEach, test } from 'node:test'
+
+const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+Object.assign(process.env, {
+  PUBLIC_KEY: Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url').toString('hex'),
+  CHANNEL: '100', SUBNETS: 'b,a,c',
+})
+const { ANSWER, KEEP, handler, io, panel } = await import('./index.mjs')
+
+let now, servers, runs, full, later, message, dms, closed, posts, erased, whispers
+const find = (id) => servers.find((s) => s.id === id)
+const tagsOf = (input) => Object.fromEntries(input.TagSpecifications[0].Tags.map((t) => [t.Key, t.Value]))
+beforeEach(() => {
+  now = 1_800_000_000; servers = []; full = []; dms = []; closed = false; [runs, later, posts, erased, whispers] = [[], [], [], [], []]
+  message = { id: '200', embeds: ['카드'], ...panel([]) }
+  io.now = () => now
+  io.wait = async () => { // 기다리면 주소가 정해지고, 꺼지던 서버는 없어져요
+    servers = servers.filter((s) => s.state !== 'shutting-down')
+    for (const s of servers) s.ip = '1.2.3.4'
+  }
+  io.servers = async () => structuredClone(servers)
+  io.run = async (input) => {
+    runs.push(input)
+    if (full.includes(input.SubnetId)) throw Object.assign(new Error(), { name: 'InsufficientInstanceCapacity' })
+    const kind = input.LaunchTemplate.LaunchTemplateName.split('-').pop()
+    servers.push({ id: `i-${kind}`, state: 'running', kind, since: now, tags: tagsOf(input) })
+  }
+  io.terminate = async (id) => { find(id).state = 'shutting-down' }
+  io.tag = async (id, tags) => { for (const k in tags) find(id).tags[k] = String(tags[k]) }
+  io.later = async (event) => { later.push(event) }
+  io.hook = async () => '/webhooks/55/secret'
+  io.discord = async (method, path, body) => {
+    if (path === '/webhooks/55/secret/messages/200') {
+      if (method === 'GET') return structuredClone(message)
+      assert.ok(!('embeds' in body)) // 카드는 상태 기록기의 것이에요
+      return void Object.assign(message, body)
+    }
+    if (path === '/webhooks/1/secret') return void whispers.push(body.content)
+    if (path === '/channels/100/messages?limit=100') return [
+      { id: '9', author: { username: '오디비아 현황' } }, // 사람이 이름만 같게 쓴 글
+      { id: '8', webhook_id: '55', author: { username: '오디비아' } }, // 장애 알림
+      { id: '200', webhook_id: '55', author: { username: '오디비아 현황' } },
+    ]
+    if (path === '/users/@me/channels') {
+      if (closed) throw new Error('403')
+      return { id: `dm${body.recipient_id}` }
+    }
+    if (path.startsWith('/channels/dm')) return void dms.push({ to: path.match(/dm(\d+)/)[1], ...body })
+    if (method === 'POST') { posts.push(body); return { id: '300' } }
+    assert.equal(method, 'DELETE')
+    erased.push(path)
+  }
+})
+
+const request = (body, key = privateKey) => {
+  const text = JSON.stringify(body)
+  const signature = sign(null, Buffer.from('123' + text), key).toString('hex')
+  return { requestContext: {}, headers: { 'x-signature-ed25519': signature, 'x-signature-timestamp': '123' }, body: text }
+}
+const click = (custom_id, user = '7', id = '200') => request({
+  type: 3, channel_id: '100', data: { custom_id }, member: { nick: null, user: { id: user, username: 'hs', global_name: `혜성🎬${user}` } },
+  message: { id, edited_timestamp: null }, application_id: '1', token: 'secret',
+})
+const press = async (...args) => {
+  assert.deepEqual(JSON.parse((await handler(click(...args))).body), { type: 6 })
+  await handler(later.pop())
+}
+const [SMALL, GPU] = [0, 1]
+const label = (line) => message.components[line].components[2].label
+const offs = () => message.components.map((r) => r.components[1].disabled)
+const pass = async (seconds) => { now += seconds; await handler({}) }
+
+test('디스코드가 보내지 않은 요청은 거절해요', async () => {
+  const other = generateKeyPairSync('ed25519').privateKey
+  assert.equal((await handler(request({ type: 1 }, other))).statusCode, 401)
+  assert.equal((await handler({ requestContext: {}, headers: {}, body: '{"type":1}' })).statusCode, 401)
+  // 서명 없이 안쪽 일을 시키려는 요청
+  assert.equal((await handler({ requestContext: {}, headers: {}, press: { id: 'on:gpu' } })).statusCode, 401)
+  const changed = { ...click('off:gpu'), body: click('on:gpu').body }
+  assert.equal((await handler(changed)).statusCode, 401)
+  assert.deepEqual(JSON.parse((await handler(request({ type: 1 }))).body), { type: 1 })
+  assert.equal(later.length, 0)
+})
+
+test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM으로만 가요', async () => {
+  await press('on:gpu', '7')
+  assert.equal(runs[0].LaunchTemplate.LaunchTemplateName, 'audivia-live-gpu')
+  assert.equal(label(GPU), '🟢 켠 사람: 혜성7')
+  assert.equal(label(SMALL), '⚫ 꺼져 있어요')
+  assert.deepEqual(offs(), [true, false])
+  assert.equal(message.content, '')
+  assert.equal(dms[0].to, '7')
+  assert.match(dms[0].content, /^<@7> .*실행했습니다/)
+  assert.match(dms[0].embeds[0].title, /GPU 서버를 실행했습니다/)
+  assert.match(JSON.stringify(dms[0].embeds), /1\.2\.3\.4/)
+  assert.doesNotMatch(JSON.stringify([message, posts]), /1\.2\.3\.4/)
+  await press('off:gpu', '8')
+  assert.equal(servers.length, 0)
+  assert.equal(dms[1].to, '7')
+  assert.match(dms[1].content, /껐습니다. 끈 사람: <@8>/)
+  assert.equal(label(GPU), '⚫ 꺼져 있어요')
+})
+
+test('두 서버를 따로 켜고 꺼요', async () => {
+  await press('on:small', '7')
+  assert.ok(message.components.every((r) => !r.components[0].disabled)) // 켜기 버튼은 막지 않아요
+  await press('on:gpu', '8')
+  assert.deepEqual(servers.map((s) => s.id), ['i-small', 'i-gpu'])
+  assert.deepEqual([label(SMALL), label(GPU)], ['🟢 켠 사람: 혜성7', '🟢 켠 사람: 혜성8'])
+  await press('off:small', '7')
+  assert.deepEqual(servers.map((s) => s.id), ['i-gpu'])
+})
+
+test('이미 켜져 있으면 누른 사람에게 DM으로 알려요', async () => {
+  await press('on:gpu', '7')
+  await press('on:gpu', '9')
+  assert.equal(runs.length, 1)
+  assert.equal(dms.at(-1).to, '9')
+  assert.match(dms.at(-1).content, /^<@9> 이미 서버가 열려 있는 상태입니다. \(GPU 서버, 켠 사람: <@7>\)/)
+  assert.equal(whispers.length, 0)
+  closed = true // DM을 막아 뒀으면 채널에서 그 사람에게만 보여요
+  await press('on:gpu', '9')
+  assert.match(whispers[0], /이미 서버가 열려 있는/)
+})
+
+test('끈 직후에 다시 켜면 기다리라고 해요', async () => {
+  await press('on:gpu')
+  find('i-gpu').state = 'shutting-down'
+  await press('on:gpu')
+  assert.match(whispers[0], /꺼지는 중/)
+  assert.equal(runs.length, 1)
+})
+
+test('DM을 막아 둬도 서버는 켜지고 꺼져요', async () => {
+  closed = true
+  await press('on:small', '8')
+  assert.equal(label(SMALL), '🟢 켠 사람: 혜성8')
+  await press('off:small', '8')
+  assert.equal(servers.length, 0)
+  assert.equal(whispers.length, 0)
+})
+
+test('자리가 없으면 다음 구역에서 켜고, 모두 없으면 알려요', async () => {
+  full = ['b']
+  await press('on:small')
+  assert.deepEqual(runs.map((r) => r.SubnetId), ['b', 'a'])
+  servers = []; full = ['b', 'a', 'c']
+  await press('on:gpu')
+  assert.match(whispers[0], /자리가 없어요/)
+})
+
+test('동시에 눌러도 한 대만 켜요', async () => {
+  await handler(click('on:gpu', '7')); await handler(click('on:gpu', '8'))
+  await handler(later.shift())
+  const list = io.servers
+  let first = true // 두 번째가 볼 때 첫 번째 서버가 아직 목록에 없는 경우
+  io.servers = async () => (first ? ((first = false), []) : list())
+  io.run = async (input) => {
+    assert.equal(input.ClientToken, runs[0].ClientToken)
+    throw Object.assign(new Error(), { name: 'IdempotentParameterMismatch' })
+  }
+  await handler(later.shift())
+  assert.equal(dms.at(-1).to, '8')
+  assert.match(dms.at(-1).content, /이미 서버가 열려 있는/)
+})
+
+test('3시간마다 묻고, 계속 켜 두면 3시간 뒤에 다시 물어요', async () => {
+  await press('on:gpu', '7')
+  await pass(KEEP - 60)
+  assert.equal(posts.length, 0)
+  await pass(60)
+  assert.match(posts[0].content, /^<@7> .*3시간째/)
+  assert.deepEqual(posts[0].allowed_mentions, { users: ['7'] })
+  await pass(60)
+  assert.equal(posts.length, 1) // 한 번만 물어요
+  await pass(ANSWER - 120)
+  await press('keep', '9', '300')
+  assert.match(dms.at(-1).content, /^<@7> ✅ <@9> 님이 계속 켜 두기로/)
+  assert.deepEqual(erased, ['/channels/100/messages/300'])
+  await pass(KEEP - 60)
+  assert.equal(servers[0].state, 'running')
+  assert.equal(posts.length, 1)
+  await pass(60)
+  assert.equal(posts.length, 2)
+})
+
+test('20분 동안 답이 없으면 꺼요', async () => {
+  await press('on:gpu')
+  await pass(KEEP + 300) // 늦게 물어도 답할 시간은 20분이에요
+  await pass(ANSWER - 60)
+  assert.equal(servers[0].state, 'running')
+  await pass(60)
+  assert.equal(servers.length, 0)
+  assert.match(dms.at(-1).content, /답이 없어서 자동으로 껐어요/)
+  assert.deepEqual(erased, ['/channels/100/messages/300'])
+  await press('keep', '7', '300')
+  assert.match(whispers[0], /이미 끝난 질문/)
+})
+
+test('일반 서버는 끄기를 누를 때까지 묻지도 끄지도 않아요', async () => {
+  await press('on:small', '7')
+  assert.match(JSON.stringify(dms[0].embeds), /계속 켜져 있어요/)
+  await pass(30 * 24 * 3600)
+  assert.equal(posts.length, 0)
+  assert.equal(servers[0].state, 'running')
+  await press('off:small', '7')
+  assert.equal(servers.length, 0)
+})
+
+test('명령으로 켠 서버에는 묻지 않아요', async () => {
+  servers = [{ id: 'i-9', state: 'running', ip: '1.2.3.4', kind: 'gpu', since: now, tags: { Name: 'audivia-live' } }]
+  await pass(KEEP * 2)
+  assert.equal(posts.length, 0)
+  assert.match(label(GPU), /명령으로 켬/)
+})
+
+test('실패하면 누른 사람에게 알려요', async () => {
+  io.run = async () => { throw Object.assign(new Error('비밀'), { name: 'UnauthorizedOperation' }) }
+  await press('on:gpu')
+  assert.match(whispers[0], /하지 못했어요.*UnauthorizedOperation/)
+  assert.doesNotMatch(whispers[0], /비밀/)
+})
+
+test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름표가 바뀌어요', async () => {
+  servers.push({ id: 'i-gpu', state: 'shutting-down', kind: 'gpu', since: now, tags: {} })
+  const seen = []
+  const { wait } = io
+  io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
+  await handler({})
+  assert.deepEqual([...seen, label(GPU)], ['🟠 꺼지는 중 (요금 멈춤)', '⚫ 꺼져 있어요'])
+})

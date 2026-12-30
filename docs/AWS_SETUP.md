@@ -92,6 +92,25 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 - **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
 - 서버 컴퓨터 자체가 멈춘 것은 여기서 알 수 없어요.
 
+## 디스코드에서 라이브 서버 켜고 끄기
+디스코드 현황 메시지 아래의 버튼을 눌러요. 일반 서버와 GPU 서버가 한 줄씩이고, 켜기, 끄기, 켠 사람이 나와요. 둘을 함께 켤 수도 있어요(요금도 더해져요). 이미 켜져 있으면 누른 사람에게 DM으로 알려요. 서버 주소, 요금, 물어볼 시각은 켠 사람에게만 DM으로 가고, 누가 껐는지도 DM으로 알려요. DM을 막아 두면 받지 못해요. 켠 뒤 약 4분이 지나야 방송을 받을 수 있어요.
+
+- **일반 서버:** [끄기]를 누를 때까지 켜져 있어요. 잊고 두면 한 달에 약 $23이에요.
+- **GPU 서버는 계속 켜 둘지 물어요:** 켠 지 3시간마다 켠 사람을 맨션해서 물어요. 누구나 답할 수 있어요. 20분 동안 답이 없으면 꺼요. Lambda가 고장 나도 서버가 5분 뒤 스스로 꺼져요.
+- **방송 중에 꺼지면:** 메인 서버가 방송을 이어서 받아요. GPU로 하던 일은 멈춰요.
+- **누를 수 있는 사람:** 그 채널을 볼 수 있는 사람은 모두예요. 요금이 나가니 팀원만 있는 채널에 띄워요.
+- **요금:** 버튼은 무료이고, 켜 둔 동안만 1시간에 일반 약 $0.03, GPU 약 $0.66이에요.
+- **방송할 컴퓨터가 바뀌면:** 전에 `setup-live.sh`로 등록한 IP에서만 방송을 보낼 수 있어요. 새 IP는 CloudShell에서 `bash infra/live/setup-live.sh <IP>`로 등록해요. 방송 중에는 하지 않아요.
+- `live-server.sh on`으로 켠 서버도 메시지에 나오고 끌 수 있지만, 묻지 않고 4시간 뒤 꺼져요.
+
+**처음 한 번 준비하기**
+1. <https://discord.com/developers/applications>에서 **New Application**을 만들고, **Bot → Reset Token**에서 토큰을 복사해요. 토큰은 비밀값이라 저장소나 채팅에 올리지 않아요.
+2. `https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot&permissions=536955904`를 열어 봇을 우리 서버에 초대해요(글 쓰기, 읽기, 웹후크 관리). 비공개 채널이면 채널 권한에도 봇을 더해요.
+3. 디스코드 **설정 → 고급 → 개발자 모드**를 켜고, 현황 채널을 오른쪽 클릭해서 채널 ID를 복사해요.
+4. CloudShell에서 `bash infra/live/button/setup-button.sh install`을 실행하고 토큰과 채널 ID를 넣어요. 봇이 만든 웹후크로 새 현황 메시지가 떠요. 버튼이 없는 옛 메시지는 지워요. 지우기는 `remove`예요.
+
+`setup-status.sh discord`로 웹후크를 바꾸면 버튼이 사라져요. 그때도 `install`을 다시 실행해요. `infra/live`나 `infra/status`를 고쳤으면 `install`을 다시 실행해야 버튼으로 켜는 서버에 들어가요. 봇의 기록은 CloudWatch Logs의 `/aws/lambda/audivia-live-button`에 있어요.
+
 ## 비용 주의
 - 부하 테스트용 EC2는 **테스트할 때만 켜고 바로 꺼요.**
 - 결제 알림(Billing alarm)을 먼저 설정해 두세요.
