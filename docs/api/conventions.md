@@ -28,6 +28,7 @@
 | `PATCH /comments/{id}`, `DELETE /comments/{id}`, `PUT /comments/{id}/vote` | 댓글 고치기, 지우기, 좋아요 | 위와 같음 |
 | `GET /lives`, `GET /lives/{live_id}` | 방송 중인 라이브 | [live-chat.md](../interfaces/live-chat.md), #125 |
 | `POST /lives/{live_id}/chats`, WebSocket `/lives/{live_id}/chat` | 라이브 채팅 보내기, 받기 | 위와 같음 |
+| `POST /lives/{live_id}/donations` | 라이브 후원 보내기(시연용, 결제 없음) | 위와 같음, #127 |
 
 ## 값
 
