@@ -123,6 +123,7 @@ class Known:
 
 class Live:
     teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
+    patient = False  # 첫 그림이 올 때까지 끝없이 기다리는지. worker.py가 방송 전에 켜 둘 때
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
 
     def __init__(self, out, every):
@@ -152,7 +153,7 @@ class Live:
     # ---- 받기 ----
 
     def receive(self):
-        for kind, _, body in messages():
+        for kind, at, body in messages():
             self.last = time.monotonic()
             if kind == b"C":
                 self.wanted.append(json.loads(body))
@@ -164,14 +165,19 @@ class Live:
             if kind == b"J":
                 self.picture = body
             elif kind == b"S":
-                self.sound(body)
+                self.sound(body, at)
         self.ended = True
 
-    def sound(self, body):
-        """소리는 표본 수로 시각을 센다. 중간에 끊긴 만큼은 조용한 소리로 채워 그림과 맞춘다."""
+    def sound(self, body, at=0.0):
+        """소리는 표본 수로 시각을 센다. 중간에 끊긴 만큼은 조용한 소리로 채워 그림과 맞춘다.
+
+        보낸 쪽이 시작 시각(at)을 적었으면 늦게 와도 그 자리에 놓는다. 0이면 지금 난 소리로 본다.
+        """
         now = time.monotonic() - self.begun
-        gap = now - len(body) / 2 / SR - len(self.tape) / SR
-        if gap > 0.5:
+        gap = (at or now - len(body) / 2 / SR) - len(self.tape) / SR
+        if at and gap < -0.02:
+            body = body[int(-gap * SR) * 2:]  # 이미 받은 부분
+        if gap > (0.02 if at else 0.5):
             self.hand(bytes(int(gap * SR) * 2))
         self.hand(body)
         self.sound_at = now
@@ -200,8 +206,11 @@ class Live:
         say(state="ready")
         threading.Thread(target=self.receive, daemon=True).start()
         while self.begun is None and not self.ended:
-            if time.monotonic() - self.last > 60:
+            if not self.patient and time.monotonic() - self.last > 60:
                 raise SystemExit("화면이 들어오지 않았습니다.")
+            while not self.box.empty():  # 며칠을 기다려도 쌓이지 않게 비우고, 돕는 프로그램이 죽었으면 바로 멈춘다
+                if self.box.get_nowait()[1] is None and not self.ended:
+                    raise SystemExit("말과 글자를 읽는 프로그램이 멈췄습니다.")
             time.sleep(0.02)
         if self.begun is None:
             raise SystemExit("화면이 들어오기 전에 멈췄습니다.")
@@ -301,7 +310,8 @@ class Live:
             raise self.trouble
         self.take()
         if self.teller:
-            self.teller.take(self.bundler)
+            for one in self.teller.take(self.bundler):
+                say(**one)
         while self.line and not self.line[0]["open"]:
             t = self.line[0]["t"]
             closing = t - self.bundler.start >= DELAY - 1e-6
@@ -319,6 +329,7 @@ class Live:
                 self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN]
                 done["late"] = round(max(0.0, time.monotonic() - self.begun - t), 2)
                 self.save(t, True)
+                say(bundle=done)
                 if self.teller:
                     self.teller.ask(done)
 
@@ -409,11 +420,13 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__)
     ask.add_argument("--name", required=True)
     ask.add_argument("--every", type=float, default=2.0)
+    ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
     ask = ask.parse_args()
     out = HERE / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
     say(state="loading")
     live = Live(out, ask.every)
+    live.patient = ask.patient
     try:
         live.go()
     finally:

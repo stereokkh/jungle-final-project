@@ -156,13 +156,13 @@ class Teller:
         self.box.put((n, got, round(time.monotonic() - begun, 2)))
 
     def take(self, bundler, wait=0.0):
-        """온 답을 묶음에 넣는다. wait초까지 남은 답을 기다린다."""
-        until = time.monotonic() + wait
+        """온 답을 묶음에 넣고 돌려준다. wait초까지 남은 답을 기다린다."""
+        until, done = time.monotonic() + wait, []
         while self.waiting:
             try:
                 n, got, took = self.box.get(timeout=max(0.0, until - time.monotonic())) if wait else self.box.get_nowait()
             except Empty:
-                return
+                break
             self.waiting -= 1
             self.answers += 1
             if isinstance(got, Failed):
@@ -172,6 +172,8 @@ class Teller:
             else:
                 self.error = ""
                 bundler.answer(n, *got, took)
+            done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": got[0]})})
+        return done
 
     def close(self):
         self.pool.shutdown(wait=False, cancel_futures=True)

@@ -11,9 +11,9 @@ import sys
 import threading
 import time
 from collections import deque
-from pathlib import Path
 
-EXPERIMENTS = Path(__file__).resolve().parent.parent
+from common import EXPERIMENTS
+
 HEAD = struct.Struct("<cdI")
 SR = 16000
 
