@@ -164,7 +164,7 @@ class Feed:
         env = {k: v for k, v in os.environ.items() if k != "VLM"} | {"PYTHONUTF8": "1"} | ({"VLM": "gemini"} if vlm else {})
         self.run = subprocess.Popen([*command, f"--name={name}", "--every", str(every), "--patient"], cwd=HERE, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.pipe = threading.Lock()
+        self.pipe, self.order = threading.Lock(), threading.Lock()  # order: 탐지 영역을 바꾼 차례를 지킨다
         self.ready, self.first, self.over = threading.Event(), threading.Event(), threading.Event()
         self.images, self.waves = Queue(), Queue()
         self.begin, self.shifts, self.sent, self.dropped = None, deque(maxlen=60), 0, 0
@@ -192,11 +192,22 @@ class Feed:
         return round(statistics.median(self.shifts), 2) if self.shifts else None
 
     def start(self, begin):
-        self.begin = begin
-        if self.custom:
-            self.give(b"C", 0, json.dumps(self.custom, ensure_ascii=False).encode())
+        with self.order:
+            self.begin = begin
+            if self.custom:
+                self.tell()
         threading.Thread(target=self.show, daemon=True).start()
         threading.Thread(target=self.play, daemon=True).start()
+
+    def change(self, custom):
+        """탐지 영역을 바꾼다. 아직 시작하지 않았으면 start가 보낸다."""
+        with self.order:
+            self.custom = custom
+            if self.begin is not None:
+                self.tell()
+
+    def tell(self):
+        self.give(b"C", 0, json.dumps(self.custom, ensure_ascii=False).encode())
 
     def give(self, kind, t, body):
         try:
@@ -359,7 +370,13 @@ class Onair:
         self.every, self.custom, self.script, self.think = every, custom, script, think
         self.out, self.command, self.warm, self.spend, self.folders = out, command, warm, spend, []
         self.lines, self.last, self.longest, self.bad = deque(maxlen=50), 0.0, 2.0, 0
-        self.errors = getattr(store, "errors", (OSError,))
+        self.errors, self.feed = getattr(store, "errors", (OSError,)), None
+
+    def change(self, custom):
+        """방송 중에 탐지 영역을 바꾼다. None이면 기본 방식으로 돌아간다."""
+        self.custom = custom
+        if self.feed:
+            self.feed.change(custom)
 
     def arrive(self, after):
         """after보다 뒤 조각이 올라올 때까지 기다린다. 방송이 끝났으면 None."""
@@ -403,7 +420,8 @@ class Onair:
             print(text, flush=True)
 
         desk = Desk(self.store, self.speak, self.delay, log, self.lines, self.script, self.think)
-        desk.feed, feed.hear, feed.custom = feed, desk.hear, self.custom
+        desk.feed, feed.hear, self.feed = feed, desk.hear, feed
+        feed.custom = self.custom
         try:
             log(live=self.id, result="맡음")
             feed.ready.wait()
