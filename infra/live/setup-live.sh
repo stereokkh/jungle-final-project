@@ -42,9 +42,9 @@ deploy() { # 이름, 기다리는 시간
   id=$(aws ec2 describe-instances --filters Name=tag:Name,Values="$1" Name=instance-state-name,Values=running \
     --query 'Reservations[0].Instances[0].InstanceId' --output text)
   [[ $id == i-* ]] || { echo "$1: 꺼져 있어서 건너뛰어요."; return 0; }
-  jq -n --arg f "$FILES" --arg b "$BUCKET" --arg d "${DELAY:-20}" --arg w "$2" --arg a "${API-https://audivia.cloud/api/v1}" '{commands: ["set -eu", "export HOME=/root",
+  jq -n --arg f "$FILES" --arg b "$BUCKET" --arg d "${DELAY:-20}" --arg ad "${AD_DELAY:-}" --arg w "$2" --arg a "${API-https://audivia.cloud/api/v1}" '{commands: ["set -eu", "export HOME=/root",
     "cloud-init status --wait >/dev/null || true", "mkdir -p /opt/audivia-live && cd /opt/audivia-live", "echo \($f) | base64 -d | tar xz",
-    "export BUCKET=\($b) DELAY=\($d) WAIT=\($w) API=\($a|@sh)",
+    "export BUCKET=\($b) DELAY=\($d) AD_DELAY=\($ad) WAIT=\($w) API=\($a|@sh)",
     "export LIVE_PASS=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/live-pass --with-decryption --query Parameter.Value --output text)",
     "bash run.sh", "sleep 4", "docker ps --format \"{{.Names}} {{.Status}}\"", "docker logs live-up 2>&1 | tail -3"]}' >"/tmp/$1.json"
   cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript --parameters "file:///tmp/$1.json" \
