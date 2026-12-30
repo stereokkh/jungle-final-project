@@ -104,7 +104,7 @@ def stream(client, text, until):
 
 class Gemini:
     def __init__(self, client=None):
-        self.client = client or vlm.connect()
+        self.client = client or vlm.connect("v1beta")  # 목소리 모델은 v1beta에만 있다
 
     def __call__(self, text):
         """SDK의 시간 제한은 조각 하나를 기다리는 시간이라, 전체 시간은 따로 잰다."""
