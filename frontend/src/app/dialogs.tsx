@@ -84,7 +84,7 @@ export function BarClosedDialog({ onClose }: Props) {
 // 이름 아래 한 줄 설명은 Figma v0.7 「만들기 메뉴 — 스튜디오」를 따른다
 const CREATE: { name: string; icon: IconName; to?: string; about: string }[] = [
   { name: '영상 올리기', icon: 'upload', to: '/studio/upload', about: 'AI가 해설⁠·⁠자막을 자동으로 만듭니다' },
-  { name: '방송하기', icon: 'live', to: '/studio/live', about: '방송 제목과 실시간 자막⁠·⁠장면 해설을 고릅니다' },
+  { name: '방송하기', icon: 'live', to: '/studio/live', about: '방송 제목을 정하고 OBS로 방송합니다' },
 ]
 
 export function CreateDialog({ anchor, onClose }: Menu) {

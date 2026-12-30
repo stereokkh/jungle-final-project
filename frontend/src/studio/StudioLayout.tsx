@@ -19,6 +19,13 @@ export const MENU: { name: string; icon: IconName; to?: string; items?: [string,
 
 const NARROW = '(width < 60rem)' // 이보다 좁으면 왼쪽 메뉴를 숨기고 메뉴 버튼으로 연다
 
+// [만들기] 메뉴(Figma 「만들기 메뉴 — 스튜디오」). 자막과 해설은 자동으로 붙으므로(12/28 결정) 고른다고 적지 않는다
+const CREATE: [string, IconName, string, string][] = [
+  ['영상 올리기', 'upload', '/studio/upload', 'AI가 해설⁠·⁠자막을 자동으로 만듭니다'],
+  ['방송하기', 'live', '/studio/live', '방송 제목을 정하고 OBS로 방송합니다'],
+  ['새 클립 만들기', 'plus', '/studio/content/my-clips', '방송과 영상에서 짧은 장면을 잘라 만듭니다'],
+]
+
 // 방송하는 사람이 쓰는 스튜디오의 틀(Figma S1~S21 공통): 위쪽 줄 + 왼쪽 메뉴 + 본문.
 // 채널 그림과 이름은 다음 PR에서 넣기로 해서(12/28 결정) 왼쪽 메뉴 위에는 아직 두지 않는다.
 export default function StudioLayout() {
@@ -90,9 +97,11 @@ export default function StudioLayout() {
           {(close) => (
             <>
               <div className="menu">
-                <button type="button" onClick={() => { close(); navigate('/studio/upload') }}><Icon name="upload" />영상 올리기</button>
-                <button type="button" onClick={() => { close(); navigate('/studio/live') }}><Icon name="live" />방송하기</button>
-                <button type="button" onClick={() => { close(); navigate('/studio/content/my-clips') }}><Icon name="plus" />새 클립 만들기</button>
+                {CREATE.map(([name, icon, to, about]) => (
+                  <button key={name} type="button" onClick={() => { close(); navigate(to) }}>
+                    <Icon name={icon} /><span className="create-item"><span>{name}</span><span className="create-about">{about}</span></span>
+                  </button>
+                ))}
               </div>
               <button type="button" className="button" onClick={close}>닫기</button>
             </>

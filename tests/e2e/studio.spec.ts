@@ -37,3 +37,38 @@ test('서버와 이어진 방송하기는 스튜디오 틀 안에 나오고 예�
   for (const name of ['1. OBS 연결', '2. 방송 정보', '3. 탐지 영역']) await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
   await expect(page.locator('.st-example')).toHaveCount(0)
 })
+
+test('방송 중 화면의 단축키가 버튼에 적힌 대로 동작하고, 끄면 알리지 않는다', async ({ page }) => {
+  await page.goto('/#/studio/live/on')
+  const restrict = page.getByRole('button', { name: /^활동 제한\s*: 시청자1/ })
+  await expect(restrict).not.toHaveAttribute('aria-keyshortcuts')
+
+  await page.getByRole('button', { name: '접근성 창 열기' }).click()
+  for (const name of [/^시각 지원/, /^청각 지원/, /^단축키/]) await page.locator('dialog').getByRole('switch', { name }).click()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByText('채팅 듣기: 꺼짐 · 속도 1.5배')).toBeVisible()
+  await expect(page.getByText('지금 읽는 중')).toHaveCount(0)
+  await page.keyboard.press('Alt+4')
+  await page.keyboard.press('Alt+6')
+  await expect(page.getByText('채팅 듣기: 켜짐 · 속도 1.75배')).toBeVisible()
+  await expect(page.getByText(/^지금 읽는 중/)).toBeVisible()
+
+  await page.keyboard.press('Alt+0')
+  await expect(page.getByText('시청자1 · 5분 전 · 시청자에게 “곧 답할게요” 표시 중')).toBeVisible()
+  await expect(restrict).toHaveAttribute('aria-keyshortcuts', 'Alt+7')
+  await page.keyboard.press('Alt+7')
+  await expect(page.getByRole('dialog', { name: '시청자1님의 활동을 제한할까요?' })).toBeVisible()
+})
+
+test('리허설은 [리허설 시작]을 눌러야 시작하고, 초점이 제목으로 간다', async ({ page }) => {
+  await page.goto('/#/studio/live/rehearsal')
+  await expect(page.getByText('방송 전 점검')).toBeVisible()
+  await expect(page.getByRole('button', { name: '리허설 끝내기' })).toHaveCount(0)
+  await page.getByRole('button', { name: '리허설 시작' }).press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.getByRole('heading', { name: /^리허설 중 · 0분/ })).toBeVisible()
+  await page.getByRole('button', { name: '리허설 끝내기' }).press('Enter')
+  await expect(page.getByRole('button', { name: '리허설 시작' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})

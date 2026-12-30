@@ -4,7 +4,7 @@ import Modal from '../a11y/Modal'
 import { speak } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
 import AssistDialog from './AssistDialog'
-import { assist, flipAssist, KeyHint } from './assist'
+import { assist, flipAssist, KeyHint, shortcut } from './assist'
 import { STUDIO_SAMPLE } from './studioApi'
 import { ExampleNote } from './ui'
 
@@ -46,15 +46,37 @@ export default function LiveOnPage() {
     return () => clearInterval(timer)
   }, [])
 
+  const now = '방송 중 · 연결 좋음 · 마이크 켜짐'
   const toggleChat = () => { setPaused(!paused); announce(paused ? '채팅을 다시 열었습니다.' : '채팅을 멈췄습니다.') }
   const toggleRead = () => { flipAssist('readChat'); announce(help.readChat ? '채팅 듣기를 껐습니다.' : '채팅 듣기를 켰습니다.') }
-  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에는 Alt 조합만 받는다
+  const sayNow = () => speak(`${now}. 시청자 1,024명. ${clock(seconds)} 지남.`)
+  const changeRate = (step: number) => {
+    const next = Math.min(3, Math.max(0.5, rate + step))
+    setRate(next)
+    announce(`읽는 속도 ${next}배`)
+  }
+  const checkNotice = () => announce('알림을 확인했습니다.')
+  const pastNotices = () => announce('지난 알림은 알림 화면에서 볼 수 있습니다.')
+  const showLater = (id: string) => {
+    if (later.includes(id)) return announce('이미 “곧 답할게요”를 보여 주고 있습니다.')
+    setLater([...later, id])
+    announce('시청자에게 “곧 답할게요”를 보여 줍니다.')
+  }
+  const top = chats.find((chat) => chat.name !== '방송인') // 맨 위 채팅. [활동 제한] 단축키가 적용된다
+  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에는 Alt 조합만 받는다.
+  // 맥에서는 Alt와 함께 누르면 다른 글자가 들어오므로 글자(key)가 아니라 자판의 자리(code)로 본다
   useEffect(() => {
     if (!help.keys) return
     const keydown = (event: KeyboardEvent) => {
       if (!event.altKey) return
-      const run: Record<string, () => void> = { '2': toggleChat, '4': toggleRead, '8': () => setDialog('remote'), '9': () => setDialog('assist') }
-      if (run[event.key]) { event.preventDefault(); run[event.key]() }
+      const run: Record<string, () => void> = {
+        Digit2: toggleChat, Digit4: toggleRead,
+        ...(help.visual && { KeyH: sayNow, Digit5: () => changeRate(-0.25), Digit6: () => changeRate(0.25) }),
+        ...(help.hearing && { Digit1: checkNotice, Digit3: pastNotices }),
+        // 창이 열려 있을 때는 다른 창을 겹쳐 열지 않는다
+        ...(!dialog && { Digit7: () => { if (top) setDialog({ restrict: top }) }, Digit8: () => setDialog('remote'), Digit9: () => setDialog('assist'), Digit0: () => showLater(QUESTIONS[0].id) }),
+      }
+      if (run[event.code]) { event.preventDefault(); run[event.code]() }
     }
     addEventListener('keydown', keydown)
     return () => removeEventListener('keydown', keydown)
@@ -68,7 +90,6 @@ export default function LiveOnPage() {
     announce('답변을 보냈습니다. 시청자에게 “방송인” 표시로 보입니다.')
   }
   const state = `시각 지원: ${help.visual ? '켜짐' : '꺼짐'} · 청각 지원: ${help.hearing ? '켜짐' : '꺼짐'}`
-  const now = '방송 중 · 연결 좋음 · 마이크 켜짐'
 
   return (
     <div className="st-page">
@@ -78,9 +99,9 @@ export default function LiveOnPage() {
       </div>
       <ExampleNote id="onair-example" />
       <div className="st-toolbar">
-        <button type="button" className="button st-outline" aria-keyshortcuts="Alt+8" onClick={() => setDialog('remote')}>리모컨 열기<KeyHint k="remote" /></button>
+        <button type="button" className="button st-outline" aria-keyshortcuts={shortcut('remote')} onClick={() => setDialog('remote')}>리모컨 열기<KeyHint k="remote" /></button>
         <span className="st-state">{state}</span>
-        <button type="button" className={help.visual || help.hearing ? 'button st-outline' : 'button primary'} aria-keyshortcuts="Alt+9" onClick={() => setDialog('assist')}>접근성 창 열기<KeyHint k="assist" /></button>
+        <button type="button" className={help.visual || help.hearing ? 'button st-outline' : 'button primary'} aria-keyshortcuts={shortcut('assist')} onClick={() => setDialog('assist')}>접근성 창 열기<KeyHint k="assist" /></button>
       </div>
 
       {help.visual && (
@@ -90,18 +111,18 @@ export default function LiveOnPage() {
             <p className="st-big">{now}</p>
             <p className="st-hint">상태가 바뀌면 소리로 바로 알려 줍니다. 글자도 크게 보여 줍니다.</p>
             <div className="st-row" style={{ marginTop: '0.75rem' }}>
-              <button type="button" className="button primary" onClick={() => speak(`${now}. 시청자 1,024명. ${clock(seconds)} 지남.`)}>지금 상황 다시 듣기</button>
+              <button type="button" className="button primary" aria-keyshortcuts={shortcut('now')} onClick={sayNow}>지금 상황 다시 듣기<KeyHint k="now" /></button>
             </div>
           </div>
           <div>
             <p className="st-mid">채팅 듣기: {help.readChat ? '켜짐' : '꺼짐'} · 속도 {rate}배</p>
-            <p>지금 읽는 중: 시청자1 “양념 비율 알려 주세요”</p>
+            <p>{help.readChat ? '지금 읽는 중: 시청자1 “양념 비율 알려 주세요”' : '[듣기 켜기]를 누르면 채팅과 후원을 읽어 줘요.'}</p>
             <p className="st-hint">듣는 알림: 채팅, 후원, 구독 · 몰리면 묶어서 읽음</p>
             <p className="st-hint">소리: 나만 듣기 (방송에는 나가지 않음)</p>
             <div className="st-row" style={{ marginTop: '0.75rem' }}>
-              <button type="button" className="button st-outline" aria-keyshortcuts="Alt+4" onClick={toggleRead}>{help.readChat ? '듣기 끄기' : '듣기 켜기'}<KeyHint k="readChat" /></button>
-              <button type="button" className="button" onClick={() => setRate(Math.max(0.5, rate - 0.25))}>느리게</button>
-              <button type="button" className="button" onClick={() => setRate(Math.min(3, rate + 0.25))}>빠르게</button>
+              <button type="button" className="button st-outline" aria-keyshortcuts={shortcut('readChat')} onClick={toggleRead}>{help.readChat ? '듣기 끄기' : '듣기 켜기'}<KeyHint k="readChat" /></button>
+              <button type="button" className="button" aria-keyshortcuts={shortcut('slower')} onClick={() => changeRate(-0.25)}>느리게<KeyHint k="slower" /></button>
+              <button type="button" className="button" aria-keyshortcuts={shortcut('faster')} onClick={() => changeRate(0.25)}>빠르게<KeyHint k="faster" /></button>
             </div>
           </div>
         </section>
@@ -119,8 +140,8 @@ export default function LiveOnPage() {
             <p className="st-big">후원 · 시청자4님 5,000원</p>
             <p>“오늘도 잘 봤어요!” · 화면 테두리도 한 번 깜빡입니다</p>
             <div className="st-row" style={{ marginTop: '0.75rem' }}>
-              <button type="button" className="button primary" onClick={() => announce('알림을 확인했습니다.')}>확인했어요</button>
-              <button type="button" className="button" onClick={() => announce('지난 알림은 알림 화면에서 볼 수 있습니다.')}>지난 알림 보기</button>
+              <button type="button" className="button primary" aria-keyshortcuts={shortcut('noticeOk')} onClick={checkNotice}>확인했어요<KeyHint k="noticeOk" /></button>
+              <button type="button" className="button" aria-keyshortcuts={shortcut('noticePast')} onClick={pastNotices}>지난 알림 보기<KeyHint k="noticePast" /></button>
             </div>
           </div>
         </section>
@@ -152,7 +173,7 @@ export default function LiveOnPage() {
         <section className="st-box st-chat" aria-labelledby="chat-title">
           <div className="st-box-head">
             <h2 id="chat-title">채팅과 후원</h2>
-            <button type="button" className="button st-outline" aria-pressed={paused} aria-keyshortcuts="Alt+2" onClick={toggleChat}>{paused ? '채팅 다시 열기' : '채팅 멈춤'}<KeyHint k="chatStop" /></button>
+            <button type="button" className="button st-outline" aria-pressed={paused} aria-keyshortcuts={shortcut('chatStop')} onClick={toggleChat}>{paused ? '채팅 다시 열기' : '채팅 멈춤'}<KeyHint k="chatStop" /></button>
           </div>
           <p className="st-hint" style={{ marginBottom: '0.75rem' }}>문제 있는 시청자는 바로 막을 수 있어요.</p>
           <ol className="st-chat-list" aria-label="채팅">
@@ -160,8 +181,8 @@ export default function LiveOnPage() {
               <li key={chat.id} className={[chat.gift && 'donated', help.visual && help.readChat && index === 0 && 'reading'].filter(Boolean).join(' ')}>
                 <div><small className="st-hint">{chat.name}{help.visual && help.readChat && index === 0 && ' · 지금 읽는 중'}</small><p>{chat.text}</p></div>
                 {chat.name !== '방송인' && (
-                  <button type="button" className="button st-danger" aria-keyshortcuts={index === 0 ? 'Alt+7' : undefined} onClick={() => setDialog({ restrict: chat })}>
-                    활동 제한<span className="sr-only">: {chat.name}</span>{index === 0 && <KeyHint k="restrict" />}
+                  <button type="button" className="button st-danger" aria-keyshortcuts={chat === top ? shortcut('restrict') : undefined} onClick={() => setDialog({ restrict: chat })}>
+                    활동 제한<span className="sr-only">: {chat.name}</span>{chat === top && <KeyHint k="restrict" />}
                   </button>
                 )}
               </li>
@@ -188,7 +209,7 @@ export default function LiveOnPage() {
                 <button type="button" className="button" onClick={() => setText(`@${question.who.split(' ')[0]} `)}>답 쓰기</button>
                 {later.includes(question.id)
                   ? <button type="button" className="button st-outline" onClick={() => setLater(later.filter((id) => id !== question.id))}>표시 지우기</button>
-                  : <button type="button" className="button st-outline" aria-keyshortcuts={index === 0 ? 'Alt+0' : undefined} onClick={() => { setLater([...later, question.id]); announce('시청자에게 “곧 답할게요”를 보여 줍니다.') }}>곧 답할게요{index === 0 && <KeyHint k="later" />}</button>}
+                  : <button type="button" className="button st-outline" aria-keyshortcuts={index === 0 ? shortcut('later') : undefined} onClick={() => showLater(question.id)}>곧 답할게요{index === 0 && <KeyHint k="later" />}</button>}
               </li>
             ))}
           </ul>
@@ -217,7 +238,7 @@ export default function LiveOnPage() {
               <button type="button" className="button st-close" onClick={close}>닫기{(help.visual || help.hearing) && <kbd className="st-kbd" aria-hidden="true">Esc</kbd>}</button>
               <div className="st-callout">
                 <p><b>{help.hearing ? '후원 · 시청자4님 5,000원' : '방송 중 · 연결 좋음'}</b></p>
-                <p>{help.visual ? '지금 읽는 중: “양념 비율 알려 주세요”' : help.hearing ? '방송 중 · 연결 좋음' : `시청자 1,024명 · ${clock(seconds)} 지남`}</p>
+                <p>{help.visual ? (help.readChat ? '지금 읽는 중: “양념 비율 알려 주세요”' : '채팅 듣기: 꺼짐') : help.hearing ? '방송 중 · 연결 좋음' : `시청자 1,024명 · ${clock(seconds)} 지남`}</p>
                 <p className="st-hint">{help.visual ? '버튼을 누르면 결과를 소리로 알려 줍니다.' : '마이크 켜짐 · 채팅 나오는 중'}</p>
               </div>
               <button type="button" className="st-big-button" aria-pressed={paused} onClick={toggleChat}>{paused ? '채팅 다시 열기' : '채팅 멈춤'}<KeyHint k="chatStop" /></button>

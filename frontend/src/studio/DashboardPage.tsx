@@ -44,7 +44,7 @@ export default function DashboardPage() {
       )}
       <nav className="st-phone-start" aria-label="만들기">
         <Link to="/studio/upload" className="main"><b>영상 올리기</b><span>AI가 대사 자막⁠·⁠소리 자막⁠·⁠음성 해설을 자동으로 만듭니다.</span></Link>
-        <Link to="/studio/live"><b>라이브 시작</b><span>방송 제목과 실시간 자막⁠·⁠장면 해설을 고른 뒤 방송합니다.</span></Link>
+        <Link to="/studio/live"><b>라이브 시작</b><span>방송 제목을 정하고 OBS로 방송합니다. 자막⁠·⁠장면 해설은 자동으로 붙습니다.</span></Link>
       </nav>
       <Stats items={[
         ['팔로워', '1만 8,200명', '지난 28일 동안 540명 늘었어요'],
