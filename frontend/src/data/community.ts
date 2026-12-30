@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSavedStore } from '../shared/store'
 import { addView, fetchReactions, fetchSubscription, putVote, USE_SAMPLE, type ApiReactions } from './api'
-import { countOf } from './format'
 import type { Vote } from './mine'
 import { session } from './session'
 import type { Video } from './types'
@@ -51,7 +50,7 @@ export function useReactions(video: Video) {
   }
 }
 
-// 채널의 구독자 수를 적은 글. 여기의 구독자와 유튜브의 구독자는 다른 수라서 더하지 않고 따로 적는다.
+// 채널의 구독자 수를 적은 글. 가져온 유튜브 구독자 수에 여기의 구독자를 더한다. 한 명만 늘어도 보이게 줄이지 않고 적는다.
 // shortcut: 채널마다 한 번씩 받는다. 한 화면에 채널이 100개를 넘으면 목록 API가 수를 함께 주게 한다.
 export function useSubscriberText(name: string, channel?: Video['channel']) {
   const { subscribed, channelIds } = useViewer()
@@ -67,7 +66,7 @@ export function useSubscriberText(name: string, channel?: Video['channel']) {
   }, [id, token, following]) // 구독을 바꾸면 다시 받는다
   if (USE_SAMPLE) return '구독자 2.43만명'
   const youtube = channel?.youtube_subscribers
-  return [count !== null && `구독자 ${countOf(count)}명`, typeof youtube === 'number' && `유튜브 구독자 ${countOf(youtube)}명`].filter(Boolean).join(' · ')
+  return count === null && typeof youtube !== 'number' ? '' : `구독자 ${((count ?? 0) + (youtube ?? 0)).toLocaleString('ko-KR')}명`
 }
 
 // 조회수를 셀 때 같은 브라우저인지 보는 값. 이름이나 계정은 넣지 않는다.
