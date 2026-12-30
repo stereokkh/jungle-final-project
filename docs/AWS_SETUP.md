@@ -89,6 +89,9 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 - **설치:** CloudShell에서 `bash infra/setup-watch.sh install`. 지우기는 `remove`예요.
 - **디스코드 연결:** 따로 하지 않으면 현황 채널로 알려요. 다른 채널로 받으려면 `bash infra/setup-watch.sh discord`를 실행하고 웹후크 주소를 붙여 넣어요. 주소는 비밀값이라 저장소나 채팅에 올리지 않아요.
 - **기록 보기:** 서버에서 `sudo journalctl -u audivia-watch`
+- **DB 연결:** 약 30초마다 API와 같은 방법으로 DB에 연결해 봐요. 3번 연달아 안 되면(1~2분) 🔴, 다시 되면 🟢를 한 번씩 보내요. 다시 끊겨도 5분 안에는 또 알리지 않아요. DB 때문에 API를 다시 켜지는 않아요.
+- **DB 알림 켜기:** `main`에 합쳐 배포한 뒤 `bash infra/setup-watch.sh install`을 다시 실행해요. 마지막 줄에 `active`가 나와야 해요. 배포가 먼저예요. DB가 답하지 않을 때도 health가 바로 답하게 하는 코드가 들어 있어요.
+- **DB를 일부러 끌 때:** 서버에서 `sudo systemctl stop audivia-watch`, 끝나면 `start`. 그동안은 API 자동 재시작과 알림도 멈춰요.
 - **일부러 API를 꺼 둘 때:** 먼저 `sudo systemctl stop audivia-watch`를 해요. 안 그러면 다시 켜져요.
 
 서버가 통째로 꺼지면 서버 안의 프로그램은 알릴 수 없어요. 그래서 서버 밖의 Lambda `audivia-outside`가 1분마다 `https://audivia.cloud/api/v1/health`를 확인하고, 3번 연달아 응답이 없으면 `@everyone`으로 한 번 알려요. 다시 응답하면 그것도 알려요. 무료 사용량 안이에요.
