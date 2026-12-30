@@ -13,6 +13,11 @@ LOOK = 10  # 1초에 보는 장수. 물건과 픽셀 변화는 이 간격으로 
 HOLD = 1.0  # 그림이 이만큼(초) 넘게 비면 마지막 그림이 멈춰 있는 것으로 본다
 
 
+def python(*folder):
+    """실험 폴더의 파이썬. 리눅스(infra/narration의 도커)에서는 한 파이썬에 모두 설치해서 지금 도는 것을 쓴다."""
+    return EXPERIMENTS.joinpath(*folder, ".venv", "Scripts", "python.exe") if os.name == "nt" else Path(sys.executable)
+
+
 def upright(frame):
     """PyAV 프레임을 회전 표시대로 돌려 BGR 이미지로 준다."""
     import numpy as np

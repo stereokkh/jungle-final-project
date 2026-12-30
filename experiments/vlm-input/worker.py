@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import sys
 import threading
@@ -104,6 +105,7 @@ class Worker:
         self.areas = areas or (lambda live_id, channel: None)
         self.ready, self.failed, self.broken, self.said = None, Counter(), 0, ""
         self.gone = threading.Event()  # 맡은 방송이 사이트에서 끝났다
+        self.awake = False  # 모델이 한 번은 켜졌다
         self.rest = {}  # 실패한 방송을 다시 맡아도 되는 때
 
     def say(self, text):
@@ -135,6 +137,9 @@ class Worker:
                 raise SystemExit("모델이 켜지지 않아 멈춥니다.")
         if self.ready and self.ready[1].ready.is_set():
             self.broken = 0
+            if not self.awake:
+                self.awake = True
+                self.say("모델이 준비됐습니다.")  # infra/narration/narration.sh가 이 말을 기다린다
         if not self.budget.left():
             self.say("오늘 쓸 시간을 다 써서 내일까지 쉽니다.")
             if self.ready:
@@ -295,6 +300,7 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # docker stop으로 꺼도 쓴 시간을 적고 끝낸다
     try:
         main()
     except KeyboardInterrupt:

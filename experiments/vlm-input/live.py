@@ -19,14 +19,14 @@ import cv2
 import numpy as np
 
 from bundle import SHORT_SOUND, WIDTH, Bundler
-from common import EXPERIMENTS, HERE, LOOK, group_areas
+from common import HERE, LOOK, group_areas, python
 from flow import DELAY, MARGIN, THINK
 from listen import HEAD, SR, Tape, messages, say
 from pixels import Pixels
 from share import kill
 from vlm import TIMEOUT, teller
 
-LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"
+LISTEN = python("live-narration", "small", "claude")
 WAIT = 2.5  # 15초가 찬 뒤 아직 듣고 읽는 중인 것을 기다리는 가장 긴 시간
 LAG = 1.5  # 화면 글자는 이만큼 전까지만 읽었으면 넘긴다. 그 뒤에 나타난 글은 다음 묶음에 들어간다
 SILENT = 10.0  # 화면도 소리도 이만큼 오지 않으면 공유가 끊긴 것으로 본다
