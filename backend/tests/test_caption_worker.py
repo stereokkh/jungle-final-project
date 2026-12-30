@@ -77,6 +77,81 @@ def test_makes_and_saves_captions(db):
     assert worker.work(run, "w") is None  # 같은 작업을 두 번 하지 않아요
 
 
+def read_captions():
+    return TestClient(app).get("/api/v1/videos/a/captions").json()
+
+
+BETTER = {"cues": [CUE | {"text": "다듬은 안녕"}]}
+
+
+def test_shows_the_first_captions_while_polishing(db):
+    def run(*a, first, **k):
+        first(TRACK)
+        got = read_captions()
+        assert (got["cues"][0]["text"], got["polishing"]) == ("안녕", True)
+        assert state(db)[0] == "processing"  # 볼 수 있어도 작업은 안 끝났어요
+        assert ask() == (200, {"status": "done"})
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    got = read_captions()
+    assert (got["cues"][0]["text"], got["polishing"]) == ("다듬은 안녕", False)
+    assert got["version"] == 2
+
+
+def test_first_captions_stay_when_polishing_fails(db):
+    error = {"code": "failed", "message": "실패"}
+
+    def run(*a, first, **k):
+        first(TRACK)
+        return {"error": error, "again": True}
+
+    worker.work(run, "w")
+    assert read_captions()["polishing"]  # 다시 해 볼 거예요
+    for _ in range(2):
+        db.execute("UPDATE ai_jobs SET updated_at = now() - interval '2 minutes'")
+        worker.work(run, "w")
+    assert state(db)[:2] == ("failed", 3)
+    got = read_captions()
+    # 다시 할 때마다 처음 자막으로 또 바꾸지 않아요.
+    assert (got["cues"][0]["text"], got["polishing"], got["version"]) == (
+        "안녕",
+        False,
+        1,
+    )
+
+
+def test_polished_captions_do_not_replace_human_edits(db):
+    def run(*a, first, **k):
+        first(TRACK)
+        db.execute("UPDATE caption_tracks SET original = body, version = 2")
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    assert read_captions()["cues"][0]["text"] == "안녕"
+
+
+def test_first_captions_are_dropped_when_the_job_was_taken(db):
+    def run(*a, first, **k):
+        db.execute("UPDATE ai_jobs SET worker_id = 'other'")
+        first(TRACK)
+        return {"track": TRACK}
+
+    assert worker.work(run, "w") == "lost"
+    assert tracks(db) == []
+
+
+@pytest.mark.parametrize("cues", [[], [CUE | {"endMs": 0}]])
+def test_empty_or_bad_first_captions_do_not_stop_polishing(db, cues):
+    def run(*a, first, **k):
+        first({"cues": cues})
+        assert tracks(db) == []
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    assert read_captions()["cues"][0]["text"] == "다듬은 안녕"
+
+
 def test_retries_only_when_it_can_help(db):
     error = {"code": "ai_unavailable", "message": "AI가 응답하지 않았습니다."}
     run = lambda *a, **k: {"error": error, "again": True}  # noqa: E731
@@ -258,15 +333,15 @@ def test_tells_how_long_to_wait(empty):
 
     with connect() as conn:
         assert queue.claim(conn, "captions", "w")["video_id"] == "a"
-    # 1분, 2분, 3분짜리라서 다 되기까지 1.5분, 4.5분, 9분이에요.
-    assert look("a") == (200, "processing", 0, 2)
-    assert look("b") == (200, "queued", 1, 5)
-    assert look("c") == (200, "queued", 2, 9)
+    # 1분, 2분, 3분짜리라서 앞의 영상이 끝나기까지 0분, 1.5분, 4.5분이에요.
+    assert look("a") == (200, "processing", 0, 1)
+    assert look("b") == (200, "queued", 1, 2)
+    assert look("c") == (200, "queued", 2, 5)
 
     # 1분이 지나면 줄고, 예상보다 오래 걸려도 0이나 음수가 되지 않아요.
     query = "UPDATE ai_jobs SET updated_at = now() - %s::interval WHERE video_id = 'a'"
     empty.execute(query, ["1 minute"])
-    assert look("c") == (200, "queued", 2, 8)
+    assert look("c") == (200, "queued", 2, 4)
     empty.execute(query, ["1 hour"])
     assert look("a") == (200, "processing", 0, 1)
 

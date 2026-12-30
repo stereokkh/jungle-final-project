@@ -65,8 +65,11 @@ def db(monkeypatch):
         pytest.skip("TEST_DATABASE_URL이 없어요")
     monkeypatch.setattr(settings, "database_url", url)
     with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS caption_tracks, videos, channels CASCADE")
-        for name in ("videos", "sound", "sound"):  # 두 번 실행돼도 괜찮아야 해요
+        conn.execute(
+            "DROP TABLE IF EXISTS caption_tracks, ai_jobs, videos, channels CASCADE"
+        )
+        # sound는 두 번 실행돼도 괜찮아야 해요.
+        for name in ("videos", "jobs", "sound", "sound"):
             path = MODULES / name / "schema.sql"
             conn.execute(path.read_text(encoding="utf-8"))
         conn.execute(VIDEOS)
@@ -99,6 +102,7 @@ def test_json_follows_the_document(db):
         "version": 1,
         "aiGenerated": True,
         "reviewed": False,
+        "polishing": False,
         "credit": "AI가 만든 자막 (검수 전)",
         "usedFonts": ["pretendard"],
         "styles": {"default": {"fontKey": "pretendard", "fontScale": 0.045}},

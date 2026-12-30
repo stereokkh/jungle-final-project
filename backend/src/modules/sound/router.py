@@ -27,12 +27,13 @@ WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = 'collected'
 # 영상 1분의 자막을 만드는 데 걸리는 시간(분). 2026-12-30에 배포 서버에서 8편(37분)을
 # 50분 안에 만들었어요. 자막 프로그램이나 서버를 바꾸면 다시 재요.
 PACE = 1.5
+# 다듬기 전의 자막은 차례가 오면 1분 안에 나와서, 앞에 있는 영상만 세요.
 # 맡는 순서는 jobs/queue.py의 CLAIM과 같아요. 신호가 끊긴 작업은 만드는 중으로 안 봐요.
 LINE = """
 WITH line AS (
     SELECT j.video_id, j.status,
            row_number() OVER w - 1 AS ahead,
-           sum(v.duration_ms) OVER w AS total_ms,
+           sum(v.duration_ms) OVER w - v.duration_ms AS before_ms,
            extract(epoch FROM now() - j.updated_at) * 1000 AS spent_ms,
            j.heartbeat_at > now() - interval '2 minutes' AS alive
     FROM ai_jobs j JOIN videos v USING (video_id)
@@ -40,13 +41,16 @@ WITH line AS (
       AND j.status IN ('queued', 'processing')
     WINDOW w AS (ORDER BY j.status = 'queued', j.updated_at, j.job_key
                  ROWS UNBOUNDED PRECEDING))
-SELECT status, ahead, total_ms::float8,
+SELECT status, ahead, before_ms::float8,
        (SELECT max(spent_ms) FROM line WHERE alive)::float8 AS spent_ms
 FROM line WHERE video_id = %s
 """
 
 SELECT = """
-SELECT t.id, t.version, t.reviewed, t.body
+SELECT t.id, t.version, t.reviewed, t.body,
+       EXISTS (SELECT 1 FROM ai_jobs j WHERE j.video_id = v.video_id
+               AND j.type = 'captions' AND j.status IN ('queued', 'processing')
+       ) AS polishing
 FROM videos v LEFT JOIN caption_tracks t ON t.video_id = v.video_id AND t.is_public
 WHERE v.status = 'published' AND v.video_id = %s
 """
@@ -78,6 +82,7 @@ def get_captions(
             "version": row["version"],
             "aiGenerated": True,
             "reviewed": row["reviewed"],
+            "polishing": row["polishing"],
         }
         content = json.dumps(track | row["body"], ensure_ascii=False)
         kind = "application/json"
@@ -95,7 +100,7 @@ def get_captions(
 class CaptionJob(BaseModel):
     status: str | None  # 아직 만들어 달라고 한 사람이 없으면 None
     ahead: int | None = None  # 먼저 만들 영상 수. 기다리거나 만드는 중일 때만 있어요
-    # 다 될 때까지 남은 시간(분)의 어림. 지금 만드는 영상이 없으면 None이에요.
+    # 자막이 나올 때까지 남은 시간(분)의 어림. 지금 만드는 영상이 없으면 None이에요.
     # 하루 한도를 다 써서 쉬거나 자막 프로그램이 꺼져 있으면 언제 될지 몰라요.
     minutes: int | None = None
 
@@ -116,12 +121,13 @@ def find_video(conn: psycopg.Connection, video_id: str) -> dict:
 
 
 def job_of(conn: psycopg.Connection, video_id: str) -> CaptionJob:
+    status = find_video(conn, video_id)["status"]
     row = conn.execute(LINE, [video_id]).fetchone()
-    if row is None:
-        return CaptionJob(status=find_video(conn, video_id)["status"])
+    if row is None or status == "done":  # 다듬는 중이어도 이미 볼 수 있으면 done이에요
+        return CaptionJob(status=status)
     minutes = None
-    if row["spent_ms"] is not None and row["total_ms"] is not None:
-        left = row["total_ms"] * PACE - row["spent_ms"]
+    if row["spent_ms"] is not None and row["before_ms"] is not None:
+        left = row["before_ms"] * PACE - row["spent_ms"]
         minutes = max(1, math.ceil(left / 60_000))
     return CaptionJob(status=row["status"], ahead=row["ahead"], minutes=minutes)
 
@@ -131,7 +137,6 @@ def get_caption_job(video_id: str, response: Response) -> CaptionJob:
     """자막이 어디까지 됐는지 알려 줘요. 작업을 만들지 않아요(I4)."""
     response.headers["Cache-Control"] = "no-store"
     with connect() as conn:
-        find_video(conn, video_id)
         return job_of(conn, video_id)
 
 
