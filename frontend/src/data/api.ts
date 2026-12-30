@@ -1,3 +1,4 @@
+import type { Cue } from '../features/sound/types'
 import type { Video } from './types'
 
 // 서버 주소. 배포할 때는 빈 값을 넣어(infra/deploy.sh) 화면과 같은 주소로 요청한다.
@@ -36,6 +37,8 @@ type Page<T> = { items: T[]; next_page: number | null }
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
+export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
+
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<Page<ApiVideo>>(`/videos?page=${page}&size=100`)
   return { videos: items.map(toVideo), more: next_page !== null }
@@ -56,8 +59,11 @@ const livePath = (id: string) => `/lives/${encodeURIComponent(id)}`
 export const fetchLives = async () => (await request<{ items: ApiLive[] }>('/lives')).items.map(liveToVideo)
 export const fetchLive = async (id: string) => liveToVideo(await request<ApiLive>(livePath(id)))
 
-export type ApiChat = { id: number; name: string; text: string; created_at: string }
+export type ApiChat = { id: number; name: string; text: string; amount?: number | null; created_at: string } // amount는 후원일 때만 있다
 export const sendChat = (token: string | undefined, liveId: string, text: string) => request<ApiChat>(`${livePath(liveId)}/chats`, { token, body: { text } })
+// 시연용 후원(#127). 실제 결제는 없다. 서버는 같은 후원을 가리지 않으므로 저절로 다시 보내지 않는다.
+export const sendDonation = (token: string | undefined, liveId: string, amount: number, text: string) =>
+  request<ApiChat>(`${livePath(liveId)}/donations`, { token, body: { amount, text } })
 // 채팅은 WebSocket으로 받기만 한다. API가 빈 값이면 화면과 같은 주소다.
 export const openChat = (liveId: string) => new WebSocket(`${(API || location.origin).replace(/^http/, 'ws')}/api/v1${livePath(liveId)}/chat`)
 

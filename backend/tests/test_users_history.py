@@ -16,7 +16,7 @@ TABLES = """live_chats, lives,
             video_views, video_votes, subscriptions, comment_votes, comments,
             api_stats, aws_usage, server_stats, discord_message, ai_jobs,
             watch_history, login_tickets, consents, tokens, users, ai_calls,
-            videos, channels"""
+            caption_tracks, videos, channels"""
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,

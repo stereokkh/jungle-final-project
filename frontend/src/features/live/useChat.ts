@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { announce } from '../../a11y/announce'
-import { ApiError, failureText, fetchLive, openChat, sendChat, USE_SAMPLE, type ApiChat } from '../../data/api'
+import { ApiError, failureText, fetchLive, openChat, sendChat, sendDonation, USE_SAMPLE, type ApiChat } from '../../data/api'
 import { CHATS, type Chat } from '../../data/sample'
 import { session } from '../../data/session'
 import { createSavedStore } from '../../shared/store'
@@ -13,11 +13,11 @@ const sent = createSavedStore<string[]>('audivia.sent-chats', [])
 // 로그인이 끝나 보내지 못한 글. 다시 로그인하고 돌아오면 입력칸에 넣어 준다.
 export const unsent = createSavedStore('audivia.unsent-chat', { account: '', liveId: '', text: '' })
 
-const toChat = ({ id, name, text, created_at }: ApiChat): Chat => ({ id, name, text, at: Date.parse(created_at) })
+const toChat = ({ id, name, text, amount, created_at }: ApiChat): Chat => ({ id, name, text, amount: amount ?? undefined, at: Date.parse(created_at) })
 
 const REASONS: Record<string, string> = {
   blocked_word: '쓸 수 없는 말이 들어 있어 보내지 못했습니다. 고쳐서 다시 보내 주세요.',
-  login_required: '로그인이 끝나 보내지 못했습니다. 다시 로그인하면 쓴 글이 그대로 있습니다.',
+  login_required: '로그인이 끝나 보내지 못했습니다.',
   live_not_found: '방송이 끝나 보내지 못했습니다.',
   invalid_request: '200자가 넘어 보내지 못했습니다.',
 }
@@ -25,12 +25,18 @@ export const reasonOf = (error: unknown) =>
   (error instanceof ApiError && REASONS[error.code ?? '']) || `보내지 못했습니다. ${failureText(error)}`
 
 // 방송 하나의 채팅. 받기는 WebSocket, 보내기는 일반 API로 한다(docs/interfaces/live-chat.md). 예시 모드에서는 이 화면에만 보인다.
-export function useChat(liveId: string) {
+// onGift는 보고 있는 동안 후원이 올 때마다 한 번 부른다. 내가 보낸 것도 온다.
+export function useChat(liveId: string, onGift: (chat: Chat) => void) {
   const { account = '', token } = session.use() ?? {}
-  const mine = sent.use()
+  sent.use() // 내가 보낸 것이 늘면 다시 그린다
   const [chats, setChats] = useState(CHATS)
   const [link, setLink] = useState<'on' | 'off' | 'ended'>('on')
   const add = (chat: Chat) => setChats((old) => (chat.id !== undefined && old.some(({ id }) => id === chat.id) ? old : [...old, chat].slice(-MOST)))
+
+  const named = (chat: Chat) => (sent.get().includes(`${account}:${chat.id}`) ? { ...chat, name: '나' } : chat)
+  const remember = ({ id }: ApiChat) => sent.set([...sent.get(), `${account}:${id}`].slice(-MOST))
+  const giving = useRef<Promise<void>>(Promise.resolve()) // 보내고 있는 내 후원
+  const tellGift = useEffectEvent((chat: Chat) => onGift(named(chat)))
 
   useEffect(() => {
     if (USE_SAMPLE) return
@@ -49,7 +55,12 @@ export function useChat(liveId: string) {
       socket = openChat(liveId)
       socket.onmessage = ({ data }) => {
         const message = JSON.parse(data)
-        if (message.type === 'chat') add(toChat(message.item))
+        if (message.type === 'chat') {
+          const chat = toChat(message.item)
+          add(chat)
+          // 내 후원은 답보다 여기에 먼저 온다. 답을 기다려야 내 것인지 안다.
+          if (chat.amount) void giving.current.then(() => { if (!left) tellGift(chat) })
+        }
         if (message.type !== 'recent') return
         setChats(message.items.map(toChat))
         wait = 1000
@@ -79,8 +90,13 @@ export function useChat(liveId: string) {
   async function send(text: string) {
     if (USE_SAMPLE) return add({ name: '나', text })
     const chat = await sendChat(token, liveId, text)
-    sent.set([...sent.get(), `${account}:${chat.id}`].slice(-MOST))
+    remember(chat)
     add(toChat(chat)) // 끊겨 있는 동안에도 보낸 것은 보인다
   }
-  return { chats: chats.map((chat) => (mine.includes(`${account}:${chat.id}`) ? { ...chat, name: '나' } : chat)), link, add, send }
+  async function donate(amount: number, text: string) {
+    const answer = sendDonation(token, liveId, amount, text)
+    giving.current = answer.then(remember, () => {})
+    add(toChat(await answer))
+  }
+  return { chats: chats.map(named), link, add, send, donate }
 }
