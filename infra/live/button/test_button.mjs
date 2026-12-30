@@ -91,19 +91,19 @@ test('디스코드가 보내지 않은 요청은 거절해요', async () => {
 test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM으로만 가요', async () => {
   await press('on:gpu', '7')
   assert.equal(runs[0].LaunchTemplate.LaunchTemplateName, 'audivia-live-gpu')
-  assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성7)')
+  assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성7)')
   assert.equal(noOff(), false)
   assert.equal(message.content, `🟢 메인 서버 켜짐\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
   assert.equal(dms[0].to, '7')
   assert.match(dms[0].content, /^<@7> .*실행했습니다/)
-  assert.match(dms[0].embeds[0].title, /GPU 서버를 실행했습니다/)
+  assert.match(dms[0].embeds[0].title, /라이브 서버를 실행했습니다/)
   assert.match(JSON.stringify(dms[0].embeds), /1\.2\.3\.4/)
   assert.doesNotMatch(JSON.stringify([message, posts]), /1\.2\.3\.4/)
   await press('off:gpu', '8')
   assert.equal(servers.length, 0)
   assert.equal(dms[1].to, '7')
   assert.match(dms[1].content, /껐습니다. 끈 사람: <@8>/)
-  assert.equal(label(GPU), '⚫ GPU 서버 꺼짐')
+  assert.equal(label(GPU), '⚫ 라이브 서버 꺼짐')
   assert.equal(noOff(), true)
 })
 
@@ -133,7 +133,7 @@ test('이미 켜져 있으면 누른 사람에게 DM으로 알려요', async () 
   await press('on:gpu', '9')
   assert.equal(runs.length, 1)
   assert.equal(dms.at(-1).to, '9')
-  assert.match(dms.at(-1).content, /^<@9> 이미 서버가 열려 있는 상태입니다. \(GPU 서버, 켠 사람: <@7>\)/)
+  assert.match(dms.at(-1).content, /^<@9> 이미 서버가 열려 있는 상태입니다. \(라이브 서버, 켠 사람: <@7>\)/)
   assert.equal(whispers.length, 0)
   closed = true // DM을 막아 뒀으면 채널에서 그 사람에게만 보여요
   await press('on:gpu', '9')
@@ -151,7 +151,7 @@ test('끈 직후에 다시 켜면 기다리라고 해요', async () => {
 test('DM을 막아 둬도 서버는 켜지고 꺼져요', async () => {
   closed = true
   await press('on:gpu', '8')
-  assert.equal(label(GPU), '🟢 GPU 서버 켜짐 (켠 사람: 혜성8)')
+  assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성8)')
   await press('off:gpu', '8')
   assert.equal(servers.length, 0)
   assert.equal(whispers.length, 0)
@@ -234,7 +234,7 @@ test('오래 걸려서 꺼진 서버도 1분을 다 기다리지 않고 이름�
   const { wait } = io
   io.wait = async (s) => { seen.push(label(GPU)); await wait(s) }
   await handler({})
-  assert.deepEqual([...seen, label(GPU)], ['🟠 GPU 서버 꺼지는 중 (요금 멈춤)', '⚫ GPU 서버 꺼짐'])
+  assert.deepEqual([...seen, label(GPU)], ['🟠 라이브 서버 꺼지는 중 (요금 멈춤)', '⚫ 라이브 서버 꺼짐'])
 })
 
 const air = (live, main = live) => {
@@ -246,7 +246,7 @@ test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물�
   air(0, 1) // 카드 하나에만 방송이 보여도 물어요
   await press('off:gpu', '8')
   assert.equal(servers[0].state, 'running')
-  assert.match(whispers[0], /방송 중이에요. GPU 서버를 정말 끌까요/)
+  assert.match(whispers[0], /방송 중이에요. 라이브 서버를 정말 끌까요/)
   const [{ custom_id }] = asks[0][0].components
   await press(custom_id, '8', '900')
   assert.equal(servers.length, 0)
@@ -258,7 +258,7 @@ test('방송 중에 끄기를 누르면 누른 사람에게만 한 번 더 물�
   assert.equal(servers.length, 0)
 })
 
-test('답이 없는 GPU 서버는 방송 중에도 묻지 않고 꺼요', async () => {
+test('답이 없는 라이브 서버는 방송 중에도 묻지 않고 꺼요', async () => {
   await press('on:gpu')
   air(1)
   await pass(KEEP)
@@ -278,7 +278,7 @@ test('켠 시간과 방송한 시간으로 총액을 보여 줘요', async () =>
   assert.match(dms.at(-1).content, /껐습니다.*\n켠 지 2시간 0분, 총 약 \$1\.40$/)
 })
 
-test('현황 메시지가 없어도 답이 없는 GPU 서버는 꺼요', async () => {
+test('현황 메시지가 없어도 답이 없는 라이브 서버는 꺼요', async () => {
   await press('on:gpu')
   const { discord } = io
   io.discord = async (method, path, body) => {

@@ -12,4 +12,4 @@ api() { # 주소, 보낼 내용. 토큰이 프로세스 목록에 보이지 않�
     -d "$2" "$DISCORD$1" <<<"header = \"Authorization: Bot $bot\""
 }
 room=$(api /users/@me/channels "{\"recipient_id\":\"$who\"}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-api "/channels/$room/messages" "{\"content\":\"<@$who> GPU 서버: $1\",\"allowed_mentions\":{\"users\":[\"$who\"]}}" >/dev/null
+api "/channels/$room/messages" "{\"content\":\"<@$who> 라이브 서버: $1\",\"allowed_mentions\":{\"users\":[\"$who\"]}}" >/dev/null

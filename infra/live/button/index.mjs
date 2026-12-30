@@ -4,9 +4,9 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 
 const { PUBLIC_KEY, CHANNEL, SUBNETS = '' } = process.env
 const HOUR = 3600
-export const KEEP = 3 * HOUR // GPU 서버는 이만큼 지나면 계속 켜 둘지 물어요
+export const KEEP = 3 * HOUR // 라이브 서버는 이만큼 지나면 계속 켜 둘지 물어요
 export const ANSWER = 20 * 60 // 이만큼 답이 없으면 꺼요
-const HOURLY = 0.647 + 0.0094 + 0.005 // 서울의 GPU 서버 + 디스크(75GB) + IP 주소 요금(달러, 2026년 12월)
+const HOURLY = 0.647 + 0.0094 + 0.005 // 서울의 GPU 서버(g4dn.xlarge) + 디스크(75GB) + IP 주소 요금(달러, 2026년 12월)
 const PRICE = '$0.66'
 // 방송 1개가 1시간 나갈 때 더 드는 돈: S3 요청 $0.03 + 조각을 7일 보관 $0.01(4Mbps)
 // shortcut: 데이터 전송은 $0으로 봐요(S3 전용 통로와 CloudFront 정액 요금제). 요금제를 바꾸면 GB당 요금을 더해야 해요.
@@ -84,7 +84,7 @@ const tagList = (tags) => Object.entries(tags).map(([Key, Value]) => ({ Key, Val
 const messages = `/channels/${CHANNEL}/messages`
 
 const isOn = (server) => server && server.state !== 'shutting-down'
-/** GPU 서버. 지워지는 중인 옛 서버와 새 서버가 함께 있으면 새 서버를 봐요. */
+/** 라이브 서버. 지워지는 중인 옛 서버와 새 서버가 함께 있으면 새 서버를 봐요. */
 const pick = (servers) => servers.find(isOn) ?? servers[0]
 
 /** 켠 뒤로 든 총액. Aired 태그는 방송한 시간(분)이에요. */
@@ -108,13 +108,13 @@ const MAIN = {
 export function panel(servers, main) {
   const mainState = MAIN[main.state] ?? '🔴 메인 서버를 찾지 못했어요'
   const gpu = pick(servers)
-  let gpuState = gpu ? '🟠 GPU 서버 꺼지는 중 (요금 멈춤)' : '⚫ GPU 서버 꺼짐'
-  if (isOn(gpu)) gpuState = `🟢 GPU 서버 켜짐 (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
+  let gpuState = gpu ? '🟠 라이브 서버 꺼지는 중 (요금 멈춤)' : '⚫ 라이브 서버 꺼짐'
+  if (isOn(gpu)) gpuState = `🟢 라이브 서버 켜짐 (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
   return {
     content: `${mainState}\n${gpuState}${isOn(gpu) ? ` · ${spent(gpu)}` : ''}`,
     components: [
       ...row(button('state:main', mainState, 2, true), button('on:main', '메인 서버 켜기', 2)),
-      ...row(button('state:gpu', gpuState, 2, true), button('on:gpu', `GPU 서버 켜기 (${PRICE}/시간)`, 2),
+      ...row(button('state:gpu', gpuState, 2, true), button('on:gpu', `라이브 서버 켜기 (${PRICE}/시간)`, 2),
         button('off:gpu', '끄기', 4, !isOn(gpu))),
     ],
   }
@@ -124,7 +124,7 @@ export function panel(servers, main) {
 export function details(server) {
   const field = (title, value, inline = true) => ({ name: title, value, inline })
   return {
-    title: '🟢 GPU 서버를 실행했습니다', color: 0x2e9e4f,
+    title: '🟢 라이브 서버를 실행했습니다', color: 0x2e9e4f,
     fields: [
       field('서버 주소', server.ip ? `\`${server.ip}\`` : '확인하지 못했어요'),
       field('요금', `1시간에 약 ${PRICE}, 방송 중에는 방송 1개에 약 $${AIR} 더. 데이터 전송은 $0이에요`),
@@ -186,14 +186,14 @@ const erase = (id) => io.discord('DELETE', `${messages}/${id}`).catch((error) =>
 /** 이미 켜져 있다고 누른 사람에게 DM으로 알려요. DM을 막아 뒀으면 채널에서 그 사람에게만 보여요. */
 async function already(user) {
   const by = pick(await io.servers())?.tags.StartedBy
-  const text = `이미 서버가 열려 있는 상태입니다. (GPU 서버${by ? `, 켠 사람: <@${by}>` : ''})`
+  const text = `이미 서버가 열려 있는 상태입니다. (라이브 서버${by ? `, 켠 사람: <@${by}>` : ''})`
   return (await tell(user, text)) ? null : text
 }
 
 async function turnOn(user, nick, version) {
   const old = pick(await io.servers())
   if (isOn(old)) return already(user)
-  if (old) return 'GPU 서버가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼짐"으로 바뀌면 다시 눌러 주세요.'
+  if (old) return '라이브 서버가 꺼지는 중이에요. 몇 분 걸릴 수 있으니, "꺼짐"으로 바뀌면 다시 눌러 주세요.'
   const tags = { Project: 'audivia', Owner: 'hyeseong', Name: 'audivia-live' }
   const mine = { ...tags, StartedBy: user, StartedName: nick, OffAt: io.now() + KEEP + ANSWER }
   // DB와 메인 서버가 있는 구역부터 켜요. 자리가 없으면 다음 구역에서 켜요.
@@ -222,7 +222,7 @@ async function turnOn(user, nick, version) {
     if (server) await tell(user, '라이브 서버를 실행했습니다.', [details(server)])
     return null
   }
-  return '지금 서울에 GPU 서버 자리가 없어요. 방송은 메인 서버 혼자 받을 수 있어요.'
+  return '지금 서울에 라이브 서버 자리가 없어요. 방송은 메인 서버 혼자 받을 수 있어요.'
 }
 
 async function startMain(user) {
@@ -242,7 +242,7 @@ async function turnOff(server, why) {
   await io.terminate(server.id)
   if (server.tags.Asked) await erase(server.tags.Asked)
   await refresh()
-  await tell(server.tags.StartedBy, `🔴 GPU 서버를 껐습니다. ${why}\n${spent(server)}`)
+  await tell(server.tags.StartedBy, `🔴 라이브 서버를 껐습니다. ${why}\n${spent(server)}`)
   // 다 꺼지면 바로 이름표를 바꿔요. 오래 걸리면 1분마다 보는 일이 바꿔요.
   for (let i = 0; i < 8; i++) {
     await io.wait(3)
@@ -271,7 +271,7 @@ async function press({ id, user, nick, message, version, app, reply }) {
       const server = pick(await io.servers())
       if (!isOn(server)) problem = '서버가 이미 꺼져 있어요.'
       else if (id === 'off:gpu' && (await onAir())) {
-        const content = `⚠️ 지금 방송 중이에요. GPU 서버를 정말 끌까요?\n그대로 두려면 이 메시지를 닫아 주세요.`
+        const content = `⚠️ 지금 방송 중이에요. 라이브 서버를 정말 끌까요?\n그대로 두려면 이 메시지를 닫아 주세요.`
         return await io.discord('POST', mine, { content, flags: 64, components: row(button('sure:gpu', '방송 중이지만 끄기', 4)) })
       } else {
         if (id === 'sure:gpu') await io.discord('PATCH', `${mine}/messages/@original`, { content: '서버를 끌게요.', components: [] })
@@ -300,7 +300,7 @@ async function tick() {
       const until = io.now() + ANSWER
       const hours = Math.round((io.now() - server.since) / HOUR)
       const asked = await io.discord('POST', messages, {
-        content: `${person(StartedBy)} ⏰ GPU 서버가 ${hours}시간째 켜져 있어요(1시간에 약 ${PRICE}, 지금까지 총 ${total(server)}). 계속 켜 둘까요?\n답이 없으면 ${at(until, 't')}에 자동으로 꺼요.`,
+        content: `${person(StartedBy)} ⏰ 라이브 서버가 ${hours}시간째 켜져 있어요(1시간에 약 ${PRICE}, 지금까지 총 ${total(server)}). 계속 켜 둘까요?\n답이 없으면 ${at(until, 't')}에 자동으로 꺼요.`,
         components: row(button('keep', '계속 켜 두기', 3), button('off:gpu', '지금 끄기', 4)),
         allowed_mentions: { users: [StartedBy] },
       })
@@ -308,7 +308,7 @@ async function tick() {
     }
   }
   await refresh()
-  // GPU 서버는 끄는 데 몇 분 걸려요. 꺼지는 중일 때만 5초마다 다시 봐서 다 꺼지면 바로 알려요.
+  // 라이브 서버는 끄는 데 몇 분 걸려요. 꺼지는 중일 때만 5초마다 다시 봐서 다 꺼지면 바로 알려요.
   for (let i = 0; i < 7 && (await io.servers()).some((s) => !isOn(s)); i++) {
     await io.wait(5)
     await refresh()

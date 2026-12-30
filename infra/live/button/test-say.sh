@@ -16,6 +16,6 @@ curl() {
 export -f aws curl
 bash say.sh '준비됐어요'
 diff "$T/log" - <<'L'
-{"content":"<@7> GPU 서버: 준비됐어요","allowed_mentions":{"users":["7"]}}
+{"content":"<@7> 라이브 서버: 준비됐어요","allowed_mentions":{"users":["7"]}}
 L
 echo 통과
