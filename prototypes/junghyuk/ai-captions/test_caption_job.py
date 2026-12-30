@@ -64,6 +64,13 @@ with tempfile.TemporaryDirectory() as folder:
     J.polish = lambda video, out, category: (order.append("다듬기"), out.write_text(json.dumps({"videoId": "v_1", "cues": [], "polished": True}), encoding="utf-8"))
     got = go(quiet, first=lambda t: order.append(t["videoId"]))
     assert order == ["v_1", "다듬기"] and got["track"]["polished"], (order, got)
+    kinds, plain = [], J.V.swift  # 먹방으로 보이면 다듬기에도 효과음을 내지 않는 규칙을 넘긴다
+    J.polish = lambda video, out, category: kinds.append(category)
+    for eats in (True, False):
+        J.V.swift = lambda *_, eats=eats, **__: {"rows": [], "errors": [], "spent": 0, "meal": eats}
+        go(quiet, first=lambda t: None)
+    J.V.swift = plain
+    assert kinds == ["요리", "드라마"], kinds
     # 처음 자막도 다듬은 자막도 단어의 시각이 줄 안에 있게 넘긴다. 다듬기가 읽는 파일은 원래 시각 그대로다
     odd = {"videoId": "v_1", "cues": [{"cueType": "dialogue", "text": "네", "startMs": 1000, "endMs": 2000, "words": [{"text": "네", "startMs": 200, "endMs": 1300}]}]}
     make, J.D.make = J.D.make, lambda job: Path(job["out"]).write_text(json.dumps(odd), encoding="utf-8")

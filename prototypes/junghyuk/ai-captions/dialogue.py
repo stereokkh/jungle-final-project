@@ -17,11 +17,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from itertools import groupby
 from pathlib import Path
 
 import quick_sfx as Q
 import transcribe as W
 from line_breaks import WIDEST, fit, place, wide
+from transcribe import odd
 
 G = Q.G
 FAST = 14  # 1초에 읽을 수 있는 너비. 넷플릭스 한국어 청각장애인용 자막 기준의 어른 프로그램 값이다 (2026-12-26 확인)
@@ -529,6 +531,63 @@ def translate(cues: list[dict], ask: Callable, judge: Callable | None = None) ->
     return out, done, bad
 
 
+def leftover(cues: list[dict]) -> list[tuple[dict, str]]:
+    """한국어 줄에 남은 외국어 부분: [(줄, 그 부분), ...]. transcribe.py가 다시 듣고도 한국어로 바꾸지 못한 말이다. 줄 전체가 외국어면 translate가 옮긴다."""
+    out = []
+    for c in cues:
+        if not c.get("original") and not foreign(c["text"]):
+            out += [(c, " ".join(run)) for is_odd, run in groupby(c["text"].split(), odd) if is_odd]
+    return out
+
+
+def bits(found: list[tuple[dict, str]], cues: list[dict]) -> dict:
+    lead = (
+        "청각장애인이 보는 한국어 자막에 외국어 낱말이 섞여 있습니다. 번호마다 [ ] 안의 외국어만 한국어로 바꿔 korean에 적으세요. "
+        "[ ] 자리에 그대로 끼워 넣어 읽습니다. 이름을 나타내는 말은 이름을 나타내는 말로 옮기고, 새 문장으로 바꾸거나 없는 말을 더하지 않습니다. 받아쓴 외국어가 조금 틀렸을 수 있으니, 끼워 넣은 문장 전체를 읽어 보고 말이 되는 뜻을 고릅니다. 붙어 있는 조사와 문장 부호는 남기고, 밖에 있는 말은 적지 않습니다. "
+        "예: 제 [best friend]입니다 → 가장 친한 친구, 이건 [really] 맛있어요 → 정말. "
+        "사람이나 상표, 프로그램, 파일의 이름은 뜻을 옮기지 말고 [ ] 안의 글자 그대로 적습니다.\n\n"
+    )
+    at = {id(c): n for n, c in enumerate(cues)}
+    near = lambda c, step: cues[at[id(c)] + step]["text"] if 0 <= at[id(c)] + step < len(cues) else "없음"  # noqa: E731
+    text = "\n".join(f"{i}: {c['text'].replace(part, f'[{part}]', 1)} (앞줄: {near(c, -1)} / 뒷줄: {near(c, 1)})" for i, (c, part) in enumerate(found, 1))
+    one = {"type": "object", "properties": {"number": {"type": "integer"}, "korean": {"type": "string"}}, "required": ["number", "korean"]}
+    shape = {"type": "object", "properties": {"parts": {"type": "array", "items": one}}, "required": ["parts"]}
+    return {"model": WRITER, "store": False, "input": [{"type": "text", "text": lead + text}], "generation_config": {"thinking_level": "low"},
+            "response_format": {"type": "text", "mime_type": "application/json", "schema": shape}}  # fmt: skip
+
+
+def read_bits(reply: dict, count: int) -> list[str]:
+    try:
+        got = {x["number"]: " ".join(x["korean"].split()).strip("[]") for x in json.loads(Q.N._text(reply))["parts"]}
+        assert set(got) == set(range(1, count + 1)) and all(got.values())
+        return [got[i] for i in range(1, count + 1)]
+    except (AssertionError, AttributeError, IndexError, KeyError, TypeError, ValueError):
+        raise G.GeminiError("옮긴 낱말을 읽을 수 없음") from None
+
+
+def patch(cues: list[dict], ask: Callable) -> tuple[list[tuple[str, str]], list[str]]:
+    """한국어 줄에 남은 외국어 부분만 한국어로 바꾼다: ([(전, 후), ...], 실패한 까닭들). 이름이라 그대로 온 것과 너무 긴 답은 바꾸지 않는다."""
+    done, found = [], leftover(cues)
+    if not found:
+        return [], []
+    try:
+        parts = read_bits(ask(bits(found, cues), lambda r: read_bits(r, len(found)), 0), len(found))
+    except G.GeminiError as e:
+        return [], [str(e)]
+    for (c, part), korean in zip(found, parts):
+        if odd(korean) or not re.search("[가-힣]", korean) or len(korean) > len(part) + 10:
+            continue
+        if part[-1] in ".,!?" and korean[-1] not in ".,!?":
+            korean += part[-1]
+        said, n = c.get("words") or [], len(part.split())
+        k = next((k for k in range(len(said)) if " ".join(w["text"] for w in said[k : k + n]) == part), None)
+        if k is not None:
+            c["words"] = said[:k] + [said[k] | w for w in evenly(korean, said[k]["startMs"], max(said[k + n - 1]["endMs"], said[k]["startMs"] + len(korean)))] + said[k + n :]
+        c["text"] = c["text"].replace(part, korean, 1)
+        done.append((part, korean))
+    return done, []
+
+
 def main() -> None:
     import word_motion as M
 
@@ -568,6 +627,8 @@ def main() -> None:
         time.sleep(CROWDED)
         cues, more, bad = translate(cues, write, ask)
         turned += more
+    mixed, failed = patch(cues, write)
+    bad += failed
     cues = ease(fold(cues))
     spread(cues)
     within(cues)
@@ -579,6 +640,8 @@ def main() -> None:
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)
     print(f"대사 {count}줄: 화면 밖 사람 {named}, 노래 {sung}, 옮긴 줄 {turned}. 요청 {got['asked']}번, 토큰 {got['tokens']}, {time.perf_counter() - begin:.0f}초")
+    if mixed:
+        print("  섞인 외국어를 옮김:", ", ".join(f"{a} → {b}" for a, b in mixed))
     for e in dict.fromkeys(got["errors"] + bad):
         print("  실패", e)
 

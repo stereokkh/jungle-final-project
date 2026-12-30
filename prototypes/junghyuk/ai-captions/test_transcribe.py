@@ -244,10 +244,40 @@ with tempfile.TemporaryDirectory() as folder:
             raise SystemExit("빈 소리 파일을 받아들였다")
     except ValueError:
         pass
+
 assert "아무거나" in G.MAY_SEND  # 2026-12-24에 사용자가 모든 영상을 풀었다
 # 말하는 사람이 바뀐 줄. 조각이 바뀌는 자리(1- → 2-)와 번호가 없는 말은 알 수 없다
 said = [{"startMs": i * 1000, "speaker": who} for i, who in enumerate(["1-spk:0", "1-spk:0", "1-spk:1", "1-spk:0", "2-spk:1", "2-None", "2-spk:1"])]
 assert W.turns(said, [(w["startMs"], w["startMs"] + 900, "말") for w in said]) == [False, False, True, True, False, False, False]
 assert W.turns([], []) == []
 
+# 한국어 말 사이에 튀어나온 외국어 낱말: 그 자리만 다시 받아써서 한국어로 돌아오면 바꾼다
+say = lambda text, at=0: [{"text": t, "startMs": at + i * 400, "endMs": at + i * 400 + 300, "speaker": "1"} for i, t in enumerate(text.split())]  # noqa: E731
+assert W.odd("ocean") and W.odd("만들어geries") and W.odd("耶!") and W.odd("also") and not any(map(W.odd, ("2kg", "LED", "오세요.", "11,800원", "A", "600ml")))
+assert W.strays(say("노란 우산으로 어서 ocean 강아지 산책")) == [(3, 4)] and W.strays(say("같이 가실 my helper. 안녕하십니까.")) == [(2, 4)]
+assert W.strays(say("So if we carry this box home")) == [] == W.strays(say("네, they liked me to go"))  # 외국어로 한 말은 dialogue.py가 통째로 옮긴다
+assert W.swap("박수 also 한 입.".split(), "박수내도 한 입.".split(), 1, 2) == (0, 2, ["박수내도"])
+assert W.swap("어서 ocean 강아지".split(), "어서 오세요. 강아지".split(), 1, 2) == (1, 2, ["오세요."])
+assert W.swap("어서 ocean 강아지".split(), "어서 oceans 강아지".split(), 1, 2) is None  # 새 말도 외국어다
+assert W.swap("어서 ocean 강아지".split(), "전혀 다른 말만 잔뜩 왔다".split(), 1, 2) is None  # 앞뒤가 맞지 않는다
+assert W.swap("빨간 Sunshine 구불구불 언덕길".split(), "빨간 썬샤인. 구부지 언덕길".split(), 1, 2) == (1, 2, ["썬샤인."])  # 옆말은 그대로 둔다
+assert W.swap("박수 also 한 입.".split(), "박a내도 한 입.".split(), 1, 2) is None
+row, asks = say("노란 우산으로 어서 ocean 강아지 산책", 10_000), []
+got, done = W.mend(row, lambda a, b: asks.append((a, b)) or say("노란 우산으로 어서 오세요. 강아지 산책"))
+assert [w["text"] for w in got] == "노란 우산으로 어서 오세요. 강아지 산책".split() and done == [("ocean", "오세요.")] and asks == [(7200, 15700)], (got, asks)
+assert got[3]["startMs"] == row[3]["startMs"] and got[:3] + got[4:] == row[:3] + row[4:] and row[3]["text"] == "ocean"
+asks.clear()
+assert W.mend(row, lambda a, b: asks.append(a) or row) == (row, []) and len(asks) == 1  # 다시 들어도 같으면 정말 그렇게 말한 것이라 더 묻지 않는다
+asks.clear()
+assert W.mend(row, lambda a, b: asks.append(a) or say("딴 말")) == (row, []) and len(asks) == 2  # 맞지 않으면 길게 한 번 더 묻는다
+
+
+def silent(a, b):
+    raise G.GeminiError("바쁨")
+
+
+assert W.mend(row, silent) == (row, []) and W.mend(say("모두 한국어 말입니다"), silent) == (say("모두 한국어 말입니다"), [])
+many = [w for k in range(20) for w in say("이것은 ocean 한국어 말입니다 그래서", k * 20_000)]
+asks.clear()
+assert W.mend(many, lambda a, b: asks.append(a) or [])[0] == many and len(asks) == W.MOST
 print("모두 통과")

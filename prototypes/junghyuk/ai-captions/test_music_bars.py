@@ -56,4 +56,17 @@ live = M.Live()
 rows = [live.step(tone, x, 1000 if x else None, i == 4, 2000 + 500 * i) for i, x in enumerate([0, 0.9, 0.9, 0.9, 0.9, 0.1, 0.1, 0.1, 0.1])]
 assert rows[:4] == [None] * 4 and len(rows[4]["bars"]) == 25 * 4 and len(rows[5]["bars"]) == 25 and rows[4]["fromMs"] < rows[5]["fromMs"] - 1900, rows[4]
 assert not rows[8]["on"] and abs(rows[8]["endMs"] - (6000 - 5 * 487.5)) <= 1, rows[8]
+# sure_sfx.py가 남긴 점수로 음악 줄을 새로 만든다. 짧게 끊긴 것은 잇고, 짧은 것과 약한 것은 버린다
+cells = lambda *parts: [v for seconds, v in parts for _ in range(seconds * 1000 // M.CELL)]  # noqa: E731
+assert M.tunes(cells((10, 0.0), (10, 0.8), (2, 0.1), (8, 0.8), (10, 0.0))) == [(10_000, 30_000)]
+assert len(M.tunes(cells((10, 0.8), (9, 0.0), (10, 0.8)))) == 2
+assert M.tunes(cells((10, 0.0), (2, 0.9), (10, 0.0))) == [] == M.tunes(cells((30, 0.2))) == M.tunes([])
+track = {"cues": [{"cueType": "bgm", "startMs": 0, "endMs": 5000, "text": "음악"}, {"cueType": "dialogue", "startMs": 12_000, "endMs": 13_000, "text": "네"}]}
+M.renew(track, [(10_000, 30_000), (50_000, 53_000)])
+assert [(c["id"], c["cueType"], c["startMs"], c["endMs"]) for c in track["cues"]] == [(1, "bgm", 10_000, 15_000), (2, "dialogue", 12_000, 13_000), (3, "bgm", 50_000, 53_000)], track
+with tempfile.TemporaryDirectory() as folder:
+    sound = Path(folder, "s.pcm")
+    sound.write_bytes(bytes(16000 * 2 * 60))
+    assert M.add_music(track, [], sound, ends={10_000: 30_000, 50_000: 53_000}) == 2
+    assert [c["music"]["endMs"] for c in track["cues"] if "music" in c] == [30_000, 53_000]
 print("모두 통과")

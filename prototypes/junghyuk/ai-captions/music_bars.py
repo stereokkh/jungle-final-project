@@ -1,12 +1,14 @@
 """음악 자막에 음악이 꺼지는 때와 막대의 높이를 붙인다. 화면은 음악이 흐르는 동안 구석에서 막대를 움직인다.
 
-python music_bars.py <영상> <자막.json>
+python music_bars.py <영상> <자막.json> [분류]
 
 "음악" 자막은 5초만 나오고 사라져서, 음악이 이어지는지 꺼졌는지 소리를 듣지 못하면 알 수 없었다.
-붙이는 칸은 music: {"endMs": 음악이 꺼지는 때, "stepMs": 막대가 바뀌는 간격, "bars": 숫자 글, "corner": 놓을 구석}이다.
+붙이는 칸은 music: {"endMs": 음악이 꺼지는 때, "stepMs": 막대가 바뀌는 간격, "bars": 숫자 글, "corner": 놓을 구석}이다. 박자를 찾은 음악에는 "beats": [ms, ...]도 붙는다. 영상의 시작부터 센 때다.
 bars는 간격마다 숫자 BARS개다. 낮은 소리부터 높은 소리까지의 세기를 0~9로 적었다. 꾸밈이 아니라 그때의 실제 소리다.
 corner는 rb, lb, rt, lt(오른쪽·왼쪽, 아래·위) 가운데 하나다. 영상에 박힌 글자를 가리지 않게 네 구석 중 가장 빈 곳을 고른다.
 라이브는 끝을 미리 알 수 없어 live_sfx.py가 Live로 0.5초마다 막대를 이어 보내고, 음악이 멎으면 지운다.
+sure_sfx.py가 남긴 음악 점수가 있으면 음악 줄을 그것으로 새로 만든다. 얌넷은 말에 덮인 음악을 거의 못 듣는다(말보다 12dB 작은 음악에서 14%, 이 점수는 79%).
+영상 중간의 음악도 넣는다. "음악" 글자는 시작할 때 5초만 나오고, 그 뒤로는 화면이 막대만 움직인다. 사용자가 정함 (2026-12-29)
 묻지 않고 이 PC에서만 셈한다. 음악 자막이 없으면 아무것도 하지 않는다.
 """
 
@@ -41,6 +43,35 @@ def until(music: list, start: int, end: int) -> int:
         elif i - last >= REST:
             break
     return max(end, round((last + 1) * HOP))
+
+
+CELL = 40  # sure_sfx.py가 남긴 점수 한 칸의 길이(ms)
+HEARD, MEAN, HOLE, SHORT = 0.3, 3000, 4000, 4000  # 앞뒤 3초 평균이 0.3 이상이면 음악이다. 4초까지 끊긴 것은 잇고, 4초보다 짧은 것은 버린다. 재기 전에 정한 값이고, 음악 종류가 다른 영상으로 확인했다 (2026-12-29, 결과.md)
+
+
+def tunes(score: list[float]) -> list[tuple[int, int]]:
+    """0.04초마다의 음악 점수 → 음악이 흐르는 동안들(ms). 예: 10~30초가 0.8이고 20~22초만 0.1이면 → [(10000, 30000)]"""
+    import numpy as np
+
+    n, p = MEAN // CELL, np.asarray(score, float)
+    if not len(p):
+        return []
+    even = np.convolve(np.pad(p, (n // 2, n - 1 - n // 2), mode="edge"), np.ones(n) / n, "valid")
+    on, out = np.flatnonzero(even >= HEARD), []
+    for r in np.split(on, np.flatnonzero(np.diff(on) > HOLE // CELL) + 1) if len(on) else []:
+        real = r[0] + np.flatnonzero(p[r[0] : r[-1] + 1] >= HEARD)  # 평균은 앞뒤로 번지므로 점수가 정말 넘은 칸에서 시작하고 끝낸다
+        if len(real) and (real[-1] - real[0] + 1) * CELL >= SHORT:
+            out.append((int(real[0]) * CELL, int(real[-1] + 1) * CELL))
+    return out
+
+
+def renew(track: dict, spans: list[tuple[int, int]]) -> None:
+    """음악 줄을 모두 빼고 spans마다 하나씩 새로 넣는다. 번호도 다시 매긴다"""
+    same = {"version": 1, "layer": 1, "cueType": "bgm", "speaker": None, "style": "default", "text": "음악"}
+    rows = [same | {"startMs": a, "endMs": min(b, a + 5000)} for a, b in spans]
+    track["cues"] = sorted([c for c in track["cues"] if c["cueType"] != "bgm"] + rows, key=lambda c: c["startMs"])
+    for i, c in enumerate(track["cues"], 1):
+        c["id"] = i
 
 
 SIZE = 2048  # 막대 한 칸을 셈하는 소리의 길이(약 0.13초)
@@ -131,7 +162,7 @@ def photos(video: Path, start: int, end: int) -> list:
         track = box.streams.video[0]
         track.codec_context.thread_count, track.codec_context.thread_type = 2, "AUTO"
         for i in range(LOOKS):
-            at = (start + (end - start) * (i + 0.5) / LOOKS) / 1000
+            at = (start + (end - start) * (i + 0.5) / LOOKS) / 1000 + (box.start_time or 0) / av.time_base  # 0초부터 시작하지 않는 파일이 있다
             box.seek(int(at / track.time_base), stream=track)
             f = next(box.decode(track), None)  # 바로 앞의 온전한 화면이면 된다. 그때까지 풀지 않아 빠르다
             if f:
@@ -139,21 +170,25 @@ def photos(video: Path, start: int, end: int) -> list:
     return out
 
 
-def add_music(track: dict, music: list, sound: Path, look=None) -> int:
-    """음악 자막마다 music을 붙이고 그 수를 준다. 앞 음악이 흐르는 동안 시작한 음악 자막은 앞의 것이 맡으므로 붙이지 않는다. look(시작, 끝)은 그동안의 화면들을 준다."""
+def add_music(track: dict, music: list, sound: Path, look=None, ends: dict[int, int] | None = None) -> int:
+    """음악 자막마다 music을 붙이고 그 수를 준다. 앞 음악이 흐르는 동안 시작한 음악 자막은 앞의 것이 맡으므로 붙이지 않는다. look(시작, 끝)은 그동안의 화면들을 준다. ends(시작 → 끝)가 있으면 music을 쓰지 않는다."""
     import numpy as np
+
+    import clap_beats as B  # 라이브는 쓰지 않는다
 
     count, busy = 0, -1
     for c in track["cues"]:
         c.pop("music", None)
         if c["cueType"] != "bgm" or c["startMs"] < busy:
             continue
-        busy = until(music, c["startMs"], c["endMs"])
+        busy = ends[c["startMs"]] if ends else until(music, c["startMs"], c["endMs"])
         with sound.open("rb") as f:
             f.seek(c["startMs"] * G.SR // 1000 * 2)
             pcm = np.frombuffer(f.read((busy - c["startMs"]) * G.SR // 1000 * 2), "<i2")
         busy = min(busy, c["startMs"] + len(pcm) * 1000 // G.SR)  # 영상이 끝나면 음악도 끝난다
         c["music"] = {"endMs": busy, "stepMs": STEP, "bars": heights(pcm), "corner": emptiest(look(c["startMs"], busy)) if look else "rb"}
+        if hits := [c["startMs"] + t for t in B.calm(B.beats(pcm, B.thumps)) if c["startMs"] + t < busy]:
+            c["music"]["beats"] = hits  # 박자를 찾은 음악만. 화면은 그때마다 막대를 한 번 튀긴다
         count += 1
     return count
 
@@ -163,10 +198,15 @@ def main() -> None:
 
     video, path = map(Path, sys.argv[1:3])
     track = json.loads(path.read_text(encoding="utf-8"))
-    if not any(c["cueType"] == "bgm" for c in track["cues"]):
+    note, spans = path.with_name(path.name + ".tunes"), None
+    if note.exists():
+        spans = tunes(json.loads(note.read_text(encoding="utf-8"))) if Q.rule_of(sys.argv[3] if len(sys.argv) > 3 else None).tune else []
+        note.unlink()
+        renew(track, spans)
+    elif not any(c["cueType"] == "bgm" for c in track["cues"]):
         return print("음악 자막 없음")
     with G.sound_file(video) as sound:
-        count = add_music(track, D.listen(sound)["music"], sound, lambda a, b: photos(video, a, b))
+        count = add_music(track, D.listen(sound)["music"] if spans is None else [], sound, lambda a, b: photos(video, a, b), dict(spans or []))
     temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)

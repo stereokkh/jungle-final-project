@@ -125,7 +125,7 @@ def swift(sound: Path, key: str, category: str | None = None) -> dict:
     if not Q.rule_of(category).sounds:
         print(f"{category} 영상이라 대사만 냅니다", flush=True)
         return {"rows": [], "errors": [], "spent": 0}
-    slots, rows, errors, yam, got = Q.cut(G.loudness(sound)), [], [], None, {}
+    slots, rows, errors, yam, got, meal = Q.cut(G.loudness(sound)), [], [], None, {}, False
     while slots:
         long = LIVE_PART if Q.on_air() else PART - slots[0][0] % PART
         part = [s for s in slots if s[0] < slots[0][0] + long]
@@ -142,9 +142,10 @@ def swift(sound: Path, key: str, category: str | None = None) -> dict:
         errors += got["errors"]
         if yam and Q.meal(yam):
             print("먹방이라 대사만 냅니다", flush=True)
+            meal = True
             break  # 뒷부분도 묻지 않는다
         got = tries[-1]  # 한도는 마지막에 보낸 것부터 센다
-    return {"rows": rows, "errors": errors, "spent": got["tokens"][Q.SHARP] if got else 0}
+    return {"rows": rows, "errors": errors, "spent": got["tokens"][Q.SHARP] if got else 0, "meal": meal}
 
 
 def finish(path: Path, sounds: dict) -> None:

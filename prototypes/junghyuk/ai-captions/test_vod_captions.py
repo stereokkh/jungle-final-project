@@ -160,7 +160,7 @@ with tempfile.TemporaryDirectory() as folder:
     Q.cut = lambda loud: []  # 소리가 없는 영상
     before = len(asked)
     assert V.swift(sound, "abc", "요리") == {"rows": [], "errors": [], "spent": 0} and len(asked) == before  # 요리는 묻지 않는다
-    assert V.swift(sound, "abc") == {"rows": [], "errors": [], "spent": 0}
+    assert V.swift(sound, "abc") == {"rows": [], "errors": [], "spent": 0, "meal": False}
     Q.cut, Q.make, V.G.loudness = keep
 
     # 버튼에서 부를 때(빠른 방법): 효과음을 못 만들었으면 대사만 내지 않는다. 만들었으면 남은 한도를 알려 주고 끊을 자리를 묻는다

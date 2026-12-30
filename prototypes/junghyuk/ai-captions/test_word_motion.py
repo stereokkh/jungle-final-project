@@ -73,11 +73,18 @@ assert not any("effect" in w or "fly" in w for c in t["cues"] for w in c.get("wo
 
 # 정해 둔 이름은 어떤 움직임인지 묻지 않는다. 화면에서 튀어나올 수 있는 것만 자리를 묻고, 답이 없어도 자막 안에서는 움직인다
 assert set(M.KNOWN) <= M.FIXED and all((e in M.NOISE or e in M.GENTLE) and n < len(t.split()) for t, (e, n) in M.KNOWN.items())
+# 문 닫히는 줄만 0.5초 먼저 뜨고, 화면에서 튀어나오는 줄과 다른 문은 그대로다
+shut = [M.dress({"text": t, "startMs": b, "endMs": 4000}) for t, b in (("문 닫히는 소리", 2000), ("문 닫히는 소리", 200), ("문 여는 소리", 2000), ("문 닫히는 소리", 2000))]
+shut[3]["words"][0]["fly"] = {"text": "탁!"}
+M.early(shut)
+assert [c["startMs"] for c in shut] == [1500, 0, 2000, 2000] and shut[0]["words"][0]["startMs"] == 1500, shut
+assert M.KNOWN["서랍 여닫는 소리"] == M.KNOWN["문 여는 소리"] and "띵동" in M.KNOWN and "초인종 소리" not in M.FIXED
+assert M.KNOWN[M.Q.DOOR] == ("rattle", 0) and M.KNOWN["물소리"] == ("flow", 0) and M.KNOWN["불타는 소리"] == ("fire", 0)  # 여는지 닫는지 모르는 문은 덜컥거리기만 한다
 known = {"cues": [cue(1, 0, 900, "문이 쾅 하는 소리"), cue(2, 1000, 1900, "발소리"), cue(3, 2000, 2900, "쿵 소리")]}
 for ask, fly in ((lambda bodies: [None] * len(bodies), None), (fake({}, sent=(asked := [])), flies("쾅!", 0.1, 0.4, 0, to=TO))):
     k = copy.deepcopy(known)
     assert M.add_motion(k, ask, lambda ms: b"png") == 2
-    assert [(w["text"], w["effect"], w.get("fly")) for c in k["cues"] for w in c["words"] if "effect" in w] == [("쾅", "slam", fly), ("쿵", "hit", fly and fly | {"startMs": 2000})]
+    assert [(w["text"], w["effect"], w.get("fly")) for c in k["cues"] for w in c["words"] if "effect" in w] == [("쾅", "slam", fly), ("쿵", "thud", fly and fly | {"startMs": 2000})]
 assert [q for _, q in asked] == [["col", "land", "row", "see"]] * 4 + [["word"]], asked  # 이름만으로 글자가 정해지는 것은 튀어나올 글자를 묻지 않는다
 # 문이 움직이면 떨어지기 바로 전의 자리에서 날아간다
 turn = iter(["c4", "c3"])  # 0.7 → 0.5
@@ -127,4 +134,10 @@ assert [b["input"][-1]["type"] for b in got] == ["audio", "image"] * 3 and got[0
 for c in t["cues"][1:]:
     assert " ".join(w["text"] for w in c["words"]) == c["text"]
     assert all(c["startMs"] <= w["startMs"] < w["endMs"] <= c["endMs"] for w in c["words"]), c
+
+# 소리의 크기: 큰 소리는 1보다 크고 작은 소리는 작다. 말이 줄을 다 덮으면 잴 수 없어 붙이지 않는다
+t = {"cues": [cue(1, 0, 1000, "웃음소리"), cue(2, 2000, 3000, "웃음소리"), cue(3, 4000, 5000, "웃음소리"), cue(4, 3900, 5100, "말", "dialogue")]}
+loud = [1e4] * 200
+loud[:20], loud[40:60] = [1e6] * 20, [1e3] * 20
+assert M.add_force(t, loud) == 2 and t["cues"][0]["force"] > 1 > t["cues"][1]["force"] and "force" not in t["cues"][2], t
 print("통과")

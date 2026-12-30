@@ -210,4 +210,14 @@ long = [cue(0, 4000, "I saw a cat", turn=True, speaker="남자"), cue(4000, 8000
 new, _, _ = D.translate(long, lambda body, check, i: answer((1, 2, "저는 어느 날 길을 걷다가 모자를 쓰고 있는 한 고양이를 우연히 만났습니다.")))
 assert len(new) > 1 and new[0]["startMs"] == 0 and new[-1]["endMs"] == 8000 and all(a["endMs"] == b["startMs"] for a, b in zip(new, new[1:])), new
 assert new[0]["speaker"] == "남자" and new[0]["turn"] and not any("speaker" in c or "turn" in c for c in new[1:]) and all(D.wide(c["text"]) <= 32 for c in new)
+# 한국어 줄에 남은 외국어 부분만 옮긴다
+mixed = [{"startMs": 0, "endMs": 3000, "cueType": "dialogue", "text": "같이 가실 my helper.", "words": [{"text": t, "startMs": i * 500, "endMs": i * 500 + 400} for i, t in enumerate("같이 가실 my helper.".split())]},
+         {"startMs": 4000, "endMs": 5000, "cueType": "dialogue", "text": "빈칸에 mydata를 적어 줘"}, {"startMs": 6000, "endMs": 7000, "cueType": "dialogue", "text": "So if we carry"}, {"startMs": 8000, "endMs": 9000, "cueType": "dialogue", "text": "밀가루 2kg 있죠."}]  # fmt: skip
+assert [part for _, part in D.leftover(mixed)] == ["my helper.", "mydata를"]
+back = lambda *a: {"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps({"parts": [{"number": i, "korean": k} for i, k in enumerate(a, 1)]})}]}]}  # noqa: E731
+same = json.loads(json.dumps(mixed))
+assert D.patch(same, lambda body, check, i: back("하나뿐"))[1] and same == mixed  # 답이 모자라면 하나도 바꾸지 않는다
+assert D.patch(same, lambda body, check, i: back("제 도우미분", "mydata를")) == ([("my helper.", "제 도우미분.")], [])
+assert same[0]["text"] == "같이 가실 제 도우미분." == " ".join(w["text"] for w in same[0]["words"]) and same[1:] == mixed[1:] and same[0]["words"][:2] == mixed[0]["words"][:2]
+assert D.patch(mixed[2:], None) == ([], [])  # 섞인 말이 없으면 묻지 않는다
 print("모두 통과")

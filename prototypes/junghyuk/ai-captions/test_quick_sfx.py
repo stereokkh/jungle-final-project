@@ -127,6 +127,10 @@ assert set(Q.ASK) == {"scream", "laugh", "cry", "body", "crowd", "door", "bang",
 heard = [("웃음소리", "laugh"), ("한숨", "body"), ("거친 숨소리", "body"), ("기침 소리", "body"), ("쿵 하고 울리는 효과음", "bang"), ("비명", "scream"), ("쿵 소리", "bang"), ("문 여는 소리", "door"), ("발소리", "steps")]
 assert [r["text"] for r in Q.only([{"text": t, "group": g} for t, g in heard])] == ["웃음소리", "숨소리", "거친 숨소리", "비명", "쿵 소리", "문 여는 소리"]
 assert "쿵 소리" not in [r["text"] for r in Q.only([{"text": t, "group": g} for t, g in heard], doubt=False)]
+# 여는지 닫는지 0.5를 못 넘으면 "문소리"로만 적는다. 다른 소리의 이름은 확률이 낮아도 그대로다
+name = lambda kind, **p: Q.picked({"kind": kind, "names": dict.fromkeys((f"o{i}" for i in range(9)), 0.0) | p})  # noqa: E731
+assert name("door", o1=0.45, o0=0.2)[1:] == ("문소리", "door") and name("door", o1=0.5)[1] == "문 닫히는 소리" and name("door", o2=0.6)[1] == "문이 쾅 하는 소리"
+assert name("body", o0=0.3)[1] == "숨소리" and not Q.important({"text": Q.DOOR, "group": "door"})
 # 비명, 울음, 문이 쾅 하는 소리만 중요하다. 그냥 여닫거나 흔드는 문 소리는 아니다
 doors = [("비명", "scream"), ("흐느끼는 소리", "cry"), ("아기 울음소리", "cry"), ("문이 쾅 하는 소리", "door"), ("문이 거칠게 덜컹 열리는 소리", "door"), ("문 닫히는 소리", "door"), ("잠긴 문을 거세게 흔드는 소리", "door"), ("웃음소리", "laugh"), ("쿵 소리", "bang")]
 assert ["important" in r for r in Q.only([{"text": t, "group": g} for t, g in doors])] == [True] * 5 + [False] * 4
@@ -259,6 +263,44 @@ with tempfile.TemporaryDirectory() as folder:
     more = Q.make(pcm, KEY)
     assert more["rows"] == out["rows"] and not more["errors"] and set(more["tokens"]) == {Q.WIDE, Q.SHARP} and more["tokens"][Q.SHARP] >= out["tokens"][Q.SHARP]
     Q.LOW_ON, Q.LOW = False, floor
+    # 견주는 질문을 켜면, 두 모델이 모두 웃음이라고 한 되살린 줄만 더한다. 한 모델이 울음이라고 하거나 답하지 않으면 내지 않는다
+    giggle = {"kind": "laugh", "startMs": 9000, "endMs": 11000, "from": 8000, "to": 12000, "yes": 0.9, "names": {"o0": 0.9, Q.NONE: 0.1}, "when": {"1.0": 1.0}}
+    none_yam = {g: [0.0] * 60 for g in groups}
+    assert Q.only(Q.decide([[giggle]], none_yam)) == [] and [r["text"] for r in Q.revived([], [[giggle]], [], none_yam)] == ["웃음소리"]
+    assert Q.revived([{"group": "cry", "startMs": 9000, "endMs": 11000}], [[giggle]], [], none_yam) == []  # 이미 낸 울음과 겹치면 되살리지 않는다
+    send0, revived0 = Q.send, Q.revived
+    Q.revived = lambda *_: [{"startMs": 9000, "endMs": 11000, "cueType": "sfx", "group": "laugh", "text": "웃음소리", "kind": "laugh", "sure": 1.8, "show": True}]
+    for p2, p1, hits in ((0.7, 0.6, 1), (0.7, 0.4, 0), (0.7, None, 0)):
+        votes = {Q.SHARP: p2, Q.WIDE: p1}
+
+        def voter(body, *rest, votes=votes):
+            if "v1" not in body["questions"]:
+                return send0(body, *rest)
+            p = votes[body["model"]]
+            return {"error": "HTTP 503", "again": 0} if p is None else {"reply": {"answers": {"v1": {"probabilities": {"laugh": p, "cry": 1 - p}}}, "usage": {"total_input_tokens": 100}}, "again": 0}
+
+        Q.VOICE_ON, Q.send = True, voter
+        made = Q.make(pcm, KEY)
+        assert sum(r["group"] == "laugh" for r in made["rows"]) == hits and not made["errors"] and set(made["tokens"]) == {Q.WIDE, Q.SHARP}, (p2, p1, made["rows"], made["errors"], made["tokens"])
+    Q.VOICE_ON, Q.send, Q.revived = False, send0, revived0
+    # 웃음 줄만 견줘서 울음이 더 크면 울음으로 바꾼다. 답이 없거나 같으면 그대로다. 다른 소리는 묻지 않는다
+    lines = [{"startMs": 0, "endMs": 900, "group": "door", "kind": "door", "text": "노크"}, *({"startMs": t, "endMs": t + 900, "group": "laugh", "kind": "laugh", "text": "웃음소리"} for t in (2000, 5000, 8000, 11000))]
+    told = Q.tell(lines, [{"laugh": 0.08, "cry": 0.82}, {"laugh": 0.6, "cry": 0.1}, {}, {"laugh": 0.3, "cry": 0.3}])
+    assert [r["text"] for r in told] == ["노크", "흐느끼는 소리", "웃음소리", "웃음소리", "웃음소리"] and told[1]["important"] and told[1]["group"] == told[1]["kind"] == "cry"
+    decide0 = Q.decide
+    Q.decide = lambda *_: [{"startMs": 9000, "endMs": 11000, "cueType": "sfx", "group": "laugh", "text": "웃음소리", "kind": "laugh", "sure": 1.8, "show": True}]
+    for sob, name in ((0.8, "흐느끼는 소리"), (0.1, "웃음소리"), (None, "웃음소리")):
+
+        def teller(body, *rest, sob=sob):
+            if "v1" not in body["questions"]:
+                return send0(body, *rest)
+            assert body["model"] == Q.WIDE
+            return {"error": "HTTP 429", "again": 0} if sob is None else {"reply": {"answers": {"v1": {"probabilities": {"laugh": 0.2, "cry": sob}}}, "usage": {"total_input_tokens": 100}}, "again": 0}
+
+        Q.TELL_ON, Q.send = True, teller
+        made = Q.make(pcm, KEY)
+        assert [r["text"] for r in made["rows"]] == [name] and not made["errors"] and set(made["tokens"]) == {Q.WIDE, Q.SHARP}, (sob, made["rows"], made["errors"])
+    Q.TELL_ON, Q.send, Q.decide = False, send0, decide0
     # 얌넷이 멈춰도 자막을 만들고 이유를 남긴다
     keep, Q.N.listen = Q.N.listen, lambda _: None
     out = Q.make(pcm, KEY)

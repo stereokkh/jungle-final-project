@@ -57,9 +57,10 @@ def photos(video: Path, cues: list[dict]) -> Iterator[tuple[dict, bytes]]:
     with av.open(str(video)) as box:
         # 그냥 두면 코어 수만큼 스레드를 켜서 램이 169MB가 된다. 2개면 134MB다 (코어 16개인 PC에서 잼)
         box.streams.video[0].codec_context.thread_count, box.streams.video[0].codec_context.thread_type = 2, "AUTO"
+        zero = (box.start_time or 0) / av.time_base  # 0초부터 시작하지 않는 파일이 있다
         for f in box.decode(video=0):
             small = None
-            while n < len(want) and f.time >= want[n][0] - 0.02:
+            while n < len(want) and f.time - zero >= want[n][0] - 0.02:
                 _, i, k = want[n]
                 if small is None:
                     small = photo(f, WIDE)
