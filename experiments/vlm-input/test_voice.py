@@ -88,6 +88,11 @@ class Gemini(unittest.TestCase):
         self.assertEqual((body["model"], body["stream"], body["store"]), (voice.model(), True, False))
         self.assertEqual(body["input"][0]["content"][0]["text"], "차가 멈춘다.")
 
+    def test_voice_uses_v1beta(self):
+        with patch("vlm.connect") as connect:  # 버전을 정하지 않으면 모델을 찾을 수 없다고(404) 한다
+            voice.Gemini()
+        connect.assert_called_once_with("v1beta")
+
     def test_total_time_is_limited(self):
         with patch.object(voice, "TIMEOUT", 0.3):
             begun = time.monotonic()
