@@ -1,15 +1,20 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
-import { useSupport, type Size, type Start, type SupportOption, type Theme } from '../a11y/support'
+import { showsSounds, showsSpeech, useSupport, type Size, type Start, type SupportOption, type Theme } from '../a11y/support'
 import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
-import { CAPTION_COLORS, CAPTION_SIZES } from '../features/player/PlayerFrame'
+import { CAPTION_COLORS } from '../features/player/captionStyle'
+import { CAPTION_SIZES } from '../features/player/PlayerFrame'
 import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_SIZE_CHOICES } from '../features/player/PlayerSettings'
+import type { Clock } from '../features/player/followPlayer'
+import CaptionLine from '../features/sound/CaptionLine'
+import { styleNameOf } from '../features/sound/look'
+import type { Cue } from '../features/sound/types'
 import NotFoundPage from './NotFoundPage'
 import SettingsFrame, { GROUPS, useSplitSettings, type Group } from './SettingsFrame'
 
@@ -25,6 +30,11 @@ const STARTS: { value: Start; label: string }[] = [{ value: 'home', label: '홈'
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <div className="setting"><span>{label}{hint && <small>{hint}</small>}</span>{children}</div>
 }
+
+// 자막 미리 보기에 넣는 줄. 움직이지 않는 소리라 시각은 쓰지 않는다
+const PAUSED: Clock = { getCurrentMs: () => 0, getState: () => ({ paused: true }), on: () => () => {} }
+const SPEECH_LINE: Cue = { id: 1, startMs: 0, endMs: 1, cueType: 'dialogue', text: '불을 중불로 줄여 주세요.', speaker: '진행자' }
+const SOUND_LINE: Cue = { id: 2, startMs: 0, endMs: 1, cueType: 'sfx', text: '[기름 튀는 소리]', speaker: null }
 
 const HINT = '바꾸면 바로 적용되고 이 기기에 저장됩니다.'
 
@@ -73,10 +83,10 @@ function useSections() {
   }])
 
   const preview = {
-    fontSize: CAPTION_SIZES[support.captionSize],
-    color: CAPTION_COLORS[support.captionColor],
-    background: `rgb(8 8 8 / ${support.captionBack}%)`,
-  } satisfies CSSProperties
+    '--caption-size': `${CAPTION_SIZES[support.captionSize]}px`,
+    '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
+  } as CSSProperties
 
   const mobile = useIsMobile()
   const view = (
@@ -102,15 +112,19 @@ function useSections() {
   const captions = (
     <section className="settings">
       <div className="settings-head"><h2>{GROUPS.captions.name}</h2></div>
-      <Row label="자막" hint="대사와 소리는 박수, 물 끓는 소리, 음악까지 글자로 보여 줍니다. 플레이어의 CC와 같습니다.">
+      <Row label="자막" hint="소리는 박수, 물 끓는 소리, 음악을 글자로 보여 줍니다. 플레이어의 CC와 같습니다.">
         <Segments label="자막" choices={CAPTION_CHOICES} value={support.captions ? support.captionKind : 'off'} onChange={(kind) => setCaptions(kind === 'off' ? null : kind)} />
       </Row>
       <Row label="글자 크기"><Segments label="자막 글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} /></Row>
       <Row label="글자색"><Segments label="자막 글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} /></Row>
       <Row label="배경 진하기"><Segments label="자막 배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} /></Row>
-      <div className={support.captionBack === 0 ? 'caption-preview bare' : 'caption-preview'} role="img" aria-label="자막 미리 보기">
-        {support.captionKind === 'all' && <span style={preview}>[기름 튀는 소리]</span>}
-        <span style={preview}>{support.captionKind === 'all' && <b>진행자: </b>}불을 중불로 줄여 주세요.</span>
+      <Row label="자막 옵션" hint={`프리셋을 고르고, 소리마다 움직임과 색을 바꾸거나 숨깁니다. 지금은 ${styleNameOf(support.captionLook)}입니다.`}>{openButton('자막 옵션', () => openDialog('look'))}</Row>
+      <Row label="한 글자씩 보기" hint="대사가 말에 맞춰 한 글자씩 나옵니다.">{option('letterByLetter', '한 글자씩 보기')}</Row>
+      <div className="caption-preview" role="img" aria-label="자막 미리 보기">
+        <div className={support.captionBack === 0 ? 'captions bare' : 'captions'} style={preview}>
+          {showsSounds(support.captionKind) && <CaptionLine cue={SOUND_LINE} player={PAUSED} letterByLetter={false} withSpeaker={false} />}
+          {showsSpeech(support.captionKind) && <CaptionLine cue={SPEECH_LINE} player={PAUSED} letterByLetter={false} withSpeaker={support.captionKind === 'all'} />}
+        </div>
       </div>
     </section>
   )

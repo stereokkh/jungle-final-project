@@ -1,3 +1,5 @@
+import { createSavedStore } from '../shared/store'
+
 // 처음 로그인하는 사람에게 보여 주는 약관. 문구는 초안이다(#194). id는 서버와 같아야 한다(docs/interfaces/login.md).
 export type Term = { id: string; name: string; short: string; required: boolean; details: { name: string; text: string }[] }
 
@@ -24,3 +26,6 @@ export const TERMS: Term[] = [
     id: 'news', name: '새 소식 받기', short: '새 기능과 행사 소식을 알림으로 보내 드립니다.', required: false, details: [],
   },
 ]
+
+// 예시에서 이미 동의한 회사. 서버에서는 서버가 기억하고, 처음 온 사람에게만 동의를 물으라고 409로 답한다.
+export const agreedWith = createSavedStore<string[]>('audivia.agreed', [])

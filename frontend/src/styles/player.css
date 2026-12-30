@@ -54,10 +54,32 @@
   transition: translate 0.2s;
   pointer-events: none;
 }
-.captions > span { padding: 0.1em 0.4em; border-radius: 0.2em; background: var(--caption-back); }
-.captions.bare > span { text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 1px 4px #000000; }
+.captions:has(.moved) { position: static; translate: none !important; transition: none; } /* 옮긴 자막의 자리는 플레이어를 기준으로 잡으므로, 버튼이 숨을 때 함께 내려가지 않게 한다 */
+.caption-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; max-width: 100%; border-radius: 0.3125rem; pointer-events: auto; cursor: grab; touch-action: none; user-select: none; }
+.caption-box:active { cursor: grabbing; }
+.caption-box.moved { position: absolute; z-index: 3; width: max-content; transform: translate(-50%, -50%); }
+.player .caption-reset { position: absolute; z-index: 3; top: 0.875rem; right: 0.875rem; height: 2.5rem; border-radius: 1.25rem; background: rgb(0 0 0 / 0.75); transition: opacity 0.2s; }
+.player.idle:not(:has(:focus-visible)) .caption-reset { opacity: 0; }
+/* 효과음 자막에서 움직이는 단어. 모양은 features/sound/motion.ts가 시각에 맞춰 바꾼다 */
+.moving { position: relative; display: inline-block; }
+.whole { display: inline-block; }
+.keep, .moving-word { display: inline-block; white-space: nowrap; }
+.moving-letter { display: inline-block; transform-origin: 50% 85%; }
+.before, .after, .cell, .solid { display: inline-block; }
+.cell { position: relative; }
+.shard, .bit { position: absolute; inset: 0; visibility: hidden; }
+/* 음악이 흐르는 동안 구석에 떠 있는 막대. 자리와 높이는 MusicBars.tsx가 정한다 */
+.music { position: absolute; z-index: 1; width: max-content; display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; border-radius: 0.375rem; background: rgb(0 0 0 / 0.7); color: #ffffff; font-size: 1.125rem; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.music-name { width: max-content; max-width: min(12em, 40vw); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 검수에서 길게 고친 이름은 줄을 바꾼다 */
+.music-name[hidden] { display: none; }
+.music-bars { display: flex; align-items: flex-end; gap: 3px; height: 1.375rem; transform-origin: 50% 100%; }
+.music-bars i { width: 5px; height: 100%; border-radius: 1px; background: #ffffff; transform-origin: 50% 100%; }
+.flying-word { position: absolute; z-index: 2; color: var(--caption-color); font-size: var(--caption-size); font-weight: 700; line-height: 1; white-space: nowrap; text-shadow: 0 0 0.12em #000000, 0 0 0.3em #000000; pointer-events: none; }
+:is(.captions, .caption-box) > span { padding: 0.1em 0.4em; border-radius: 0.2em; background: var(--caption-back); }
+.captions.bare > span, .bare .caption-box > span { text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 1px 4px #000000; }
 .captions .important { outline: 2px solid currentColor; font-weight: 700; }
 .captions .question { font-size: 0.8em; }
+.watch-info > .sub { margin-top: 0.5rem; }
 
 .player-bar { position: relative; padding: 0 0.75rem 0.75rem; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); }
 .controls { display: flex; align-items: center; gap: 0.5rem; }
@@ -177,6 +199,13 @@
 .transcript button[aria-current]:focus-visible { outline-color: #111418; }
 
 .chat-list { display: flex; flex: 1; flex-direction: column; gap: 0.5625rem; max-height: 19rem; padding: 0.25rem; overflow: auto; }
+.chat-note { padding: 0.375rem 1.5rem; color: var(--danger); font-size: 0.875rem; }
+.chat-note:empty { display: none; }
+.chat-write [aria-disabled='true'] { opacity: 0.5; cursor: default; }
+/* 후원이 오면 영상 위에 잠깐 보인다. 움직임 줄이기에서는 움직이지 않고 나타난다(base.css) */
+.gift { position: absolute; z-index: 3; top: 0.875rem; left: 50%; width: max-content; max-width: min(90%, 28rem); padding: 0.625rem 1rem; border: 2px solid #ffffff; border-radius: 0.75rem; background: var(--tier); color: var(--on-tier); text-align: center; translate: -50% 0; animation: gift-in 0.3s ease-out; pointer-events: none; }
+.gift p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@keyframes gift-in { from { opacity: 0; translate: -50% -1rem; } }
 .donation { padding: 0.4375rem 0.625rem; border: 2px solid var(--accent); border-radius: 0.5625rem; background: var(--bg); }
 .past { max-height: 10.625rem; margin-top: 0.5rem; padding: 0.5rem; border: 2px solid var(--line); border-radius: 0.75rem; overflow: auto; }
 .past p { padding: 0.25rem 0.5rem; }
@@ -184,6 +213,7 @@
 
 @media (width <= 48rem) {
   .captions { font-size: calc(var(--caption-size) * 0.76); }
+  .player .caption-reset { top: 3.75rem; right: 0.5rem; }
   .player-cards { top: 0.625rem; left: 0.625rem; max-width: calc(100% - 1.25rem); }
   [data-visual='on'] .player { --pill: 2.5rem; }
   [data-visual='on'] .player-bar { padding: 0 0.25rem 0.25rem; }

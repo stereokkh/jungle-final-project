@@ -1,3 +1,4 @@
+import type { Cue } from '../features/sound/types'
 import type { Video } from './types'
 
 // 서버 주소. 배포할 때는 빈 값을 넣어(infra/deploy.sh) 화면과 같은 주소로 요청한다.
@@ -7,7 +8,7 @@ const API: string | undefined = import.meta.env.VITE_API_URL
 export const USE_SAMPLE = API === undefined
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) { // code는 서버가 적어 준 까닭. 예) blocked_word
     super(`API가 ${status}로 답했다`)
   }
 }
@@ -25,7 +26,7 @@ async function request<T>(path: string, { token, body, keepalive, method }: Opti
     headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body), keepalive }),
   })
-  if (!response.ok) throw new ApiError(response.status)
+  if (!response.ok) throw new ApiError(response.status, (await response.json().catch(() => null))?.error?.code)
   return response.status === 204 ? undefined as T : response.json()
 }
 
@@ -36,6 +37,8 @@ type Page<T> = { items: T[]; next_page: number | null }
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
+export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
+
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<Page<ApiVideo>>(`/videos?page=${page}&size=100`)
   return { videos: items.map(toVideo), more: next_page !== null }
@@ -43,6 +46,26 @@ export async function fetchVideoPage(page: number) {
 
 // 검색(I6). 뜻이 가까운 영상을 잘 맞는 순서로 최대 20개 준다.
 export const fetchSearch = async (query: string) => (await request<Page<ApiVideo>>(`/search?${new URLSearchParams({ q: query })}`)).items.map(toVideo)
+
+// 라이브(docs/interfaces/live-chat.md). 화면은 라이브도 영상 1개로 다룬다. 라이브 자막과 해설은 아직 없다.
+type ApiLive = Pick<Video, 'title' | 'description' | 'channel' | 'category' | 'playback_url'> & { live_id: string; started_at: string; viewer_count: number }
+const liveToVideo = ({ live_id, started_at, viewer_count, title, description, channel, category, playback_url }: ApiLive): Video => ({
+  video_id: live_id, title, description, channel, category, playback_url,
+  duration_ms: 0, view_count: 0, like_count: null, published_at: started_at,
+  tracks: { description: null, captions: null }, thumbnail_url: null, license_url: null, credit: null,
+  live: { viewers: viewer_count },
+})
+const livePath = (id: string) => `/lives/${encodeURIComponent(id)}`
+export const fetchLives = async () => (await request<{ items: ApiLive[] }>('/lives')).items.map(liveToVideo)
+export const fetchLive = async (id: string) => liveToVideo(await request<ApiLive>(livePath(id)))
+
+export type ApiChat = { id: number; name: string; text: string; amount?: number | null; created_at: string } // amount는 후원일 때만 있다
+export const sendChat = (token: string | undefined, liveId: string, text: string) => request<ApiChat>(`${livePath(liveId)}/chats`, { token, body: { text } })
+// 시연용 후원(#127). 실제 결제는 없다. 서버는 같은 후원을 가리지 않으므로 저절로 다시 보내지 않는다.
+export const sendDonation = (token: string | undefined, liveId: string, amount: number, text: string) =>
+  request<ApiChat>(`${livePath(liveId)}/donations`, { token, body: { amount, text } })
+// 채팅은 WebSocket으로 받기만 한다. API가 빈 값이면 화면과 같은 주소다.
+export const openChat = (liveId: string) => new WebSocket(`${(API || location.origin).replace(/^http/, 'ws')}/api/v1${livePath(liveId)}/chat`)
 
 // 로그인(I6). 비밀번호가 없는 체험 계정으로 들어간다.
 export const logIn = (account: string) => request<{ token: string; expires_at: string; user: { account: string; name: string } }>('/login', { body: { account } })
@@ -54,6 +77,10 @@ export const fetchHistory = async (token: string) => (await request<Page<ApiHist
 // 보던 자리를 저장한다. 탭을 닫는 중에도 끝까지 보내도록 keepalive를 켠다.
 export const savePosition = (token: string, video_id: string, position_ms: number) =>
   request('/history', { token, body: { video_id, position_ms }, keepalive: true })
+
+// 시청 기록 지우기(docs/interfaces/login.md). 영상을 주면 그것 하나, 안 주면 전부 지운다.
+export const deleteHistory = (token: string, video_id?: string) =>
+  request(video_id ? `/history/${encodeURIComponent(video_id)}` : '/history', { token, method: 'DELETE' })
 
 // 회사 로그인(docs/interfaces/login.md). 회사 화면으로 가야 해서 fetch가 아니라 주소를 옮긴다.
 export type Company = 'kakao' | 'naver' | 'google'
