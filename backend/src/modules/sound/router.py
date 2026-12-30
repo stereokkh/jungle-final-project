@@ -1,8 +1,11 @@
 import hashlib
 import json
+import math
 from typing import Annotated, Literal
 
+import psycopg
 from fastapi import APIRouter, Header, Response
+from pydantic import BaseModel
 
 from src.db import connect
 from src.errors import ApiError
@@ -19,6 +22,27 @@ MOST_WAITING = 30  # 기다리는 영상이 이만큼이면 더 받지 않아요
 WAITING = """
 SELECT count(*) AS n FROM ai_jobs JOIN videos USING (video_id)
 WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = 'collected'
+"""
+
+# 영상 1분의 자막을 만드는 데 걸리는 시간(분). 2026-12-30에 배포 서버에서 8편(37분)을
+# 50분 안에 만들었어요. 자막 프로그램이나 서버를 바꾸면 다시 재요.
+PACE = 1.5
+# 맡는 순서는 jobs/queue.py의 CLAIM과 같아요. 신호가 끊긴 작업은 만드는 중으로 안 봐요.
+LINE = """
+WITH line AS (
+    SELECT j.video_id, j.status,
+           row_number() OVER w - 1 AS ahead,
+           sum(v.duration_ms) OVER w AS total_ms,
+           extract(epoch FROM now() - j.updated_at) * 1000 AS spent_ms,
+           j.heartbeat_at > now() - interval '2 minutes' AS alive
+    FROM ai_jobs j JOIN videos v USING (video_id)
+    WHERE j.type = 'captions' AND v.origin = 'collected'
+      AND j.status IN ('queued', 'processing')
+    WINDOW w AS (ORDER BY j.status = 'queued', j.updated_at, j.job_key
+                 ROWS UNBOUNDED PRECEDING))
+SELECT status, ahead, total_ms::float8,
+       (SELECT max(spent_ms) FROM line WHERE alive)::float8 AS spent_ms
+FROM line WHERE video_id = %s
 """
 
 SELECT = """
@@ -68,22 +92,57 @@ def get_captions(
     return Response(content, media_type=kind, headers=headers)
 
 
+class CaptionJob(BaseModel):
+    status: str | None  # 아직 만들어 달라고 한 사람이 없으면 None
+    ahead: int | None = None  # 먼저 만들 영상 수. 기다리거나 만드는 중일 때만 있어요
+    # 다 될 때까지 남은 시간(분)의 어림. 지금 만드는 영상이 없으면 None이에요.
+    # 하루 한도를 다 써서 쉬거나 자막 프로그램이 꺼져 있으면 언제 될지 몰라요.
+    minutes: int | None = None
+
+
+VIDEO = """
+SELECT origin, has_audio, captions_status AS status FROM videos
+WHERE status = 'published' AND video_id = %s
+"""
+
+
+def find_video(conn: psycopg.Connection, video_id: str) -> dict:
+    row = None
+    if "\0" not in video_id:
+        row = conn.execute(VIDEO, [video_id]).fetchone()
+    if row is None:
+        raise ApiError(404, "video_not_found", "없거나 아직 공개하지 않은 영상입니다.")
+    return row
+
+
+def job_of(conn: psycopg.Connection, video_id: str) -> CaptionJob:
+    row = conn.execute(LINE, [video_id]).fetchone()
+    if row is None:
+        return CaptionJob(status=find_video(conn, video_id)["status"])
+    minutes = None
+    if row["spent_ms"] is not None and row["total_ms"] is not None:
+        left = row["total_ms"] * PACE - row["spent_ms"]
+        minutes = max(1, math.ceil(left / 60_000))
+    return CaptionJob(status=row["status"], ahead=row["ahead"], minutes=minutes)
+
+
+@router.get("/videos/{video_id}/caption-jobs")
+def get_caption_job(video_id: str, response: Response) -> CaptionJob:
+    """자막이 어디까지 됐는지 알려 줘요. 작업을 만들지 않아요(I4)."""
+    response.headers["Cache-Control"] = "no-store"
+    with connect() as conn:
+        find_video(conn, video_id)
+        return job_of(conn, video_id)
+
+
 @router.post("/videos/{video_id}/caption-jobs")
-def make_captions(video_id: str, ip: ViewerIp, response: Response) -> dict[str, str]:
+def make_captions(video_id: str, ip: ViewerIp, response: Response) -> CaptionJob:
     """자막을 만들어 달라고 해요. 이미 있거나 만드는 중이면 그 상태만 알려 줘요(I4)."""
     response.headers["Cache-Control"] = "no-store"
-    query = """SELECT origin, has_audio, captions_status AS status FROM videos
-               WHERE status = 'published' AND video_id = %s"""
     with connect() as conn:
-        video = None
-        if "\0" not in video_id:
-            video = conn.execute(query, [video_id]).fetchone()
-        if video is None:
-            raise ApiError(
-                404, "video_not_found", "없거나 아직 공개하지 않은 영상입니다."
-            )
+        video = find_video(conn, video_id)
         if video["status"] in ("queued", "processing", "done"):
-            return {"status": video["status"]}
+            return job_of(conn, video_id)
         # 자막 프로그램(worker.py)이 맡지 않는 영상을 줄 세우면 끝없이 기다려요.
         if video["origin"] != "collected" or video["has_audio"] is not True:
             message = "이 영상은 자막을 만들 수 없습니다."
@@ -96,5 +155,4 @@ def make_captions(video_id: str, ip: ViewerIp, response: Response) -> dict[str, 
         # 여러 명이 함께 눌러도 작업은 하나예요. 늦은 쪽은 None을 받아요.
         if queue.request(conn, video_id, "captions"):
             response.status_code = 202
-            return {"status": "queued"}
-        return {"status": conn.execute(query, [video_id]).fetchone()["status"]}
+        return job_of(conn, video_id)

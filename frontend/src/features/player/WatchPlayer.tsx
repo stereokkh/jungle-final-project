@@ -5,7 +5,7 @@ import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
 import { clock, hueOf, spokenTime } from '../../data/format'
-import { canMake, isMaking, makeTrack, type TrackName } from '../../data/making'
+import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
@@ -199,12 +199,14 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   const status = video.tracks[name]
   const label = NAMES[name]
   const making = isMaking(status)
+  const wait = making && name === 'captions' ? waitOf(video.video_id).short : ''
 
   if (!canMake(video, name) && !making) return null // 해설 만들기는 서버에 연결되기 전(#76)이라 숨긴다
 
   async function make() {
-    if (making) return toast(`${label}을 만들고 있습니다. 다 되면 알려 드립니다.`)
-    const start = () => toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
+    const waiting = () => name === 'captions' ? waitOf(video.video_id).long : '' // 누른 뒤에 받은 순번이라 그때 다시 읽는다
+    if (making) return toast(`${label}을 만들고 있습니다.${waiting()} 다 되면 알려 드립니다.`)
+    const start = () => toast(`AI가 ${label}을 만들기 시작했습니다.${waiting()} 다 되면 알려 드립니다.`)
     let finished = false
     const done = (ok: boolean) => {
       finished = true
@@ -227,7 +229,7 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   return (
     <button type="button" className={big ? 'big' : 'player-text make'} onClick={make}>
       {big && !making && <Icon name="sound" />}
-      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
+      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중{wait && <span className="wait">{wait}</span>}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
     </button>
   )
 }

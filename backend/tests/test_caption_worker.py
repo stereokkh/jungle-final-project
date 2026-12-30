@@ -171,7 +171,8 @@ def ask(video_id="a"):
     sent = TestClient(app).post(
         f"/api/v1/videos/{video_id}/caption-jobs", headers={"X-Viewer-IP": "1.2.3.4"}
     )
-    return sent.status_code, sent.json()
+    body = sent.json()
+    return sent.status_code, {"status": body["status"]} if "status" in body else body
 
 
 @pytest.fixture
@@ -217,19 +218,62 @@ def test_refuses_videos_the_worker_never_takes(empty):
     assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (0,)
 
 
-@pytest.mark.parametrize("name", ["MOST_PER_HOUR", "MOST_WAITING"])
-def test_stops_when_too_many_are_asked(empty, monkeypatch, name):
-    empty.execute(
+def copy_video(db, video_id, duration_ms):
+    db.execute(
         """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
                published_at, duration_ms, has_audio, thumbnail_url, playback_url,
                raw_key, source_url, license, credit)
-           SELECT 'b', origin, title, channel_id, category, status, published_at,
-                  duration_ms, has_audio, thumbnail_url, playback_url, 'raw/youtube/b',
-                  'https://example.com/b', license, credit
-           FROM videos WHERE video_id = 'a'"""
+           SELECT %s, origin, title, channel_id, category, status, published_at, %s,
+                  has_audio, thumbnail_url, playback_url, 'raw/youtube/' || %s,
+                  'https://example.com/' || %s, license, credit
+           FROM videos WHERE video_id = 'a'""",
+        [video_id, duration_ms, video_id, video_id],
     )
+
+
+@pytest.mark.parametrize("name", ["MOST_PER_HOUR", "MOST_WAITING"])
+def test_stops_when_too_many_are_asked(empty, monkeypatch, name):
+    copy_video(empty, "b", 60000)
     monkeypatch.setattr(router, name, 1)
     assert ask()[0] == 202
     assert ask("b")[0] == 429
     assert ask()[0] == 200  # 이미 만드는 중인 영상은 막지 않아요
     assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (1,)
+
+
+def test_tells_how_long_to_wait(empty):
+    def look(video_id):
+        got = TestClient(app).get(f"/api/v1/videos/{video_id}/caption-jobs")
+        return got.status_code, *got.json().values()
+
+    copy_video(empty, "b", 120_000)
+    copy_video(empty, "c", 180_000)
+    assert look("a") == (200, None, None, None)
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (0,)
+    for video_id in "abc":
+        ask(video_id)
+    # 아무도 만들고 있지 않으면 순번만 알려 주고 시간은 지어내지 않아요.
+    assert look("a") == (200, "queued", 0, None)
+    assert look("c") == (200, "queued", 2, None)
+
+    with connect() as conn:
+        assert queue.claim(conn, "captions", "w")["video_id"] == "a"
+    # 1분, 2분, 3분짜리라서 다 되기까지 1.5분, 4.5분, 9분이에요.
+    assert look("a") == (200, "processing", 0, 2)
+    assert look("b") == (200, "queued", 1, 5)
+    assert look("c") == (200, "queued", 2, 9)
+
+    # 1분이 지나면 줄고, 예상보다 오래 걸려도 0이나 음수가 되지 않아요.
+    query = "UPDATE ai_jobs SET updated_at = now() - %s::interval WHERE video_id = 'a'"
+    empty.execute(query, ["1 minute"])
+    assert look("c") == (200, "queued", 2, 8)
+    empty.execute(query, ["1 hour"])
+    assert look("a") == (200, "processing", 0, 1)
+
+    # 자막 프로그램이 꺼져 신호가 끊기면 언제 될지 몰라요.
+    empty.execute(
+        """UPDATE ai_jobs SET heartbeat_at = now() - interval '3 minutes'
+           WHERE video_id = 'a'"""
+    )
+    assert look("c") == (200, "queued", 2, None)
+    assert look("nope")[0] == 404

@@ -16,7 +16,8 @@
 | --- | --- |
 | `GET /api/v1/videos/{video_id}/captions` | 아래 JSON |
 | `GET /api/v1/videos/{video_id}/captions?format=vtt` | WebVTT (`text/vtt; charset=utf-8`) |
-| `POST /api/v1/videos/{video_id}/caption-jobs` | 자막 만들기를 요청한다. `{"status": "queued"}` |
+| `POST /api/v1/videos/{video_id}/caption-jobs` | 자막 만들기를 요청한다. 아래 "자막 만들기 요청" |
+| `GET /api/v1/videos/{video_id}/caption-jobs` | 자막이 어디까지 됐는지 본다. 작업을 만들지 않는다 |
 
 `video_id`는 I1의 값이다. 시청 화면은 영상 id만 알기 때문에 영상을 기준으로 주소를 정했다.
 
@@ -44,6 +45,16 @@
 | 자막 프로그램이 맡지 않는 영상: 직접 올린 영상, 소리가 없는 영상 | `409` `captions_unavailable` |
 | 한 주소에서 한 시간에 20편을 넘게 요청했거나, 기다리는 영상이 30편임 | `429` `too_many_requests` |
 | 영상이 없거나 공개 전 | `404` `video_not_found` |
+
+`POST`와 `GET` 모두 같은 모양으로 답한다. 예: `{"status": "queued", "ahead": 3, "minutes": 24}`
+
+| 필드 | 형식 | 비어도 되나 | 설명 |
+| --- | --- | --- | --- |
+| `status` | I4의 상태 | 예 | 아직 아무도 요청하지 않았으면 `null` |
+| `ahead` | 정수 | 예 | 먼저 만들 영상 수. `queued`, `processing`일 때만 있다 |
+| `minutes` | 정수 | 예 | 다 될 때까지 남은 시간의 어림(분). 앞에 있는 영상과 이 영상의 길이를 더해 1.5배 한다 |
+
+지금 만들고 있는 영상이 없으면 `minutes`는 `null`이다. 하루 한도를 다 써서 쉬거나 자막 프로그램이 꺼져 있으면 언제 될지 모르기 때문이다. 화면은 이때 순번만 보여 준다.
 
 ## JSON 예시
 
