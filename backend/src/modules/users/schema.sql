@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin boolean NOT NULL DEFAULT false
 );
 
+-- 가입한 사람의 비밀번호. 알아볼 수 없게 바꿔서 저장해요. 체험·관리자·회사 계정은 비어 있어요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash text;
+
 -- 토큰은 해시만 저장해요. 표가 새어 나가도 그 값으로 로그인할 수 없어요.
 CREATE TABLE IF NOT EXISTS tokens (
     token_hash text PRIMARY KEY,
