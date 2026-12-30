@@ -106,12 +106,41 @@ for (const visual of [false, true]) {
   })
 }
 
+// 초점이 어디에 있고, 초점 표시가 화면에 그려지는지 본다.
+// :focus-visible인지만 보면 CSS로 테두리를 없애도 통과한다. 그래서 초점을 잠깐 뺐을 때와 비교해, 초점 때문에 생긴 테두리나 그림자가 있는지 확인한다.
 async function focusState(page: Page) {
   return page.evaluate(() => {
     const element = document.activeElement as HTMLElement | null
     if (!element || element === document.body) return { lost: true, visible: false, name: '' }
+    const name = (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 30)
     const box = element.getBoundingClientRect()
-    return { lost: false, visible: element.matches(':focus-visible') && box.width > 0 && box.height > 0, name: (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 30) }
+    if (!element.matches(':focus-visible') || box.width === 0 || box.height === 0) return { lost: false, visible: false, name }
+
+    // 표시는 요소 자신이나 ::before·::after(영상 카드), 또는 감싼 칸(검색창, 고르는 칸)에 그려진다
+    const places: [Element, string?][] = [[element], [element, '::before'], [element, '::after']]
+    for (let parent = element.parentElement, i = 0; parent && i < 3; parent = parent.parentElement, i++) places.push([parent])
+    const clear = (color: string) => color === 'transparent' || /^rgba\(.*, 0\)$/.test(color)
+    const look = () => places.map(([target, pseudo]) => {
+      const style = getComputedStyle(target, pseudo)
+      if (pseudo && style.content === 'none') return ['', '', '']
+      const line = (kind: string, width: string, color: string) => (kind === 'none' || parseFloat(width) === 0 || clear(color) ? '' : `${kind} ${width} ${color}`)
+      return [
+        line(style.outlineStyle, style.outlineWidth, style.outlineColor),
+        style.boxShadow === 'none' ? '' : style.boxShadow,
+        line(style.borderBottomStyle, style.borderBottomWidth, style.borderBottomColor),
+      ]
+    })
+
+    // 서서히 바뀌는 모양은 재는 동안만 바로 바뀌게 한다
+    const still = document.createElement('style')
+    still.textContent = '*, *::before, *::after { transition: none !important; }'
+    document.head.append(still)
+    const focused = look()
+    element.blur()
+    const plain = look()
+    element.focus({ preventScroll: true })
+    still.remove()
+    return { lost: false, visible: focused.some((marks, i) => marks.some((mark, k) => mark !== '' && mark !== plain[i][k])), name }
   })
 }
 
