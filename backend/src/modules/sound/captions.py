@@ -40,7 +40,10 @@ class Word(Span):
     effect: (
         Literal[
             *("slam", "hit", "ring", "shatter", "scream", "far", "fear", "sad"),
-            *("laugh", "clap", "cheer", "whistle", "breath"),
+            *("laugh", "clap", "cheer", "crowd", "whistle", "breath"),
+            *("siren", "phone", "alarm", "doorbell", "bell", "beep", "blow", "honk"),
+            *("knock", "open", "shut", "rattle", "thud", "burst"),
+            *("bark", "meow", "fire", "flow"),
         ]
         | None
     ) = None
@@ -54,6 +57,7 @@ class Music(BaseModel):
     stepMs: Annotated[int, Field(gt=0, strict=True)]
     bars: Annotated[str, Field(pattern=r"^([0-9]{5})*$")]
     corner: Literal["lt", "rt", "lb", "rb"]
+    beats: list[Ms] | None = None  # 음악의 박자(영상 시작부터 ms)
 
 
 class Cue(Span):
@@ -75,8 +79,12 @@ class Cue(Span):
     original: str | None = None  # 번역하기 전의 말
     language: str | None = None  # original의 언어. 예: 영어
     music: Music | None = None
-    # 박자를 맞춰 친 박수의 때(영상 시작부터 ms). 화면이 그때마다 글씨를 키워요
-    beats: list[Ms] | None = None
+    # 소리에 움직임을 맞출 때 써요. 때는 모두 영상 시작부터 ms예요.
+    beats: list[Ms] | None = None  # 박수, 노크, 문, 깨짐, 불처럼 순간에 나는 소리의 때
+    swell: list[tuple[Ms, Ms, Ratio]] | None = None  # 웃음, 울음, 숨의 [시작, 끝, 크기]
+    spans: list[tuple[Ms, Ms]] | None = None  # 경적, 개, 고양이가 소리 낸 [시작, 끝]
+    # 평소보다 큰 소리는 크게, 작은 소리는 작게 움직여요. 1이 보통이에요
+    force: Annotated[float, Field(ge=0, le=2)] | None = None
     unsure: bool | None = None  # AI가 약하게 들은 소리예요. 검수 화면에만 보여요
 
     @model_validator(mode="after")
@@ -103,6 +111,13 @@ class Captions(BaseModel):
 BRACKETS = {"sfx": "[", "bgm": "[♬ "}
 
 
+def fit(word: dict, start: int) -> dict:
+    """시작을 늦춘 줄은 앞 단어가 줄보다 먼저 시작해요. 줄 안으로 맞춰요."""
+    if word["startMs"] >= start:
+        return word
+    return word | {"startMs": start, "endMs": max(word["endMs"], start + 1)}
+
+
 def to_body(track: dict) -> dict:
     """자막 프로그램의 결과를 I3에 맞춰요. 모양이 틀리면 ValidationError로 멈춰요."""
     cues = []
@@ -113,7 +128,10 @@ def to_body(track: dict) -> dict:
         if kind in BRACKETS and not text.startswith("["):
             text = f"{BRACKETS[kind]}{text}]"
         same = {"speaker": None, "style": "default", "layer": int(kind == "bgm")}
-        cues.append(same | cue | {"id": number, "text": text})
+        line = same | cue | {"id": number, "text": text}
+        if cue.get("words"):
+            line["words"] = [fit(w, cue["startMs"]) for w in cue["words"]]
+        cues.append(line)
     font = {"fontKey": "pretendard", "fontScale": 0.045}
     body = {
         "credit": track.get("credit", "AI가 만든 자막 (검수 전)"),

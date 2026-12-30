@@ -114,7 +114,11 @@ def test_json_follows_the_document(db):
     assert status.fetchone() == ("done",)
 
 
-EFFECTS = "slam hit ring shatter scream far fear sad laugh clap cheer whistle breath"
+EFFECTS = """
+slam hit ring shatter scream far fear sad laugh clap cheer crowd whistle breath
+siren phone alarm doorbell bell beep blow honk knock open shut rattle thud burst
+bark meow fire flow
+"""
 
 
 @pytest.mark.parametrize("effect", EFFECTS.split())
@@ -328,3 +332,36 @@ def test_new_text_drops_beats():
     new = change(cues, cues, [Edit(id=1, text="빗소리")], 1)
     assert new[0]["text"] == "[빗소리]" and "beats" not in new[0]
     assert change(cues, new, [Edit(id=1, text=cues[0]["text"])], 2)[0]["beats"]
+
+
+TIMING = {
+    "beats": [1000, 1600],
+    "swell": [[1000, 1300, 0.8], [1500, 1900, 1.0]],
+    "spans": [[1000, 1400]],
+    "force": 1.4,
+}
+
+
+def test_timing_is_kept_until_the_text_changes():
+    """움직임을 소리에 맞추는 칸이 저장되고, 글을 고치면 함께 사라져요."""
+    line = {"cueType": "sfx", "startMs": 1000, "endMs": 3000, "text": "웃음소리"}
+    cues = json.loads(json.dumps(to_body({"cues": [line | TIMING]})["cues"]))
+    assert {key: cues[0][key] for key in TIMING} == TIMING
+    new = change(cues, cues, [Edit(id=1, text="빗소리")], 1)
+    assert not TIMING.keys() & new[0].keys()
+
+
+def test_music_beats_are_kept():
+    track = polished()
+    track["cues"][2]["music"]["beats"] = [9000, 9500]
+    assert to_body(track)["cues"][2]["music"]["beats"] == [9000, 9500]
+
+
+def test_words_are_moved_into_a_delayed_line():
+    """줄의 시작을 늦춰 단어가 줄보다 먼저 시작해도, 그 영상의 자막을 버리지 않아요."""
+    times = [(100, 500), (600, 1400), (1400, 2000)]
+    words = [{"text": "가", "startMs": a, "endMs": b} for a, b in times]
+    line = {"cueType": "dialogue", "startMs": 1000, "endMs": 2000, "text": "가 가 가"}
+    got = to_body({"cues": [line | {"words": words}]})["cues"][0]["words"]
+    fitted = [(w["startMs"], w["endMs"]) for w in got]
+    assert fitted == [(1000, 1001), (1000, 1400), (1400, 2000)]
