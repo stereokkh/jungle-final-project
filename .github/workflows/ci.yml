@@ -42,6 +42,46 @@ jobs:
       - run: pytest
       - run: docker build -t backend .
 
+  # AI 자막을 만드는 코드의 시험. 구글 키를 쓰지 않아요.
+  captions:
+    name: captions
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: prototypes/junghyuk/ai-captions
+    env:
+      CAPTION_MODEL: ${{ github.workspace }}/.model
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: prototypes/junghyuk/ai-captions/requirements.txt
+      - run: pip install -r requirements.txt
+      # 시험 하나가 소리 모델을 써요. --split이 받은 파일을 코드에 적힌 값과 견줘요.
+      - name: 소리 모델 받기
+        run: |
+          mkdir -p "$CAPTION_MODEL"
+          curl -fsSL --retry 3 -o "$CAPTION_MODEL/yamnet_wave15600.onnx" https://huggingface.co/bragigmbh/yamnet-onnx/resolve/main/yamnet_wave15600.onnx
+          python yamnet.py --split
+          python sure_sfx.py --get
+      - name: 시험
+        run: |
+          bad=0
+          for f in test_*.py; do
+            if timeout 120 python "$f" > out.txt 2>&1; then echo "통과 $f"; else echo "실패 $f"; tail -20 out.txt; bad=1; fi
+          done
+          exit $bad
+      # 서버에 올릴 이미지가 만들어지고, 처리 프로그램이 자막 코드를 불러오는지 봐요.
+      - name: 이미지
+        working-directory: .
+        run: |
+          docker build -q -t captions -f infra/captions/Dockerfile .
+          docker run --rm --network none captions python -c "import src.modules.sound.worker as w; print(w.program().run)"
+
   frontend:
     name: frontend
     runs-on: ubuntu-latest

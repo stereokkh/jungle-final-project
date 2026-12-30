@@ -9,6 +9,7 @@ from pydantic import BaseModel, StringConstraints
 
 from src.db import connect
 from src.errors import ApiError
+from src.limits import limit
 from src.modules.community.reactions import (
     MaybeUser,
     MyVote,
@@ -19,6 +20,7 @@ from src.modules.community.reactions import (
 )
 from src.modules.users.auth import CurrentUser, User
 
+MAX_PER_MINUTE = 10
 router = APIRouter(tags=["community"], dependencies=[Depends(no_store)])
 
 # PostgreSQL은 글자 속의 \0을 받지 않아요.
@@ -127,6 +129,8 @@ def list_comments(
 
 @router.post("/videos/{video_id}/comments")
 def add_comment(video_id: str, body: NewComment, user: CurrentUser) -> Reply:
+    message = "댓글을 너무 자주 달았습니다. 잠시 뒤에 다시 해 주세요."
+    limit(("comment", user.id), MAX_PER_MINUTE, 60, message)
     with connect() as conn:
         find_video(conn, video_id)
         if body.parent_id is not None:

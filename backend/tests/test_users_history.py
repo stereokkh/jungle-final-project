@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src import limits
 from src.api import login_api
 from src.config import settings
 from src.errors import add_error_handlers
@@ -16,7 +17,7 @@ TABLES = """live_chats, lives, live_settings,
             video_views, video_votes, subscriptions, comment_votes, comments,
             api_stats, aws_usage, server_stats, discord_message, ai_jobs,
             watch_history, login_tickets, consents, tokens, users, ai_calls,
-            videos, channels"""
+            caption_tracks, videos, channels"""
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
@@ -39,6 +40,7 @@ def db(monkeypatch):
     if not url:
         pytest.skip("TEST_DATABASE_URL이 없어요")
     monkeypatch.setattr(settings, "database_url", url)
+    limits.times.clear()
     monkeypatch.setattr(settings, "admin_password", "test-admin")
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(f"DROP TABLE IF EXISTS {TABLES}")
