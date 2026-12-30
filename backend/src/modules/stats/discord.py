@@ -93,7 +93,8 @@ def live_card(stats: dict) -> dict:
     result = card("🎥 라이브 서버", stats, "live")
     if now and now["running"]:
         return {**result, "fields": machine(now)}
-    text = "꺼져 있습니다. 방송은 메인 서버가 받습니다."
+    result["title"] = "⚫ 라이브 서버 (꺼짐)"
+    text = "**꺼져 있습니다.** 방송은 메인 서버가 받습니다."
     if now:
         text += f"\n마지막 신호 {when(now['at'])}"
     if result["color"] == RED:

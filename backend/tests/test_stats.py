@@ -268,6 +268,7 @@ def test_discord_keeps_one_message(db, channel):  # noqa: F811
     ((_, body),) = messages.items()
     live, main, total = body["embeds"]
     assert "꺼져 있습니다" in live["description"]
+    assert (live["title"], live["color"]) == ("⚫ 라이브 서버 (꺼짐)", 0x8A8F98)
     assert "**영상 목록** 1,234번" in main["fields"][-1]["value"]
     assert "24시간 1,234번" in str(total["fields"])
 
