@@ -255,6 +255,34 @@ def test_refused_key_uploads_nothing(world, api):
     assert not world.s3.saved
 
 
+def test_key_changed_while_live_still_ends(world, api):
+    for k in range(5):
+        world.send(k, "live")
+        world.run(2, "live")
+    api.refused = True  # 방송 중에 키를 새로 만들거나 탈퇴했어요.
+    world.run(60, "live")
+    stream = world.servers["live"][0]
+    assert (stream.id, stream.last) == (None, None)  # 끝난 뒤 API와 S3를 계속 부르지 않아요.
+    assert "#EXT-X-ENDLIST" in world.s3.saved["hls/live/l_1/index.m3u8"][0].decode()
+
+
+def test_unseen_broadcast_is_never_shown(world, api):
+    for k in range(2):  # 조각이 3개보다 적으면 목록에 나오지 않아요.
+        world.send(k, "live")
+        world.run(2, "live")
+    world.run(25, "live")
+    api.down, failed = True, 0
+    while failed < 2:  # 끝을 두 번 알리지 못한 뒤에 API가 돌아와요.
+        try:
+            world.run(0.5, "live")
+        except OSError:
+            failed += 1
+    api.down = False
+    world.run(5, "live")
+    assert api.ended == ["l_1"]
+    assert ("l_1", True) not in api.beats
+
+
 def test_time_wraps_around():
     moved = mpegts.move_time(packet(mpegts.WRAP - 1, "끝"), 180001)
     assert mpegts.first_picture(moved)[0] == 180000
