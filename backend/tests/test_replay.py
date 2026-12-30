@@ -126,7 +126,10 @@ def test_unseen_live_is_not_saved(host, s3):  # noqa: F811
 
 def test_cannot_leave_while_copying(host, s3, db):  # noqa: F811
     broadcast(host, s3)
-    db.execute("UPDATE users SET account = 'kakao:1' WHERE account = 'admin'")
+    # 관리자는 탈퇴할 수 없어서 보통 이용자로 바꿔요.
+    db.execute(
+        "UPDATE users SET account = 'u1', is_admin = false WHERE account = 'admin'"
+    )
     left = client.delete(f"{API}/me", headers=host)
     assert error(left) == (409, "still_converting")
 
