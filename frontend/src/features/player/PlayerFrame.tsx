@@ -1,18 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { announce, AnnounceRegion } from '../../a11y/announce'
-import { useSupport, type CaptionColor, type Size } from '../../a11y/support'
+import { useSupport, type Size } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
+import { CAPTION_COLORS } from './captionStyle'
 import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 
 export const CAPTION_SIZES = { 1: 18, 2: 22, 3: 28 } // 작게, 보통, 크게(px). 보통은 예전의 처음 크기와 같다
-// 자막 글자색. 모두 밝은 색이라 검은 자막 배경 위에서 대비가 4.5:1을 넘는다(배경 없음을 고르면 영상에 따라 달라진다)
-export const CAPTION_COLORS: Record<CaptionColor, string> = {
-  white: '#ffffff', yellow: '#ffe14d', orange: '#ffb35c', pink: '#ffa3d1', violet: '#cdb4ff', blue: '#a8ccff', cyan: '#7fe3ff', green: '#9bf08a',
-}
 const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
 const SEEK = 5
 const JUMP = 10
@@ -172,12 +169,13 @@ export default function PlayerFrame(props: FrameProps) {
     say(player.getState().paused ? '재생' : '일시정지')
     player.toggle()
   }
-  // 단축키 창은 화면 위에 따로 여는 창이라 전체 화면에서는 보이지 않는다. 전체 화면을 끝내고 연다.
-  function openShortcuts() {
+  // 단축키와 자막 옵션 창은 화면 위에 따로 여는 창이라 전체 화면에서는 보이지 않는다. 전체 화면을 끝내고 연다.
+  function openWindow(name: 'shortcuts' | 'look') {
     if (real) void document.exitFullscreen()
     if (filled) setFilled(false)
-    openDialog('shortcuts')
+    openDialog(name)
   }
+  const openShortcuts = () => openWindow('shortcuts')
   function seek(seconds: number) {
     player.seekBy(seconds * 1000)
     say(`${Math.abs(seconds)}초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다.`, `${seconds < 0 ? '−' : '+'}${Math.abs(seconds)}초`)
@@ -331,6 +329,7 @@ export default function PlayerFrame(props: FrameProps) {
           descriptionOn={props.descriptionOn}
           onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
           onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
+          onLook={live ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openWindow('look') }}
           onClose={() => { setSettings(false); settingsRef.current?.focus() }}
         />
       )}

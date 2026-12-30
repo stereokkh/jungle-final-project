@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, deleteHistory, fetchHistory, savePosition } from './api'
 import { mineOf, type Bell, type ListName, type Mine, type NoticeOption, type Playlist, type Vote } from './mine'
 import type { Comment } from './sample'
@@ -22,6 +22,7 @@ type Changes = {
 }
 type Viewer = Mine & Changes & {
   signedIn: boolean
+  historyReady: boolean // 서버의 시청 기록을 받았거나 받지 못했다. 그 전에는 보던 곳을 저장하지 않는다
   name: string // 계정 이름
   watched: Video[] // 최근에 본 것부터. 홈의 추천은 이 목록으로 정한다
 }
@@ -37,7 +38,7 @@ export function useViewer() {
 const without = <T,>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id))
 
 // 토큰이 끝났으면 로그아웃하고 알려 준다. 다른 실패는 이 브라우저에 저장한 것으로 계속 쓴다.
-function onFailure(error: unknown) {
+export function onFailure(error: unknown) {
   if (!(error instanceof ApiError && error.status === 401) || !session.get()) return
   endSession()
   expired.set(expired.get() + 1)
@@ -56,10 +57,11 @@ function mergeHistory(old: Mine, items: Awaited<ReturnType<typeof fetchHistory>>
   return { ...old, watchedAt, positions }
 }
 
-function changesOf(account: string | undefined, token: string | undefined): Changes {
+function changesOf(account: string | undefined, token: string | undefined, historyReady: boolean): Changes {
   const store = mineOf(account)
   const save = (changes: Partial<Mine>) => store.set({ ...store.get(), ...changes })
-  const recording = () => account !== undefined && store.get().historyOn
+  // 서버의 기록이 오기 전에 저장하면 그 기록을 앞쪽 위치로 덮어쓴다
+  const recording = () => account !== undefined && historyReady && store.get().historyOn
   return {
     watch({ video_id }) {
       if (recording()) save({ watchedAt: { ...store.get().watchedAt, [video_id]: Date.now() } })
@@ -103,7 +105,9 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
   const { account, name = '', token } = session.use() ?? {}
   const mine = mineOf(account).use()
   const { videos } = useVideos()
-  const changes = useMemo(() => changesOf(account, token), [account, token])
+  const [loaded, setLoaded] = useState<string>() // 시청 기록을 받아 본 토큰
+  const historyReady = !token || loaded === token
+  const changes = useMemo(() => changesOf(account, token, historyReady), [account, token, historyReady])
 
   useEffect(() => {
     if (!token) return
@@ -111,13 +115,13 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     fetchHistory(token).then((items) => {
       const store = mineOf(account)
       if (current) store.set(mergeHistory(store.get(), items))
-    }).catch((error) => { if (current) onFailure(error) })
+    }).catch((error) => { if (current) onFailure(error) }).finally(() => { if (current) setLoaded(token) })
     return () => { current = false }
   }, [account, token])
 
   const { watchedAt } = mine
   const watched = useMemo(() => videos.filter(({ video_id }) => watchedAt[video_id]).sort((a, b) => watchedAt[b.video_id] - watchedAt[a.video_id]), [videos, watchedAt])
 
-  const value: Viewer = useMemo(() => ({ ...mine, ...changes, signedIn: account !== undefined, name, watched }), [mine, changes, account, name, watched])
+  const value: Viewer = useMemo(() => ({ ...mine, ...changes, signedIn: account !== undefined, historyReady, name, watched }), [mine, changes, account, historyReady, name, watched])
   return <ViewerContext value={value}>{children}</ViewerContext>
 }
