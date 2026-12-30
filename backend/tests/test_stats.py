@@ -271,6 +271,7 @@ def test_discord_keeps_one_message(db, channel):  # noqa: F811
     assert (live["title"], live["color"]) == ("⚫ 라이브 서버 (꺼짐)", 0x8A8F98)
     assert "**영상 목록** 1,234번" in main["fields"][-1]["value"]
     assert "24시간 1,234번" in str(total["fields"])
+    assert total["fields"][-1]["value"].endswith(":T>")  # 갱신될 때마다 글자가 바뀌어요
 
 
 def test_discord_limits(db, channel):  # noqa: F811
