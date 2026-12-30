@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { announce } from '../a11y/announce'
 import Chart from './Chart.jsx'
 import Table from './Table.jsx'
 import {
@@ -29,30 +30,33 @@ function Login({ notice, onLogin }) {
 
   async function submit(event) {
     event.preventDefault()
-    const password = new FormData(event.currentTarget).get('password')
+    if (busy) return
+    const input = event.currentTarget.elements.password
     setBusy(true)
+    setError('') // 비웠다가 넣어야 같은 오류도 다시 읽혀요
     try {
       const { token } = await request('/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account: 'admin', password }),
+        body: JSON.stringify({ account: 'admin', password: input.value }),
       })
       onLogin(token)
     } catch (failure) {
       setError(failure.status === 401 ? '비밀번호가 틀렸습니다.' : messageOf(failure))
       setBusy(false)
+      input.focus()
     }
   }
 
   return (
     <main>
-      <h1>서비스 현황</h1>
-      <p role="alert">{error}</p>
+      <h1 tabIndex={-1}>서비스 현황 로그인</h1>
+      <p role="alert" id="login-error">{error}</p>
       <form onSubmit={submit}>
         <input type="hidden" name="username" value="admin" autoComplete="username" />
         <label htmlFor="password">관리자 비밀번호</label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required />
-        <button disabled={busy}>로그인</button>
+        <input id="password" name="password" type="password" autoComplete="current-password" required aria-describedby="login-error" />
+        <button aria-disabled={busy}>로그인</button>
       </form>
     </main>
   )
@@ -187,7 +191,9 @@ export default function Dashboard() {
   const [aws, setAws] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [auto, setAuto] = useState(true)
   const latest = useRef(0)
+  const opened = useRef(false)
 
   const logout = useCallback((notice = '') => {
     sessionStorage.removeItem(TOKEN)
@@ -197,10 +203,15 @@ export default function Dashboard() {
     setError(notice)
   }, [])
 
-  const load = useCallback(async () => {
+  // 직접 부른 것만 소리로 알려요. 30초마다 받는 것까지 읽으면 다른 말을 끊어요.
+  const load = useCallback(async (quiet) => {
     const mine = ++latest.current
     const get = (path) => request(path, { headers: { Authorization: `Bearer ${token}` } })
     setBusy(true)
+    if (!quiet) {
+      setError('')
+      announce('불러오는 중입니다.')
+    }
     // AWS는 느릴 수 있어서 기다리지 않아요.
     get('/admin/aws').then(setAws, () => {})
     try {
@@ -210,6 +221,7 @@ export default function Dashboard() {
       if (mine !== latest.current) return // 그사이 기간을 바꿨으면 늦게 온 답은 버려요
       setData({ ...stats, costs, hours })
       setError('')
+      if (!quiet) announce('현황을 불러왔습니다.')
     } catch (failure) {
       if (mine !== latest.current) return
       if (failure.status === 401) logout(messageOf(failure))
@@ -219,12 +231,22 @@ export default function Dashboard() {
   }, [token, hours, page, logout])
 
   useEffect(() => {
-    if (!token) return
-    load()
-    // 보고 있을 때만 30초마다 새로 받아요.
-    const timer = setInterval(() => document.hidden || load(), 30_000)
-    return () => clearInterval(timer)
+    if (token) load()
   }, [token, load])
+
+  useEffect(() => {
+    if (!token || !auto) return
+    // 보고 있을 때만 30초마다 새로 받아요.
+    const timer = setInterval(() => document.hidden || load(true), 30_000)
+    return () => clearInterval(timer)
+  }, [token, auto, load])
+
+  // 로그인하거나 로그아웃하면 누른 버튼이 사라져서, 초점을 새 화면의 제목으로 옮겨요.
+  useEffect(() => {
+    document.title = `서비스 현황${token ? '' : ' 로그인'} - 관리자`
+    if (opened.current) document.querySelector('h1').focus()
+    opened.current = true
+  }, [token])
 
   if (!token) {
     return <Login notice={error} onLogin={(next) => { sessionStorage.setItem(TOKEN, next); setError(''); setToken(next) }} />
@@ -239,7 +261,7 @@ export default function Dashboard() {
   return (
     <main>
       <header>
-        <h1>서비스 현황</h1>
+        <h1 tabIndex={-1}>서비스 현황</h1>
         <button className="plain" onClick={() => logout()}>로그아웃</button>
       </header>
       <div className="toolbar">
@@ -253,12 +275,15 @@ export default function Dashboard() {
             <button key={value} aria-pressed={hours === Number(value)} onClick={() => { setHours(Number(value)); setPage(1) }}>{name}</button>
           ))}
         </div>
-        <button className="plain" disabled={busy} onClick={load}>새로 고침</button>
-        {data && <small>{time(data.now, true)} 기준 · 30초마다 자동으로 바뀝니다</small>}
+        <button className="plain" onClick={() => load()}>새로 고침</button>
+        <div className="choices">
+          <button aria-pressed={auto} onClick={() => setAuto(!auto)}>30초마다 자동</button>
+        </div>
+        {data && <small>{busy && data.hours !== hours ? '불러오는 중입니다.' : `${time(data.now, true)} 기준`}</small>}
       </div>
       <p role="alert">{error && `${error}${data ? ` 아래는 ${time(data.now, true)}에 받은 값입니다.` : ''}`}</p>
       {!data ? !error && <p>불러오는 중입니다.</p> : (
-        <div className="content" data-old={data.hours !== hours || Boolean(error) || undefined}>
+        <div className="content">
           <section className="state" data-bad={problems.length > 0 || undefined} aria-label="지금 상태">
             <strong>{problems.length ? `⚠ 확인할 것 ${problems.length}개` : '✓ 문제가 없습니다'}</strong>
             {problems.length > 0 && <ul>{problems.map(({ text, to }) => <li key={text}>{text} <a href={`#${to}`}>자세히 보기</a></li>)}</ul>}
@@ -309,7 +334,7 @@ export default function Dashboard() {
           </section>
 
           {!live && (
-            <section id="api" aria-labelledby="api-title">
+            <section id="api" tabIndex={-1} aria-labelledby="api-title">
               <h2 id="api-title">기능별 API 호출</h2>
               <p className="note">응답 시간은 요청 100개 가운데 95개가 끝난 시간입니다. 관리자 화면과 상태 확인은 세지 않습니다.</p>
               <Table caption="기능별 API 호출" columns={ROUTE_COLUMNS} rows={data.routes} empty="이 기간에는 호출이 없습니다." />
@@ -317,7 +342,7 @@ export default function Dashboard() {
           )}
 
           {!live && (
-            <section id="errors" aria-labelledby="errors-title">
+            <section id="errors" tabIndex={-1} aria-labelledby="errors-title">
               <h2 id="errors-title">오류와 거절한 요청</h2>
               <p className="note">500번대는 서버 문제이고, 400번대는 로그인이 안 됐거나 없는 주소를 부른 경우입니다.</p>
               <Table caption="오류와 거절한 요청" columns={PROBLEM_COLUMNS} rows={data.errors} empty="오류가 없습니다." />
@@ -325,7 +350,7 @@ export default function Dashboard() {
           )}
 
           {all && (
-            <section id="ai" aria-labelledby="ai-title">
+            <section id="ai" tabIndex={-1} aria-labelledby="ai-title">
               <h2 id="ai-title">AI 호출과 비용</h2>
               <Table caption="쓰는 곳과 모델별 AI 비용" columns={AI_COLUMNS} rows={data.ai} empty="이 기간에는 AI 호출이 없습니다." />
               {data.costs.items.length > 0 && (
@@ -334,9 +359,9 @@ export default function Dashboard() {
                   <Table caption="영상별 AI 비용" columns={VIDEO_COLUMNS} rows={data.costs.items} />
                   {(page > 1 || data.costs.next_page) && (
                     <nav aria-label="영상별 비용 쪽 이동">
-                      <button className="plain" disabled={busy || page === 1} onClick={() => setPage(page - 1)}>이전</button>
+                      <button className="plain" aria-disabled={page === 1} onClick={() => setPage(Math.max(1, page - 1))}>이전</button>
                       <span role="status">{page}쪽</span>
-                      <button className="plain" disabled={busy || !data.costs.next_page} onClick={() => setPage(page + 1)}>다음</button>
+                      <button className="plain" aria-disabled={!data.costs.next_page} onClick={() => setPage(data.costs.next_page ?? page)}>다음</button>
                     </nav>
                   )}
                 </>
@@ -345,13 +370,13 @@ export default function Dashboard() {
           )}
 
           {all && (
-            <section id="aws" aria-labelledby="aws-title">
+            <section id="aws" tabIndex={-1} aria-labelledby="aws-title">
               <h2 id="aws-title">AWS 비용과 전송량</h2>
               <Aws aws={aws} />
             </section>
           )}
 
-          <section id="server" aria-labelledby="server-title">
+          <section id="server" tabIndex={-1} aria-labelledby="server-title">
             <h2 id="server-title">서버{!live && '와 AI 작업'}</h2>
             <p className="note">지금 상태입니다. 위에서 고른 기간과 상관없습니다.</p>
             {!live && <Server name={TARGETS.main} now={servers.main} />}
