@@ -6,3 +6,4 @@ pydantic-settings==2.16.4
 psycopg[binary]==3.3.10
 boto3==1.45.8
 psycopg-pool==3.3.4
+websockets==17.4

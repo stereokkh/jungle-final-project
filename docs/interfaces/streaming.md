@@ -98,7 +98,7 @@ hls/{video_id}/description/{version}/0000.ts, ...  소리2의 조각
 
 ## 여기에 없는 것
 
-- 라이브 채팅과 자막의 WebSocket 주소와 오류: 라이브를 만들 때 정한다.
+- 라이브 채팅: [live-chat.md](live-chat.md)에 있다. 라이브 자막의 WebSocket은 라이브 자막을 만들 때 정한다.
 - 해설 한 줄의 음성 파일 주소: I2에 있다.
 - 소리 자막 파일의 CDN 주소: 저장 위치가 정해지면 여기에 더한다(#88).
 

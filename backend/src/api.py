@@ -5,6 +5,7 @@ from src.modules.community.reactions import router as reactions
 from src.modules.cost.router import router as cost
 from src.modules.description.router import router as description
 from src.modules.history.router import router as history
+from src.modules.live.router import router as live
 from src.modules.search.router import router as search
 from src.modules.sound.review import router as caption_review
 from src.modules.sound.router import router as sound
@@ -36,5 +37,6 @@ for module in (
     caption_review,
     reactions,
     comments,
+    live,
 ):
     login_api.include_router(module)

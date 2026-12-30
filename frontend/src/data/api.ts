@@ -58,6 +58,10 @@ export const fetchHistory = async (token: string) => (await request<Page<ApiHist
 export const savePosition = (token: string, video_id: string, position_ms: number) =>
   request('/history', { token, body: { video_id, position_ms }, keepalive: true })
 
+// 시청 기록 지우기(docs/interfaces/login.md). 영상을 주면 그것 하나, 안 주면 전부 지운다.
+export const deleteHistory = (token: string, video_id?: string) =>
+  request(video_id ? `/history/${encodeURIComponent(video_id)}` : '/history', { token, method: 'DELETE' })
+
 // 회사 로그인(docs/interfaces/login.md). 회사 화면으로 가야 해서 fetch가 아니라 주소를 옮긴다.
 export type Company = 'kakao' | 'naver' | 'google'
 export const fetchCompanies = async () => (await request<{ companies: Company[] }>('/login')).companies

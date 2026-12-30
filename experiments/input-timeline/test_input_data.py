@@ -358,7 +358,25 @@ def test_prepare_starts(tmp_path, clip, monkeypatch, capsys):
     monkeypatch.setattr(prepare.sys, "argv", ["prepare.py", str(tmp_path / "videos" / "b.mp4"), "--experiments", str(tmp_path)])
     monkeypatch.setattr(prepare.sys.stdout, "reconfigure", lambda **_: None, raising=False)
     prepare.main()
-    assert ran[-2:] == ["screen_text.py", "peek-poc"]
+    assert sorted(ran) == ["peek-poc", "screen_text.py"]  # 동시에 돌아서 순서는 정해져 있지 않다
+
+
+def test_prepare_runs_steps_together(capsys):
+    """셋이 함께 돌아야 지나갈 수 있는 문을 둔다. 하나가 실패해도 나머지는 끝까지 간다."""
+    door, ended = threading.Barrier(3), []
+
+    def make(step):
+        door.wait(5)
+        if step == "화면 글자":
+            raise ValueError("글자를 못 읽음")
+        ended.append(step)
+
+    names = ["소리", "화면 글자", "프레임"]
+    assert prepare.run_together("a.mp4", [(n, lambda n=n: make(n)) for n in names]) == ["화면 글자"]
+    assert sorted(ended) == ["소리", "프레임"]
+    out, err = capsys.readouterr()
+    assert out.splitlines()[0] == "a.mp4: 소리, 화면 글자, 프레임"
+    assert "글자를 못 읽음" in err
 
 
 def test_delete_refuses(site, clip, tmp_path, monkeypatch):

@@ -193,15 +193,16 @@ export default function WatchPlayer(props: Props) {
 
 // 자막이나 해설이 없는 영상에서 그 버튼 자리에 나온다. 한 번 만들면 다음 사람은 바로 쓴다.
 export function MakeButton({ video, name, big = false }: { video: Video; name: TrackName; big?: boolean }) {
-  const { soon, toast } = useApp()
+  const { toast } = useApp()
   const { change, setCaptions, support } = useSupport()
   const status = video.tracks[name]
   const label = NAMES[name]
   const making = status === 'queued' || status === 'processing'
 
+  if (!CAN_MAKE && !making) return null // 만들기가 서버에 연결되기 전(#76)에는 버튼을 숨긴다
+
   function make() {
     if (making) return toast(`${label}을 만들고 있습니다. 다 되면 알려 드립니다.`)
-    if (!CAN_MAKE) return soon(`${label} 만들기`)
     toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
     makeTrack(video, name, () => {
       if (name === 'captions') setCaptions(support.captionKind)
