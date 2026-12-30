@@ -1,5 +1,4 @@
 import hmac
-import time
 from typing import Annotated
 
 from fastapi import APIRouter, Response
@@ -8,6 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.config import settings
 from src.db import connect
 from src.errors import ApiError
+from src.limits import ViewerIp, forget, limit
 from src.modules.upload.convert import delete_files
 from src.modules.users.auth import (
     CurrentUser,
@@ -24,10 +24,9 @@ from src.modules.users.social import router as social
 router = APIRouter(tags=["users"])
 router.include_router(social)
 
-# 비밀번호를 계속 넣어 보는 것을 막아요. 아이디마다 틀린 시각을 적어요.
-# shortcut: API 서버가 한 대일 때만 정확해요. 여러 대가 되면 DB에 적어요.
-MAX_WRONG, WRONG_SECONDS = 10, 600
-wrong: dict[str, list[float]] = {}
+# 학교나 회사는 여러 사람이 주소 하나를 함께 써서, 주소로 세는 수는 넉넉해요.
+SECONDS = 600
+MAX_WRONG, MAX_WRONG_IP, MAX_SIGNUP_IP = 10, 50, 200
 
 
 class SignupRequest(BaseModel):
@@ -63,7 +62,7 @@ def can_login(user: dict | None, password: str) -> bool:
 
 
 @router.post("/signup", status_code=201)
-def signup(body: SignupRequest, response: Response) -> LoginResult:
+def signup(body: SignupRequest, response: Response, ip: ViewerIp) -> LoginResult:
     """가입하고 바로 로그인해요."""
     if not REQUIRED <= set(body.agreed):
         raise ApiError(400, "consent_required", "필수 약관에 동의해야 합니다.")
@@ -71,6 +70,9 @@ def signup(body: SignupRequest, response: Response) -> LoginResult:
     # demo로 시작하면 체험 계정으로 다뤄요. admin은 관리자로 속일 수 있어요.
     if body.account.startswith(("demo", "admin")):
         raise taken
+    if ip:
+        message = "가입 요청이 너무 많습니다. 10분 뒤에 다시 해 주세요."
+        limit(("signup", ip), MAX_SIGNUP_IP, SECONDS, message)
     password_hash = hash_password(body.password)
     with connect() as conn:
         user = conn.execute(
@@ -91,23 +93,27 @@ def signup(body: SignupRequest, response: Response) -> LoginResult:
 
 
 @router.post("/login")
-def login(body: LoginRequest, response: Response) -> LoginResult:
+def login(body: LoginRequest, response: Response, ip: ViewerIp) -> LoginResult:
+    # 한꺼번에 보내도 넘지 못하게, 비밀번호를 보기 전에 먼저 세고 맞으면 빼요.
+    # 아이디는 주소와 함께 세요. 남이 일부러 틀려도 다른 곳에 있는 주인은 들어와요.
+    message = "비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 해 주세요."
+    counted = []
+    if not body.account.startswith("demo"):  # 비밀번호가 없고 여럿이 함께 써요
+        counted.append((("login", body.account, ip), MAX_WRONG))
+    if counted and ip:
+        counted.append((("login", ip), MAX_WRONG_IP))
+    for key, most in counted:
+        limit(key, most, SECONDS, message)
     with connect() as conn:
         user = conn.execute(
             "SELECT * FROM users WHERE account = %s", [body.account]
         ).fetchone()
-        by_password = user is not None and user["password_hash"] is not None
-        if by_password:
-            since = time.monotonic() - WRONG_SECONDS
-            recent = [t for t in wrong.get(body.account, []) if t > since]
-            if len(recent) >= MAX_WRONG:
-                message = "비밀번호를 여러 번 틀렸습니다. 10분 뒤에 다시 해 주세요."
-                raise ApiError(429, "too_many_requests", message)
-        if not can_login(user, body.password):
-            if by_password:
-                wrong[body.account] = [*recent, time.monotonic()]
-            raise ApiError(401, "login_required", "계정이나 비밀번호가 틀렸습니다.")
-        wrong.pop(body.account, None)
+    # 비밀번호 계산은 느려서 DB 연결을 닫은 뒤에 해요.
+    if not can_login(user, body.password):
+        raise ApiError(401, "login_required", "계정이나 비밀번호가 틀렸습니다.")
+    for key, _ in counted:
+        forget(key)
+    with connect() as conn:
         result = new_token(conn, user)
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -147,5 +153,11 @@ def leave(user: CurrentUser) -> None:
         # 파일을 먼저 지워요. 실패하면 계정이 남아 있어서 다시 할 수 있어요.
         delete_files(ids)
         conn.execute("DELETE FROM videos WHERE video_id = ANY(%s)", [ids])
+        # 방송 조각은 7일 뒤 저절로 지워져요. 방송하던 중이면 목록에서 바로 사라져요.
+        conn.execute(
+            """DELETE FROM lives USING channels c
+               WHERE c.id = channel_id AND c.user_id = %s""",
+            [user.id],
+        )
         conn.execute("DELETE FROM channels WHERE user_id = %s", [user.id])
         conn.execute("DELETE FROM users WHERE id = %s", [user.id])

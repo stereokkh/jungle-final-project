@@ -24,6 +24,11 @@ PUBLIC = {
     "GET /videos/{video_id}/comments",
     "GET /lives",
     "GET /lives/{live_id}",
+    # 라이브 서버가 불러요. 토큰 대신 송출 키로 확인해요.
+    "POST /live-hooks/auth",
+    "POST /live-hooks/start",
+    "POST /live-hooks/beat",
+    "POST /live-hooks/end",
 }
 
 

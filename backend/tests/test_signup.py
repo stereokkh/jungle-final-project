@@ -20,11 +20,6 @@ NEW = {
 }
 
 
-@pytest.fixture(autouse=True)
-def forget_wrong_passwords():
-    router.wrong.clear()
-
-
 def signup(**changes):
     return client.post("/api/v1/signup", json=NEW | changes)
 
@@ -97,15 +92,15 @@ def test_too_many_wrong_passwords(db, monkeypatch):  # noqa: F811
     signup(account="other1")
     for _ in range(9):
         login("hana2027", "wrong")
-    # 맞으면 처음부터 다시 세요.
-    assert login("hana2027", NEW["password"]).status_code == 200
-    codes = [login("hana2027", "wrong").status_code for _ in range(11)]
-    assert codes == [401] * 10 + [429]
+    for _ in range(3):  # 맞은 것은 세지 않아요
+        assert login("hana2027", NEW["password"]).status_code == 200
+    codes = [login("hana2027", "wrong").status_code for _ in range(2)]
+    assert codes == [401, 429]
     # 맞는 비밀번호도 기다려야 하고, 다른 사람은 괜찮아요.
     res = login("hana2027", NEW["password"])
     assert error(res) == (429, "too_many_requests")
     assert login("other1", NEW["password"]).status_code == 200
-    monkeypatch.setattr(router, "WRONG_SECONDS", 0)
+    monkeypatch.setattr(router, "SECONDS", 0)
     assert login("hana2027", NEW["password"]).status_code == 200
 
 
