@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 T=$(mktemp -d); export T; trap 'rm -rf "$T"' EXIT
 echo 0 >"$T/tick"; echo 2026-01-01T00:00:00Z >"$T/start"; : >"$T/log"
-# 2~10번째 확인에서 응답이 없고, 13번째에 프로그램이 꺼졌다 켜져요. 15번째에 끝나요.
-sleep() { local n=$(($(<"$T/tick") + 1)); echo $n >"$T/tick"; [ $n != 13 ] || echo 2026-01-03T00:00:00Z >"$T/start"; [ $n -lt 15 ]; }
+# 2~10번째 확인에서 응답이 없고, 12번째에도 한 번 응답이 없어요. 20, 22, 24번째에 프로그램이 꺼졌다 켜지기를 되풀이하고 31번째에 끝나요.
+sleep() { local n=$(($(<"$T/tick") + 1)); echo $n >"$T/tick"; [[ ! $n =~ ^2[024]$ ]] || echo 2026-01-03T00:00:${n}Z >"$T/start"; [ $n -lt 31 ]; }
 docker() {
   case "$*" in
   restart*) echo restart >>"$T/log"; echo 2026-01-02T00:00:00Z >"$T/start" ;;
@@ -16,8 +16,8 @@ docker() {
 }
 timeout() { shift; "$@"; }
 aws() { echo hook; }
-curl() { case "$*" in *everyone*hook) echo mention >>"$T/log" ;; *hook) echo alert >>"$T/log" ;; *) [[ ! $(<"$T/tick") =~ ^([2-9]|10)$ ]] ;; esac; }
+curl() { case "$*" in *🟢*hook) echo "up $(<"$T/tick")" >>"$T/log" ;; *everyone*hook) echo mention >>"$T/log" ;; *hook) echo alert >>"$T/log" ;; *) [[ ! $(<"$T/tick") =~ ^([2-9]|10|12)$ ]] ;; esac; }
 export -f sleep docker timeout aws curl
 bash watch-on-server.sh
-# 다시 켜기 세 번, 맨션 한 번(멈춤. 회복 전 두 번은 생략), 글 세 번(회복, 5분 안에 또 꺼짐, 회복)
-[ "$(sort "$T/log" | uniq -c | xargs)" = "3 alert 1 mention 3 restart" ] && echo 통과
+# 멈춤은 맨션 한 번(회복 전 두 번은 생략). 여섯 번 이어서 응답한 18번째에 회복. 되풀이해서 꺼진 것은 글 한 번만, 29번째에 회복.
+[ "$(paste -sd, "$T/log")" = "restart,mention,restart,restart,up 18,alert,up 29" ] && echo 통과
