@@ -10,6 +10,7 @@ from botocore.exceptions import ClientError
 
 os.environ.setdefault("BUCKET", "test")
 import live
+import measure_delay
 import mpegts
 
 
@@ -291,3 +292,11 @@ def test_time_wraps_around():
 def test_bad_names_are_ignored():
     for line in ("start live/../raw", "start other/a", "start live/a/b", "", "seg", "bye live/a"):
         assert live.read(line) is None
+
+
+def test_clock_picture_holds_the_time():
+    ms = 1798542186789
+    row = measure_delay.frame(ms)[:64]
+    bits = "".join("1" if cell else "0" for cell in row)
+    assert int(bits[:32], 2) == ms % 2**32
+    assert all(a != b for a, b in zip(bits[:32], bits[32:]))
