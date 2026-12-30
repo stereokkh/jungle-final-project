@@ -50,7 +50,7 @@ deploy() { # 이름, 기다리는 시간
   cmd=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript --parameters "file:///tmp/$1.json" \
     --query Command.CommandId --output text)
   # 새 서버는 Docker부터 설치해서 aws ssm wait의 한도(100초)를 넘어요.
-  until aws ssm list-commands --command-id "$cmd" --query 'Commands[0].Status' --output text | grep -qvE 'Pending|InProgress'; do sleep 3; done
+  while [[ $(aws ssm list-commands --command-id "$cmd" --query 'Commands[0].Status' --output text) =~ Pending|InProgress ]]; do sleep 3; done
   aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" \
     --query '[Status,StandardOutputContent,StandardErrorContent]' --output text | sed "s/^/$1: /"
 }

@@ -110,7 +110,10 @@ def test_bad_settings(host, changes):
 def test_leaving_removes_lives(host, db):  # noqa: F811
     key = studio(host)["stream_key"]
     hook("start", key=key)
-    db.execute("UPDATE users SET account = 'kakao:1' WHERE account = 'admin'")
+    # 관리자는 탈퇴할 수 없어서 보통 이용자로 바꿔요.
+    db.execute(
+        "UPDATE users SET account = 'u1', is_admin = false WHERE account = 'admin'"
+    )
     assert client.delete(f"{API}/me", headers=host).status_code == 204
     assert db.execute("SELECT count(*) FROM lives").fetchone() == (0,)
     assert allowed(key) == 403

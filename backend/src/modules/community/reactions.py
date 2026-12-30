@@ -181,7 +181,7 @@ def list_subscriptions(
 ) -> ChannelPage:
     with connect() as conn:
         rows = conn.execute(
-            """SELECT c.id, c.handle, c.name
+            """SELECT c.*
                FROM subscriptions s JOIN channels c ON c.id = s.channel_id
                WHERE s.user_id = %s ORDER BY s.subscribed_at DESC, c.id
                LIMIT %s OFFSET %s""",
