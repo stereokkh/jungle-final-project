@@ -1,7 +1,7 @@
 import pytest
 from starlette.websockets import WebSocketDisconnect
 from test_reactions import API, me, you  # noqa: F401
-from test_users_history import client, db, error  # noqa: F401
+from test_users_history import MODULES, client, db, error  # noqa: F401
 
 from src.modules.live import rooms
 from src.modules.live.words import has_blocked_word
@@ -20,6 +20,11 @@ def live(db):  # noqa: F811
 
 def send(who, text, live_id="on"):
     return client.post(f"{API}/lives/{live_id}/chats", json={"text": text}, headers=who)
+
+
+def donate(who, amount=5000, text="응원합니다", live_id="on"):
+    body = {"amount": amount, "text": text}
+    return client.post(f"{API}/lives/{live_id}/donations", json=body, headers=who)
 
 
 def watch(live_id="on"):
@@ -71,6 +76,51 @@ def test_login_and_a_running_live_are_needed(live, me):  # noqa: F811
             pass
 
 
+def test_donation_is_shown_to_everyone(live, me, you):  # noqa: F811
+    with watch() as viewer:
+        viewer.receive_json()
+        gift = donate(me).json()
+        shown = (gift["name"], gift["text"], gift["amount"])
+        assert shown == ("체험 1", "응원합니다", 5000)
+        assert viewer.receive_json() == {"type": "chat", "item": gift}
+        plain = send(you, "안녕").json()
+        assert plain["amount"] is None
+        assert viewer.receive_json()["item"] == plain
+    silent = donate(me, 1000, " ").json()  # 글 없이도 보낼 수 있어요
+    assert silent["text"] == ""
+    with watch() as late:
+        assert late.receive_json()["items"] == [gift, plain, silent]
+
+
+@pytest.mark.parametrize(
+    "amount, text",
+    [(999, ""), (100001, ""), (-5000, ""), (1000.5, ""), (1000, "가" * 201)]
+    + [(1000, "가\0나")],
+)
+def test_bad_donation(live, me, amount, text):  # noqa: F811
+    assert error(donate(me, amount, text)) == (422, "invalid_request")
+
+
+def test_refused_donation_is_not_saved(live, me, db):  # noqa: F811
+    assert error(donate({})) == (401, "login_required")
+    assert error(donate(me, text="시.발")) == (400, "blocked_word")
+    assert error(donate(me, live_id="off")) == (404, "live_not_found")
+    assert db.execute("SELECT count(*) FROM live_chats").fetchone() == (0,)
+
+
+def test_old_table_gets_amount(live, me, db):  # noqa: F811
+    db.execute(
+        """ALTER TABLE live_chats DROP COLUMN amount;
+           ALTER TABLE live_chats ADD CHECK (btrim(text) <> '');
+           INSERT INTO live_chats (live_id, user_id, text) VALUES ('on', 1, '옛 글')"""
+    )
+    db.execute((MODULES / "live/schema.sql").read_text(encoding="utf-8"))
+    donate(me, 10000, "")
+    with watch() as viewer:
+        amounts = [chat["amount"] for chat in viewer.receive_json()["items"]]
+    assert amounts == [None, 10000]
+
+
 def test_list_shows_running_lives(live):
     items = client.get(f"{API}/lives").json()["items"]
     assert {item["live_id"] for item in items} == {"on", "other"}
@@ -102,6 +152,11 @@ def test_blocked(text):
         "시발점",
         "사장님 안녕하세요",
         "12시 발표",
+        "12시발표",
+        "서울시발표",
+        "도시발전",
+        "혹시발목",
+        "역시발라드",
     ],
 )
 def test_allowed(text):

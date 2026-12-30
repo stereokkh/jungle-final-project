@@ -93,7 +93,8 @@ def live_card(stats: dict) -> dict:
     result = card("🎥 라이브 서버", stats, "live")
     if now and now["running"]:
         return {**result, "fields": machine(now)}
-    text = "꺼져 있습니다. 방송은 메인 서버가 받습니다."
+    result["title"] = "⚫ 라이브 서버 (꺼짐)"
+    text = "**꺼져 있습니다.** 방송은 메인 서버가 받습니다."
     if now:
         text += f"\n마지막 신호 {when(now['at'])}"
     if result["color"] == RED:
@@ -182,7 +183,8 @@ def total_card(day: dict, hour: dict, month_ai: list[dict], usage: dict | None) 
             field("AI 비용", *ai),
             field("AWS 비용", *money),
             field("영상 전송량", *traffic),
-            field("마지막 갱신", when(day["now"])),
+            # 휴대폰에서는 '몇 초 전'이 멈춘 것처럼 보여서, 여기만 시각을 그대로 적어요.
+            field("마지막 갱신", f"<t:{int(day['now'].timestamp())}:T>"),
         ],
         "footer": {
             "text": "1분마다 바뀝니다. 갱신이 3분 넘게 멈췄으면 메인 서버를 확인하세요."
