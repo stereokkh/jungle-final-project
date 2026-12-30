@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>실시간 탐지·추적</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #16181c; color: #e8e8e8; font: 15px/1.5 "Malgun Gothic", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  canvas { display: block; width: 100%; max-height: 72vh; object-fit: contain; background: #000; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0; }
+  button, textarea { font: inherit; color: inherit; background: #2b2f36; border: 1px solid #4a505a; border-radius: 6px; padding: 6px 14px; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #pick { background: #1f6fd1; border-color: #1f6fd1; color: #fff; }
+  textarea { width: 100%; padding: 8px 10px; resize: vertical; }
+  input { accent-color: #4da3ff; }
+  :focus-visible { outline: 2px solid #4da3ff; outline-offset: 2px; }
+  #speed { font-variant-numeric: tabular-nums; }
+  .muted { color: #a9afb8; }
+</style>
+<h1>실시간 탐지·추적</h1>
+<div class="bar">
+  <button id="pick">화면 고르기</button>
+  <button id="stop" disabled>멈추기</button>
+  <label>확신도 <input id="least" type="range" min="0.1" max="0.9" step="0.05" value="0.25"> <span id="leastText">0.25</span> 이상만</label>
+  <span id="speed" class="muted"></span>
+</div>
+<canvas id="view" width="960" height="540"></canvas>
+<p id="note" role="status">‘화면 고르기’를 누르고 게임이나 영상이 나오는 창을 고르세요. 이 페이지가 있는 화면을 고르면 화면 속에 화면이 겹쳐 보입니다.</p>
+<label for="words">찾을 단어 (영어, 쉼표로 구분)</label>
+<textarea id="words" rows="2"></textarea>
+<div class="bar"><button id="apply">단어 적용</button><span class="muted">적용하면 추적 번호를 처음부터 다시 매깁니다.</span></div>
+<script>
+const $ = id => document.getElementById(id), view = $('view'), pen = view.getContext('2d');
+const small = document.createElement('canvas'), smallPen = small.getContext('2d');
+const COLORS = ['#4da3ff','#ffb000','#5fd38d','#ff6b6b','#c79bff','#00d1d1','#ff8ad1','#d4e157','#ff9d5c','#9fb4ff'];
+const color = {}, WIDE = 960;
+let stream = null, turn = 0;
+const note = text => { $('note').textContent = text; };
+
+async function post(path, body) {
+  const answer = await fetch(path, { method: 'POST', body });
+  const data = await answer.json();
+  if (!answer.ok) throw new Error(data.error);
+  return data;
+}
+
+async function applyWords() {
+  const { words } = await post('/start', JSON.stringify({ words: $('words').value.split(/[,\n]/) }));
+  $('words').value = words.join(', ');
+}
+
+// 다른 창을 보는 동안에도 멈추지 않도록 화면 조각을 직접 읽는다. 항상 가장 새 화면만 남긴다.
+function newest(track) {
+  let last = null, wake = null, ended = false;
+  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+  (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        last?.close(); last = value;
+        wake?.(); wake = null;
+      }
+    } finally { ended = true; wake?.(); }
+  })();
+  return async () => {
+    if (!last && !ended) await new Promise(ok => { wake = ok; });
+    const frame = last; last = null; return frame;
+  };
+}
+
+function show(found) {
+  pen.drawImage(small, 0, 0);
+  pen.font = '600 17px "Malgun Gothic", sans-serif';
+  for (const o of found) {
+    if (o.score < +$('least').value) continue;
+    color[o.word] ??= COLORS[Object.keys(color).length % COLORS.length];
+    const [x, y, right, bottom] = o.box.map((v, i) => v * (i % 2 ? view.height : view.width));
+    const text = `#${o.id} ${o.word} ${o.score.toFixed(2)}`, wide = pen.measureText(text).width + 8;
+    pen.strokeStyle = pen.fillStyle = color[o.word]; pen.lineWidth = 3;
+    pen.strokeRect(x, y, right - x, bottom - y);
+    const top = Math.max(0, y - 22), left = Math.max(0, Math.min(x, view.width - wide));
+    pen.fillRect(left, top, wide, 22);
+    pen.fillStyle = '#111'; pen.fillText(text, left + 4, top + 17);
+  }
+}
+
+async function watch(track, mine) {
+  const next = newest(track), ends = [];
+  while (mine === turn) {
+    const frame = await next();
+    if (!frame) break;
+    if (mine !== turn) { frame.close(); break; }
+    const began = performance.now();
+    const w = Math.min(WIDE, frame.displayWidth), h = Math.round(w * frame.displayHeight / frame.displayWidth);
+    if (small.width !== w || small.height !== h) { small.width = view.width = w; small.height = view.height = h; }
+    smallPen.drawImage(frame, 0, 0, w, h); frame.close();
+    const picture = await new Promise(ok => small.toBlob(ok, 'image/jpeg', 0.85));
+    const { ms, found } = await post('/frame', picture);
+    if (mine !== turn) break;
+    show(found);
+    const now = performance.now();
+    ends.push(now); while (ends[0] < now - 2000) ends.shift();
+    $('speed').textContent = `1초에 ${(ends.length / 2).toFixed(0)}장 · 화면을 받고 ${Math.round(now - began)}ms 뒤 표시 (모델 ${ms}ms)`;
+  }
+}
+
+function stop(text = '멈췄습니다.') {
+  turn++;
+  stream?.getTracks().forEach(t => t.stop()); stream = null;
+  $('stop').disabled = true; $('speed').textContent = ''; note(text);
+}
+
+$('pick').onclick = async () => {
+  if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaStreamTrackProcessor) return note('이 브라우저에서는 화면을 받을 수 없습니다. Chrome이나 Edge로 열어 주세요.');
+  let chosen;
+  try { chosen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }); }
+  catch { return note('화면을 고르지 않았습니다.'); }
+  if (stream) stop();
+  stream = chosen;
+  const mine = ++turn, [track] = stream.getVideoTracks();
+  track.onended = () => { if (mine === turn) stop('화면 공유가 끝났습니다.'); };
+  $('stop').disabled = false;
+  try { note('준비 중입니다.'); await applyWords(); note('실시간으로 보고 있습니다.'); await watch(track, mine); }
+  catch (e) { if (mine === turn) stop('멈췄습니다: ' + (e.message || '서버와 연결이 끊겼습니다.')); }
+};
+$('stop').onclick = () => stop();
+$('apply').onclick = async () => {
+  $('apply').disabled = true;
+  try { await applyWords(); note('단어를 적용했습니다.'); } catch (e) { note(e.message); }
+  $('apply').disabled = false;
+};
+$('least').oninput = () => { $('leastText').textContent = (+$('least').value).toFixed(2); };
+fetch('/state').then(r => r.json()).then(s => { $('words').value = s.words.join(', '); document.querySelector('h1').textContent += ` (${s.model})`; });
+</script>
+</html>

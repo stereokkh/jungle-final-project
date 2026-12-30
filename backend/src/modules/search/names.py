@@ -2,6 +2,7 @@
 
 import difflib
 import re
+import unicodedata
 
 from src.db import connect
 
@@ -18,7 +19,7 @@ NUMBER = (
 # '애들이 부르는'의 '이 부'처럼 뒤에 조사가 아닌 글자가 붙으면 회차가 아니에요.
 EPISODE = re.compile(
     r"(?P<series>.*?\S)\s*(?!(?:한|두|세|네)\s?편|한강)"
-    rf"(?P<number>{NUMBER})\s?(?:번째|[회화편부강])차?(?:[를을은는도만]|부터)?(?![가-힣])"
+    rf"(?P<number>{NUMBER}|마지막|최신)\s?(?:번째|[회화편부강])차?(?:[를을은는도만]|부터)?(?![가-힣])"
 )
 
 # '집밥연구소 채널 틀어 줘'처럼 채널만 말했을 때예요.
@@ -65,10 +66,19 @@ def find_episode(words: str) -> list[tuple[str, float]] | None:
     names = {flat(row["series_title"]) for row in rows}
     # 앞에 다른 말이 붙어도 찾아요. 잘못 들은 이름('저택에 비밀')은 비슷한 것을 찾아요.
     known = sorted((n for n in names if series.endswith(n)), key=len)[-1:]
-    known = known or difflib.get_close_matches(series, names, 1, 0.7)
+    # 자음과 모음으로 풀어 비교해야 '저태계 비밀'도 '저택의 비밀'과 비슷해요.
+    # 두 글자 이름은 '화학'과 '과학'처럼 한 글자만 달라도 다른 말이라 똑같아야 찾아요.
+    letters = {unicodedata.normalize("NFD", n): n for n in names if len(n) > 2}
+    heard = unicodedata.normalize("NFD", series)
+    known = known or [
+        letters[n] for n in difflib.get_close_matches(heard, letters, 1, 0.77)
+    ]
     if not known:
         return None
-    number = to_int(said["number"])
+    if said["number"] in ("마지막", "최신"):
+        number = max(r["episode"] for r in rows if flat(r["series_title"]) == known[0])
+    else:
+        number = to_int(said["number"])
     return [
         (row["video_id"], 1.0)
         for row in rows

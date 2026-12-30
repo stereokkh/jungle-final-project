@@ -1,0 +1,2 @@
+# 라이브 방송에 해설을 넣을 때(onair.py) yolo-world/.venv에 더 설치한다.
+boto3==1.45.10

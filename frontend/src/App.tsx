@@ -12,6 +12,7 @@ import NotificationSettingsPage from './pages/NotificationSettingsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import SearchPage from './pages/SearchPage'
 import SettingsPage from './pages/SettingsPage'
+import SignupPage from './pages/SignupPage'
 import StartPage from './pages/StartPage'
 import SubscriptionsPage, { AllChannelsPage } from './pages/SubscriptionsPage'
 import TopicPage from './pages/TopicPage'
@@ -56,6 +57,7 @@ export default function App() {
             <Route path="settings/:group" element={<SettingsPage />} />
             <Route path="settings/notifications" element={<NotificationSettingsPage />} />
             <Route path="login" element={<LoginPage />} />
+            <Route path="signup" element={<SignupPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="studio" element={<StudioLayout />}>
