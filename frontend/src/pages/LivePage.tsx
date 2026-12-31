@@ -30,6 +30,7 @@ import { usePlayerState } from '../features/player/usePlayerState'
 import { useCues } from '../features/player/useCues'
 import { useTheater } from '../features/player/theater'
 import VideoScreen from '../features/player/VideoScreen'
+import CaptionBox, { ResetSpot, type Spot } from '../features/sound/CaptionBox'
 import CaptionLine from '../features/sound/CaptionLine'
 import MusicBars, { inBars } from '../features/sound/MusicBars'
 import { isSound } from '../features/sound/types'
@@ -131,6 +132,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const withSounds = showsSounds(kind) || soundOnly
   const shown = useShownCues(heard.cues)
   const cues = useCues(remote, shown)
+  const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리. 이 방송을 보는 동안만 둔다
   const describable = hasDescription(video) || described === 'found'
   const descriptionOn = useDescribedSource(video, remote, element, describable)
   const line = hasCaptions(video) ? LIVE_LINES[lineIndex] : null
@@ -176,7 +178,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       overlay={
         <>
           {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
-          {element && captionsOn && withSounds && <MusicBars cues={shown} player={remote} element={element} busy={{ left: false, right: false }} />}
+          {element && captionsOn && withSounds && <MusicBars cues={shown} player={remote} element={element} busy={{ left: false, right: spot !== null }} />}
+          {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {/* 낭독기에는 받을 때 한 번 알렸고, 내용은 채팅 목록에도 있다 */}
           {gift && (
             <div key={gift.id} className="gift" aria-hidden="true" style={{ '--tier': tierOf(gift.amount!).back, '--on-tier': tierOf(gift.amount!).text } as CSSProperties}>
@@ -187,14 +190,14 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
         </>
       }
       captions={captionsOn && (
-        <>
+        <CaptionBox spot={spot} onMove={setSpot}>
           {line?.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
           {line?.sound && withSounds && <span className="sound">[{line.text}]</span>}
           {line && !line.sound && showsSpeech(kind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
           {cues.filter((cue) => (isSound(cue) ? withSounds : showsSpeech(kind)) && !inBars(cue, shown)).map((cue) => (
             <CaptionLine key={cue.id} cue={cue} player={remote} letterByLetter={false} withSpeaker={false} />
           ))}
-        </>
+        </CaptionBox>
       )}
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}
       options={
