@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
+import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
 import { clock, hueOf, spokenTime } from '../../data/format'
-import { CAN_MAKE, makeTrack, type TrackName } from '../../data/making'
+import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
@@ -197,25 +198,38 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   const { change, setCaptions, support } = useSupport()
   const status = video.tracks[name]
   const label = NAMES[name]
-  const making = status === 'queued' || status === 'processing'
+  const making = isMaking(status)
+  const wait = making && name === 'captions' ? waitOf(video.video_id).short : ''
 
-  if (!CAN_MAKE && !making) return null // 만들기가 서버에 연결되기 전(#76)에는 버튼을 숨긴다
+  if (!canMake(video, name) && !making) return null // 해설 만들기는 서버에 연결되기 전(#76)이라 숨긴다
 
-  function make() {
-    if (making) return toast(`${label}을 만들고 있습니다. 다 되면 알려 드립니다.`)
-    toast(`AI가 ${label}을 만들기 시작했습니다. 다 되면 알려 드립니다.`)
-    makeTrack(video, name, () => {
+  async function make() {
+    const waiting = () => name === 'captions' ? waitOf(video.video_id).long : '' // 누른 뒤에 받은 순번이라 그때 다시 읽는다
+    if (making) return toast(`${label}을 만들고 있습니다.${waiting()} 다 되면 알려 드립니다.`)
+    const start = () => toast(`AI가 ${label}을 만들기 시작했습니다.${waiting()} 다 되면 알려 드립니다.`)
+    let finished = false
+    const done = (ok: boolean) => {
+      finished = true
+      if (!ok) return toast(`${video.title} 영상의 ${label}을 만들지 못했습니다.`)
       if (name === 'captions') setCaptions(support.captionKind)
       else change({ description: true })
       // 아직 그 영상을 보고 있으면 바로 알리고, 떠났으면 알림 목록에 넣는다
       if (watching.get()?.video_id === video.video_id) toast(`${label}을 다 만들었습니다. 이제 바로 ${name === 'captions' ? '볼' : '들을'} 수 있습니다.`)
       else arrive({ id: `${video.video_id}:${name}`, option: 'making', channel: video.channel.name, text: `요청한 ${label}이 준비됐습니다: ${video.title}`, when: '방금', important: true, video })
-    })
+    }
+    try {
+      await makeTrack(video, name, done)
+      if (!finished) start()
+    } catch (error) {
+      const code = error instanceof ApiError ? error.status : 0
+      toast(code === 429 ? `지금은 요청이 많아 ${label}을 만들 수 없습니다. 잠시 뒤에 다시 시도해 주세요.`
+        : code === 409 ? `이 영상은 ${label}을 만들 수 없습니다.` : failureText(error))
+    }
   }
   return (
     <button type="button" className={big ? 'big' : 'player-text make'} onClick={make}>
       {big && !making && <Icon name="sound" />}
-      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
+      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중{wait && <span className="wait">{wait}</span>}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
     </button>
   )
 }

@@ -4,11 +4,14 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 
+from src import limits
 from src.config import settings
 from src.db import connect
+from src.main import app
 from src.modules.jobs import queue
-from src.modules.sound import worker
+from src.modules.sound import router, worker
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 VIDEOS = """
@@ -72,6 +75,81 @@ def test_makes_and_saves_captions(db):
     calls = db.execute("SELECT job_key, input_amount, cost_usd FROM ai_calls")
     assert calls.fetchall() == [("a:captions:1", 7, 0)]
     assert worker.work(run, "w") is None  # 같은 작업을 두 번 하지 않아요
+
+
+def read_captions():
+    return TestClient(app).get("/api/v1/videos/a/captions").json()
+
+
+BETTER = {"cues": [CUE | {"text": "다듬은 안녕"}]}
+
+
+def test_shows_the_first_captions_while_polishing(db):
+    def run(*a, first, **k):
+        first(TRACK)
+        got = read_captions()
+        assert (got["cues"][0]["text"], got["polishing"]) == ("안녕", True)
+        assert state(db)[0] == "processing"  # 볼 수 있어도 작업은 안 끝났어요
+        assert ask() == (200, {"status": "done"})
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    got = read_captions()
+    assert (got["cues"][0]["text"], got["polishing"]) == ("다듬은 안녕", False)
+    assert got["version"] == 2
+
+
+def test_first_captions_stay_when_polishing_fails(db):
+    error = {"code": "failed", "message": "실패"}
+
+    def run(*a, first, **k):
+        first(TRACK)
+        return {"error": error, "again": True}
+
+    worker.work(run, "w")
+    assert read_captions()["polishing"]  # 다시 해 볼 거예요
+    for _ in range(2):
+        db.execute("UPDATE ai_jobs SET updated_at = now() - interval '2 minutes'")
+        worker.work(run, "w")
+    assert state(db)[:2] == ("failed", 3)
+    got = read_captions()
+    # 다시 할 때마다 처음 자막으로 또 바꾸지 않아요.
+    assert (got["cues"][0]["text"], got["polishing"], got["version"]) == (
+        "안녕",
+        False,
+        1,
+    )
+
+
+def test_polished_captions_do_not_replace_human_edits(db):
+    def run(*a, first, **k):
+        first(TRACK)
+        db.execute("UPDATE caption_tracks SET original = body, version = 2")
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    assert read_captions()["cues"][0]["text"] == "안녕"
+
+
+def test_first_captions_are_dropped_when_the_job_was_taken(db):
+    def run(*a, first, **k):
+        db.execute("UPDATE ai_jobs SET worker_id = 'other'")
+        first(TRACK)
+        return {"track": TRACK}
+
+    assert worker.work(run, "w") == "lost"
+    assert tracks(db) == []
+
+
+@pytest.mark.parametrize("cues", [[], [CUE | {"endMs": 0}]])
+def test_empty_or_bad_first_captions_do_not_stop_polishing(db, cues):
+    def run(*a, first, **k):
+        first({"cues": cues})
+        assert tracks(db) == []
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+    assert read_captions()["cues"][0]["text"] == "다듬은 안녕"
 
 
 def test_retries_only_when_it_can_help(db):
@@ -162,3 +240,115 @@ def test_result_is_dropped_when_another_worker_took_the_job(db):
     assert worker.work(run, "w") == "lost"
     assert tracks(db) == []
     assert state(db)[0] == "processing"
+
+
+def ask(video_id="a"):
+    sent = TestClient(app).post(
+        f"/api/v1/videos/{video_id}/caption-jobs", headers={"X-Viewer-IP": "1.2.3.4"}
+    )
+    body = sent.json()
+    return sent.status_code, {"status": body["status"]} if "status" in body else body
+
+
+@pytest.fixture
+def empty(db):
+    """아직 아무도 자막을 만들어 달라고 하지 않은 상태"""
+    limits.times.clear()
+    db.execute("DELETE FROM ai_jobs")
+    db.execute("UPDATE videos SET captions_status = NULL")
+    return db
+
+
+def test_viewer_asks_once_and_the_worker_makes_it(empty):
+    assert ask() == (202, {"status": "queued"})
+    assert ask() == (200, {"status": "queued"})  # 또 눌러도 작업은 하나예요
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (1,)
+    assert worker.work(lambda *a, **k: {"track": TRACK}, "w") == "done"
+    assert ask() == (200, {"status": "done"})
+    assert empty.execute("SELECT attempts FROM ai_jobs").fetchone() == (1,)
+
+
+def test_failed_captions_can_be_asked_again(empty):
+    ask()
+    error = {"code": "bad_video", "message": "깨진 영상"}
+    worker.work(lambda *a, **k: {"error": error, "again": False}, "w")
+    assert state(empty)[0] == "failed"
+    assert ask() == (202, {"status": "queued"})
+    assert state(empty) == ("queued", 0, None)
+
+
+def test_refuses_videos_the_worker_never_takes(empty):
+    empty.execute(
+        """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+               published_at, duration_ms, has_audio, thumbnail_url, playback_url)
+           VALUES ('up', 'upload', '영상', 1, '뉴스', 'published', now(), 1, true,
+                   't', 'p'),
+                  ('hidden', 'upload', '영상', 1, '뉴스', 'review', null, 1, true,
+                   't', 'p')"""
+    )
+    assert ask("up")[1]["error"]["code"] == "captions_unavailable"
+    assert ask("hidden")[0] == ask("nope")[0] == ask("%00")[0] == 404
+    empty.execute("UPDATE videos SET has_audio = false WHERE video_id = 'a'")
+    assert ask()[0] == 409
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (0,)
+
+
+def copy_video(db, video_id, duration_ms):
+    db.execute(
+        """INSERT INTO videos (video_id, origin, title, channel_id, category, status,
+               published_at, duration_ms, has_audio, thumbnail_url, playback_url,
+               raw_key, source_url, license, credit)
+           SELECT %s, origin, title, channel_id, category, status, published_at, %s,
+                  has_audio, thumbnail_url, playback_url, 'raw/youtube/' || %s,
+                  'https://example.com/' || %s, license, credit
+           FROM videos WHERE video_id = 'a'""",
+        [video_id, duration_ms, video_id, video_id],
+    )
+
+
+@pytest.mark.parametrize("name", ["MOST_PER_HOUR", "MOST_WAITING"])
+def test_stops_when_too_many_are_asked(empty, monkeypatch, name):
+    copy_video(empty, "b", 60000)
+    monkeypatch.setattr(router, name, 1)
+    assert ask()[0] == 202
+    assert ask("b")[0] == 429
+    assert ask()[0] == 200  # 이미 만드는 중인 영상은 막지 않아요
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (1,)
+
+
+def test_tells_how_long_to_wait(empty):
+    def look(video_id):
+        got = TestClient(app).get(f"/api/v1/videos/{video_id}/caption-jobs")
+        return got.status_code, *got.json().values()
+
+    copy_video(empty, "b", 120_000)
+    copy_video(empty, "c", 180_000)
+    assert look("a") == (200, None, None, None)
+    assert empty.execute("SELECT count(*) FROM ai_jobs").fetchone() == (0,)
+    for video_id in "abc":
+        ask(video_id)
+    # 아무도 만들고 있지 않으면 순번만 알려 주고 시간은 지어내지 않아요.
+    assert look("a") == (200, "queued", 0, None)
+    assert look("c") == (200, "queued", 2, None)
+
+    with connect() as conn:
+        assert queue.claim(conn, "captions", "w")["video_id"] == "a"
+    # 1분, 2분, 3분짜리라서 앞의 영상이 끝나기까지 0분, 1.5분, 4.5분이에요.
+    assert look("a") == (200, "processing", 0, 1)
+    assert look("b") == (200, "queued", 1, 2)
+    assert look("c") == (200, "queued", 2, 5)
+
+    # 1분이 지나면 줄고, 예상보다 오래 걸려도 0이나 음수가 되지 않아요.
+    query = "UPDATE ai_jobs SET updated_at = now() - %s::interval WHERE video_id = 'a'"
+    empty.execute(query, ["1 minute"])
+    assert look("c") == (200, "queued", 2, 4)
+    empty.execute(query, ["1 hour"])
+    assert look("a") == (200, "processing", 0, 1)
+
+    # 자막 프로그램이 꺼져 신호가 끊기면 언제 될지 몰라요.
+    empty.execute(
+        """UPDATE ai_jobs SET heartbeat_at = now() - interval '3 minutes'
+           WHERE video_id = 'a'"""
+    )
+    assert look("c") == (200, "queued", 2, None)
+    assert look("nope")[0] == 404

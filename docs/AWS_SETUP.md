@@ -76,7 +76,7 @@ API 호출, 오류, 응답 시간, AI 비용, AWS 비용, 메인 서버와 라�
 
 API 호출과 서버 상태는 90일 동안 보관해요. 디스코드 메시지는 상태 기록기가 보내서 API가 죽어도 바뀌어요. 문제가 있으면 서버에서 `sudo docker logs status`를 봐요.
 
-- **AWS 비용 켜기:** 서버에 읽기 권한을 줘요. 하루에 한 번만 물어봐서 한 달에 약 $0.3이에요(Cost Explorer 한 번에 $0.01).
+- **AWS 비용 켜기:** 서버에 읽기 권한을 줘요. 비용은 하루에 한 번만 물어봐서 한 달에 약 $0.3이에요(Cost Explorer 한 번에 $0.01). 영상 전송량은 1시간마다 물어보고 한 달에 약 $0.03이에요.
 
 ```bash
 aws iam put-role-policy --role-name audivia-server --policy-name usage-read --policy-document \

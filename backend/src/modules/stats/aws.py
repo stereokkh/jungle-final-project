@@ -10,7 +10,12 @@ from src.db import connect
 
 # CloudFront 배포. 영상은 무료 요금제라 한 달 100GB까지예요.
 CDN = {"site": "E30ZLUSHDV0KOB", "video": "E2FTJKDOJ7K4EZ"}
-SAVE = "UPDATE aws_usage SET data = %s, fetched_at = now()"
+# 받은 것만 바꿔요. 비용 없이 전송량만 있으면 화면이 읽지 못해서 저장하지 않아요.
+SAVE = """
+UPDATE aws_usage SET data = coalesce(data, '{}') || %(new)s,
+       fetched_at = CASE WHEN %(costs)s THEN now() ELSE fetched_at END
+WHERE data IS NOT NULL OR %(costs)s
+"""
 
 
 def client(name: str):
@@ -94,24 +99,28 @@ def read_traffic(today: date) -> dict:
 
 
 def usage() -> dict:
-    """저장해 둔 값을 줘요. 하루가 지났으면 AWS에 한 번만 다시 물어봐요."""
+    """저장해 둔 값을 줘요. 전송량은 1시간, 비용은 하루가 지나면 다시 물어봐요."""
     with connect() as conn:
         # 여러 명이 동시에 열어도 한 명만 물어보게, 먼저 시각을 적은 쪽만 진행해요.
         mine = conn.execute(
             """UPDATE aws_usage SET tried_at = now()
                WHERE tried_at < now() - interval '1 hour'
-                 AND (fetched_at IS NULL OR fetched_at < now() - interval '1 day')
-               RETURNING id"""
+               RETURNING fetched_at IS NULL
+                      OR fetched_at < now() - interval '1 day' AS costs"""
         ).fetchone()
     error = None
     if mine:
         today = datetime.now(UTC).date()
+        new = {}
         try:
-            data = {**read_costs(today), "traffic": read_traffic(today)}
-            with connect() as conn:
-                conn.execute(SAVE, [Jsonb(data)])
+            new["traffic"] = read_traffic(today)
+            if mine["costs"]:
+                new |= read_costs(today)
         except Exception as failure:
             error = type(failure).__name__
+        if new:  # 비용이 실패해도 전송량은 저장해요
+            with connect() as conn:
+                conn.execute(SAVE, {"new": Jsonb(new), "costs": "month_usd" in new})
     with connect() as conn:
         row = conn.execute("SELECT fetched_at, data FROM aws_usage").fetchone()
     return {**(row or {"fetched_at": None, "data": None}), "error": error}
