@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import Modal from '../a11y/Modal'
@@ -9,9 +9,11 @@ import MiniPlayer from '../features/player/MiniPlayer'
 import LookDialog from '../features/sound/LookDialog'
 import MicDialog from '../features/voice/MicDialog'
 import { AppContext, type DialogName, type MenuOptions, type ToastAction, type VoiceCommand } from './AppContext'
+import CatchErrors from './CatchErrors'
 import { AccountDialog, BarClosedDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
 import Guide, { GuideMini, GuideTabs } from './Guide'
 import Notices from './Notices'
+import OfflineBar from './OfflineBar'
 import SupportBar from './SupportBar'
 import TopBar from './TopBar'
 import { useIsMobile } from './useIsMobile'
@@ -20,6 +22,12 @@ import { useArrivedNotices } from './useArrivedNotices'
 import VisualNotices from './VisualNotices'
 
 const WIDE = '(width >= 82rem)' // 이보다 넓으면 왼쪽 메뉴를 펼쳐 둔다
+
+// 바로가기를 로고 바로 옆에 보여 준다. 위쪽 줄은 보기 지원 줄이 있으면 그 아래에 있고 화면을 내리면 맨 위에 붙으므로, 나타날 때마다 잰다.
+function besideLogo({ target }: FocusEvent<HTMLElement>) {
+  const logo = document.querySelector('.logo')?.getBoundingClientRect()
+  Object.assign(target.style, logo ? { top: `${logo.top}px`, left: `${logo.right + 12}px` } : { top: '', left: '' })
+}
 
 // 모든 화면의 공통 틀. 유튜브와 같은 배치이고, 시각 지원 화면은 같은 색과 자리에서 크기와 순서만 다르다.
 export default function AppLayout() {
@@ -124,7 +132,7 @@ export default function AppLayout() {
   return (
     <AppContext value={app}>
       <div className="layout">
-        <div className="skip">
+        <div className="skip" onFocus={besideLogo}>
           {visual
             ? <button type="button" onClick={() => app.openDialog('quick')}>접근성 설정 바로가기</button>
             : <button type="button" onClick={turnOnVisual}>시각 지원 켜기</button>}
@@ -146,7 +154,7 @@ export default function AppLayout() {
         <div className="body">
           {!mobile && !start && !playing && !settings && (beside && pinned ? <Guide /> : <GuideMini />)}
           <main id="main" tabIndex={-1} className={start ? 'main-start' : playing ? 'main-playing' : settings ? 'main-settings' : undefined}>
-            <Outlet />
+            <CatchErrors><Outlet /></CatchErrors>
           </main>
         </div>
 
@@ -155,6 +163,7 @@ export default function AppLayout() {
             {message?.text}
             {message?.action && <button type="button" onClick={() => { message.action!.run(); setMessage(null); setToastHeld(false) }}>{message.action.label}</button>}
           </div>
+          <OfflineBar />
           {mobile && !start && (visual || !playing) && <GuideTabs />}
         </div>
       </div>

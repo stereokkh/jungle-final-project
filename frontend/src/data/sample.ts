@@ -17,10 +17,20 @@ const DETAILS = {
   thumbnail_url: null, playback_url: null, license_url: null, credit: null,
 }
 
+// 영상을 올린 사람이 적는 검색어. 검색창의 추천 검색어에 쓴다.
+const TAGS: Record<string, string[]> = {
+  v1: ['저녁 메뉴', '저녁 메뉴 추천', '요리 초보'], v2: ['제주도', '제주도 여행', '제주도 걷기'], v3: ['기타 배우기', '기타 코드'],
+  v4: ['고양이', '고양이 브이로그'], v5: ['스트레칭', '전신 스트레칭', '홈트'], v6: ['서울 야경', '서울 여행'],
+  v7: ['과학 실험', '초등 과학'], v8: ['피아노', '피아노 연주'],
+  k1: ['김장', '김장 담그는 법', '김치'], k3: ['김치 보관법', '김치', '김장'], k4: ['김장 양념', '김장 양념 비율', '김장'],
+  k5: ['김장 배추 절이기', '김장'], k6: ['김장', '김장 브이로그'], k7: ['김장', '김장 담그는 법', '혼자 김장'], k8: ['김장 양념', '김치 요리'],
+}
+
 function vod(video_id: string, title: string, channel: string, length: string, view_count: number, days: number, category: string, ready = true): Video {
   const [minutes, seconds] = length.split(':').map(Number)
   return {
     video_id, title, category, view_count,
+    tags: TAGS[video_id],
     like_count: Math.round(view_count * 0.02),
     channel: { name: channel },
     duration_ms: (minutes * 60 + seconds) * 1000,

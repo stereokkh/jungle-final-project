@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { announce } from '../a11y/announce'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
-import { usePage } from '../a11y/usePage'
+import { focusNextTitle, usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
 import { useReactions, useSubscriberText, useViewCount } from '../data/community'
@@ -48,7 +48,7 @@ export default function WatchPage() {
 }
 
 function FindVideo({ id }: { id: string }) {
-  const { video, status, retry } = useVideo(id)
+  const { video, status, problem, retry } = useVideo(id)
   const { support } = useSupport()
   const { state } = useLocation()
   // 주소를 직접 열었을 때는 저절로 재생하지 않는다. 영상 정보를 기다리는 동안 키를 눌러도 마찬가지다.
@@ -56,7 +56,7 @@ function FindVideo({ id }: { id: string }) {
   // (KWCAG 5.4.2, 팀 접근성 기준 6장). "1번 재생"처럼 말로 재생을 요청했을 때만 바로 재생한다(state.play).
   const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (!support.visual || state?.play === true))
   if (status === 'loading') return <Loading />
-  if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" onRetry={retry} />
+  if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" text={problem} onRetry={retry} />
   if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />
   return <Watch video={video} autoplay={autoplay} />
 }
@@ -72,13 +72,13 @@ export function Loading({ title = '영상을 불러오고 있습니다' }) {
   )
 }
 
-export function Message({ title, onRetry }: { title: string; onRetry: () => void }) {
+export function Message({ title, text, onRetry }: { title: string; text?: string; onRetry: () => void }) {
   const titleRef = usePage(title)
   return (
     <div className="page">
       <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
-      <p>인터넷 연결을 확인하고 다시 시도해 주세요.</p>
-      <button type="button" className="button primary" onClick={onRetry}>다시 시도</button>
+      <p>{text}</p>
+      <button type="button" className="button primary" onClick={() => { focusNextTitle(); onRetry() }}>다시 시도</button>
     </div>
   )
 }
@@ -174,6 +174,8 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     captions.retry()
     announce('자막을 다시 받고 있습니다.')
   }
+  // 화면을 보지 않으면 영상 아래의 안내를 알 수 없으므로 읽어 준다(docs/ux-messages.md 3.3)
+  useEffect(() => { if (captions.status === 'failed') announce('자막을 불러오지 못했습니다.') }, [captions.status])
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
     if (descriptionOn) stopSpeaking()
@@ -352,9 +354,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
 }
 
 // 다음 영상. 위에서 같은 채널이나 같은 주제만 골라 볼 수 있다.
-// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 보인다.
+// 댓글은 하나에 Tab이 여러 번 멈추므로, 댓글 앞에서 다음 영상으로 바로 갈 수 있게 한다. Tab으로 닿았을 때만 댓글 제목 줄의 오른쪽 끝에 보인다.
 function SkipToNext() {
-  return <button type="button" className="button skip-inline" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button>
+  return <div className="skip-next"><button type="button" className="button" onClick={() => document.getElementById('next-videos')?.focus()}>다음 영상으로 건너뛰기</button></div>
 }
 
 function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {

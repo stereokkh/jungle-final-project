@@ -14,9 +14,11 @@ export class ApiError extends Error {
   }
 }
 
-// 요청이 실패했을 때 보여 줄 말(I9)
-export const failureText = (error: unknown) =>
-  error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
+// 요청이 실패했을 때 보여 줄 말(docs/ux-messages.md 3.1). 무엇이 안 됐는지는 쓰는 화면이 앞에 붙인다.
+export function failureText(error: unknown) {
+  if (!(error instanceof ApiError)) return '인터넷 연결을 확인하고 다시 시도해 주세요.'
+  return error.status === 403 ? '이 작업을 할 권한이 없습니다.' : '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.'
+}
 
 type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE' }
 
@@ -35,6 +37,9 @@ export async function request<T>(path: string, { token, body, keepalive, method 
 type ApiVideo = Omit<Video, 'live' | 'like_count'> & { like_count?: number | null }
 const toVideo = (video: ApiVideo): Video => ({ ...video, like_count: video.like_count ?? null, live: null })
 type Page<T> = { items: T[]; next_page: number | null }
+
+// 내 채널(docs/interfaces/upload.md). 채널 이름은 겹칠 수 있어서 내가 올린 영상에서 찾는다. 올린 영상이 없으면 채널도 없다(null).
+export const fetchMyChannel = async (token: string) => (await request<Page<ApiVideo>>('/studio/videos?size=1', { token })).items.at(0)?.channel ?? null
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 

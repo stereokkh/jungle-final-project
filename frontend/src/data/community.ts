@@ -52,7 +52,8 @@ export function useReactions(video: Video) {
 
 // 채널의 구독자 수를 적은 글. 가져온 유튜브 구독자 수에 여기의 구독자를 더한다. 한 명만 늘어도 보이게 줄이지 않고 적는다.
 // shortcut: 채널마다 한 번씩 받는다. 한 화면에 채널이 100개를 넘으면 목록 API가 수를 함께 주게 한다.
-export function useSubscriberText(name: string, channel?: Video['channel']) {
+// channel이 null이면 아직 영상을 올리지 않아 채널이 없는 사람이다.
+export function useSubscriberText(name: string, channel?: Video['channel'] | null) {
   const { subscribed, channelIds } = useViewer()
   const token = session.use()?.token
   const [count, setCount] = useState<number | null>(null)
@@ -65,6 +66,7 @@ export function useSubscriberText(name: string, channel?: Video['channel']) {
     return () => { current = false }
   }, [id, token, following]) // 구독을 바꾸면 다시 받는다
   if (USE_SAMPLE) return '구독자 2.43만명'
+  if (channel === null) return '구독자 0명'
   const youtube = channel?.youtube_subscribers
   return count === null && typeof youtube !== 'number' ? '' : `구독자 ${((count ?? 0) + (youtube ?? 0)).toLocaleString('ko-KR')}명`
 }

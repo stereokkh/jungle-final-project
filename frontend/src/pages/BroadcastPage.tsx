@@ -4,7 +4,7 @@ import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { usePage } from '../a11y/usePage'
 import LoginNeeded from '../app/LoginNeeded'
-import { ApiError } from '../data/api'
+import { ApiError, failureText } from '../data/api'
 import { CATEGORIES, changeBroadcast, fetchBroadcast, makeNewKey, saveFailure, type Broadcast } from '../data/broadcast'
 import { session } from '../data/session'
 import { onFailure } from '../data/ViewerProvider'
@@ -28,17 +28,17 @@ export default function BroadcastPage() {
 
 function Load({ token }: { token: string }) {
   const [data, setData] = useState<Broadcast | null>(null)
-  const [failed, setFailed] = useState<'' | 'failed' | 'forbidden'>('')
+  const [failed, setFailed] = useState('') // 'forbidden'이거나, 받지 못했을 때 보여 줄 말
   const load = useCallback(() => {
     setFailed('')
     fetchBroadcast(token).then(setData, (error) => {
       onFailure(error)
-      setFailed(error instanceof ApiError && error.status === 403 ? 'forbidden' : 'failed')
+      setFailed(error instanceof ApiError && error.status === 403 ? 'forbidden' : failureText(error))
     })
   }, [token])
   useEffect(load, [load])
   if (failed === 'forbidden') return <Forbidden />
-  if (failed) return <Message title="방송 설정을 불러오지 못했습니다" onRetry={load} />
+  if (failed) return <Message title="방송 설정을 불러오지 못했습니다" text={failed} onRetry={load} />
   if (!data) return <Loading title="방송 설정을 불러오고 있습니다" />
   return <Studio token={token} data={data} onData={setData} />
 }

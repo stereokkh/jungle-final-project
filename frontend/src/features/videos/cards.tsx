@@ -82,7 +82,7 @@ function Removed({ text, undo }: { text: string; undo: () => void }) {
     const timer = setTimeout(() => ref.current?.focus(), 50) // 누른 버튼이 사라졌다
     return () => clearTimeout(timer)
   }, [])
-  return <div className="card removed"><p role="status">{text}</p><button ref={ref} type="button" className="button" onClick={undo}>실행취소</button></div>
+  return <div className="card removed"><p role="status">{text}<small>설정의 추천 관리에서 언제든 되돌릴 수 있습니다.</small></p><button ref={ref} type="button" className="button" onClick={undo}>실행취소</button></div>
 }
 
 export function VideoCard({ video, note, row = false, watched, own = false, feed = false, remove }: CardProps) {

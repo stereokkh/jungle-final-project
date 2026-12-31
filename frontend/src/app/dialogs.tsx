@@ -194,7 +194,7 @@ export function AccountDialog({ anchor, onClose }: Menu) {
           ) : (
             <div className="menu account-menu">
               <div className="account-head">
-                <Avatar name="나" />
+                <Avatar name={name} />
                 <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
@@ -276,11 +276,11 @@ export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Vid
   }
   const hide = () => {
     toggle('hidden', video.video_id)
-    if (support.visual || pathname !== '/') toast(isHidden ? '다시 추천합니다.' : '이 영상을 추천하지 않습니다.', support.visual ? undefined : { label: '실행취소', run: () => toggle('hidden', video.video_id) })
+    if (support.visual || pathname !== '/') toast(isHidden ? '다시 추천합니다.' : '이 영상을 추천하지 않습니다. 설정의 추천 관리에서 되돌릴 수 있습니다.', support.visual ? undefined : { label: '실행취소', run: () => toggle('hidden', video.video_id) })
   }
   const block = () => {
     toggle('blocked', video.channel.name)
-    if (pathname !== '/') toast(`${video.channel.name} 채널을 추천하지 않습니다.`, { label: '실행취소', run: () => toggle('blocked', video.channel.name) })
+    if (pathname !== '/') toast(blocked.includes(video.channel.name) ? `${video.channel.name} 채널을 다시 추천합니다.` : `${video.channel.name} 채널을 추천하지 않습니다. 설정의 추천 관리에서 되돌릴 수 있습니다.`, { label: '실행취소', run: () => toggle('blocked', video.channel.name) })
   }
   function enqueue() {
     const playing = mini.get()?.video ?? watching.get()

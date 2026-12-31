@@ -6,8 +6,10 @@ import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
+import { FootLinks } from '../app/Guide'
 import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
+import HiddenList from '../features/library/HiddenList'
 import { CAPTION_COLORS, captionFontOf } from '../features/player/captionStyle'
 import CaptionSize from '../features/player/CaptionSize'
 import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_FONT_CHOICES } from '../features/player/PlayerSettings'
@@ -47,7 +49,7 @@ export default function SettingsPage() {
   return <SettingsFrame key={group} group={group as Group} hint={HINT}>{sections[group as keyof typeof sections]}</SettingsFrame>
 }
 
-function AllSettings({ sections: { view, visual, captions, others } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
+function AllSettings({ sections: { view, visual, captions, others, recommend } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
   const titleRef = usePage('설정')
   // 큰 버튼 시작 화면에서 열면 시각 지원이 맨 앞에 온다
   const fromStart = useLocation().state?.from === '/start'
@@ -58,6 +60,8 @@ function AllSettings({ sections: { view, visual, captions, others } }: { section
       {fromStart ? <>{visual}{view}</> : <>{view}{visual}</>}
       {captions}
       {others}
+      {recommend}
+      <FootLinks />
     </>
   )
 }
@@ -141,5 +145,5 @@ function useSections() {
       <Row label="보기 지원 줄" hint="홈 맨 위의 시각 지원, 대사와 소리 자막 버튼입니다."><Switch label="보기 지원 줄" checked={!support.barClosed} onChange={() => toggle('barClosed')} /></Row>
     </section>
   )
-  return { view, visual, captions, others }
+  return { view, visual, captions, others, recommend: <HiddenList /> }
 }
