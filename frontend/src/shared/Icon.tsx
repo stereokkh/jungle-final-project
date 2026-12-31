@@ -82,6 +82,8 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7',
   chat: 'M4 5h16v11H9l-5 4z',
   close: 'M5 5l14 14M19 5L5 19',
+  chart: 'M4 20V11M10 20V5M16 20v-8M3 20h18', // 분석
+  dashboard: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 }
 
 export type IconName = keyof typeof PATHS

@@ -14,6 +14,7 @@ import './styles/caption-look.css'
 import './styles/basic.css'
 import './styles/visual.css'
 import './styles/broadcast.css'
+import './styles/streamer.css'
 
 // 주소에 #이 붙는 방식(HashRouter)을 쓴다. 지금 배포 설정(CloudFront + S3)에는 /live 같은 주소를 index.html로
 // 보내는 규칙이 없어서, # 없이 쓰면 새로 고침할 때 오류 화면이 나온다. 규칙이 생기면 BrowserRouter로 바꾼다.
