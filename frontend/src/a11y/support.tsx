@@ -25,7 +25,7 @@ export type Support = {
   lessMotion: boolean // 움직임 줄이기. 꺼 두면 기기 설정을 따른다
   captions: boolean // 자막(CC)
   captionKind: CaptionKind
-  captionSize: Size
+  captionSize: number // 자막 글자 크기(px). 18~40(captionStyle.ts)
   captionColor: CaptionColor
   captionFont: CaptionFont
   captionBack: number // 자막 배경의 진하기(%)
@@ -40,7 +40,7 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'speech', captionSize: 2, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
+  captions: false, captionKind: 'speech', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
   autoplay: true, barClosed: false, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
@@ -57,6 +57,8 @@ function load(): Support {
       if (typeof saved.captionSize === 'number') saved.captionSize = Math.min(3, saved.captionSize + 1)
       localStorage.setItem(CAPTION_SIZE_KEY, '2')
     }
+    // 작게·보통·크게(1~3)로 저장한 값은 그때의 크기(px)로 바꾼다
+    saved.captionSize = { 1: 18, 2: 22, 3: 28 }[saved.captionSize as number] ?? saved.captionSize
     // 종류가 다른 값은 버린다. 예전에 저장한 값이 화면을 깨뜨리지 않게 하려는 것이다.
     const valid = Object.entries(DEFAULTS).filter(([name, value]) => typeof saved[name] === typeof value)
     return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])), captionLook: readLook(saved.captionLook) }

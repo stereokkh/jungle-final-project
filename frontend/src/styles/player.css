@@ -173,7 +173,14 @@
 .radio-list label .icon { visibility: hidden; }
 .radio-list label:has(:checked) { font-weight: 700; }
 .radio-list label:has(:checked) .icon { visibility: visible; }
-.player-settings legend { padding: 0.5rem 0.75rem 0.25rem; color: #d0d0d0; }
+.size-range { display: flex; align-items: center; gap: 0.25rem; }
+.size-range button { display: flex; flex: none; align-items: center; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; border-radius: 50%; }
+.size-range input { flex: 1; min-width: 0; height: var(--target); margin: 0; accent-color: var(--accent); cursor: pointer; }
+.size-range output { width: 1.75rem; font-weight: 700; text-align: center; }
+.player-settings .size-range { padding: 0 0.5rem 0 0; }
+.player-settings .size-range button { width: 2.5rem; min-height: 2.5rem; }
+.player-settings .size-range input { accent-color: #ffffff; }
+.player-settings :is(legend, .settings-label) { padding: 0.5rem 0.75rem 0.25rem; color: #d0d0d0; }
 .player-settings .settings-back + .radio-list:last-child legend { position: absolute; clip-path: inset(50%); }
 
 /* 영상이 끝나고 다음 영상을 기다리는 동안 */
@@ -226,6 +233,7 @@
 .past p:last-child { border-radius: 0.375rem; background: #ffe066; color: #111418; font-weight: 700; }
 
 @media (width <= 48rem) {
+  .player { --caption-shrink: 0.76; } /* 소리에서 튀어나오는 글자(FlyingWord)도 같은 비율로 줄인다 */
   .captions { font-size: calc(var(--caption-size) * 0.76); }
   .player .caption-reset { top: 3.75rem; right: 0.5rem; }
   .player-cards { top: 0.625rem; left: 0.625rem; max-width: calc(100% - 1.25rem); }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type Size } from '../../a11y/support'
+import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind } from '../../a11y/support'
 import Icon from '../../shared/Icon'
+import CaptionSize from './CaptionSize'
 import { setCaptionKind, useCaptionKind } from './captionKind'
 import { styleNameOf } from '../sound/look'
 import { setSleep, sleep, SLEEP_CHOICES } from './sleep'
@@ -14,8 +15,6 @@ type Choice<T> = { value: T; label: string }
 export const CAPTION_CHOICES: Choice<'off' | CaptionKind>[] = [
   { value: 'off', label: '끄기' }, { value: 'speech', label: '대사만' }, { value: 'sound', label: '소리만' }, { value: 'all', label: '대사와 소리' },
 ]
-// 자막 글자 크기. 보통(2)이 처음 값이고, 화면 글자 크기(설정의 보기)와는 따로 고른다.
-export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '작게' }, { value: 2, label: '보통' }, { value: 3, label: '크게' }]
 export const CAPTION_COLOR_CHOICES: Choice<CaptionColor>[] = [
   { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'orange', label: '주황색' }, { value: 'pink', label: '분홍색' },
   { value: 'violet', label: '연보라색' }, { value: 'blue', label: '연파란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
@@ -80,7 +79,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
     const panel = ref.current!
     const next = view === 'main'
       ? panel.querySelector<HTMLElement>(`[data-view="${from.current}"]`) ?? panel.querySelector<HTMLElement>('button')
-      : panel.querySelector<HTMLElement>('input:checked') ?? panel.querySelector<HTMLElement>('button')
+      : panel.querySelector<HTMLElement>('input[type=range], input:checked') ?? panel.querySelector<HTMLElement>('button')
     from.current = view
     next?.focus()
   }, [view])
@@ -115,7 +114,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       {view === 'main' && (
         <>
           {row('captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
-          {row('style', '자막 모양', labelOf(CAPTION_SIZE_CHOICES, support.captionSize), !hasCaptions)}
+          {row('style', '자막 모양', String(support.captionSize), !hasCaptions)}
           {onOff('해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
           {!live && !support.visual && row('sleep', '취침 타이머', sleepNow)}
           {!live && row('rate', '재생 속도', rateName(rate))}
@@ -133,7 +132,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       {view === 'style' && page('자막 모양', (
         <>
           {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
-          <Choices name="player-size" legend="글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} />
+          <p className="settings-label" aria-hidden="true">글자 크기</p>
+          <CaptionSize />
           <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
           <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
           <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />
