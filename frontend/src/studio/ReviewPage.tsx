@@ -152,7 +152,7 @@ export default function ReviewPage() {
                   {editing === item.id ? (
                     <div className="st-review-edit">
                       <label className="sr-only" htmlFor={`edit-${item.id}`}>{item.at} {KIND_TEXT[item.kind]} 고치기</label>
-                      <textarea id={`edit-${item.id}`} className="field area" rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
+                      <textarea id={`edit-${item.id}`} className="st-text st-area" rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
                       <div className="st-review-buttons">
                         <button type="button" className="button st-soft" onClick={() => stopEdit(item)}>취소</button>
                         <button type="button" className="button primary" onClick={() => saveEdit(item)}>저장하고 승인</button>

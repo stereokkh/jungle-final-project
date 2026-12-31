@@ -1,6 +1,6 @@
 /* 방송하기 화면(#170)과 탐지 영역(ROI, #129) */
-.broadcast { max-width: 60rem; }
-.broadcast section { margin-bottom: 2rem; }
+.broadcast > .st-live { margin: 1.25rem 0; }
+.broadcast > .st-live > .st-box { margin: 0; }
 .broadcast section section { margin: 1.25rem 0; }
 .broadcast :is(textarea, select) { width: 100%; min-height: var(--target); padding: 0.5rem 0.75rem; border: 1.5px solid var(--edge); border-radius: 0.5625rem; background: var(--bg); color: var(--text); font: inherit; }
 .broadcast details { margin-top: 0.75rem; }

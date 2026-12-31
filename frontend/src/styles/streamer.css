@@ -373,7 +373,12 @@
 .st-step[aria-current='step'] { background: var(--face); color: var(--accent); font-weight: 700; }
 .st-upload-body { display: grid; grid-template-columns: minmax(0, 1fr) 16.25rem; gap: 1.5rem; flex: 1; }
 .st-upload-main { display: flex; flex-direction: column; gap: 0.375rem; }
-.st-upload-main .field { width: 100%; }
+/* 입력칸. 이름이 .field였는데 로그인·회원가입 화면의 .field와 겹쳐서 st-를 붙였다 */
+.st-text { width: 100%; min-height: var(--target); padding: 0 0.75rem; border: 1.5px solid var(--edge); border-radius: 0.5625rem; background: var(--bg); color: var(--text); font: inherit; }
+.st-text[aria-invalid='true'] { border-color: var(--danger); }
+.st-area { min-height: 6rem; padding: 0.625rem 0.75rem; resize: vertical; }
+.st-error { color: var(--danger); font-weight: 600; }
+.st-ask { word-break: keep-all; }
 .st-field-label { margin-top: 0.5rem; font-size: 0.875rem; font-weight: 600; }
 .st-count { text-align: right; }
 .st-soft-row { display: grid; gap: 0.25rem; padding: 0.75rem 1rem; border-radius: 0.625rem; background: var(--soft); }
@@ -446,3 +451,5 @@
 .st-review-check { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.75rem; margin-top: 0.5rem; cursor: pointer; }
 .st-review-check input { width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; accent-color: var(--accent); }
 .st-review-check > span { display: grid; gap: 0.25rem; }
+.st-help-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; margin-bottom: 1rem; padding-left: 1.375rem; }
+.st-main .button[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }

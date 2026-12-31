@@ -14,12 +14,13 @@ export function ExampleNote({ id, children = '아직 준비 중인 화면입니�
 }
 
 // 화면 제목 줄: 제목 · 한 줄 설명 · 오른쪽 끝 버튼
-export function Page({ title, titleRef, sub, actions, example, children }: {
+export function Page({ title, titleRef, sub, actions, example, real = false, children }: {
   title: string
   titleRef: RefObject<HTMLHeadingElement | null>
   sub?: ReactNode
   actions?: ReactNode
   example?: string // 예시 안내를 이 화면에 맞게 바꿀 때
+  real?: boolean // 서버와 이어진 화면이라 예시 안내가 필요 없을 때
   children: ReactNode
 }) {
   const exampleId = useId()
@@ -27,12 +28,12 @@ export function Page({ title, titleRef, sub, actions, example, children }: {
     <div className="st-page">
       <div className="st-head">
         <div>
-          <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE ? undefined : exampleId}>{title}</h1>
+          <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE || real ? undefined : exampleId}>{title}</h1>
           {sub && <p className="st-sub">{sub}</p>}
         </div>
         {actions && <div className="st-actions">{actions}</div>}
       </div>
-      <ExampleNote id={exampleId}>{example}</ExampleNote>
+      {!real && <ExampleNote id={exampleId}>{example}</ExampleNote>}
       {children}
     </div>
   )

@@ -59,7 +59,7 @@ export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tag
         <span className="st-tag-count" aria-hidden="true">{tags.length} / {MAX}</span>
       </div>
       <p className="sr-only" id={`${id}-hint`}>{error || `${tags.length}/${MAX}개`}</p>
-      {error && <p className="st-hint error" aria-hidden="true">{error}</p>}
+      {error && <p className="st-hint st-error" aria-hidden="true">{error}</p>}
       {tags.length > 0 && (
         <ul className="st-tags" aria-label="넣은 해시태그">
           {tags.map((tag) => <li key={tag}><button type="button" className="st-tag" onClick={() => remove(tag)}>#{tag} 지우기</button></li>)}

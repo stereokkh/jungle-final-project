@@ -203,8 +203,8 @@ export default function UploadPage() {
             </li>
           ))}
         </ol>
-        {error && <p className="error" role="alert">{error}</p>}
-        {failed && !error && <p className="error" role="alert">{failed} <button type="button" className="button st-outline" onClick={() => { setFailed(''); setFile(''); setStep(0); setTimeout(() => fileRef.current?.focus()) }}>다시 고르기</button></p>}
+        {error && <p className="st-error" role="alert">{error}</p>}
+        {failed && !error && <p className="st-error" role="alert">{failed} <button type="button" className="button st-outline" onClick={() => { setFailed(''); setFile(''); setStep(0); setTimeout(() => fileRef.current?.focus()) }}>다시 고르기</button></p>}
 
         <div className="st-upload-body">
           <div className="st-upload-main">
@@ -222,13 +222,13 @@ export default function UploadPage() {
             {step === 1 && (
               <>
                 <label className="st-field-label" htmlFor="up-title">제목 (필수)</label>
-                <input ref={nameRef} id="up-title" className="field" value={title} maxLength={100} aria-describedby="up-title-count" aria-invalid={!!error && !title.trim()}
+                <input ref={nameRef} id="up-title" className="st-text" value={title} maxLength={100} aria-describedby="up-title-count" aria-invalid={!!error && !title.trim()}
                   onChange={(event) => setTitle(event.target.value)} />
                 <p className="st-hint st-count" id="up-title-count">{title.length}/100</p>
                 <label className="st-field-label" htmlFor="up-about">설명</label>
-                <textarea id="up-about" className="field area" rows={3} value={about} maxLength={5000} onChange={(event) => setAbout(event.target.value)} />
+                <textarea id="up-about" className="st-text st-area" rows={3} value={about} maxLength={5000} onChange={(event) => setAbout(event.target.value)} />
                 <label className="st-field-label" htmlFor="up-category">분류</label>
-                <select id="up-category" className="field" value={category} onChange={(event) => setCategory(event.target.value)}>
+                <select id="up-category" className="st-text" value={category} onChange={(event) => setCategory(event.target.value)}>
                   {CATEGORIES.map((name) => <option key={name}>{name}</option>)}
                 </select>
                 <h2 className="st-accent-title">접근성</h2>
@@ -290,7 +290,7 @@ export default function UploadPage() {
         <Modal title="해설⁠·⁠자막을 검수하러 갈까요?" describedBy="ask-text" onClose={() => setAsking(false)}>
           {(close) => (
             <>
-              <div id="ask-text" className="ask-text">
+              <div id="ask-text" className="st-ask">
                 <p>「{title.trim()}」의 해설과 자막을 다 만들었습니다. [게시 전에 내가 검수하기]를 켜 두셔서, 검수를 마쳐야 공개됩니다.</p>
                 <p>나중에 하면 대시보드의 「검수 대기」에서 이어서 할 수 있습니다.</p>
               </div>

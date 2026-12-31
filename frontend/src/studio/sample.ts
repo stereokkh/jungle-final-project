@@ -6,7 +6,6 @@ export const SAMPLE = import.meta.env.VITE_API_URL === undefined
 
 // 해설·자막 하나의 상태. 색만으로 구분하지 않도록 화면에서는 늘 글자와 그림을 함께 보여 준다
 export type MakeState = 'ready' | 'making' | 'review' | 'failed'
-export const STATE_TEXT: Record<MakeState, string> = { ready: '준비됨', making: '만드는 중', review: '검수 필요', failed: '만들지 못함' }
 
 export interface StudioVideo {
   id: string

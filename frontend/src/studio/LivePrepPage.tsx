@@ -3,13 +3,15 @@ import { Link } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { usePage } from '../a11y/usePage'
+import { session } from '../data/session'
+import BroadcastPage from '../pages/BroadcastPage'
 import { assist, flipAssist } from './assist'
 import HashtagInput from './HashtagInput'
 import { copyText } from './Parts'
 import { SAMPLE } from './sample'
 import { Box, Chips, Page, SwitchRow, Thumb, useToggles } from './ui'
 
-// 방송 API와 방송마다 다른 송출 키(#126)가 아직 없어서 예시 값을 보여 준다. 생기면 서버 값으로 바꾼다
+// 서버 없이 화면만 보는 모드에서 쓰는 예시 값
 const SERVER = 'rtmp://live.audivia.example/live'
 const KEY = 'sk-example-1a2b3c4d'
 const VOICE = [['me', '나만 듣기'], ['out', '방송에도 내보내기']] as const
@@ -17,7 +19,13 @@ const VOICE = [['me', '나만 듣기'], ['out', '방송에도 내보내기']] as
 // 방송하기(Figma S2). 방송 전에 화면 · 송출 · 장비 · 방송 정보와 설정을 한 화면에서 확인한다.
 // Figma와 다르게 둔 것(12/28 결정): [방송 시작] 버튼 대신 OBS에서 시작한다는 안내, AI 자막·해설 스위치 대신 자동으로 붙는다는 안내,
 // 볼 수 있는 사람은 누구나(공개)로 고정. 카메라와 마이크도 OBS에서 바꾸므로 바꾸는 버튼을 두지 않는다
+// 실제 방송하기는 서버와 이어진 BroadcastPage(#315)이다. 아래는 서버 없이 화면만 보는 모드에서 예시 계정으로 볼 때 나온다
 export default function LivePrepPage() {
+  const me = session.use()
+  return SAMPLE && me && !me.token ? <SamplePrep /> : <BroadcastPage />
+}
+
+function SamplePrep() {
   const titleRef = usePage('방송하기')
   const help = assist.use()
   const [title, setTitle] = useState('함께 만드는 김장 2탄 — 질문 받아요')
@@ -28,7 +36,7 @@ export default function LivePrepPage() {
   const [on, flip] = useToggles({ donate: true, short: true, chat: true, gift: true, sub: true })
 
   return (
-    <Page title="방송하기" titleRef={titleRef} example="아직 준비 중인 화면입니다. 송출 주소와 키, 연결 상태는 예시라서 이 값으로는 방송할 수 없습니다.">
+    <Page title="방송하기" titleRef={titleRef}>
       <div className="st-live">
         <div>
           <div className="st-screen">
@@ -135,8 +143,7 @@ export default function LivePrepPage() {
         </div>
         <div className="st-row">
           <Link to="/studio/live/rehearsal" className="button st-outline">리허설 먼저 하기</Link>
-          {/* 송출 신호를 받는 API가 아직 없어서, 예시일 때만 방송 중 화면으로 가는 길을 둔다 */}
-          {SAMPLE && <Link to="/studio/live/on" className="button primary">방송 중 화면 보기</Link>}
+          <Link to="/studio/live/on" className="button primary">방송 중 화면 보기</Link>
         </div>
       </div>
 
@@ -144,7 +151,7 @@ export default function LivePrepPage() {
         <Modal title="방송 프로그램(OBS) 연결 방법" onClose={() => setObs(false)}>
           {(close) => (
             <>
-              <ol className="steps">
+              <ol className="st-help-steps">
                 <li>컴퓨터에 OBS를 설치합니다. 무료이고 윈도우, 맥, 리눅스에서 쓸 수 있습니다.</li>
                 <li>OBS의 [설정] → [방송]에서 서비스를 [사용자 지정]으로 고릅니다.</li>
                 <li>[서버]와 [스트림 키] 칸에 이 화면의 송출 주소와 송출 키를 붙여 넣습니다.</li>

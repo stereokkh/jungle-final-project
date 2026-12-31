@@ -11,7 +11,6 @@ import './styles/player.css'
 import './styles/caption-look.css'
 import './styles/basic.css'
 import './styles/visual.css'
-import './styles/studio.css'
 import './styles/broadcast.css'
 import './styles/streamer.css'
 

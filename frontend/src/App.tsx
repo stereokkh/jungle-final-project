@@ -2,7 +2,6 @@ import { Navigate, Route, Routes } from 'react-router'
 import { SupportProvider } from './a11y/support'
 import AppLayout from './app/AppLayout'
 import { ViewerProvider } from './data/ViewerProvider'
-import BroadcastPage from './pages/BroadcastPage'
 import ChannelPage from './pages/ChannelPage'
 import HomePage from './pages/HomePage'
 import LibraryPage, { LibraryListPage, PlaylistPage } from './pages/LibraryPage'
@@ -57,7 +56,6 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="settings/:group" element={<SettingsPage />} />
             <Route path="settings/notifications" element={<NotificationSettingsPage />} />
-            <Route path="studio/live" element={<BroadcastPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="signup" element={<SignupPage />} />
             <Route path="*" element={<NotFoundPage />} />
