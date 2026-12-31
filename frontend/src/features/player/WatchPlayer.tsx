@@ -124,7 +124,7 @@ export default function WatchPlayer(props: Props) {
 
   return (
     <PlayerFrame
-      label="영상 플레이어"
+      label={support.visual ? '영상 플레이어' : `영상 플레이어, ${video.title}`} // 기본 화면은 영상을 열면 초점이 여기로 오므로 제목을 함께 읽는다(WatchPage). 시각 지원은 위의 제목이 읽힌다
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
       video={element}
