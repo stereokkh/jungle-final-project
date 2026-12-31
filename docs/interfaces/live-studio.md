@@ -13,7 +13,7 @@
 | API | 보내는 것 | 하는 일 |
 | --- | --- | --- |
 | `GET /studio/live` | | 방송 설정과 지금 상태. 송출 키는 처음 열 때 만든다 |
-| `PATCH /studio/live` | `title`(1~100자), `description`(5,000자까지), `category`, `save_replay` 가운데 바꿀 것만 | 설정을 바꾼다. 방송 중이면 지금 방송에도 바로 적용한다 |
+| `PATCH /studio/live` | `title`(1~100자), `description`(5,000자까지), `category`, `save_replay`, `detection` 가운데 바꿀 것만 | 설정을 바꾼다. 방송 중이면 지금 방송에도 바로 적용한다 |
 | `POST /studio/live/key` | | 송출 키를 새로 만든다 |
 
 세 API 모두 같은 모양으로 답한다.
@@ -24,6 +24,11 @@
   "description": "",
   "category": "요리",
   "save_replay": true,
+  "detection": {
+    "ocr": [{ "name": "킬로그", "box": [0.7, 0.05, 0.98, 0.25] }],
+    "pixel": [{ "name": "체력", "box": [0.4, 0.9, 0.6, 0.94], "percent": 30 }],
+    "object": null
+  },
   "server_url": "rtmp://origin.audivia.cloud/live",
   "stream_key": "0123456789abcdef0123456789abcdef",
   "state": "on",
@@ -35,6 +40,24 @@
 - `live`는 [live-chat.md](live-chat.md)의 "방송 1개"와 같다. 위에는 몇 칸만 적었다. 방송 중이 아니면 `null`이다. 채팅과 후원은 `live.live_id`로 받는다.
 - `save_replay`가 `true`면 방송이 끝난 뒤 다시보기 영상이 된다. 처음 값은 `true`이고, 방송이 끝날 때의 값을 따른다.
 - 상태는 5초마다 `GET /studio/live`를 불러 확인한다.
+
+### 탐지 영역(ROI)
+
+`detection`은 AI가 해설을 만들 때 화면에서 살필 곳이다(#129). 정하지 않았으면 `null`이고, `null`을 보내면 정하지 않은 것으로 돌아간다. 일부만 바꿀 수 없으므로 세 칸을 모두 보낸다.
+
+| 칸 | 하는 일 | 비었을 때 |
+| --- | --- | --- |
+| `ocr` | 이 영역의 글자를 읽는다 | 화면 전체의 글자를 읽는다 |
+| `pixel` | 이 영역의 그림이 `percent`%(1~100 정수) 넘게 바뀌면 살핀다 | 보지 않는다 |
+| `object` | 이 영역에서만 물건을 찾는다. 영역 하나(`box`)이거나 `null`이다 | 화면 전체에서 찾는다 |
+
+- `box`는 `[왼쪽, 위, 오른쪽, 아래]`이고 화면을 1로 본 비율이다. 방송 화면의 크기가 바뀌어도 같은 자리를 가리킨다.
+- `ocr`과 `pixel`은 12개씩 넣을 수 있다. 이름은 20자까지이고, 같은 종류 안에서 겹치면 안 된다. 서버가 이름의 `[`, `]`, 줄바꿈을 빼고 저장하므로 화면은 답으로 받은 값을 보여 준다.
+- 잘못된 값은 `422` `invalid_request`다.
+
+해설 프로그램은 `GET /lives/{live_id}/detection`으로 읽는다. 답은 `{"detection": ...}`이고 모양은 위와 같다. 방송에 보이는 자리일 뿐이라 로그인은 필요 없다. 방송 중에 바꾼 것도 받으려고 10초마다 부른다.
+
+### 방송 상태
 
 | `state` | 뜻 |
 | --- | --- |

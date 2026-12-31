@@ -16,6 +16,7 @@
 | --- | --- |
 | `GET /api/v1/videos/{video_id}/captions` | 아래 JSON |
 | `GET /api/v1/videos/{video_id}/captions?format=vtt` | WebVTT (`text/vtt; charset=utf-8`) |
+| `POST /api/v1/videos/{video_id}/caption-jobs` | 자막 만들기를 요청한다. `{"status": "queued"}` |
 
 `video_id`는 I1의 값이다. 시청 화면은 영상 id만 알기 때문에 영상을 기준으로 주소를 정했다.
 
@@ -28,8 +29,21 @@
 | 영상이 없거나 공개 전 | `404` `video_not_found` | "영상을 찾을 수 없습니다" 화면을 보여 준다 |
 
 - 화면은 I1의 `tracks.captions`가 `done`일 때만 요청한다. 만드는 중인지 실패했는지도 그 값으로 안다.
+- 만드는 중인 영상을 보고 있으면 화면이 10초마다 `GET /api/v1/videos/{video_id}`로 상태를 다시 물어, 다 되면 새로 고치지 않아도 자막이 나온다.
 - 소리가 없는 영상(`has_audio`가 `false`)은 자막 작업을 만들지 않는다. 그래서 요청하면 `404` `captions_not_found`다.
 - 오류 본문의 모양은 I9, 작업과 캐시의 규칙은 I4를 따른다. `?format=vtt`로 요청해도 오류 본문은 JSON이고, 오류 응답에는 `Cache-Control: no-store`를 붙인다.
+
+### 자막 만들기 요청
+
+시청 화면의 [자막 만들기]가 부른다. **사용자 테스트 동안에는 로그인하지 않아도 된다.** 테스트가 끝나면 누가 요청할 수 있는지 다시 정한다.
+
+| 상황 | 상태 코드 |
+| --- | --- |
+| 새로 줄 세움. 실패했던 영상도 같다 | `202` `queued` |
+| 이미 만드는 중이거나 다 만듦. 새 작업을 만들지 않는다 | `200` + 지금 상태 |
+| 자막 프로그램이 맡지 않는 영상: 직접 올린 영상, 소리가 없는 영상 | `409` `captions_unavailable` |
+| 한 주소에서 한 시간에 20편을 넘게 요청했거나, 기다리는 영상이 30편임 | `429` `too_many_requests` |
+| 영상이 없거나 공개 전 | `404` `video_not_found` |
 
 ## JSON 예시
 

@@ -84,13 +84,13 @@ def connect(version=None):
     return genai.Client(http_options=types.HttpOptions(api_version=version, retry_options=types.HttpRetryOptions(attempts=1)))
 
 
-def explain(why):
+def explain(why, which=None):
     """SDK 오류를 화면에 보여 줄 말로 바꾼다. 응답 내용은 담지 않는다."""
     code = getattr(why, "status_code", None) or getattr(why, "code", None)
     if code in (401, 403):
         return Failed("Gemini API 키가 맞지 않거나 권한이 없습니다.", True)
     if code == 404:
-        return Failed(f"모델을 찾을 수 없습니다: {model()}", True)
+        return Failed(f"모델을 찾을 수 없습니다: {which or model()}", True)
     if code == 429:
         return Failed("Gemini 사용 한도를 넘었습니다.")
     if isinstance(code, int) and code >= 500:
@@ -100,28 +100,28 @@ def explain(why):
     return Failed(f"Gemini를 부르지 못했습니다: {type(why).__name__}{f' {code}' if code else ''}")
 
 
-def request(client, folder):
-    """(해설, 메모)"""
+def request(client, folder, which=None, guide=GUIDE):
+    """(해설, 메모). which는 모델 이름이고, 없으면 model()을 쓴다."""
     begun = time.monotonic()
     try:
-        return once(client, folder, TIMEOUT)
+        return once(client, folder, TIMEOUT, which or model(), guide)
     except Failed as why:
         spent = time.monotonic() - begun
         if not why.busy or spent > AGAIN:
             raise
-    return once(client, folder, TIMEOUT - spent)
+    return once(client, folder, TIMEOUT - spent, which or model(), guide)
 
 
-def once(client, folder, timeout):
+def once(client, folder, timeout, which, guide):
     try:
         got = client.interactions.create(
-            model=model(), system_instruction=GUIDE, input=parts(folder),
-            generation_config={"thinking_level": "low" if "3.8" in model() else "minimal"},  # 3.8은 minimal을 받지 않는다
+            model=which, system_instruction=guide, input=parts(folder),
+            generation_config={"thinking_level": "low" if "3.8" in which else "minimal"},  # 3.8은 minimal을 받지 않는다
             response_format={"type": "text", "mime_type": "application/json", "schema": SHAPE},
             store=False,  # 그냥 두면 보낸 화면이 구글 서버에 저장된다
             timeout=timeout)
     except Exception as why:  # SDK 오류 종류가 공개돼 있지 않아 상태 번호로 가른다
-        raise explain(why) from why
+        raise explain(why, which) from why
     try:
         said = json.loads(got.output_text)
         return said["say"].strip(), said["memo"].strip()
@@ -180,5 +180,8 @@ class Teller:
 
 
 def teller(out):
-    """--vlm으로 켰으면 Teller, 아니면 None."""
-    return Teller(out) if wanted() else None
+    """--vlm으로 켰으면 Teller, 아니면 None. 나중에 지시문을 고쳐도 알 수 있게, 쓴 모델과 지시문을 함께 남긴다."""
+    if not wanted():
+        return None
+    (out / "asked.json").write_text(json.dumps({"model": model(), "guide": GUIDE}, ensure_ascii=False), encoding="utf-8")
+    return Teller(out)

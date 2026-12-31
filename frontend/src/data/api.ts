@@ -1,4 +1,5 @@
 import type { Cue } from '../features/sound/types'
+import type { Vote } from './mine'
 import type { Video } from './types'
 
 // 서버 주소. 배포할 때는 빈 값을 넣어(infra/deploy.sh) 화면과 같은 주소로 요청한다.
@@ -17,9 +18,9 @@ export class ApiError extends Error {
 export const failureText = (error: unknown) =>
   error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
 
-type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'DELETE' }
+type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE' }
 
-async function request<T>(path: string, { token, body, keepalive, method }: Options = {}): Promise<T> {
+export async function request<T>(path: string, { token, body, keepalive, method }: Options = {}): Promise<T> {
   const response = await fetch(`${API}/api/v1${path}`, {
     signal: AbortSignal.timeout(15_000),
     method: method ?? (body && 'POST'),
@@ -39,6 +40,10 @@ export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(
 
 export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
 
+// 자막을 만들어 달라고 한다(I4). 이미 있거나 만드는 중이면 그 상태를 돌려준다.
+export const askCaptions = async (id: string) =>
+  (await request<{ status: Video['tracks']['captions'] }>(`/videos/${encodeURIComponent(id)}/caption-jobs`, { method: 'POST' })).status
+
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<Page<ApiVideo>>(`/videos?page=${page}&size=100`)
   return { videos: items.map(toVideo), more: next_page !== null }
@@ -48,7 +53,7 @@ export async function fetchVideoPage(page: number) {
 export const fetchSearch = async (query: string) => (await request<Page<ApiVideo>>(`/search?${new URLSearchParams({ q: query })}`)).items.map(toVideo)
 
 // 라이브(docs/interfaces/live-chat.md). 화면은 라이브도 영상 1개로 다룬다. 라이브 자막은 아직 없고, 해설이 있는지는 화면이 확인한다(useLiveDescription).
-type ApiLive = Pick<Video, 'title' | 'description' | 'channel' | 'category' | 'playback_url'> & { live_id: string; started_at: string; viewer_count: number }
+export type ApiLive = Pick<Video, 'title' | 'description' | 'channel' | 'category' | 'playback_url'> & { live_id: string; started_at: string; viewer_count: number }
 const liveToVideo = ({ live_id, started_at, viewer_count, title, description, channel, category, playback_url }: ApiLive): Video => ({
   video_id: live_id, title, description, channel, category, playback_url,
   duration_ms: 0, view_count: 0, like_count: null, published_at: started_at,
@@ -84,6 +89,35 @@ export const savePosition = (token: string, video_id: string, position_ms: numbe
 // 시청 기록 지우기(docs/interfaces/login.md). 영상을 주면 그것 하나, 안 주면 전부 지운다.
 export const deleteHistory = (token: string, video_id?: string) =>
   request(video_id ? `/history/${encodeURIComponent(video_id)}` : '/history', { token, method: 'DELETE' })
+
+// 조회수·좋아요·구독·댓글(docs/interfaces/community.md). 토큰을 보내면 내가 누른 것도 알려 준다.
+export type ApiReactions = { like_count: number; my_vote: Vote | null; subscriber_count: number; subscribed: boolean }
+export type ApiReply = { id: number; name: string; text: string; like_count: number; my_vote: Vote | null; mine: boolean; created_at: string; edited_at: string | null }
+export type ApiComment = ApiReply & { replies: ApiReply[] }
+const videoPath = (id: string) => `/videos/${encodeURIComponent(id)}`
+export const addView = (id: string, viewer_id: string) => request<{ view_count: number }>(`${videoPath(id)}/views`, { body: { viewer_id } })
+export const fetchReactions = (token: string | undefined, id: string) => request<ApiReactions>(`${videoPath(id)}/reactions`, { token })
+export const putVote = (token: string | undefined, id: string, vote: Vote | null) => request<ApiReactions>(`${videoPath(id)}/vote`, { token, body: { vote }, method: 'PUT' })
+export const fetchSubscription = (token: string | undefined, channelId: number) =>
+  request<{ subscribed: boolean; subscriber_count: number }>(`/channels/${channelId}/subscription`, { token })
+export const putSubscription = (token: string, channelId: number, on: boolean) =>
+  request(`/channels/${channelId}/subscription`, { token, method: on ? 'PUT' : 'DELETE' })
+export async function fetchSubscriptions(token: string) {
+  const channels: { id: number; name: string }[] = []
+  for (let page: number | null = 1; page !== null;) {
+    const got: Page<{ id: number; name: string }> = await request(`/subscriptions?page=${page}&size=100`, { token })
+    channels.push(...got.items)
+    page = got.next_page
+  }
+  return channels
+}
+export const fetchComments = (token: string | undefined, id: string, sort: string, page: number) =>
+  request<Page<ApiComment> & { total: number }>(`${videoPath(id)}/comments?sort=${sort}&page=${page}&size=50`, { token })
+export const postComment = (token: string | undefined, id: string, text: string, parent?: string) =>
+  request<ApiReply>(`${videoPath(id)}/comments`, { token, body: { text, parent_id: parent ? Number(parent) : null } })
+export const editComment = (token: string | undefined, id: string, text: string) => request<ApiReply>(`/comments/${id}`, { token, body: { text }, method: 'PATCH' })
+export const deleteComment = (token: string | undefined, id: string) => request(`/comments/${id}`, { token, method: 'DELETE' })
+export const putCommentVote = (token: string | undefined, id: string, vote: Vote | null) => request<ApiReply>(`/comments/${id}/vote`, { token, body: { vote }, method: 'PUT' })
 
 // 회사 로그인(docs/interfaces/login.md). 회사 화면으로 가야 해서 fetch가 아니라 주소를 옮긴다.
 export type Company = 'kakao' | 'naver' | 'google'
