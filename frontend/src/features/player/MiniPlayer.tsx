@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
+import { keyOf, shortcuts, type ShortcutId } from '../../a11y/shortcuts'
 import { useApp } from '../../app/AppContext'
 import { showsSounds, showsSpeech } from '../../a11y/support'
 import { clock, spokenTime } from '../../data/format'
@@ -54,19 +55,22 @@ function Player({ video, player, element }: Held) {
     document.querySelector('h1')?.focus()
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.metaKey) return
     const onRange = (event.target as HTMLElement).matches('input')
-    const keys: Record<string, (() => void) | false> = {
+    const chosen: Partial<Record<ShortcutId, () => void>> = {
+      mini: () => { navigate(pathOf(video)) },
+      play: player.toggle,
+      mute: () => player.setMuted(!player.getState().muted),
+      back: () => player.seekBy(-10_000),
+      forward: () => player.seekBy(10_000),
+    }
+    const fixed: Record<string, (() => void) | false> = {
       Escape: close,
-      i: () => { navigate(pathOf(video)) },
-      k: player.toggle,
-      m: () => player.setMuted(!player.getState().muted),
-      j: () => player.seekBy(-10_000),
-      l: () => player.seekBy(10_000),
       ArrowLeft: !onRange && (() => player.seekBy(-5000)),
       ArrowRight: !onRange && (() => player.seekBy(5000)),
     }
-    const run = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key]
+    const id = shortcuts.userOf(keyOf(event))
+    const run = id ? chosen[id] : !event.ctrlKey && !event.altKey && fixed[event.key]
     if (!run) return
     event.preventDefault()
     run()

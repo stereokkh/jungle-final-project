@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { Link, useLocation, useParams } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import { tipOf } from '../a11y/shortcuts'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
@@ -202,7 +203,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}
       options={
         <>
-          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
+          <PlayerButton text="CC" label="실시간 자막 CC" shortcut={tipOf('captions')} pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
           <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
         </>
       }

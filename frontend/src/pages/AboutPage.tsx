@@ -1,5 +1,6 @@
 import { Fragment, useRef } from 'react'
 import { Link, useParams } from 'react-router'
+import { fillKeys, shortcuts } from '../a11y/shortcuts'
 import { usePage } from '../a11y/usePage'
 import { ABOUT_PAGES, UNDECIDED, type AboutPart } from '../data/about'
 import NotFoundPage from './NotFoundPage'
@@ -11,10 +12,11 @@ export default function AboutPage() {
 }
 
 // 아직 정하지 않은 곳은 색과 테두리로 눈에 띄게 한다
-const Text = ({ children }: { children: string }) => children.split(UNDECIDED).map((part, index) => <Fragment key={index}>{index > 0 && <mark className="undecided">{UNDECIDED}</mark>}{part}</Fragment>)
+const Text = ({ children }: { children: string }) => fillKeys(children).split(UNDECIDED).map((part, index) => <Fragment key={index}>{index > 0 && <mark className="undecided">{UNDECIDED}</mark>}{part}</Fragment>)
 
 function About({ page, name, lead, facts, draft, parts }: (typeof ABOUT_PAGES)[string] & { page: string }) {
   const titleRef = usePage(name)
+  shortcuts.use() // 다른 탭에서 바꾼 단축키도 글에 바로 나온다
   const ref = useRef<HTMLDivElement>(null)
   // 주소의 # 뒤를 화면 주소로 쓰므로(HashRouter) 목차는 링크 대신 버튼으로 만들어 그 제목으로 초점을 옮긴다
   function go(index: number) {
@@ -51,7 +53,7 @@ function Part({ name, text = [], list, table, after, to }: AboutPart) {
           <caption className="sr-only">{name}</caption>
           <thead><tr>{table.head.map((cell) => <th key={cell} scope="col">{cell}</th>)}</tr></thead>
           <tbody>
-            {table.rows.map(([first, ...rest]) => <tr key={first}><th scope="row">{first}</th>{rest.map((cell, index) => <td key={index}><Text>{cell}</Text></td>)}</tr>)}
+            {table.rows.map(([first, ...rest]) => <tr key={first}><th scope="row"><Text>{first}</Text></th>{rest.map((cell, index) => <td key={index}><Text>{cell}</Text></td>)}</tr>)}
           </tbody>
         </table>
       )}

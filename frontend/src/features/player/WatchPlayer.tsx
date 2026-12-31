@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { AFTER_FOCUS, announce } from '../../a11y/announce'
+import { tipOf } from '../../a11y/shortcuts'
 import { speaking } from '../../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
@@ -207,7 +208,7 @@ export default function WatchPlayer(props: Props) {
             </button>
           )}
           {hasCaptions(video)
-            ? <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} shortcut="C" pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
+            ? <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} shortcut={tipOf('captions')} pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
             : <MakeButton video={video} name="captions" />}
           {hasDescription(video)
             ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} onClick={props.onToggleDescription} />

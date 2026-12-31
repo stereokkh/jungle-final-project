@@ -230,7 +230,7 @@
   :root[data-visual='on'] {
     .settings-nav { width: 15rem; }
     .settings-nav a { height: 2.75rem; font-size: 1rem; }
-    .settings-page > .sub { font-size: 1rem; line-height: 1.5rem; }
+    .settings-page > :is(.sub, .shortcut-hint) { font-size: 1rem; line-height: 1.5rem; }
     .settings-page :is(.setting, .setting small, .listed h2) { font-size: 1rem; line-height: 1.5rem; }
   }
 }

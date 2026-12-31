@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } fr
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import { keyOf, shortcuts } from '../a11y/shortcuts'
 import { startsWithButtons, useSupport } from '../a11y/support'
 import { expired } from '../data/session'
 import type { Video } from '../data/types'
@@ -95,10 +96,10 @@ export default function AppLayout() {
     if (ended > 0) toast('로그인이 필요합니다. 로그인한 지 오래되어 로그아웃했습니다.', { label: '로그인', run: () => navigate('/login', { state: { from: here.current } }) })
   }, [ended, toast, navigate])
 
-  // 마이크 단축키. 글자 하나로 된 키는 말로 입력하는 사람과 부딪치므로 두 키를 함께 누른다(KWCAG 6.1.4). 어떤 키로 할지는 확정 필요.
+  // 마이크 단축키. 글자 하나로 된 키는 말로 입력하는 사람과 부딪치므로 두 키를 함께 누른다(KWCAG 6.1.4). 기본값은 Alt+M이고 설정에서 바꾸거나 끌 수 있다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== 'KeyM' || document.querySelector('dialog[open]')) return
+      if (shortcuts.userOf(keyOf(event)) !== 'mic' || document.querySelector('dialog[open]')) return
       event.preventDefault()
       setDialog({ name: 'mic' })
     }

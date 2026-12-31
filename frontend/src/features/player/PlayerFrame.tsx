@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { announce, AnnounceRegion } from '../../a11y/announce'
+import { keyOf, shortcuts, tipOf, type ShortcutId } from '../../a11y/shortcuts'
 import { useSupport } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
@@ -39,7 +40,7 @@ type FrameProps = {
   onTime?: () => void // 시간을 누르면 둘을 바꾼다. 라이브에는 없다
   ended?: boolean // 끝까지 봤다. 재생 버튼이 [다시보기]가 된다
   move?: { previous: Move; next: Move }
-  inList?: boolean // 재생목록으로 보는 중. 웹의 일반인 화면은 이때만 [다음 영상] 버튼을 둔다(늘 Shift+N으로 넘길 수 있다)
+  inList?: boolean // 재생목록으로 보는 중. 웹의 일반인 화면은 이때만 [다음 영상] 버튼을 둔다(늘 단축키로 넘길 수 있다)
   options: ReactNode // 설정 버튼 왼쪽에 놓는 자막과 해설 버튼
   captionsOn: boolean
   onToggleCaptions: () => void
@@ -65,6 +66,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { support, change } = useSupport()
   const mobile = useIsMobile()
   const { openDialog, share } = useApp()
+  shortcuts.use() // 다른 탭에서 키를 바꿔도 버튼의 이름표가 따라 바뀐다
   const { paused, muted, volume, currentMs, durationMs } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
@@ -318,18 +320,13 @@ export default function PlayerFrame(props: FrameProps) {
     ]),
   ]
 
-  // 단축키는 유튜브와 같다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
+  // 처음 값은 유튜브와 같고 설정에서 바꿀 수 있다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault()
       return openMenuByKey(event.target as HTMLElement)
     }
-    if (event.ctrlKey && props.onChapter && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      event.preventDefault()
-      wake()
-      return props.onChapter(event.key === 'ArrowRight' ? 1 : -1)
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.metaKey) return
     const target = event.target as HTMLElement
     if (event.key === 'Escape' && settings) {
       setSettings(false)
@@ -339,38 +336,45 @@ export default function PlayerFrame(props: FrameProps) {
     if (settings) return
     const onButton = target.closest('button, a') !== null
     const onVolume = target.matches('.volume input')
-    const keys: Record<string, (() => void) | false | undefined> = {
+    type Run = (() => void) | false | undefined
+    // 사용자가 바꾸거나 끌 수 있는 키(a11y/shortcuts.ts)
+    const chosen: Partial<Record<ShortcutId, Run>> = {
+      play: togglePlay,
+      list: openShortcuts,
+      mute,
+      captions: props.hasCaptions && props.onToggleCaptions,
+      fullscreen: toggleFullscreen,
+      theater: !mobile && !fullscreen && props.onToggleTheater,
+      mini: !support.visual && props.onMinimize,
+      bigger: () => resizeCaptions(1),
+      smaller: () => resizeCaptions(-1),
+      next: move?.next,
+      previous: move?.previous,
+      ...(!live && {
+        back: () => seek(-JUMP),
+        forward: () => seek(JUMP),
+        frameBack: paused && (() => player.seekBy(-FRAME)),
+        frameForward: paused && (() => player.seekBy(FRAME)),
+        slower: () => faster(-0.25),
+        faster: () => faster(0.25),
+        chapterBack: props.onChapter && (() => props.onChapter!(-1)),
+        chapterForward: props.onChapter && (() => props.onChapter!(1)),
+      }),
+    }
+    // 늘 같은 기본 키. 사용자가 고른 키와 겹치면 고른 것이 먼저다
+    const fixed: Record<string, Run> = {
       ' ': !onButton && togglePlay,
-      k: togglePlay,
-      '?': openShortcuts,
-      m: mute,
-      c: props.hasCaptions && props.onToggleCaptions,
-      f: toggleFullscreen,
-      t: !mobile && !fullscreen && props.onToggleTheater,
-      i: !support.visual && props.onMinimize,
-      '+': () => resizeCaptions(1),
-      '=': () => resizeCaptions(1),
-      '-': () => resizeCaptions(-1),
-      n: event.shiftKey && move?.next,
-      p: event.shiftKey && move?.previous,
       ArrowUp: !onVolume && (() => louder(0.05)),
       ArrowDown: !onVolume && (() => louder(-0.05)),
       ...(!live && {
-        j: () => seek(-JUMP),
-        l: () => seek(JUMP),
         ArrowLeft: !onVolume && (() => seek(-SEEK)),
         ArrowRight: !onVolume && (() => seek(SEEK)),
         Home: !onVolume && (() => player.seekTo(0)),
-        ',': paused && (() => player.seekBy(-FRAME)),
-        '.': paused && (() => player.seekBy(FRAME)),
-        '<': () => faster(-0.25),
-        '>': () => faster(0.25),
       }),
     }
-    const jump = !live && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
-    // 한글 입력 상태에서는 key가 한글로 오므로 자판의 자리로 찾는다
-    const letter = /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.shiftKey && event.code === 'Slash' ? '?' : event.key
-    const run = keys[letter] || jump
+    const jump = !live && !shortcuts.isOff('numbers') && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
+    const id = shortcuts.userOf(keyOf(event))
+    const run = id ? chosen[id] : !event.ctrlKey && !event.altKey && (fixed[event.key] || jump)
     if (!run) return
     event.preventDefault()
     wake()
@@ -416,13 +420,13 @@ export default function PlayerFrame(props: FrameProps) {
           {bubble && durationMs > 0 && <span className="jump-bubble" aria-hidden="true" style={{ '--at': currentMs / durationMs } as CSSProperties}>{bubble}</span>}
           <div className="controls">
             <div className="player-pill play">
-              {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut="Shift+P" disabled={!move.previous} onClick={() => move.previous?.()} />}
-              <PlayerButton icon={!paused ? 'pause' : props.ended ? 'replay' : 'play'} solid={!(paused && props.ended)} label={!paused ? '일시정지' : props.ended ? '다시보기' : '재생'} shortcut="K" onClick={player.toggle} />
-              {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut="Shift+N" disabled={!move.next} onClick={() => move.next?.()} />}
+              {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut={tipOf('previous')} disabled={!move.previous} onClick={() => move.previous?.()} />}
+              <PlayerButton icon={!paused ? 'pause' : props.ended ? 'replay' : 'play'} solid={!(paused && props.ended)} label={!paused ? '일시정지' : props.ended ? '다시보기' : '재생'} shortcut={tipOf('play')} onClick={player.toggle} />
+              {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut={tipOf('next')} disabled={!move.next} onClick={() => move.next?.()} />}
             </div>
             {!mobile && (
               <div className="player-pill volume">
-                <PlayerButton icon={quiet ? 'muted' : volume < 0.5 ? 'low' : 'sound'} label="음소거" shortcut="M" pressed={muted} onClick={() => player.setMuted(!muted)} />
+                <PlayerButton icon={quiet ? 'muted' : volume < 0.5 ? 'low' : 'sound'} label="음소거" shortcut={tipOf('mute')} pressed={muted} onClick={() => player.setMuted(!muted)} />
                 <input
                   type="range"
                   min={0}
@@ -447,12 +451,12 @@ export default function PlayerFrame(props: FrameProps) {
               <PlayerButton ref={settingsRef} icon="settings" label="자막과 재생 설정" expanded={settings} onClick={() => setSettings(!settings)} />
             </div>
             <div className="player-pill view">
-              {!mobile && !support.visual && props.onMinimize && <PlayerButton icon="mini" label="소형 플레이어" shortcut="I" onClick={props.onMinimize} />}
+              {!mobile && !support.visual && props.onMinimize && <PlayerButton icon="mini" label="소형 플레이어" shortcut={tipOf('mini')} onClick={props.onMinimize} />}
               {!mobile && !fullscreen && props.onToggleTheater && (
-                <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut="T" onClick={props.onToggleTheater} />
+                <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut={tipOf('theater')} onClick={props.onToggleTheater} />
               )}
               {canPip && <PlayerButton icon="pip" label="작은 창으로 보기" pressed={pip} onClick={togglePip} />}
-              <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut="F" onClick={toggleFullscreen} />
+              <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut={tipOf('fullscreen')} onClick={toggleFullscreen} />
             </div>
           </div>
         </div>

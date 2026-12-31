@@ -2,6 +2,8 @@ import { Fragment, useRef, useState, type CSSProperties, type FormEvent } from '
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import ShortcutKey from '../a11y/ShortcutKey'
+import { shortcuts, SHORTCUT_GROUPS } from '../a11y/shortcuts'
 import { useSupport, VISUAL_ON, type Theme } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock, hueOf } from '../data/format'
@@ -452,16 +454,8 @@ export function SaveDialog({ video, anchor, onClose }: { video: Video } & Menu) 
   )
 }
 
-const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
-  { name: '재생', keys: [
-    ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
-    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'], ['누르는 동안 2배로 보기', '영상을 길게 누르기'],
-  ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키'], ['영상 메뉴(플레이어 안에서)', 'Shift+F10 또는 메뉴 키']] },
-  { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
-  { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
-]
 export function ShortcutsDialog({ onClose }: Props) {
+  const embed = useLocation().pathname.startsWith('/embed/')
   return (
     <Modal title="키보드 단축키" onClose={onClose}>
       {(close) => (
@@ -473,11 +467,22 @@ export function ShortcutsDialog({ onClose }: Props) {
             <p>읽기 모드에서는 단축키가 플레이어에 닿지 않습니다. 내레이터는 Caps Lock+Space로 스캔 모드를 끄고, NVDA는 NVDA+Space로 포커스 모드로 바꾼 뒤 누르세요.</p>
           </section>
           <div tabIndex={0} role="region" aria-label="단축키 목록">
-            {SHORTCUTS.map(({ name, keys }) => (
-              <section key={name}><h3>{name}</h3><dl>{keys.map(([what, key]) => <div key={what}><dt>{what}</dt><dd>{key}</dd></div>)}</dl></section>
+            {SHORTCUT_GROUPS.map(({ name, items }) => (
+              <section key={name}>
+                <h3>{name}</h3>
+                <dl>
+                  {items.map((item) => typeof item === 'string'
+                    ? <div key={item}><dt>{shortcuts.nameOf(item)}</dt><dd><ShortcutKey value={shortcuts.keyFor(item)} /></dd></div>
+                    : <div key={item[0]}><dt>{item[0]}</dt><dd>{typeof item[1] === 'string' ? item[1] : item[1].map((key) => <Fragment key={key}><ShortcutKey value={key} /> </Fragment>)}</dd></div>)}
+                </dl>
+              </section>
             ))}
           </div>
-          <div className="row"><button type="button" className="button" onClick={close}>닫기</button></div>
+          <div className="row">
+            {/* 다른 사이트에 붙인 화면에서는 플레이어 자리에 설정이 열리지 않게 뺀다 */}
+            {!embed && <Link to="/settings/shortcuts" className="button" onClick={close}>단축키 바꾸기</Link>}
+            <button type="button" className="button" onClick={close}>닫기</button>
+          </div>
         </div>
       )}
     </Modal>

@@ -13,6 +13,7 @@ import NotificationSettingsPage from './pages/NotificationSettingsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import SearchPage from './pages/SearchPage'
 import SettingsPage from './pages/SettingsPage'
+import ShortcutSettingsPage from './pages/ShortcutSettingsPage'
 import SignupPage from './pages/SignupPage'
 import StartPage from './pages/StartPage'
 import SubscriptionsPage, { AllChannelsPage } from './pages/SubscriptionsPage'
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="library/playlist/:id" element={<PlaylistPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="settings/:group" element={<SettingsPage />} />
+            <Route path="settings/shortcuts" element={<ShortcutSettingsPage />} />
             <Route path="settings/notifications" element={<NotificationSettingsPage />} />
             <Route path="about/:page" element={<AboutPage />} />
             <Route path="login" element={<LoginPage />} />

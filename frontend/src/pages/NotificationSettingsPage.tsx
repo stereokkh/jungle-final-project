@@ -1,16 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import Segments from '../a11y/Segments'
 import { useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
-import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import LoginNeeded from '../app/LoginNeeded'
 import { USE_SAMPLE } from '../data/api'
 import type { NoticeOption } from '../data/mine'
 import { useViewer } from '../data/ViewerProvider'
-import Icon from '../shared/Icon'
-import SettingsFrame, { SettingsNav, useSplitSettings } from './SettingsFrame'
+import { SettingsNav, SettingsSubPage, useSplitSettings } from './SettingsFrame'
 
 // 유튜브의 [설정 > 알림]과 같은 순서. 우리 서비스에 없는 것(멘션, 콘텐츠 재사용, 프로모션)과 이메일은 뺐다.
 const OPTIONS: { name: NoticeOption; label: string; hint: string }[] = [
@@ -82,18 +80,5 @@ function Options() {
       </section>
     </>
   )
-  if (split) return <SettingsFrame group="notifications" hint={hint}>{sections}</SettingsFrame>
-  return <Page hint={hint}>{sections}</Page>
-}
-
-function Page({ hint, children }: { hint: ReactNode; children: ReactNode }) {
-  const titleRef = usePage('알림')
-  return (
-    <>
-      <p className="crumb"><Link to="/settings"><Icon name="arrow" />설정</Link></p>
-      <h1 ref={titleRef} tabIndex={-1}>알림</h1>
-      <p className="sub">{hint}</p>
-      {children}
-    </>
-  )
+  return <SettingsSubPage group="notifications" hint={hint}>{sections}</SettingsSubPage>
 }

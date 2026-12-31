@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { tipOf } from '../../a11y/shortcuts'
 import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind } from '../../a11y/support'
 import Icon, { type IconName } from '../../shared/Icon'
 import { leaveBehind, quiet, still } from '../../shared/motion'
@@ -157,8 +158,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
             {!live && !support.visual && row('quality', 'sliders', '화질', qualityName, qualities.length === 0)}
             {/* 시각 지원은 영상 아래의 [다음 영상 자동재생] 버튼으로 켠다(WatchPage) */}
             {!live && !support.visual && onOff('play', '자동재생', support.autoplay, () => toggle('autoplay'))}
-            {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
-            {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}>{mark('keyboard')}<span>키보드 단축키</span><small>?</small></button>}
+            {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(기본값은 ?) */}
+            {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}>{mark('keyboard')}<span>키보드 단축키</span><small aria-hidden="true">{tipOf('list')}</small></button>}
             <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
           </>
         )}

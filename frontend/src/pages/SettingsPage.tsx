@@ -49,7 +49,7 @@ export default function SettingsPage() {
   return <SettingsFrame key={group} group={group as Group} hint={HINT}>{sections[group as keyof typeof sections]}</SettingsFrame>
 }
 
-function AllSettings({ sections: { view, visual, captions, others, recommend } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
+function AllSettings({ sections: { view, visual, captions, others, recommend } }: { sections: Record<Exclude<Group, 'notifications' | 'shortcuts'>, ReactNode> }) {
   const titleRef = usePage('설정')
   // 큰 버튼 시작 화면에서 열면 시각 지원이 맨 앞에 온다
   const fromStart = useLocation().state?.from === '/start'
@@ -144,7 +144,7 @@ function useSections() {
       <Row label="미리보기 재생" hint="영상 카드에 마우스를 올리면 소리 없이 재생합니다. 시각 지원 화면과 움직임 줄이기에서는 재생하지 않습니다.">{option('previews', '미리보기 재생')}</Row>
       <Row label="알림">{openButton('알림', () => navigate('/settings/notifications'))}</Row>
       <Row label="시청 기록">{openButton('시청 기록', () => navigate('/library/history'))}</Row>
-      <Row label="키보드 단축키">{openButton('키보드 단축키', () => openDialog('shortcuts'))}</Row>
+      <Row label="키보드 단축키" hint="누를 키를 보고, 바꾸거나 끌 수 있습니다.">{openButton('키보드 단축키', () => navigate('/settings/shortcuts'))}</Row>
       <Row label="보기 지원 줄" hint="홈 맨 위의 시각 지원, 대사와 소리 자막 버튼입니다."><Switch label="보기 지원 줄" checked={!support.barClosed} onChange={() => toggle('barClosed')} /></Row>
     </section>
   )

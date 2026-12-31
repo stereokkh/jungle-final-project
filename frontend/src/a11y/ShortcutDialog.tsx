@@ -1,0 +1,66 @@
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { announce } from './announce'
+import Modal from './Modal'
+import { keyOf, shownKey, spokenKey } from './shortcuts'
+
+const HELD = ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta']
+
+// 새 단축키를 받는 창. 누른 키를 바로 바꾸지 않고, 겹치지 않는지 알린 뒤 [저장]을 눌러야 바꾼다.
+export default function ShortcutDialog({ name, now, problem, onSave, onClose }: {
+  name: string
+  now: string | null // 지금 쓰는 키. 꺼 두었으면 null
+  problem: (key: string | null) => string // 쓸 수 없는 까닭. 쓸 수 있으면 빈 글
+  onSave: (key: string) => void
+  onClose: () => void
+}) {
+  const id = useId()
+  const ref = useRef<HTMLInputElement>(null)
+  const [key, setKey] = useState<string | null>(null)
+  const [held, setHeld] = useState('') // 아직 Alt나 Shift만 누르고 있을 때 보여 준다
+  const [note, setNote] = useState({ text: '', wrong: false })
+
+  function press(event: KeyboardEvent) {
+    // Tab, Enter, Esc는 창을 쓰는 데 필요하므로 받지 않는다
+    if (['Tab', 'Enter', 'Escape'].includes(event.key) && !event.altKey && !event.ctrlKey) return
+    event.preventDefault() // Alt만 눌러도 브라우저의 메뉴로 초점이 가는 것까지 막는다
+    if (event.repeat) return
+    if (HELD.includes(event.key)) return setHeld(`${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}`)
+    const pressed = keyOf(event)
+    const wrong = problem(pressed)
+    setHeld('')
+    setKey(wrong ? null : pressed)
+    const said = pressed ? `${spokenKey(pressed)}. ` : ''
+    setNote({ text: wrong ? `${pressed ? `${shownKey(pressed)}: ` : ''}${wrong}` : '쓸 수 있는 키입니다. [저장]을 누르면 바뀝니다.', wrong: Boolean(wrong) })
+    announce(`${said}${wrong || '쓸 수 있는 키입니다. 저장을 누르면 바뀝니다.'}`, { readOnly: true })
+  }
+  function save(event: FormEvent, close: () => void) {
+    event.preventDefault()
+    if (key === null) {
+      if (!note.wrong) setNote({ text: '새 키를 먼저 누르세요.', wrong: true })
+      announce(note.wrong ? note.text : '새 키를 먼저 누르세요.', { readOnly: true })
+      return ref.current!.focus()
+    }
+    close()
+    onSave(key)
+  }
+
+  return (
+    <Modal title={`${name} 단축키 바꾸기`} describedBy={`${id}-now`} onClose={onClose}>
+      {(close) => (
+        <form className="new-key" onSubmit={(event) => save(event, close)}>
+          <p id={`${id}-now`} className="hint">{now === null ? '지금은 꺼 두었습니다.' : <>지금 키는 <span aria-hidden="true">{shownKey(now)}</span><span className="sr-only">{spokenKey(now)}</span>입니다.</>}</p>
+          {/* 화면 낭독기가 키를 가져가지 않고 넘겨주는 입력 칸으로 만든다. 읽기 전용이어도 NVDA는 포커스 모드로 바뀌고, 한글 조합이 끼어들지 않는다 */}
+          <label>새 키를 누르세요
+            <input ref={ref} readOnly autoFocus autoComplete="off" value={held || (key === null ? '' : shownKey(key))} placeholder="예: Alt+K" aria-describedby={`${id}-help`} aria-invalid={note.wrong} onKeyDown={press} onKeyUp={(event) => { if (HELD.includes(event.key)) { event.preventDefault(); setHeld('') } }} onBlur={() => setHeld('')} />
+          </label>
+          <p className={note.wrong ? 'field-error' : 'new-key-note'}>{note.text}</p>
+          <p id={`${id}-help`} className="hint">Alt나 Shift를 누른 채 다른 키를 함께 누릅니다. Ctrl은 브라우저가 쓰는 키가 많아 고를 수 있는 것이 적습니다. 눌러도 반응이 없으면 화면 낭독기의 읽기 모드를 끄고 다시 누르세요.</p>
+          <div className="row">
+            <button type="button" className="button plain" onClick={close}>취소</button>
+            <button type="submit" className="button primary">저장</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  )
+}
