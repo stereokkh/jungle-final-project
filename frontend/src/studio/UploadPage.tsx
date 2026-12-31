@@ -6,7 +6,7 @@ import { usePage } from '../a11y/usePage'
 import Icon from '../shared/Icon'
 import { canUpload, changeVideo, createVideo, fetchMine, markUploaded, MAX_BYTES, publishVideo, sendFile, STUDIO_SAMPLE, uploadErrorText } from './studioApi'
 
-const CATEGORIES = ['요리', '게임', '음악', '여행', '연예⁠·⁠일상', '교육', '스포츠', '뉴스', '다큐', '드라마', '기타']
+export const CATEGORIES = ['요리', '게임', '음악', '여행', '연예⁠·⁠일상', '교육', '스포츠', '뉴스', '다큐', '드라마', '기타']
 const STEPS = ['파일 선택', '세부 정보', 'AI 해설⁠·⁠자막', '공개 설정'] as const
 const MAKING = [['대사 자막', 9], ['소리 자막', 7], ['음성 해설', 5]] as const // [이름, 서버 없을 때 한 번에 오르는 %]
 const plain = (text: string) => text.replace(/\u2060/g, '') // 서버는 줄바꿈 막는 글자(U+2060) 없는 이름을 받는다
