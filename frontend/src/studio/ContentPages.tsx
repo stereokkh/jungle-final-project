@@ -318,12 +318,12 @@ export function ChannelClipsPage() {
 }
 
 // ── 동영상 재생목록(S21) ──
-interface Playlist { name: string; about: string; open: boolean; videos: [string, string][] }
+interface Playlist { name: string; about: string; open: boolean; plays: string; videos: [string, string][] }
 const PLAYLISTS: Playlist[] = [
-  { name: '저녁 요리', about: '퇴근하고 30분 안에 만드는 저녁 요리예요.', open: true, videos: [['요리 초보도 30분이면 끝나는 저녁 3가지', '12분 · 조회수 12만 · 공개 중'], ['김치찌개 맛 내기', '11분 · 조회수 9천 · 공개 중'], ['된장국 끓이기', '8분 · 조회수 5천 · 공개 중'], ['두부조림 만들기', '9분 · 조회수 4천 · 공개 중']] },
-  { name: '반찬 모음', about: '한 번 만들어 두면 며칠 먹는 반찬이에요.', open: true, videos: [['5분 반찬 3종', '6분 · 조회수 3만 · 공개 중'], ['콩나물 무침', '5분 · 조회수 2천 · 공개 중'], ['멸치 볶음', '7분 · 조회수 1천 · 공개 중']] },
-  { name: '살림 이야기', about: '부엌 살림 이야기예요.', open: true, videos: [['냉장고 정리법', '9분 · 조회수 1만 · 공개 중'], ['밥 맛있게 짓기', '7분 · 조회수 8천 · 공개 중']] },
-  { name: '연습용 모음', about: '연습으로 찍은 영상이에요.', open: false, videos: [['칼 가는 법', '8분 · 조회수 6천 · 나만 보기']] },
+  { name: '저녁 요리', about: '퇴근하고 30분 안에 만드는 저녁 요리예요.', open: true, plays: '9천', videos: [['요리 초보도 30분이면 끝나는 저녁 3가지', '12분 · 조회수 12만 · 공개 중'], ['김치찌개 맛 내기', '11분 · 조회수 9천 · 공개 중'], ['된장국 끓이기', '8분 · 조회수 5천 · 공개 중'], ['두부조림 만들기', '9분 · 조회수 4천 · 공개 중']] },
+  { name: '반찬 모음', about: '한 번 만들어 두면 며칠 먹는 반찬이에요.', open: true, plays: '6천', videos: [['5분 반찬 3종', '6분 · 조회수 3만 · 공개 중'], ['콩나물 무침', '5분 · 조회수 2천 · 공개 중'], ['멸치 볶음', '7분 · 조회수 1천 · 공개 중']] },
+  { name: '살림 이야기', about: '부엌 살림 이야기예요.', open: true, plays: '3천', videos: [['냉장고 정리법', '9분 · 조회수 1만 · 공개 중'], ['밥 맛있게 짓기', '7분 · 조회수 8천 · 공개 중']] },
+  { name: '연습용 모음', about: '연습으로 찍은 영상이에요.', open: false, plays: '1천', videos: [['칼 가는 법', '8분 · 조회수 6천 · 나만 보기']] },
 ]
 const LOOSE: [string, string, string, string][] = [['맑은 국 끓이는 법', '12월 23일', '아직 공개 전', '준비 중 62%'], ['칼 가는 법', '12월 2일', '6천 회', '나만 보기']]
 const VIEW = [['all', '모두'], ['me', '나만 보기']] as const
@@ -359,7 +359,7 @@ export function PlaylistsPage() {
           <ul className="st-pick-list" role="list">
             {lists.map((item, index) => (
               <li key={item.name} className={index === picked ? 'on' : undefined}>
-                <div><b>{item.name}</b><p className="st-hint">영상 {item.videos.length}개 · {item.open ? '공개 중' : '나만 보기'}</p></div>
+                <div><b>{item.name}</b><p className="st-hint">영상 {item.videos.length}개 · {item.open ? '공개 중' : '나만 보기'} · 이어 본 횟수 {item.plays}</p></div>
                 {index === picked ? <span className="st-accent" aria-current="true">✓ 고른 목록</span> : <button type="button" className="button st-outline" onClick={() => setPicked(index)}>고르기<span className="sr-only">: {item.name}</span></button>}
               </li>
             ))}

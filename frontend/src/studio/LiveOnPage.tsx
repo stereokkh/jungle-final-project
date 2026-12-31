@@ -26,6 +26,14 @@ const QUESTIONS = [
 const READY = ['간장 2, 고춧가루 3 비율이에요', '방송이 끝나면 다시보기로 올려요', '질문 고마워요! 조금 뒤에 답할게요']
 const START = 32 * 60 + 14 // 예시: 방송을 시작한 지 32분 14초
 const PERIODS = [['10분', 10], ['하루', 1440], ['풀어 줄 때까지', 0]] as const
+// 활동 제한이 풀리는 시각(Figma S5-2 「16:14까지」). 날이 바뀌면 「내일」을 붙이고, 직접 풀어 줄 때까지면 시각이 없다
+function restrictedText(period: string) {
+  const minutes = PERIODS.find(([name]) => name === period)?.[1]
+  if (!minutes) return `${period} 채팅을 쓸 수 없어요.`
+  const end = new Date(Date.now() + minutes * 60_000)
+  const time = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`
+  return `${period} 동안 채팅을 쓸 수 없어요. (${end.getDate() === new Date().getDate() ? '' : '내일 '}${time}까지)`
+}
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 // 방송 중(Figma S3-1). 시각 지원을 켜면 소리 안내 창(S3-2), 청각 지원을 켜면 글자 알림 창(S3-3)이 화면 위쪽에 열린다.
@@ -39,7 +47,7 @@ export default function LiveOnPage() {
   const [paused, setPaused] = useState(false)
   const [text, setText] = useState('')
   const [later, setLater] = useState(['q2'])
-  const [dialog, setDialog] = useState<null | 'assist' | 'remote' | { restrict: Chat } | { restricted: Chat; period: string }>(null)
+  const [dialog, setDialog] = useState<null | 'assist' | 'remote' | { restrict: Chat } | { restricted: Chat; period: string; text: string }>(null)
   const [rate, setRate] = useState(1.5)
   useEffect(() => {
     const timer = setInterval(() => setSeconds((value) => value + 1), 1000)
@@ -194,7 +202,7 @@ export default function LiveOnPage() {
           </div>
           <form className="st-chat-form" onSubmit={send}>
             <input className="st-input" aria-label="답변 쓰기" placeholder="답변 쓰기 — “방송인” 표시로 보여요" value={text} maxLength={200} onChange={(event) => setText(event.target.value)} />
-            <button type="submit" className="button primary">보내기</button>
+            <button type="submit" className="button primary">보내기{help.keys && <kbd className="st-kbd" aria-hidden="true">Enter</kbd>}</button>
           </form>
         </section>
       </div>
@@ -239,7 +247,7 @@ export default function LiveOnPage() {
               <div className="st-callout">
                 <p><b>{help.hearing ? '후원 · 시청자4님 5,000원' : '방송 중 · 연결 좋음'}</b></p>
                 <p>{help.visual ? (help.readChat ? '지금 읽는 중: “양념 비율 알려 주세요”' : '채팅 듣기: 꺼짐') : help.hearing ? '방송 중 · 연결 좋음' : `시청자 1,024명 · ${clock(seconds)} 지남`}</p>
-                <p className="st-hint">{help.visual ? '버튼을 누르면 결과를 소리로 알려 줍니다.' : '마이크 켜짐 · 채팅 나오는 중'}</p>
+                <p className="st-hint">{help.visual ? '버튼을 누르면 결과를 소리로 알려 줍니다.' : help.hearing ? '마이크 소리: 알맞아요' : '마이크 켜짐 · 채팅 나오는 중'}</p>
               </div>
               <button type="button" className="st-big-button" aria-pressed={paused} onClick={toggleChat}>{paused ? '채팅 다시 열기' : '채팅 멈춤'}<KeyHint k="chatStop" /></button>
               <p className="st-hint">지금: {paused ? '멈춤' : '나오는 중'}</p>
@@ -252,14 +260,14 @@ export default function LiveOnPage() {
       )}
       {dialog && typeof dialog === 'object' && 'restrict' in dialog && <RestrictDialog chat={dialog.restrict} onClose={() => setDialog(null)} onDone={(period) => {
         setChats((old) => old.filter((item) => item.id !== dialog.restrict.id))
-        setDialog({ restricted: dialog.restrict, period })
+        setDialog({ restricted: dialog.restrict, period, text: restrictedText(period) })
       }} />}
       {dialog && typeof dialog === 'object' && 'restricted' in dialog && (
         <Modal title={`${dialog.restricted.name}님을 제한했어요`} onClose={() => setDialog(null)}>
           {(close) => (
             <div className="st-dialog">
-              <p>{dialog.period} 동안 채팅을 쓸 수 없어요.</p>
-              <p className="st-callout">소리: “{dialog.restricted.name}님을 {dialog.period} 동안 제한했어요”</p>
+              <p>{dialog.text}</p>
+              <p className="st-callout">소리: “{dialog.restricted.name}님을 {dialog.period}{dialog.period === '풀어 줄 때까지' ? '' : ' 동안'} 제한했어요”</p>
               <p className="st-callout">글: 같은 내용을 화면에 큰 글자로 표시</p>
               <p className="st-hint">잘못 막았다면 바로 되돌릴 수 있어요.</p>
               <div className="st-button-row">

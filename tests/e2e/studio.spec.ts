@@ -72,3 +72,20 @@ test('리허설은 [리허설 시작]을 눌러야 시작하고, 초점이 제�
   await expect(page.getByRole('button', { name: '리허설 시작' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
+
+test('활동 제한 결과 창이 풀리는 시각을 기간에 맞게 알려 준다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 16, 4))
+  await page.goto('/#/studio/live/on')
+  for (const [period, text] of [
+    ['10분', '10분 동안 채팅을 쓸 수 없어요. (16:14까지)'],
+    ['하루', '하루 동안 채팅을 쓸 수 없어요. (내일 16:04까지)'],
+    ['풀어 줄 때까지', '풀어 줄 때까지 채팅을 쓸 수 없어요.'],
+  ]) {
+    await page.getByRole('button', { name: /^활동 제한\s*: 시청자1/ }).click()
+    await page.getByRole('button', { name: period, exact: true }).click()
+    await page.getByRole('button', { name: '제한하기' }).click()
+    await expect(page.getByText(text, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '되돌리기' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+})
