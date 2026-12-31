@@ -1162,8 +1162,8 @@
     /* 보이는 크기는 유튜브 그대로 두고 손가락으로 누르는 곳만 48px로 넓힌다. 옆 버튼과 겹치는 만큼은 넓히지 않는다. */
     --target: 3rem;
     .icon-button.filled { width: 2.75rem; height: 2.75rem; }
-    :where(.button, .chip, .switch, .text-button, .crumb, .shelf-head h2 a, .channel-about, .channel-tabs button) { position: relative; }
-    :is(.button, .icon-button, .chip, .channel-icon, .switch, .player-down, .emoji-open, .text-button, .crumb, .shelf-head h2 a, .channel-about, .channel-tabs button, [aria-pressed]:is(.button, .chip))::before { content: ''; position: absolute; inset: min(0px, (100% - 3rem) / 2); margin: 0; }
+    :where(.button, .chip, .switch, .text-button, .crumb a, .shelf-head h2 a, .channel-about, .channel-tabs button) { position: relative; }
+    :is(.button, .icon-button, .chip, .channel-icon, .switch, .player-down, .emoji-open, .text-button, .crumb a, .shelf-head h2 a, .channel-about, .channel-tabs button, [aria-pressed]:is(.button, .chip))::before { content: ''; position: absolute; inset: min(0px, (100% - 3rem) / 2); margin: 0; }
     .comment-actions :is(.button, .icon-button)::before { right: 0; left: 0; }
     .emoji-list section > div { grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); }
     .emoji { height: 3rem; font-size: 1.5rem; }
