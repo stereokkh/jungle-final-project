@@ -110,21 +110,83 @@ class NarratorTest(unittest.TestCase):
             (self.out / "narration.json").unlink()
             self.assertEqual([r["state"] for r in finish.narrate(self.out, [b], None)], ["heard", "voiceless"])
 
-    def test_a_slow_voice_does_not_hold_the_next_one(self):
-        one = self.make()
-        go = threading.Event()
+    def test_a_slow_voice_does_not_hold_the_next_one_and_is_still_said(self):
+        one, go = self.make(), threading.Event()
         self.addCleanup(go.set)
         one.speak = lambda text: (text == "하나" and go.wait(5), np.full(voice.RATE, 0.1, np.float32))[1]
-        self.t = 25.0  # 시청자는 5초를 본다
-        threading.Timer(0.3, lambda: setattr(self, "t", 28.6)).start()
+        self.t = 28.6  # 시청자는 8.6초를 본다
+        threading.Timer(0.3, go.set).start()
         rows = self.many(one, bundle(1, (5, 20)), (5, "하나"), (10, "둘"))
-        self.assertEqual([r["state"] for r in rows], ["voiceless", "placed"])
-        go.set()
+        self.assertEqual([(r["k"], r["state"], r["start"]) for r in rows], [(2, "placed", 10.1), (1, "placed", 11.6)])
+        self.assertGreater(rows[1]["behind"], 4)
+
+    def test_a_missed_place_is_looked_for_in_what_is_heard_later(self):
+        one, heard = self.make(), [30.0]
+        # 5~15초에 말하려 했지만 시청자가 이미 19초를 본다. 그 뒤로 26초까지 말이 이어지다가 조용해진다
+        one.quiet = lambda start: ([{"start": 5.0, "end": 15.0}, *([{"start": 26.0, "end": heard[0]}] if heard[0] > 28 else [])], None)
+        self.t, heard[0] = 39.0, 28.0
+        one.ask(bundle(1, (5, 15)), {"lines": [{"at": 14, "text": "글"}], "took": 1.0})
+        time.sleep(0.3)
+        self.assertEqual(one.take(), [])  # 아직 버리지 않는다
+        heard[0] = 29.0
+        for _ in range(200):
+            if rows := one.take():
+                break
+            time.sleep(0.01)
+        self.assertEqual((rows[0]["state"], rows[0]["start"]), ("placed", 26.0))
+
+    def test_given_up_only_when_it_is_far_behind(self):
+        one = self.make()
+        one.quiet = lambda start: ([{"start": 5.0, "end": 15.0}], None)
+        self.t = 14 + 15 + 20.0  # 말하려던 때보다 15초 넘게 지났다
+        self.assertEqual(self.many(one, bundle(1, (5, 15)), (14, "글"))[0]["state"], "late")
+
+    def test_the_last_line_may_run_past_the_end(self):
+        one = self.make()
+        one.quiet = lambda start: ([{"start": 14.3, "end": 75.0}], 15.0)  # 끝나기 직전까지 말이 이어졌다
+        self.t = 38.0  # 시청자는 이미 18초, 곧 멈춘 화면을 본다
+        rows = self.many(one, bundle(1, (5, 15)), (12, "하나"), (14.9, "둘"))
+        self.assertEqual([(r["state"], r["start"]) for r in rows], [("placed", 19.5), ("placed", 22.0)])
+
+    def test_a_line_waiting_for_quiet_is_not_overtaken(self):
+        one, slots = self.make(), [{"start": 24.0, "end": 28.0}]
+        one.speak = lambda text: np.full((6 if text == "긴" else 2) * voice.RATE, 0.1, np.float32)
+        one.quiet = lambda start: (slots, None)
+        self.t = 40.0
+        one.ask({**bundle(1, (24, 28)), "start": 15, "end": 30, "sent": 30}, {"lines": [{"at": 24, "text": "긴"}, {"at": 26, "text": "짧은"}], "took": 1.0})
+        time.sleep(0.3)
+        self.assertEqual(one.take(), [])
+        slots = [*slots, {"start": 30.0, "end": 45.0}]
+        rows = []
+        for _ in range(200):
+            rows += one.take()
+            time.sleep(0.01)
+        self.assertEqual([(r["text"], r["state"], r["start"]) for r in rows], [("긴", "placed", 30.0), ("짧은", "placed", 36.5)])
+
+    def test_a_time_outside_the_bundle_still_finds_its_place(self):
+        one = self.make()
+        one.quiet = lambda start: ([{"start": 90.0, "end": 110.0}], None)
+        self.t = 105.0
+        row = self.many(one, {**bundle(1, (90, 105)), "start": 90, "end": 105, "sent": 105}, (4, "글"))[0]
+        self.assertEqual((row["state"], row["start"]), ("placed", 90.0))
+
+    def test_another_voice_steps_in(self):
+        one = self.make(why=voice.Failed("한도"))
+        one.spare = lambda text: np.full(voice.RATE, 0.1, np.float32)
+        row = self.run_one(one, bundle(1, (5, 15)))
+        self.assertEqual((row["state"], row["length"], bool(row["why"])), ("placed", 1.0, True))
+        one = self.make(why=voice.Failed("키", True))  # 키가 틀렸으면 까닭을 알려야 한다
+        one.spare = lambda text: self.fail("부르면 안 된다")
+        self.assertEqual(self.run_one(one, bundle(1, (5, 15)))["state"], "voiceless")
+
+    def test_a_voice_not_made_in_time_is_made_afterwards(self):
+        one = self.make(why=voice.Failed("한도"))
+        self.run_one(one, bundle(1, (5, 15)))
         (self.out / "001").mkdir()
-        finish.save(self.out / "001" / "answer.json", {"lines": [{"at": 5, "text": "하나"}, {"at": 10, "text": "둘"}], "took": 1.0})
-        with patch.object(finish, "tell"):  # 끝난 뒤에 목소리를 만들어 결과에서 넣어 볼 수 있다
-            late = finish.narrate(self.out, [bundle(1, (5, 20))], one.speak)
-        self.assertEqual([(r["state"], r["file"], r["start"]) for r in late], [("late", "001.wav", None), ("placed", "001-2.wav", rows[1]["start"])])
+        finish.save(self.out / "001" / "answer.json", {"say": "글", "took": 1.0})
+        with patch.object(finish, "tell"):  # 결과에서 넣어 볼 수 있다
+            rows = finish.narrate(self.out, [bundle(1, (5, 15))], self.make().speak)
+        self.assertEqual([(r["state"], r["file"], r["start"]) for r in rows], [("late", "001.wav", None)])
 
     def test_voices_of_one_bundle_are_made_together(self):
         one, gate = self.make(), threading.Barrier(3, timeout=5)

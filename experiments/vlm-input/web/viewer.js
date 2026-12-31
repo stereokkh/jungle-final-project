@@ -67,8 +67,8 @@ async function viewer(canvas, delay) {
   };
 }
 `;
-const DELAYS = [15, 20, 30];
-export const delays = () => { const one = make('select'); one.append(...DELAYS.map(n => new Option(`${n}초 늦춤`, n))); one.value = 20; return one; };
+const DELAYS = [15, 20, 25, 30, 45];  // 15초를 모은 뒤 남는 만큼이 답과 목소리를 만드는 시간이다
+export const delays = () => { const one = make('select'); one.append(...DELAYS.map(n => new Option(`${n}초 늦춤${n < 25 ? " (해설이 빠질 수 있음)" : ""}`, n))); one.value = 30; return one; };
 export const able = () => 'VideoEncoder' in window && 'VideoDecoder' in window && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
 
 /** screen: 화면이 들어갈 자리. track: 공유한 소리(없을 수 있음). alone: 나레이션이 다시 공유되지 않는지 */
@@ -91,7 +91,7 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
   const loud = () => { said.role = told.checked ? null : 'status'; original.gain.value = heard.checked ? 1 : 0; voice.gain.value = told.checked ? 1 : 0; };
   heard.onchange = told.onchange = loud; loud();
 
-  let queue = Promise.resolve(), began = 0, shown = false, end = Infinity, over = false, low = 0, rows = [], done = () => { };
+  let queue = Promise.resolve(), began = 0, shown = false, end = Infinity, over = false, making = true, spans = [], rows = [], done = () => { };
   const id = row => `${row.n}-${row.k ?? 1}`;  // 한 묶음에 해설이 여럿일 수 있다
   const known = new Map(), now = () => performance.timeOrigin + performance.now(), at = () => (now() - began) / 1000 - delay;
   const timer = setInterval(() => {
@@ -103,7 +103,7 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
     const one = rows.find(r => r.state === 'placed' && t >= r.start && t < r.end + .3);
     said.hidden = !one; if (one) set(said, one.text);
     for (const [key, li] of known) li.classList.toggle('on', !!one && id(one) === key);
-    if (t > end + .4) done();
+    if (t > Math.max(end, ...rows.map(r => r.state === 'placed' ? r.end : 0)) + .4 && (!making || t > end + 60)) done();  // 끝에 걸친 해설과 아직 만드는 해설까지 들려준다
   }, 100);
 
   async function place(row) {
@@ -111,16 +111,20 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
     if (over) return;
     const start = sound.currentTime + (began + (row.start + delay) * 1000 - now()) / 1000, late = Math.max(0, sound.currentTime - start);
     if (late >= clip.duration) return;
-    const one = sound.createBufferSource(), g = duck.gain, stop = start + clip.duration, from = Math.max(sound.currentTime, start - mix.before);
-    one.buffer = clip; one.connect(voice); one.start(Math.max(start, sound.currentTime), late);
-    if (from < low + mix.after) g.cancelScheduledValues(low);  // 앞 해설에 바로 이어지면 키우지 않고 줄인 채로 둔다
-    else { g.setValueAtTime(1, from); g.linearRampToValueAtTime(mix.duck, Math.max(start, from + .01)); }
-    g.setValueAtTime(mix.duck, stop); g.linearRampToValueAtTime(1, stop + mix.after); low = stop;
+    const one = sound.createBufferSource(), g = duck.gain, clock = sound.currentTime;
+    one.buffer = clip; one.connect(voice); one.start(Math.max(start, clock), late);
+    // 늦게 온 해설이 먼저 온 것보다 앞에 놓일 수 있어, 남은 것 모두로 다시 예약한다
+    spans = [...spans, [start, start + clip.duration]].filter(([, b]) => b + mix.after > clock);
+    const level = x => Math.min(1, ...spans.map(([a, b]) => x <= a - mix.before || x >= b + mix.after ? 1 : x < a ? 1 - (1 - mix.duck) * (x - a + mix.before) / mix.before : x > b ? mix.duck + (1 - mix.duck) * (x - b) / mix.after : mix.duck));
+    g.cancelScheduledValues(0); g.setValueAtTime(level(clock), clock);
+    for (const x of spans.flatMap(([a, b]) => [a - mix.before, a, b, b + mix.after]).filter(x => x > clock).sort((a, b) => a - b)) g.linearRampToValueAtTime(level(x), x);
   }
   return {
     box, paper,
     /** 분석이 첫 그림을 받은 때. 시청자 화면은 이때부터 delay초 뒤에 시작한다. */
     begin(t) { began = t; },
+    /** 서버가 해설을 다 만들었다. */
+    made() { making = false; },
     show() { shown = true; },
     /** 새로 만들어진 해설. 이미 본 것은 넘긴다. */
     add(some) {

@@ -338,13 +338,14 @@ export default function capture(app) {
     mine.view.finish(away); draw();
     let lost = 0;
     while (session === mine && !over) {
-      set(head, `분석 종료 · 시청자 화면 ${mine.view.left()}초 남음`);
+      const left = mine.view.left(); set(head, left ? `분석 종료 · 시청자 화면 ${left}초 남음` : '분석 종료 · 마지막 해설을 기다리는 중');
       const got = await get('/live.json').catch(() => null);
       if (session !== mine) return;
       lost = got ? 0 : lost + 1;
       if (lost > 10) return leave(mine, '서버에 닿지 못해 분석이 끊겼습니다.');
       if (got?.name === mine.name && got.state === 'fail') return leave(mine, `분석이 멈췄습니다: ${got.error}`);
       if (got?.name === mine.name) mine.view.add(got.voices);
+      if (got && (got.name !== mine.name || got.state === 'done')) mine.view.made();
       await new Promise(ok => setTimeout(ok, 300));
     }
   }

@@ -271,7 +271,7 @@ def main():
     except OSError:
         raise SystemExit("이 PC에서 워커가 이미 돌고 있습니다.") from None
     try:
-        customs, speak = Customs(), voice.speaker(ask.voice)
+        customs, speak = Customs(), voice.speaker(ask.voice, True)
         customs.find(ask.custom)
     except (Refused, voice.Failed) as why:
         raise SystemExit(str(why)) from None

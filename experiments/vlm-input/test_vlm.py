@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -106,6 +107,34 @@ class Google(BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+class Racing(unittest.TestCase):
+    def race(self, *acts, limit=1.0):
+        self.count = 0
+
+        def call(left):
+            self.count += 1
+            wait, what = acts[self.count - 1]
+            time.sleep(wait)
+            if isinstance(what, Exception):
+                raise what
+            return what
+        return vlm.race(call, 0.1, limit, lambda why, spent: why.busy, "늦음")
+
+    def test_the_first_answer_wins_and_a_quick_one_is_not_doubled(self):
+        self.assertEqual((self.race((0, "가")), self.count), ("가", 1))
+        begun = time.monotonic()
+        self.assertEqual((self.race((0.9, "가"), (0.05, "나")), self.count), ("나", 2))
+        self.assertLess(time.monotonic() - begun, 0.5)
+        self.assertEqual(self.race((0.2, "가"), (0, vlm.Failed("한도"))), "가")  # 더 부른 것이 실패해도 앞의 것을 기다린다
+
+    def test_when_both_are_late_or_fail(self):
+        with self.assertRaisesRegex(vlm.Failed, "늦음"):
+            self.race((0.9, "가"), (0.9, "나"), limit=0.3)
+        self.assertEqual((self.race((0, vlm.Failed("바쁨", busy=True)), (0, "나")), self.count), ("나", 2))
+        with self.assertRaisesRegex(vlm.Failed, "키"):
+            self.race((0, vlm.Failed("키", True)))
 
 
 class Sending(unittest.TestCase):

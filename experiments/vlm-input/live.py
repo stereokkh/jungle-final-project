@@ -22,7 +22,7 @@ import numpy as np
 import voice
 from bundle import SHORT_SOUND, WIDTH, Bundler
 from common import DATA, HERE, LOOK, group_areas, python, save
-from flow import DELAY, MARGIN, THINK
+from flow import DELAY, MARGIN, THINK, find_slots
 from listen import HEAD, SR, Tape, messages, say
 from narrator import Narrator
 from pixels import Pixels
@@ -69,13 +69,14 @@ class Known:
     """세 프로세스가 지금까지 알아낸 것. 묶음을 닫을 때 Bundler가 보는 모양으로 바꿔 준다."""
 
     def __init__(self):
-        self.shots, self.sounds, self.voices = deque(), [], []
+        self.shots, self.sounds, self.voices, self.spoken = deque(), [], [], []
         self.heard, self.talking, self.read, self.naming = 0.0, None, -1.0, {}
         self.given = -1.0  # 앞 묶음을 닫을 때 여기까지의 화면 글자를 알고 있었다
 
     def take(self, what, speech):
         if "text" in what:
             self.voices.append({"start": what["start"], "end": what["end"]})
+            self.spoken.append(self.voices[-1])  # voices는 묶음마다 버린다. 이것은 늦은 해설의 자리를 찾을 때 쓴다
             if what["text"]:
                 one = {"start": what["start"], "end": what["end"], "who": "화자 모름", "text": what["text"]}
                 speech.append(one)
@@ -129,6 +130,7 @@ class Live:
     teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
     patient = False  # 첫 그림이 올 때까지 끝없이 기다리는지. worker.py가 방송 전에 켜 둘 때
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
+    over = None  # 방송이 끝난 시각
     narrator = None  # 해설을 바로 목소리로 바꾸는 것. 화면에 시청자 화면을 틀 때만 있다
     film = heard = texts = None  # 돌아볼 때 쓰는 녹화: 본 그림, 들은 소리, 읽은 글자
 
@@ -348,6 +350,8 @@ class Live:
             self.found = one["found"] if one["found"] is not None else self.found
             if closing:
                 self.fill()
+                if self.narrator:  # 시청자가 더 늦게 볼수록, 답이 빨리 올수록 묶음의 앞부분도 쓸 수 있다
+                    self.bundler.think = min(THINK, DELAY - self.narrator.delay + self.narrator.usual())
             tick = time.perf_counter()
             done = self.bundler.feed(t, one["image"], self.found, one["events"], one["changed"])
             self.took["bundle"].append((time.perf_counter() - tick) * 1000)
@@ -368,6 +372,18 @@ class Live:
                 self.narrator.ask(next(b for b in self.bundler.buffers if b["n"] == one["answer"]), {"lines": one["lines"], "took": one["took"]})
         for row in self.narrator.take() if self.narrator else ():
             say(voice=row)
+
+    def quiet(self, start):
+        """start부터 지금까지 들은 것에서 말이 없는 곳들과, 방송이 끝난 시각(아직이면 None). narrator.py의 줄기에서 부른다.
+
+        끝난 뒤는 계속 조용하다. 목소리가 들어가기만 하면 되므로 VLM에 알려 주는 자리보다 짧은 곳도 준다.
+        """
+        known, now = self.known, time.monotonic() - self.begun
+        sound = self.sound_at is not None and now - self.sound_at < 2
+        until = self.over + 60 if self.over is not None else min(now, known.heard - 0.7) if sound else now
+        talking = known.talking
+        voices = [*known.spoken[-300:], *([{"start": talking, "end": float("inf")}] if talking is not None and self.over is None else [])]
+        return find_slots(voices, max(0.0, start), until, 1.0), self.over
 
     def caught_up(self, t, now):
         sound = self.sound_at is not None and now - self.sound_at < 2
@@ -426,6 +442,7 @@ class Live:
         self.pump(float("inf"))
         self.fill()
         last = self.bundler.finish(end)
+        self.over = end
         self.save(end, False)
         if self.teller:
             self.teller.ask(last)
@@ -471,7 +488,7 @@ def main():
     ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
     ask.add_argument("--record", action="store_true", help="돌아볼 수 있게 본 것과 들은 것을 모두 남긴다")
     ask.add_argument("--voice", choices=("none", "windows", "gemini"), help="해설을 바로 목소리로 바꿔 시청자 화면에 넣을 자리를 고른다")
-    ask.add_argument("--delay", type=float, default=20.0, help="시청자 화면이 방송보다 늦은 초")
+    ask.add_argument("--delay", type=float, default=30.0, help="시청자 화면이 방송보다 늦은 초")
     ask = ask.parse_args()
     out = DATA / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
@@ -479,7 +496,8 @@ def main():
     live = Live(out, ask.every)
     live.patient = ask.patient
     if ask.voice and live.teller:
-        live.narrator = Narrator(out, None if ask.voice == "none" else voice.careful(ask.voice), ask.delay, lambda: time.monotonic() - live.begun)
+        live.narrator = Narrator(out, None if ask.voice == "none" else voice.careful(ask.voice, True), ask.delay, lambda: time.monotonic() - live.begun,
+                                 quiet=live.quiet, spare=voice.windows if ask.voice == "gemini" and os.name == "nt" else None)
     try:
         if ask.record:
             live.record()

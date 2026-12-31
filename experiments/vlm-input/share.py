@@ -29,7 +29,7 @@ class Share:
         self.lock, self.pipe = threading.Lock(), threading.Lock()
         self.run, self.name, self.status, self.voices = None, "", {"state": "none"}, []
 
-    def start(self, every=2.0, custom=None, api=None, delay=20.0):
+    def start(self, every=2.0, custom=None, api=None, delay=30.0):
         if not 2.0 <= every <= 3.0:  # NaN도 여기서 걸린다
             raise Refused(400, "프레임 간격은 2초에서 3초 사이로 골라 주세요.")
         if not 15 <= delay <= 60:

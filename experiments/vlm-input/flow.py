@@ -77,14 +77,14 @@ def hold(speech, start, cut, now, voices=()):
     return held
 
 
-def find_slots(voices, start, end):
-    """start~end에서 말이 없는 SLOT초 이상인 곳. end 뒤는 아직 듣지 못했으므로 비워 둘 곳도 알 수 없다."""
+def find_slots(voices, start, end, shortest=SLOT):
+    """start~end에서 말이 없는 shortest초 이상인 곳. end 뒤는 아직 듣지 못했으므로 비워 둘 곳도 알 수 없다."""
     slots, at = [], start
     for v in sorted((v for v in voices if v["start"] < end and v["end"] + MARGIN > start), key=lambda v: v["start"]):
-        if v["start"] - MARGIN - at >= SLOT - 1e-6:
+        if v["start"] - MARGIN - at >= shortest - 1e-6:
             slots.append({"start": round(at, 2), "end": round(v["start"] - MARGIN, 2)})
         at = max(at, v["end"] + MARGIN)
-    if end - at >= SLOT - 1e-6:
+    if end - at >= shortest - 1e-6:
         slots.append({"start": round(at, 2), "end": round(end, 2)})
     return slots
 

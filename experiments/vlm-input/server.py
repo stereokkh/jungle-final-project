@@ -223,7 +223,7 @@ class Page(BaseHTTPRequestHandler):
             if path == "/live/start":
                 text = body.decode("utf-8", "replace")
                 custom, which = self.chosen(text, ask)
-                delay = json.loads(text).get("delay", 20) if text else 20
+                delay = json.loads(text).get("delay", 30) if text else 30
                 name = share.start(every, custom, which, delay if type(delay) in (int, float) else 0)
             elif path == "/live/custom":
                 share.change(name, self.server.customs.find(ask.get("custom")))

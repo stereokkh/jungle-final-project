@@ -7,13 +7,17 @@ import base64
 import json
 import os
 import re
+import statistics
+import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, Queue
 
 MODEL = "gemini-3.5-flash-lite"  # 환경변수 VLM_MODEL로 바꾼다
 AGAIN = 6.0  # 이 안에 구글 쪽 오류로 실패하면 한 번만 다시 부른다. 더 늦으면 해설할 자리가 지나간다
+HEDGE = 7.0  # 라이브에서 이 안에 답이 없으면 하나를 더 부른다
 BAD = 3
 TIMEOUT = 20.0  # 이보다 늦은 해설은 라이브에서 쓸 자리가 이미 지나갔다
 # 생각을 거의 끄는 minimal을 받는 모델. 나머지는 low가 가장 낮다
@@ -97,16 +101,48 @@ def explain(why, which=None):
     return Failed(f"Gemini를 부르지 못했습니다: {type(why).__name__}{f' {code}' if code else ''}")
 
 
-def request(client, folder, which=None, guide=GUIDE):
-    """(해설 목록, 메모). which는 모델 이름이고, 없으면 model()을 쓴다."""
-    begun = time.monotonic()
-    try:
-        return once(client, folder, TIMEOUT, which or model(), guide)
-    except Failed as why:
+def race(call, hedge, limit, again, late):
+    """call(남은 초)의 결과. hedge초 안에 오지 않으면 하나를 더 불러 먼저 온 것을 쓴다. 가끔 몇 배로 늦는 응답을 기다리지 않으려는 것이다.
+
+    again(오류, 걸린 초)가 참이면 실패해도 한 번 더 부른다. 모두 합쳐 두 번까지만 부른다. late: limit초가 지났을 때의 말
+    """
+    box, begun, calls, running, fail = Queue(), time.monotonic(), 0, 0, None
+
+    def go():
+        try:
+            box.put((True, call(limit - (time.monotonic() - begun))))
+        except Exception as why:  # 부른 쪽이 받는다
+            box.put((False, why))
+
+    def more():
+        nonlocal calls, running
+        calls, running = calls + 1, running + 1
+        threading.Thread(target=go, daemon=True).start()
+
+    more()
+    while running:
         spent = time.monotonic() - begun
-        if not why.busy or spent > AGAIN:
-            raise
-    return once(client, folder, TIMEOUT - spent, which or model(), guide)
+        try:
+            good, got = box.get(timeout=max(0.0, min(limit, hedge if calls == 1 else limit) - spent))
+        except Empty:
+            if calls > 1 or time.monotonic() - begun >= limit:
+                raise Failed(late) from None
+            more()
+            continue
+        if good:
+            return got
+        running, fail = running - 1, got
+        if getattr(got, "final", False):
+            break
+        if calls == 1 and again(got, time.monotonic() - begun):
+            more()
+    raise fail
+
+
+def request(client, folder, which=None, guide=GUIDE, hedge=TIMEOUT):
+    """(해설 목록, 메모). which는 모델 이름이고, 없으면 model()을 쓴다. hedge는 급할 때만 준다. 하나를 더 부르면 요금도 더 든다."""
+    return race(lambda left: once(client, folder, left, which or model(), guide), hedge, TIMEOUT,
+                lambda why, spent: getattr(why, "busy", False) and spent <= AGAIN, f"{TIMEOUT:.0f}초 안에 답이 오지 않았습니다.")
 
 
 def once(client, folder, timeout, which, guide):
@@ -148,8 +184,12 @@ class Teller:
         self.out, self.box, self.waiting, self.answers, self.error, self.over, self.good, self.bad = out, Queue(), 0, 0, "", False, False, 0
         if call is None:
             client = connect()
-            call = lambda folder: request(client, folder)  # noqa: E731
-        self.call, self.pool = call, ThreadPoolExecutor(2)
+            call = lambda folder: request(client, folder, hedge=self.hedge())  # noqa: E731
+        self.call, self.pool, self.took = call, ThreadPoolExecutor(4), deque(maxlen=10)
+
+    def hedge(self):
+        """늘 느린 모델에서 요청마다 두 번 부르지 않게, 평소보다 많이 늦을 때만 하나를 더 부른다."""
+        return max(HEDGE, 1.5 * statistics.median(self.took)) if self.took else HEDGE
 
     def ask(self, done):
         """방금 끝난 묶음. 해설할 자리가 없는 묶음은 보내지 않는다."""
@@ -188,6 +228,7 @@ class Teller:
                     json.dumps({"error": str(got), "took": took}, ensure_ascii=False), encoding="utf-8")
             else:
                 self.error, self.good = "", True
+                self.took.append(took)
                 said = tidy(got[0])
                 bundler.answer(n, whole(said), got[1], took, said)
             done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": whole(said), "lines": said})})

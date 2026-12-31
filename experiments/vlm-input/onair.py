@@ -617,7 +617,7 @@ def main():
         raise SystemExit("방송 id가 잘못됐습니다.")
     script = read_script(ask.script)
     try:
-        custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice)
+        custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice, True)
     except (Refused, voice.Failed) as why:
         raise SystemExit(str(why)) from None
     Onair(Store(ask.live), ask.live, speak, ask.delay, ask.every, custom, script, ask.think, keep=ask.keep).go()
