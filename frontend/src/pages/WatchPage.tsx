@@ -89,8 +89,11 @@ const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 
 function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
   const video = useMadeTracks(found)
-  const titleRef = usePage(video.title)
   const { support } = useSupport()
+  // 다른 화면에서 영상을 열면 유튜브처럼 초점을 플레이어에 둔다. 플레이어 이름에 영상 제목이 있어 화면 낭독기가 제목을 읽고,
+  // 다음 Tab이 재생 위치, 재생 버튼으로 간다. 기본 화면은 제목(h1)이 플레이어 아래에 있어서 제목에 두면 Tab이 채널로 넘어갔다.
+  // 시각 지원 화면은 제목이 플레이어 위에 있어 제목 다음 Tab이 바로 플레이어이므로 그대로 둔다.
+  const titleRef = usePage(video.title, { focusTarget: support.visual ? undefined : () => document.querySelector<HTMLElement>('main section.player') })
   const { dialog } = useApp()
   const { positions, watch } = useViewer()
   const [answering, setAnswering] = useState(false)
