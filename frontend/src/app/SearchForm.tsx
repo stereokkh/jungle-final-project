@@ -7,6 +7,9 @@ import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
 import Icon from '../shared/Icon'
 
+// 이미 친 글은 그대로, 이어질 말은 굵게 보여 준다. 무엇이 더 붙는지 한눈에 고르기 쉽다(유튜브와 같다)
+const completed = (words: string, typed: string) => (typed && words.toLowerCase().startsWith(typed.toLowerCase()) && words.length > typed.length
+  ? <>{words.slice(0, typed.length)}<b>{words.slice(typed.length)}</b></> : words)
 
 export default function SearchForm({ autoFocus = false }: { autoFocus?: boolean }) {
   const navigate = useNavigate()
@@ -72,6 +75,7 @@ export default function SearchForm({ autoFocus = false }: { autoFocus?: boolean 
       onSubmit={submit}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setAt(-1) } }}
     >
+      {!support.visual && <span className="search-inside" aria-hidden="true"><Icon name="search" /></span>}
       <input
         ref={inputRef}
         id="search-input"
@@ -105,7 +109,7 @@ export default function SearchForm({ autoFocus = false }: { autoFocus?: boolean 
           {items.map(({ words, past }, index) => (
             // 누르기 전에 입력칸의 초점이 빠지면 목록이 사라지므로 막는다
             <li key={words} id={`suggestion-${index}`} role="option" aria-selected={index === at} onMouseDown={(event) => event.preventDefault()} onClick={() => search(words)}>
-              <Icon name={past ? 'history' : 'search'} /><span>{words}</span>
+              <Icon name={past ? 'history' : 'search'} /><span>{completed(words, text.trimStart())}</span>
               {/* 마우스로만 쓴다. 키보드로는 시청 기록 화면의 [검색 기록 지우기]를 쓴다 */}
               {past && <span className="suggestion-remove" aria-hidden="true" onClick={(event) => { event.stopPropagation(); toggle('searches', words) }}>삭제</span>}
             </li>

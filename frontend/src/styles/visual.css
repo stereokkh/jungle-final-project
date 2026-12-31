@@ -35,7 +35,7 @@
   .guide :is(li > a, li > button), .guide h2 a, .guide-more { height: 2.75rem; border-radius: 1.375rem; font-size: 1rem; }
   .guide h2 { font-size: 1rem; }
   .guide-foot a { min-height: var(--target); font-size: 0.9375rem; }
-  .guide-mini { width: 5.5rem; }
+  .guide-mini, .guide-slot.mini { width: 5.5rem; }
   .guide-mini a { height: 5rem; font-size: 0.875rem; }
 
   /* 카드: 일반인 화면과 같은 카드에 번호를 붙인다. "3번 재생"이라고 말할 수 있고, 들은 번호를 눈으로 찾는다 */

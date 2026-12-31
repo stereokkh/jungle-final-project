@@ -93,4 +93,4 @@ h1:focus, main:focus { outline: none; }
 }
 
 /* 움직임 줄이기: 기기나 설정에서 켠 사람에게는 움직임 없이 바로 바꾼다 */
-[data-motion='less'] *, [data-motion='less'] *::before, [data-motion='less'] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+[data-motion='less'] *, [data-motion='less'] *::before, [data-motion='less'] *::after, [data-motion='less'] *::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

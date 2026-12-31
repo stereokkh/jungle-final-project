@@ -16,7 +16,9 @@ import ListStatus from '../features/videos/ListStatus'
 import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
 import ShowMore from '../features/videos/ShowMore'
 import ListenButton from '../features/voice/ListenButton'
+import ChipRow from '../shared/ChipRow'
 import Icon from '../shared/Icon'
+import { useSwap } from '../shared/motion'
 
 export default function HomePage() {
   const { signedIn } = useViewer()
@@ -60,7 +62,7 @@ function Feed() {
   const { key } = useLocation()
   const account = session.use()?.account
   const [back] = useState(() => (left?.key === key && left.account === account ? left : undefined))
-  const { support } = useSupport()
+  const { support, lessMotion } = useSupport()
   const mobile = useIsMobile()
   const { openDialog } = useApp()
   const { watched, hidden, blocked, historyReady } = useViewer()
@@ -85,6 +87,7 @@ function Feed() {
   const filters = choicesOf.filter(([, test]) => feed.some(test))
   const pick = (name: string) => feed.filter(choicesOf.find((item) => item[0] === name)?.[1] ?? choicesOf[0][1])
   const videos = pick(filter)
+  const swap = useSwap(filter, support.visual || lessMotion) // 버튼은 바로 바뀌고 목록은 옅어졌다가 바뀐다
 
   const now = useRef({ key, account, basis, filter })
   useLayoutEffect(() => { now.current = { key, account, basis, filter } })
@@ -118,18 +121,18 @@ function Feed() {
   return (
     <>
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">홈</h1>
-      <div className={support.visual ? 'chips' : 'chips chips-top'} role="group" aria-label={support.visual ? '분류' : '골라 보기'}>
+      <ChipRow label={support.visual ? '분류' : '골라 보기'} top>
         {mobile && !support.visual && explore}
         {choices}
         {mobile && support.visual && explore}
-      </div>
+      </ChipRow>
       {support.visual && videos.length > 0 && (
         <ListenButton big label="추천 듣기" hint={`${filter === '전체' ? '추천' : filter} 영상 5개를 번호와 함께 읽어 줍니다`} text={() => listOf(filter === '전체' ? '추천 영상' : `${filter} 영상`, videos.slice(0, FIVE))} />
       )}
       <h2 className="sr-only">{filter === '전체' ? '추천 영상' : `${filter} 영상`}</h2>
       <ListStatus />
       {status === 'ready' && videos.length === 0 && <p>아직 영상이 없습니다.</p>}
-      <ShowMore key={filter} videos={videos} first={filter === back?.filter && back.count > 0 ? back.count : undefined}>{(shown) => (support.visual ? <NumberedList videos={shown} more /> : <VideoGrid videos={shown} feed />)}</ShowMore>
+      <ShowMore key={swap.shown} className={swap.className} videos={pick(swap.shown)} first={swap.shown === back?.filter && back.count > 0 ? back.count : undefined}>{(shown) => (support.visual ? <NumberedList videos={shown} more /> : <VideoGrid videos={shown} feed />)}</ShowMore>
     </>
   )
 }

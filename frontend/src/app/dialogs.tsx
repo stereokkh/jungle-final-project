@@ -1,15 +1,17 @@
-import { Fragment, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { useSupport, VISUAL_ON, type Theme } from '../a11y/support'
 import Switch from '../a11y/Switch'
-import { clock } from '../data/format'
+import { clock, hueOf } from '../data/format'
 import { addressOf, channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
 import { ApiError, failureText, leaveService, logOut } from '../data/api'
 import { endSession, session } from '../data/session'
+import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
+import { Picture } from '../features/videos/cards'
 import { addToQueue, mini, playInMini, watching } from '../features/player/mini'
 import Icon, { type IconName } from '../shared/Icon'
 import Avatar from '../shared/Avatar'
@@ -371,17 +373,25 @@ export function ShareDialog({ path, seconds, onClose }: { path: string; seconds?
             <label className="share-start"><input type="checkbox" checked={fromNow} onChange={(event) => setFromNow(event.target.checked)} />시작 시간 {clock(seconds)}</label>
           )}
           <p role="status" className="hint">{note}</p>
-          <button type="button" className="button" onClick={close}>닫기</button>
+          {support.visual
+            ? <button type="button" className="button" onClick={close}>닫기</button>
+            : <button type="button" className="icon-button modal-close" aria-label="닫기" onClick={close}><Icon name="close" /></button>}
         </>
       )}
     </Modal>
   )
 }
 
+const SmallPicture = ({ video }: { video?: Video }) => (
+  <span className="thumbnail" style={video && ({ '--hue': hueOf(video.title) } as CSSProperties)}>{video ? <Picture video={video} /> : <Icon name="playlist" />}</span>
+)
+
 const PRIVACIES: Privacy[] = ['비공개', '일부 공개', '공개']
 
 // 재생목록을 고르거나 새로 만들어 담는다
-export function SaveDialog({ video, onClose }: { video: Video } & Props) {
+export function SaveDialog({ video, anchor, onClose }: { video: Video } & Menu) {
+  const { support } = useSupport()
+  const { videos } = useVideos()
   const { playlists, saved, changePlaylists, toggle } = useViewer()
   const { toast } = useApp()
   const [making, setMaking] = useState(false)
@@ -400,14 +410,14 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
     toast(`${name}에 저장했습니다.`)
   }
   const rows = [
-    { key: 'saved', name: '나중에 볼 영상', privacy: '비공개', on: saved.includes(id), change: () => toggle('saved', id) },
+    { key: 'saved', name: '나중에 볼 영상', privacy: '비공개', first: saved[0], on: saved.includes(id), change: () => toggle('saved', id) },
     ...playlists.map((list) => ({
-      key: list.id, name: list.name, privacy: list.privacy, on: list.videos.includes(id),
+      key: list.id, name: list.name, privacy: list.privacy, first: list.videos[0], on: list.videos.includes(id),
       change: () => changePlaylists((old) => old.map((item) => (item.id !== list.id ? item : { ...item, videos: item.videos.includes(id) ? item.videos.filter((other) => other !== id) : [...item.videos, id] }))),
     })),
   ]
   return (
-    <Modal title={making ? '새 재생목록' : '재생목록에 저장'} onClose={onClose}>
+    <Modal title={making ? '새 재생목록' : '재생목록에 저장'} anchor={anchor} onClose={onClose}>
       {(close) => (making ? (
         <form className="new-list" onSubmit={(event) => make(event, close)}>
           <label>이름<input name="name" autoFocus required maxLength={150} autoComplete="off" /></label>
@@ -420,8 +430,16 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
       ) : (
         <>
           <ul role="list" className="save-lists">
-            {rows.map(({ key, name, privacy, on, change }) => (
-              <li key={key}><label><input type="checkbox" checked={on} onChange={() => flip(name, on, change)} /><span>{name}<small>{privacy}</small></span></label></li>
+            {rows.map(({ key, name, privacy, first, on, change }) => (
+              <li key={key}>
+                <label>
+                  <input type="checkbox" checked={on} onChange={() => flip(name, on, change)} />
+                  {/* 유튜브처럼 목록의 첫 영상 그림을 앞에, 담았는지를 책갈피로 뒤에 보여 준다. 시각 지원은 네모 칸을 그대로 쓴다 */}
+                  {!support.visual && <SmallPicture video={videos.find(({ video_id }) => video_id === first)} />}
+                  <span>{name}<small>{privacy}</small></span>
+                  {!support.visual && <Icon name="saved" />}
+                </label>
+              </li>
             ))}
           </ul>
           <div className="row">
@@ -437,7 +455,7 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
 const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
   { name: '재생', keys: [
     ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
-    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
+    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'], ['누르는 동안 2배로 보기', '영상을 길게 누르기'],
   ] },
   { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키'], ['영상 메뉴(플레이어 안에서)', 'Shift+F10 또는 메뉴 키']] },
   { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },

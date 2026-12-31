@@ -46,7 +46,7 @@ function Part({ item, onMove, children }: { item: Omit<Item, 'to'> & { to?: stri
   const { pathname } = useLocation()
   const visual = useSupport().support.visual
   const [open, setOpen] = useState(!visual)
-  const arrow = <Icon name={open ? 'up' : 'down'} />
+  const arrow = <Icon name="down" /> // 펼치면 위를 가리키게 돌린다(motion.css)
   const name = <><Icon name={item.icon} />{item.label}{visual && item.more && <span className="sr-only">{item.more}</span>}</>
   return (
     <section aria-label={item.label}>
@@ -58,7 +58,8 @@ function Part({ item, onMove, children }: { item: Omit<Item, 'to'> & { to?: stri
           </>
         ) : <button type="button" className="guide-more" aria-expanded={open} onClick={() => setOpen(!open)}>{name}{arrow}</button>}
       </h2>
-      {open && <ul role="list">{children}</ul>}
+      {/* 접은 목록은 초점도 받지 않고 읽히지도 않는다. 없애지 않고 두어야 부드럽게 접히고 펴진다 */}
+      <div className="fold" data-open={open} inert={!open}><ul role="list">{children}</ul></div>
     </section>
   )
 }
@@ -83,7 +84,7 @@ export function FootLinks({ onMove }: { onMove?: () => void }) {
   )
 }
 
-// 왼쪽 메뉴. 본문 위로 열 때는 onMove로 닫는다.
+// 왼쪽 메뉴. 본문 위로 열 때는 onMove로 닫는다. 약관과 안내는 유튜브처럼 맨 아래에 붙어 있고 나머지만 위아래로 움직인다.
 export default function Guide({ onMove }: { onMove?: () => void }) {
   const { pathname } = useLocation()
   const { signedIn, subscribed } = useViewer()
@@ -92,37 +93,39 @@ export default function Guide({ onMove }: { onMove?: () => void }) {
   const channels = channelsOf(subscribed)
   return (
     <nav className="guide" aria-label="주 메뉴">
-      <ul role="list">{(support.visual ? [START, HOME] : [HOME]).map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</ul>
-      {signedIn ? (
-        <>
-          <Part item={{ ...LIBRARY, more: MORE }} onMove={onMove}>{LISTS.map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</Part>
-          <Part item={SUBSCRIPTIONS} onMove={onMove}>
-            {channels.slice(0, all ? undefined : FEW).map(({ name, live }) => (
-              <li key={name}>
-                <Link to={channelPath(name)} aria-current={pathname === channelPath(name) ? 'page' : undefined} onClick={onMove}>
-                  <ChannelAvatar name={name} /><span>{name}</span>{live && <small><Icon name="live" /><span className="sr-only">라이브 중</span></small>}
-                </Link>
-              </li>
-            ))}
-            {channels.length > FEW && (
-              <li><button type="button" aria-expanded={all} onClick={() => setAll(!all)}><Icon name={all ? 'up' : 'down'} /><span>{all ? '간략히 보기' : '더 보기'}</span></button></li>
+      <div className="guide-scroll">
+        <ul role="list">{(support.visual ? [START, HOME] : [HOME]).map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</ul>
+        {signedIn ? (
+          <>
+            <Part item={{ ...LIBRARY, more: MORE }} onMove={onMove}>{LISTS.map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</Part>
+            <Part item={SUBSCRIPTIONS} onMove={onMove}>
+              {channels.slice(0, all ? undefined : FEW).map(({ name, live }) => (
+                <li key={name}>
+                  <Link to={channelPath(name)} aria-current={pathname === channelPath(name) ? 'page' : undefined} onClick={onMove}>
+                    <ChannelAvatar name={name} /><span>{name}</span>{live && <small><Icon name="live" /><span className="sr-only">라이브 중</span></small>}
+                  </Link>
+                </li>
+              ))}
+              {channels.length > FEW && (
+                <li><button type="button" aria-expanded={all} onClick={() => setAll(!all)}><Icon name={all ? 'up' : 'down'} /><span>{all ? '간략히 보기' : '더 보기'}</span></button></li>
+              )}
+              <Entry item={{ to: '/subscriptions/channels', label: '모든 구독 채널', icon: 'playlist' }} onMove={onMove} />
+            </Part>
+          </>
+        ) : (
+          <>
+            <ul role="list">{[LIBRARY, SUBSCRIPTIONS].map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</ul>
+            {!pathname.startsWith('/login') && pathname !== '/signup' && (
+              <div className="guide-login">
+                <p>로그인하면 채널을 구독하고 영상에 좋아요와 댓글을 남길 수 있습니다.</p>
+                <Link to="/login" state={{ from: pathname }} className="button outline" onClick={onMove}><Icon name="person" />로그인</Link>
+              </div>
             )}
-            <Entry item={{ to: '/subscriptions/channels', label: '모든 구독 채널', icon: 'playlist' }} onMove={onMove} />
-          </Part>
-        </>
-      ) : (
-        <>
-          <ul role="list">{[LIBRARY, SUBSCRIPTIONS].map((item) => <Entry key={item.to} item={item} onMove={onMove} />)}</ul>
-          {!pathname.startsWith('/login') && pathname !== '/signup' && (
-            <div className="guide-login">
-              <p>로그인하면 채널을 구독하고 영상에 좋아요와 댓글을 남길 수 있습니다.</p>
-              <Link to="/login" state={{ from: pathname }} className="button outline" onClick={onMove}><Icon name="person" />로그인</Link>
-            </div>
-          )}
-        </>
-      )}
-      <Part item={{ label: '더보기', icon: 'moreAcross', more: ', 라이브와 주제별 영상' }}><Explore onMove={onMove} /></Part>
-      <ul role="list"><Entry item={SETTINGS} onMove={onMove} /></ul>
+          </>
+        )}
+        <Part item={{ label: '더보기', icon: 'moreAcross', more: ', 라이브와 주제별 영상' }}><Explore onMove={onMove} /></Part>
+        <ul role="list"><Entry item={SETTINGS} onMove={onMove} /></ul>
+      </div>
       <FootLinks onMove={onMove} />
     </nav>
   )

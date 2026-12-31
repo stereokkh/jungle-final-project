@@ -20,6 +20,7 @@ import MoreComments from './MoreComments'
 import { useComments, type CommentSort } from './useComments'
 
 const SORTS: Record<CommentSort, string> = { popular: '인기 댓글순', recent: '최신순' }
+const ABOUT_SORTS: Record<CommentSort, string> = { popular: '좋아요를 많이 받은 댓글을 먼저 봅니다', recent: '새로 올라온 댓글을 먼저 봅니다' }
 
 type Times = { last: number; onSeek?: (ms: number) => void } // 댓글에 적힌 시간을 누르면 그 자리로 간다
 
@@ -85,7 +86,7 @@ export default function Comments({ videoId, last, onSeek }: Times & { videoId: s
             <>
               <div className="menu">
                 {(Object.keys(SORTS) as CommentSort[]).map((value) => (
-                  <button key={value} type="button" aria-pressed={value === sort} onClick={() => { setSort(value); announce(`${SORTS[value]}으로 보여 줍니다.`); close() }}>{SORTS[value]}</button>
+                  <button key={value} type="button" aria-pressed={value === sort} onClick={() => { setSort(value); announce(`${SORTS[value]}으로 보여 줍니다.`); close() }}><span className="create-item"><span>{SORTS[value]}</span><span className="create-about">{ABOUT_SORTS[value]}</span></span></button>
                 ))}
               </div>
               <button type="button" className="button" onClick={close}>닫기</button>

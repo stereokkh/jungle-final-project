@@ -17,7 +17,9 @@ import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
 import ShowMore from '../features/videos/ShowMore'
 import ListenButton from '../features/voice/ListenButton'
 import ChannelAvatar from '../features/videos/ChannelAvatar'
+import ChipRow from '../shared/ChipRow'
 import Icon from '../shared/Icon'
+import { useSwap } from '../shared/motion'
 import Skeleton from '../shared/Skeleton'
 
 const DAY = 86_400_000
@@ -221,7 +223,7 @@ function FilterDialog({ filters, onChange, onClose }: { filters: Filters; onChan
   )
 }
 
-// 기본 화면의 검색 결과. 결과 위의 [필터]를 누르면 다섯 묶음이 펼쳐진다.
+// 기본 화면의 검색 결과. [필터]를 누르면 유튜브처럼 다섯 묶음이 한 창에 나온다. 고르는 대로 뒤의 목록이 바뀐다.
 function BasicResults({ query, results, named: channels, ready, progress, titleRef }: ResultsProps) {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [open, setOpen] = useState(false)
@@ -229,6 +231,7 @@ function BasicResults({ query, results, named: channels, ready, progress, titleR
   // 채널 이름으로 찾으면 그 채널을 맨 위에 보여 준다(#111)
   const withChannels = channels.length > 0 && (filters.kind === 'channel' || isDefault(filters))
   const chosen = chosenIn(filters).length
+  const swap = useSwap(filters, useSupport().lessMotion) // 고른 것은 바로 표시하고 목록은 옅어졌다가 바뀐다
 
   function change(changes: Partial<Filters>) {
     const next = { ...filters, ...changes }
@@ -239,23 +242,35 @@ function BasicResults({ query, results, named: channels, ready, progress, titleR
     <div className="results">
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">{query ? `“${query}” 검색 결과${ready ? ` ${found.length}개` : ''}` : '검색 결과'}</h1>
       <div className="search-tools chips-top">
-        <div className="chips" role="group" aria-label="종류">
+        <ChipRow label="종류">
           {KINDS.map(({ value, label }) => (
             <button key={value} type="button" className="chip" aria-pressed={filters.kind === value} onClick={() => change({ kind: value })}>{label}</button>
           ))}
-        </div>
-        <button type="button" className="button plain filter-button" aria-expanded={open} aria-controls="filters" onClick={() => setOpen(!open)}>
+        </ChipRow>
+        <button type="button" className="button plain filter-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           필터{chosen > 0 && <span className="filter-count">{chosen}<span className="sr-only">개 고름</span></span>}<Icon name="filter" />
         </button>
       </div>
-      <div id="filters" className="filters" hidden={!open}>
-        {GROUPS.map(({ name, legend, choices }) => <Choices<string | number> key={name} name={name} legend={legend} choices={choices} value={filters[name]} onChange={(value) => change({ [name]: value })} />)}
-        {chosen > 0 && <button type="button" className="button outline" onClick={() => { change(NO_FILTERS); document.querySelector<HTMLElement>('#filters input:checked')?.focus() }}>필터 모두 지우기</button>}
-      </div>
+      {open && (
+        <Modal title="검색 필터" onClose={() => setOpen(false)}>
+          {(close) => (
+            <>
+              <div className="filters">
+                {GROUPS.map(({ name, legend, choices }) => <Choices<string | number> key={name} name={name} legend={legend} choices={choices} value={filters[name]} onChange={(value) => change({ [name]: value })} />)}
+              </div>
+              <div className="row">
+                <button type="button" className="button" disabled={chosen === 0} onClick={() => { change(NO_FILTERS); document.querySelector<HTMLElement>('.filters input')?.focus() }}>필터 모두 지우기</button>
+                <button type="button" className="button primary" onClick={close}>결과 보기</button>
+              </div>
+              <button type="button" className="icon-button modal-close" aria-label="닫기" onClick={close}><Icon name="close" /></button>
+            </>
+          )}
+        </Modal>
+      )}
       <h2 className="sr-only">영상 목록</h2>
       {progress}
       {withChannels && <ul role="list" className="channel-list found-channels">{channels.slice(0, filters.kind === 'channel' ? undefined : 1).map((name) => <li key={name}><ChannelCard name={name} /></li>)}</ul>}
-      <ShowMore key={JSON.stringify(filters)} videos={found} step={20}>
+      <ShowMore key={JSON.stringify(swap.shown)} className={swap.className} videos={applyFilters(results, swap.shown)} step={20}>
         {(shown) => (
           <ul role="list" className="rows">
             {shown.map((video) => <li key={video.video_id}><VideoCard video={video} row /></li>)}
