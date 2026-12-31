@@ -543,9 +543,13 @@
   .popup .menu-back { border-bottom: 1px solid var(--line); font-size: 1rem; }
   .menu-note { padding: 0.75rem 1rem 0.5rem; color: var(--text-sub); font-size: 0.75rem; }
   .popup .account-menu { width: 18.75rem; max-width: 100%; }
-  .account-head { display: flex; gap: 1rem; padding: 0.5rem 1rem 1rem; font-size: 1rem; }
+  .popup:has(.account-menu) { max-height: max(16rem, var(--room)); }
+  .popup .account-menu :is(a, button) { gap: 1rem; }
+  .account-menu > button > .icon:last-child:not(:first-child) { margin-left: auto; }
+  .account-head { display: flex; gap: 1rem; padding: 0.5rem 1rem; font-size: 1rem; line-height: 1.375rem; }
+  .account-id { display: block; overflow-wrap: anywhere; }
   .account-head .avatar { width: 2.5rem; height: 2.5rem; font-size: 1.125rem; }
-  .account-head b { display: block; font-weight: 400; }
+  .account-head b { display: block; font-weight: 500; }
   .popup .account-head a { display: inline-flex; min-height: 1.75rem; padding: 0; color: var(--accent); }
   .popup .account-head a:hover { background: none; text-decoration: underline; }
   .share-to { display: flex; gap: 1rem; padding: 0.5rem 0.25rem; font-size: 0.75rem; }

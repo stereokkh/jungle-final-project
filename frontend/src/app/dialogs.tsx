@@ -166,22 +166,24 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
 ]
 
+// 프로필 그림을 누르면 바로 아래에 붙어서 열린다. 모양과 순서는 유튜브의 계정 메뉴를 따르고, 우리에게 없는 것(계정 전환, 언어 등)은 넣지 않는다.
+// 시각 지원에서도 자리는 같고, 글자와 누르는 곳만 크다(visual.css).
 export function AccountDialog({ anchor, onClose }: Menu) {
   const { name } = useViewer()
   const { support, change } = useSupport()
-  const { openDialog, soon, toast } = useApp()
+  const { openDialog, toast } = useApp()
   const navigate = useNavigate()
   const [choosing, setChoosing] = useState(false) // [화면 색]의 다음 쪽
   const themeRef = useRef<HTMLButtonElement>(null)
   const [leaving, setLeaving] = useState(false) // [회원 탈퇴]를 누른 뒤
-  const token = session.get()?.token
+  const { token, account = '' } = session.get() ?? {}
   const leave = (close: () => void) => {
     if (token) logOut(token).catch(() => {}) // 실패해도 이 기기에서는 로그아웃한다. 토큰은 7일 뒤에 끝난다.
     close(); endSession(); toast('로그아웃했습니다.'); navigate('/')
   }
   if (leaving && token) return <LeaveDialog token={token} onClose={onClose} />
   return (
-    <Modal title={name} anchor={anchor} onClose={onClose}>
+    <Modal title={name} anchor={anchor} attached onClose={onClose}>
       {(close) => (
         <>
           {choosing ? (
@@ -196,8 +198,9 @@ export function AccountDialog({ anchor, onClose }: Menu) {
             <div className="menu account-menu">
               <div className="account-head">
                 <Avatar name={name} />
-                <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
+                <p><b>{name}</b>{OWN_ID.test(account) && <span className="account-id">@{account}</span>}<Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
+              <hr />
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
               {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
@@ -207,9 +210,6 @@ export function AccountDialog({ anchor, onClose }: Menu) {
               <button type="button" onClick={() => { close(); openDialog('shortcuts') }}><Icon name="keyboard" />키보드 단축키</button>
               <hr />
               <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
-              <hr />
-              <button type="button" onClick={() => { close(); soon('도움말') }}><Icon name="help" />도움말</button>
-              <button type="button" onClick={() => { close(); soon('의견 보내기') }}><Icon name="flag" />의견 보내기</button>
             </div>
           )}
           <button type="button" className="button" onClick={close}>닫기</button>
@@ -218,6 +218,9 @@ export function AccountDialog({ anchor, onClose }: Menu) {
     </Modal>
   )
 }
+
+// 가입할 때 직접 정한 아이디(docs/interfaces/login.md). 카카오 같은 회사 계정의 번호는 보여 주지 않는다
+const OWN_ID = /^[a-z0-9]{4,20}$/
 
 type Item = { name: string; icon: IconName; run: () => void }
 

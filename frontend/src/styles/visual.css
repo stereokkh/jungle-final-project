@@ -197,7 +197,14 @@
   .menu :is(a, button) { min-height: 3.25rem; font-size: 1.0625rem; }
   .menu hr { margin: 0.25rem 0; border: 0; border-top: 1px solid var(--line); }
   .menu-choice:not([aria-pressed='true']) .icon { visibility: hidden; }
-  .account-head { display: none; }
+  /* 계정 메뉴는 유튜브처럼 프로필 아래에 붙인다. 자리만 같고 글자와 누르는 곳은 크다 */
+  .modal.popup:has(.account-menu) { width: min(23rem, calc(100vw - 1rem)); max-width: none; padding: 0.5rem 0; }
+  .popup .account-menu { width: auto; }
+  .popup .account-menu :is(a, button) { min-height: 3.25rem; font-size: 1.0625rem; font-weight: 500; }
+  .account-head { font-size: 1.125rem; line-height: 1.625rem; }
+  .account-head .avatar { width: 3rem; height: 3rem; font-size: 1.25rem; }
+  .popup .account-head a { min-height: 2.75rem; text-decoration: underline; }
+  .popup:has(.account-menu) > .button { position: static; margin: 0.25rem 1rem 0.5rem; clip-path: none; }
   .choices button { min-height: 3.25rem; border-color: var(--edge); color: var(--text); font-size: 1.0625rem; }
   .choices button:hover { background: var(--face); }
   .choices button[aria-pressed='true'] { border-color: var(--accent); background: var(--tint); }

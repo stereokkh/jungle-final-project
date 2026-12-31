@@ -7,19 +7,20 @@ import { useSupport } from './support'
 // anchor를 주면 그 버튼 옆에 붙은 작은 메뉴로 열린다(휴대폰은 화면 아래).
 // 유튜브처럼 창 바깥을 누르면 닫힌다. 가운데에 뜨는 큰 창도 같다. 닫히면 연 버튼으로 초점이 돌아간다.
 // at을 주면 그 자리(우클릭한 곳)에 작은 메뉴로 열린다. 화면 밖으로 나가면 안쪽으로 옮긴다.
-// 시각 지원 화면은 작은 메뉴 없이 늘 가운데에 큰 창으로 연다.
-export default function Modal({ title, onClose, anchor: button, at: point, drawer = false, describedBy, children }: {
+// 시각 지원 화면은 작은 메뉴 없이 늘 가운데에 큰 창으로 연다. attached면 시각 지원에서도 버튼 옆에 붙인다(계정 메뉴).
+export default function Modal({ title, onClose, anchor: button, at: point, attached = false, drawer = false, describedBy, children }: {
   title: string
   describedBy?: string // 창이 열릴 때 제목과 함께 읽을 안내 글의 id
   onClose: () => void
   anchor?: HTMLElement | null
   at?: { x: number; y: number } | null
+  attached?: boolean
   drawer?: boolean // 왼쪽에서 나오는 메뉴
   children: (close: () => void) => ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const visual = useSupport().support.visual
-  const anchor = visual ? null : button
+  const anchor = visual && !attached ? null : button
   const at = visual ? null : point
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
@@ -30,8 +31,9 @@ export default function Modal({ title, onClose, anchor: button, at: point, drawe
     const dialog = ref.current!
     if (!dialog.open) dialog.showModal()
     const from = anchor?.getBoundingClientRect() ?? new DOMRect(at!.x, at!.y, 0, 0)
-    const { offsetWidth: width, offsetHeight: height } = dialog
     const gap = 8
+    dialog.style.setProperty('--room', `${Math.floor(window.innerHeight - from.bottom) - gap * 2}px`) // 버튼 아래에 남은 높이. 긴 메뉴가 버튼을 덮지 않고 안에서 움직이게 할 때 쓴다
+    const { offsetWidth: width, offsetHeight: height } = dialog
     // 버튼 아래 오른쪽 끝에 맞추고, 화면 밖으로 나가면 안쪽이나 위쪽으로 옮긴다
     const left = from.left + width + gap <= window.innerWidth ? from.left : Math.max(gap, from.right - width)
     const below = from.bottom + height + gap <= window.innerHeight
