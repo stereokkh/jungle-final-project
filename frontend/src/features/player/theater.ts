@@ -17,7 +17,9 @@ export function useTheater(): [theater: boolean, toggle: () => void] {
     else {
       const { classList } = document.documentElement
       classList.add('theater-moving')
-      void document.startViewTransition(() => flushSync(change)).finished.finally(() => classList.remove('theater-moving'))
+      const move = document.startViewTransition(() => flushSync(change))
+      move.ready.catch(() => {}) // 움직이는 동안 다시 누르면 앞의 움직임을 건너뛴다. 오류가 아니다
+      void move.finished.finally(() => classList.remove('theater-moving'))
     }
     announce(on ? '기본 보기로 바꿨습니다.' : '영화관 모드로 바꿨습니다.')
   }]

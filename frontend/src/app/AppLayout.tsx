@@ -18,6 +18,7 @@ import OfflineBar from './OfflineBar'
 import Icon from '../shared/Icon'
 import SupportBar from './SupportBar'
 import TopBar from './TopBar'
+import { leaveTrail, WATCHING } from './trail'
 import { useIsMobile } from './useIsMobile'
 import { useMedia } from './useMedia'
 import { useArrivedNotices } from './useArrivedNotices'
@@ -51,7 +52,7 @@ export default function AppLayout() {
   const closeDialog = () => setDialog(null)
 
   const embed = pathname.startsWith('/embed/') // 다른 사이트에 붙인 화면. 플레이어 말고는 아무것도 두지 않는다
-  const playing = embed || /^\/(watch|live)\/./.test(pathname)
+  const playing = embed || WATCHING.test(pathname)
   // 넓으면 메뉴를 펼치거나 작게 줄이고, 좁거나 영상을 보는 화면에서는 본문 위로 연다
   const [pinned, setPinned] = useState(true)
   const [drawer, setDrawer] = useState(false)
@@ -78,7 +79,10 @@ export default function AppLayout() {
   useArrivedNotices(app)
   const navigate = useNavigate()
   const here = useRef(pathname)
-  useEffect(() => { here.current = pathname }, [pathname])
+  useEffect(() => {
+    here.current = pathname
+    leaveTrail(pathname)
+  }, [pathname, key])
   useEffect(() => {
     if (!message || toastHeld) return
     const timer = setTimeout(() => setMessage(null), message.action ? 10_000 : 5000)

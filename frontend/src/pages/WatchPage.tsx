@@ -6,6 +6,7 @@ import { useSupport } from '../a11y/support'
 import { focusNextTitle, usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
+import { stepsToList } from '../app/trail'
 import { useReactions, useSubscriberText, useViewCount } from '../data/community'
 import { headingOf, spokenTime } from '../data/format'
 import { useMadeTracks } from '../data/making'
@@ -215,11 +216,11 @@ function Watch({ video: found, autoplay, embed }: { video: Video; autoplay: bool
   const list = queue.use()
   const inList = list && !support.visual ? aroundInQueue(list, video) : null
   const nextVideo = inList?.next ?? nextVideos[0]
-  const { key } = useLocation()
   function minimize() {
     mini.set({ video: found, player: remote, element })
-    if (key === 'default') navigate('/')
-    else navigate(-1)
+    const back = stepsToList()
+    if (back) navigate(back)
+    else navigate('/')
   }
   const go = (to: Video | undefined) => to && (() => { navigate(pathOf(to)) })
   const suggested = useMemo(() => nextVideos.slice(0, 4), [nextVideos])

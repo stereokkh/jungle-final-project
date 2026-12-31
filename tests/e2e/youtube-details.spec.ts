@@ -150,3 +150,21 @@ test('휴대폰의 알림 설정에서 [설정]을 누르면 설정으로 돌아
   await page.getByRole('link', { name: '설정', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings$/)
 })
+
+test('추천 영상을 따라 넘어간 뒤 소형 플레이어로 줄이면, 앞 영상이 아니라 보던 목록으로 돌아가며 이어진다', async ({ signedIn: page }) => {
+  await page.goto('/#/search?q=김장')
+  await page.locator('main a[href*="/watch/"]').first().click()
+  await expect(page).toHaveURL(/watch\//)
+  const heading = page.getByRole('heading', { level: 1 })
+  const player = page.getByRole('region', { name: /^영상 플레이어, / })
+  await expect(player).toBeVisible()
+  const first = await heading.textContent()
+  await page.locator('.next-list a[href*="/watch/"]').first().click()
+  await expect(heading).not.toHaveText(first!) // 주소가 먼저 바뀌므로 화면까지 바뀐 뒤에 누른다
+  const title = await heading.textContent()
+  await expect(player).toHaveAccessibleName(`영상 플레이어, ${title}`)
+  await player.focus()
+  await page.keyboard.press('i')
+  await expect(page).toHaveURL(/search\?q=/)
+  await expect(page.getByRole('region', { name: '소형 플레이어' })).toContainText(title!)
+})
