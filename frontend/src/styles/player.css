@@ -47,6 +47,7 @@
   gap: 0.25rem;
   padding: 0 1rem 0.5rem;
   color: var(--caption-color);
+  font-family: var(--caption-font);
   font-size: var(--caption-size);
   font-weight: 500;
   line-height: 1.35;
@@ -74,9 +75,16 @@
 .music-name[hidden] { display: none; }
 .music-bars { display: flex; align-items: flex-end; gap: 3px; height: 1.375rem; transform-origin: 50% 100%; }
 .music-bars i { width: 5px; height: 100%; border-radius: 1px; background: #ffffff; transform-origin: 50% 100%; }
-.flying-word { position: absolute; z-index: 2; color: var(--caption-color); font-size: var(--caption-size); font-weight: 700; line-height: 1; white-space: nowrap; text-shadow: 0 0 0.12em #000000, 0 0 0.3em #000000; pointer-events: none; }
-:is(.captions, .caption-box) > span { padding: 0.1em 0.4em; border-radius: 0.2em; background: var(--caption-back); }
-.captions.bare > span, .bare .caption-box > span { text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 1px 4px #000000; }
+.flying-word { position: absolute; z-index: 2; color: var(--caption-color); font-family: var(--caption-font); font-size: var(--caption-size); font-weight: 700; line-height: 1; white-space: nowrap; text-shadow: 0 0 0.12em #000000, 0 0 0.3em #000000; pointer-events: none; }
+/* 글자에 검은 테두리를 두른다. 자막 배경은 비쳐 보여서, 밝은 장면에서는 배경만으로 글자와의 대비가 4.5:1에 못 미친다 */
+:is(.captions, .caption-box) > span {
+  --rim: max(1px, 0.055em);
+  --outline: var(--rim) 0 #000000, calc(-1 * var(--rim)) 0 #000000, 0 var(--rim) #000000, 0 calc(-1 * var(--rim)) #000000,
+    var(--rim) var(--rim) #000000, calc(-1 * var(--rim)) var(--rim) #000000, var(--rim) calc(-1 * var(--rim)) #000000, calc(-1 * var(--rim)) calc(-1 * var(--rim)) #000000;
+  --rim-filter: drop-shadow(var(--rim) 0 #000000) drop-shadow(calc(-1 * var(--rim)) 0 #000000) drop-shadow(0 var(--rim) #000000) drop-shadow(0 calc(-1 * var(--rim)) #000000); /* 색이 흐르는 사이렌에 쓴다. 글자가 투명해서 text-shadow를 쓸 수 없다 */
+  padding: 0.1em 0.4em; border-radius: 0.2em; background: var(--caption-back); text-shadow: var(--outline);
+}
+.captions.bare > span, .bare .caption-box > span { text-shadow: var(--outline), 0 0 3px #000000, 0 0 3px #000000, 0 1px 4px #000000; }
 .captions .important { outline: 2px solid currentColor; font-weight: 700; }
 .captions .question { font-size: 0.8em; }
 .watch-info > .sub { margin-top: 0.5rem; }

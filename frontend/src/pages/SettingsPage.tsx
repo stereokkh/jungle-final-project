@@ -8,9 +8,9 @@ import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
-import { CAPTION_COLORS } from '../features/player/captionStyle'
+import { CAPTION_COLORS, captionFontOf } from '../features/player/captionStyle'
 import { CAPTION_SIZES } from '../features/player/PlayerFrame'
-import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_SIZE_CHOICES } from '../features/player/PlayerSettings'
+import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_FONT_CHOICES, CAPTION_SIZE_CHOICES } from '../features/player/PlayerSettings'
 import type { Clock } from '../features/player/followPlayer'
 import CaptionLine from '../features/sound/CaptionLine'
 import { styleNameOf } from '../features/sound/look'
@@ -85,6 +85,7 @@ function useSections() {
   const preview = {
     '--caption-size': `${CAPTION_SIZES[support.captionSize]}px`,
     '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-font': captionFontOf(support.captionFont),
     '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
   } as CSSProperties
 
@@ -116,6 +117,7 @@ function useSections() {
         <Segments label="자막" choices={CAPTION_CHOICES} value={support.captions ? support.captionKind : 'off'} onChange={(kind) => setCaptions(kind === 'off' ? null : kind)} />
       </Row>
       <Row label="글자 크기"><Segments label="자막 글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} /></Row>
+      <Row label="글꼴"><Segments label="자막 글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} /></Row>
       <Row label="글자색"><Segments label="자막 글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} /></Row>
       <Row label="배경 진하기"><Segments label="자막 배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} /></Row>
       <Row label="자막 옵션" hint={`프리셋을 고르고, 소리마다 움직임과 색을 바꾸거나 숨깁니다. 지금은 ${styleNameOf(support.captionLook)}입니다.`}>{openButton('자막 옵션', () => openDialog('look'))}</Row>

@@ -4,7 +4,7 @@ import { useSupport, type Size } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
-import { CAPTION_COLORS } from './captionStyle'
+import { CAPTION_COLORS, captionFontOf } from './captionStyle'
 import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
@@ -257,6 +257,7 @@ export default function PlayerFrame(props: FrameProps) {
   const style = {
     '--caption-size': `${CAPTION_SIZES[support.captionSize] + (fullscreen ? 8 : 0)}px`,
     '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-font': captionFontOf(support.captionFont),
     '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
   } as CSSProperties
   const quiet = muted || volume === 0

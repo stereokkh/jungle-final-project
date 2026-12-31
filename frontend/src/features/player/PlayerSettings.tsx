@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useSupport, type CaptionColor, type CaptionKind, type Size } from '../../a11y/support'
+import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type Size } from '../../a11y/support'
 import Icon from '../../shared/Icon'
 import { setCaptionKind, useCaptionKind } from './captionKind'
 import { styleNameOf } from '../sound/look'
@@ -19,6 +19,10 @@ export const CAPTION_SIZE_CHOICES: Choice<Size>[] = [{ value: 1, label: '작게'
 export const CAPTION_COLOR_CHOICES: Choice<CaptionColor>[] = [
   { value: 'white', label: '흰색' }, { value: 'yellow', label: '노란색' }, { value: 'orange', label: '주황색' }, { value: 'pink', label: '분홍색' },
   { value: 'violet', label: '연보라색' }, { value: 'blue', label: '연파란색' }, { value: 'cyan', label: '하늘색' }, { value: 'green', label: '연두색' },
+]
+// 이름과 목록은 docs/interfaces/sound-caption.md의 글꼴 표를 따른다
+export const CAPTION_FONT_CHOICES: Choice<CaptionFont>[] = [
+  { value: 'pretendard', label: '고딕' }, { value: 'maruburi', label: '명조' }, { value: 'nanum-square-round', label: '둥근 글꼴' }, { value: 'hakgyo-dunggeunmiso', label: '카툰·예능' },
 ]
 export const CAPTION_BACK_CHOICES: Choice<number>[] = [
   { value: 0, label: '없음' }, { value: 50, label: '연하게' }, { value: 75, label: '보통' }, { value: 100, label: '진하게' },
@@ -130,6 +134,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
         <>
           {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
           <Choices name="player-size" legend="글자 크기" choices={CAPTION_SIZE_CHOICES} value={support.captionSize} onChange={(captionSize) => change({ captionSize })} />
+          <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
           <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
           <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />
         </>

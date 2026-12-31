@@ -9,6 +9,7 @@ export type CaptionKind = 'speech' | 'sound' | 'all' // 대사만, 소리만, �
 export const showsSpeech = (kind: CaptionKind) => kind !== 'sound'
 export const showsSounds = (kind: CaptionKind) => kind !== 'speech'
 export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'pink' | 'violet' | 'blue'
+export type CaptionFont = 'pretendard' | 'maruburi' | 'nanum-square-round' | 'hakgyo-dunggeunmiso'
 export type Theme = 'auto' | 'light' | 'dark'
 // 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
 export type Start = 'ask' | 'home' | 'buttons'
@@ -26,6 +27,7 @@ export type Support = {
   captionKind: CaptionKind
   captionSize: Size
   captionColor: CaptionColor
+  captionFont: CaptionFont
   captionBack: number // 자막 배경의 진하기(%)
   captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
@@ -40,6 +42,7 @@ const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
   captions: false, captionKind: 'speech', captionSize: 2, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
   autoplay: true, barClosed: false, whileWatching: 'gather', daily: false,
+  captionFont: 'pretendard',
 }
 
 // 이 기기(localStorage)에만 저장한다. 장애와 관련된 정보라 서버로 보내지 않는다.
