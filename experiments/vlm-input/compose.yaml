@@ -1,0 +1,14 @@
+# docker compose up --build  →  http://localhost:8840
+services:
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: experiments/vlm-input/Dockerfile
+    image: narration-dashboard
+    init: true
+    stop_grace_period: 20s # 하던 일을 정리하고 끈다
+    command: ["--port", "${PORT:-8840}"]
+    ports: ["127.0.0.1:${PORT:-8840}:${PORT:-8840}"] # 이 컴퓨터에서만 열린다
+    environment:
+      TZ: ${TZ:-KST-9}
+    volumes: [".:/data"] # out/, videos/, parts/, custom.json이 이 폴더에 남는다

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>해설 돌아보기</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; max-width: 1600px; padding: 10px 20px; background: #16181c; color: #e8e8e8; font: 15px/1.5 "Malgun Gothic", sans-serif; overflow-wrap: anywhere; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 16px; margin: 0; }
+  h3 { font-size: 15px; margin: 16px 0 4px; }
+  p { margin: 4px 0; }
+  ol { margin: 0; padding: 0; list-style: none; }
+  button, select, textarea, input { font: inherit; color: inherit; background: #2b2f36; border: 1px solid #4a505a; border-radius: 6px; padding: 5px 12px; max-width: 100%; }
+  textarea, input { background: #111317; width: 100%; padding: 6px 10px; }
+  textarea { resize: vertical; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button[aria-pressed=true] { background: #1d4f80; border-color: #4da3ff; }
+  :focus-visible { outline: 2px solid #4da3ff; outline-offset: 2px; }
+  .muted { color: #a9afb8; }
+  .bad { color: #ff9d9d; }
+  .line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .top { margin-bottom: 8px; }
+  main { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  video, #still { display: block; width: 100%; height: 42vh; background: #000; object-fit: contain; border-radius: 6px; }
+  #said { min-height: 26px; margin: 4px 0; text-align: center; }
+  .card { background: #1d2025; border: 1px solid #353a43; border-radius: 8px; padding: 10px 14px; }
+  @media (min-width: 1000px) {
+    body { height: 100vh; min-height: 620px; display: flex; flex-direction: column; }
+    main { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(400px, 40%); }
+    #left { display: flex; flex-direction: column; min-height: 0; }
+    #list { flex: 1; min-height: 0; overflow: auto; }
+    #detail { overflow: auto; }
+  }
+
+  .time { display: grid; grid-template-columns: 92px minmax(0, 1fr); margin: 4px 0 8px; font-size: 13px; }
+  .time span { line-height: 22px; }
+  #line { position: relative; height: 66px; background: #22252b; cursor: pointer; overflow: hidden; }
+  #line i { position: absolute; height: 18px; pointer-events: none; }
+  #line .b { top: 2px; border-left: 1px solid #16181c; background: #4a505a; }
+  #line .slot { top: 24px; background: #6b8fb5; }
+  #line .on { top: 46px; background: #58c98b; min-width: 2px; }
+  #line .now { top: 2px; box-shadow: inset 0 0 0 2px #fff; }
+  #head { top: 0; width: 2px; height: 66px !important; background: #fff; }
+
+  #list button { display: grid; grid-template-columns: 54px 92px minmax(0, 1fr) auto; gap: 8px; width: 100%; text-align: left; background: #1d2025; border-color: #353a43; margin-bottom: 4px; }
+  #list button[aria-current=true] { background: #263140; border-color: #8fc4ff; }
+  .chip { --c: #a9afb8; color: var(--c); font-weight: 600; }
+  .r-ok { --c: #58c98b; } #line .r-ok { background: #2f7a53; }
+  .r-drop { --c: #ffb26b; } #line .r-drop { background: #a8642a; }
+  .r-fail { --c: #ff9d9d; } #line .r-fail { background: #9b3f3f; }
+  .text { font-size: 17px; margin: 6px 0; }
+  table { border-collapse: collapse; }
+  td, th { text-align: left; padding: 2px 14px 2px 0; font-weight: 400; vertical-align: top; }
+  .pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .pics a { color: inherit; text-decoration: none; font-size: 13px; line-height: 1.35; }
+  .pics img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #000; border: 1px solid #4a505a; }
+  .pics .old img { opacity: .55; border-style: dashed; }
+  pre { margin: 6px 0; padding: 10px; background: #111317; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  summary { cursor: pointer; margin-top: 12px; }
+  .try { border-left: 3px solid #4da3ff; padding-left: 10px; margin: 8px 0; }
+</style>
+
+<div class="line top">
+  <h1>해설 돌아보기</h1>
+  <label class="line">방송 <select id="name"></select></label>
+  <span id="sum" class="muted"></span>
+</div>
+<p id="error" class="bad" role="alert" hidden></p>
+<p id="empty" hidden>아직 볼 기록이 없습니다. worker.py를 --keep으로 켜고 방송하면 여기에 나옵니다.</p>
+<main id="main" hidden>
+  <section id="left" aria-label="방송">
+    <video id="video" controls preload="metadata"></video>
+    <img id="still" alt="" hidden>
+    <p id="said" aria-live="off"></p>
+    <div class="line">
+      <span id="sounds" class="line" role="group" aria-label="소리">
+        <button data-sound="mixed" aria-pressed="true">해설 넣은 소리</button>
+        <button data-sound="plain" aria-pressed="false">원래 소리</button>
+      </span>
+      <span id="noVideo" class="muted">방송 영상이 남아 있지 않아 그림만 보여 줍니다.</span>
+      <label class="line">보기 <select id="only">
+        <option value="">모두</option><option value="ok">나간 것</option><option value="drop">빠진 것</option><option value="todo">평가 안 한 것</option>
+      </select></label>
+    </div>
+    <div class="time">
+      <div><span>15초 묶음</span><br><span>말 없는 자리</span><br><span>해설 나간 곳</span></div>
+      <div id="line"></div>
+    </div>
+    <ol id="list"></ol>
+  </section>
+  <section id="detail" class="card" aria-label="고른 해설"></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id)
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e }
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+const sec = t => `${t.toFixed(1)}초`
+let one, picked = 0, drafts = {}, turn = 0, opening = 0, heard = '', goal = null  // goal: 영상이 준비되기 전에 고른 시각
+
+async function call(path, body) {
+  const got = await fetch(path, body && { method: 'POST', body: JSON.stringify(body) })
+  const json = await got.json()
+  if (!got.ok) throw new Error(json.error)
+  return json
+}
+const fail = why => { $('error').textContent = why?.message ?? ''; $('error').hidden = !why }
+
+// 묶음 하나가 어떻게 끝났는지. [이름, 색 이름, 까닭]
+function end(b, row = b.line) {
+  const longest = Math.max(0, ...b.slots.map(s => s.end - s.start))
+  if (!b.asked) return ['건너뜀', '', b.skip]
+  if (!row) {
+    if (b.answer?.error) return ['실패', 'fail', b.answer.error]
+    if (b.answer?.say) return one.onair ? ['기록 없음', 'fail', '방송에 넣었는지 적히기 전에 멈췄습니다.'] : ['글만 만듦', '', '방송에 넣지 않은 기록입니다.']
+    return b.answer ? ['할 말 없음', '', '모델이 새로 알릴 것이 없다고 답했습니다.'] : ['답 없음', 'fail', '모델의 답을 받지 못했습니다.']
+  }
+  if (row.result === '올림') return ['나감', 'ok', `${clock(row.at)}부터 ${sec(row.duration)} 동안 나갔습니다.`]
+  if (row.result === '김') return ['너무 김', 'drop', `목소리가 ${sec(row.length)}인데 가장 긴 빈자리가 ${sec(longest)}입니다.`]
+  if (row.result === '늦음') return ['늦음', 'drop', row.why ? `${row.why}. 일부가 시청자에게 들렸을 수 있습니다.` : '준비됐을 때 빈자리가 이미 시청자에게 나갔거나 앞 해설과 겹쳤습니다.']
+  if (row.result === '겹침') return ['겹침', 'drop', '다른 해설이 있어 들어갈 자리가 없었습니다.']
+  if (row.result === '실패') return ['실패', 'fail', row.why]
+  return [row.result, '', row.why || '모델이 새로 알릴 것이 없다고 답했습니다.']
+}
+const say = b => b.line?.text || b.answer?.say || ''
+const kept = b => ({ '': true, ok: end(b)[1] === 'ok', drop: ['drop', 'fail'].includes(end(b)[1]), todo: say(b) && !one.notes[b.n]?.verdict })[$('only').value]
+
+async function open(name) {
+  fail()
+  const mine = ++opening
+  const got = await call(`/one.json?name=${encodeURIComponent(name)}`)
+  if (mine !== opening) return
+  one = got; picked = 0; turn++
+  $('video').pause()
+  $('said').textContent = ''
+  history.replaceState(null, '', `#${encodeURIComponent(name)}`)
+  $('video').hidden = $('sounds').hidden = !one.video
+  $('noVideo').hidden = one.video
+  $('still').hidden = true
+  $('video').removeAttribute('src')
+  $('video').load()
+  goal = 0
+  if (one.video) sound('mixed').catch(fail)
+  $('main').hidden = false
+  if (one.broken) fail(new Error('평가 파일(review.json)이 깨져서 읽을 수 없습니다. 그대로 두었습니다.'))
+  draw()
+  pick((one.buffers.find(b => end(b)[1] === 'ok') ?? one.buffers.find(say) ?? one.buffers[0])?.n)
+}
+
+async function sound(kind) {
+  const video = $('video'), home = one, ask = `name=${encodeURIComponent(one.name)}&sound=${kind}`
+  for (const b of document.querySelectorAll('[data-sound]')) b.setAttribute('aria-pressed', b.dataset.sound === kind)
+  $('said').textContent = '영상을 잇는 중입니다.'
+  heard = kind
+  const { at: version } = await call(`/join.json?${ask}`)
+  if (home !== one || kind !== heard) return  // 그사이 다른 방송이나 소리를 골랐다
+  const at = goal ?? video.currentTime, playing = !video.paused
+  video.src = `/video?${ask}&v=${version}`
+  video.currentTime = at
+  goal = null
+  if (playing) video.play().catch(() => {})
+}
+
+function draw() {
+  const count = {}
+  for (const b of one.buffers) { const [name] = end(b); count[name] = (count[name] ?? 0) + 1 }
+  const notes = Object.values(one.notes), good = notes.filter(x => x.verdict === 'good').length, all = notes.filter(x => x.verdict).length
+  $('sum').textContent = [one.model && `모델 ${one.model}`, ...Object.entries(count).map(([k, v]) => `${k} ${v}`),
+    all ? `평가 ${all}개 가운데 좋음 ${good}` : '평가 없음', one.why && `멈춘 까닭: ${one.why}`].filter(Boolean).join(' · ')
+  const line = $('line'), long = one.duration || 1
+  const bar = (kind, from, to) => { const i = make('i', { className: kind }); i.style.left = `${from / long * 100}%`; i.style.width = `${(to - from) / long * 100}%`; line.append(i) }
+  line.replaceChildren()
+  for (const b of one.buffers) {
+    bar(`b r-${end(b)[1]}${b.n === picked ? ' now' : ''}`, b.start, b.end)
+    for (const s of b.slots) bar('slot', s.start, s.end)
+    for (const x of b.lines) if (x.result === '올림') bar('on', x.at, x.at + x.duration)
+  }
+  line.append(make('i', { id: 'head' }))
+  $('list').replaceChildren(...one.buffers.filter(kept).map(b => {
+    const [name, kind] = end(b), v = one.notes[b.n]?.verdict
+    const row = make('button', { onclick: () => pick(b.n, true) }, make('span', { textContent: clock(b.line?.at ?? b.start) }),
+      make('span', { className: `chip r-${kind}`, textContent: name }), make('span', { textContent: say(b), className: 'say' }),
+      make('span', { textContent: { good: '좋음', bad: '고칠 것' }[v] ?? '' }))
+    row.setAttribute('aria-current', b.n === picked)
+    row.dataset.n = b.n
+    return make('li', {}, row)
+  }))
+  if (!$('list').children.length) $('list').append(make('li', { className: 'muted', textContent: '여기에 맞는 해설이 없습니다.' }))
+  tick()
+}
+
+function tick() {
+  if (!one || goal !== null) return
+  const t = one.video ? $('video').currentTime : one.buffers.find(b => b.n === picked)?.start ?? 0
+  if ($('head')) $('head').style.left = `${t / (one.duration || 1) * 100}%`
+  const now = one.video && one.buffers.flatMap(b => b.lines).find(x => x.result === '올림' && t >= x.at && t < x.at + x.duration)
+  const text = now ? `해설: ${now.text}` : ''
+  if ($('said').textContent !== text) $('said').textContent = text
+}
+
+function seek(t) {
+  if (!one.video) return
+  if (goal !== null) goal = Math.max(0, t)
+  else { $('video').currentTime = Math.max(0, t); tick() }
+}
+
+async function pick(n, jump) {
+  const b = one.buffers.find(x => x.n === n)
+  if (!b) return $('detail').replaceChildren('묶음이 없습니다.')
+  picked = n
+  const had = document.activeElement?.dataset?.n
+  draw()
+  if (had) document.querySelector(`[data-n="${n}"]`)?.focus()
+  document.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: 'nearest' })
+  if (jump) seek((b.line?.at ?? b.start) - 2)
+  const base = `/out/${encodeURIComponent(one.name)}/${String(n).padStart(3, '0')}`, mine = ++turn
+  const [bundle, sent] = await Promise.all([call(`${base}/bundle.json`).catch(() => null),
+    b.asked ? fetch(`${base}/send.txt`).then(r => r.ok ? r.text() : '') : ''])
+  if (mine === turn) detail(b, bundle, sent, base)
+}
+
+function detail(b, bundle, sent, base) {
+  const box = $('detail'), [name, kind, why] = end(b), row = b.line, s = row?.spent
+  box.replaceChildren(make('div', { className: 'line' }, make('h2', { textContent: `${b.n}번 묶음  ${clock(b.start)}~${clock(b.end)}` }),
+    make('span', { className: `chip r-${kind}`, textContent: name })), make('p', { className: 'muted', textContent: why }))
+  if (b.lines.length > 1) box.append(make('ul', {}, ...b.lines.map(x => make('li', { textContent: `${x.text} (${end(b, x)[0]}) ${end(b, x)[2]}` }))))
+  if (say(b)) box.append(make('p', { className: 'text', textContent: say(b) }), grade(b))
+  if (s) {
+    const steps = [['묶음 만들기', s.bundle], ['글 받기', s.answer - s.bundle]]
+    if (s.voice) steps.push(['목소리 만들기', s.voice - s.answer])
+    if (s.uploaded) steps.push(['섞어서 올리기', s.uploaded - s.voice], ['시청자에게 나가기까지 남은 시간', row.margin])
+    box.append(make('h3', { textContent: '걸린 시간' }), make('table', {}, ...steps.filter(x => x[1] != null).map(([k, v]) => make('tr', {}, make('th', { textContent: k }), make('td', { textContent: sec(v) })))))
+  }
+  box.append(make('h3', { textContent: '말 없는 자리' }), make('p', { textContent: b.slots.map(x => `${clock(x.start)}~${clock(x.end)} (${sec(x.end - x.start)})`).join(', ') || '없음' }))
+  if (bundle) {
+    const pics = [...(bundle.carried?.frames ?? []).map(f => [f, '앞 묶음에서 넘어옴']), ...(bundle.context ?? []).flatMap(p => p.frames.map(f => [f, '앞에서 이미 보냄'])), ...(bundle.before ? [[bundle.before, '앞에서 이미 보냄']] : []), ...bundle.frames.map(f => [f, ''])]
+    box.append(make('h3', { textContent: b.asked ? '모델이 본 그림' : '모은 그림 (모델에 보내지 않음)' }), make('div', { className: 'pics' }, ...pics.map(([f, old]) => {
+      const things = [...new Set((f.found ?? []).map(x => x.group))].join(', '), reason = (f.why ?? []).map(w => w.what).join(', ')
+      return make('a', { href: `${base}/${f.file}`, target: '_blank', className: old && 'old' }, make('img', { src: `${base}/${f.file}`, loading: 'lazy', alt: `${sec(f.t)} 화면` }),
+        [clock(f.t), old, things && `찾은 것: ${things}`, reason].filter(Boolean).join(' · '))
+    })))
+    if (!one.video && bundle.frames[0]) { $('still').src = `${base}/${bundle.frames.at(-1).file}`; $('still').alt = `${b.n}번 묶음의 마지막 화면`; $('still').hidden = false }
+  } else box.append(make('p', { className: 'muted', textContent: '이 묶음의 재료가 지워졌습니다.' }))
+  if (sent) box.append(make('details', {}, make('summary', { textContent: '모델에 보낸 글 (말, 화면 글자, 소리)' }), make('pre', { textContent: sent })))
+  if (b.answer?.memo) box.append(make('details', {}, make('summary', { textContent: '모델이 남긴 메모' }), make('pre', { textContent: b.answer.memo })))
+  if (sent) box.append(again(b))
+  box.scrollTop = 0
+}
+
+function grade(b) {
+  const note = one.notes[b.n] ?? {}, told = make('span', { className: 'muted', role: 'status' })
+  const home = one, draft = drafts[`${one.name}/${b.n}`] ??= { verdict: note.verdict ?? '', fixed: note.fixed ?? '', why: note.why ?? '' }
+  const mark = () => { for (const x of kinds) x.setAttribute('aria-pressed', x.value === draft.verdict); more.hidden = draft.verdict !== 'bad' }
+  const dirty = () => { told.textContent = draft.fixed !== (home.notes[b.n]?.fixed ?? '') || draft.why !== (home.notes[b.n]?.why ?? '') ? '아직 저장하지 않았습니다.' : '' }
+  const save = async () => {
+    try { home.notes[b.n] = await call('/note', { name: home.name, n: b.n, ...draft }); told.textContent = '저장했습니다.'; if (home === one) draw() } catch (why) { told.textContent = `저장하지 못했습니다. ${why.message}` }
+  }
+  const kinds = [['good', '좋음'], ['bad', '고칠 것']].map(([value, textContent]) => make('button', { value, textContent, onclick: () => { draft.verdict = draft.verdict === value ? '' : value; mark(); save() } }))
+  const field = (key, text, tag) => make('label', {}, text, make(tag, { value: draft[key], maxLength: 2000, oninput: e => { draft[key] = e.target.value; dirty() } }))
+  const more = make('div', {}, field('fixed', '이렇게 말했어야 함', 'textarea'), field('why', '무엇이 문제인지', 'input'), make('p', {}, make('button', { textContent: '저장', onclick: save })))
+  mark(); dirty()
+  return make('div', {}, make('div', { className: 'line' }, ...kinds, told), more)
+}
+
+function again(b) {
+  const list = make('div'), told = make('span', { role: 'status', className: 'muted' })
+  const show = () => list.replaceChildren(...(one.notes[b.n]?.tries ?? []).toReversed().map(x => make('div', { className: 'try' },
+    make('p', { className: x.error ? 'bad' : 'text', textContent: x.error || x.say || '할 말 없음' }),
+    make('p', { className: 'muted', textContent: `${x.model} · ${sec(x.took)} · ${x.guide.trim() !== one.guide.trim() ? '바꾼 지시문' : one.known ? '방송과 같은 지시문' : '지금 지시문(방송 때 것은 남아 있지 않음)'} · ${x.time}` }))))
+  const model = make('input', { value: again.model ?? one.ask.model, oninput: e => again.model = e.target.value })
+  const guide = make('textarea', { rows: 10, value: again.guide ?? one.guide, oninput: e => again.guide = e.target.value })
+  const go = make('button', { textContent: '다시 만들기', disabled: !one.ask.on, onclick: async () => {
+    const home = one
+    go.disabled = true; told.textContent = '답을 기다리는 중입니다.'
+    try { home.notes[b.n] = await call('/again', { name: home.name, n: b.n, model: model.value.trim(), guide: guide.value }); told.textContent = ''; if (home === one) show() } catch (why) { told.textContent = why.message }
+    go.disabled = false
+  } })
+  show()
+  return make('details', { open: again.open ?? false, ontoggle: e => again.open = e.target.open }, make('summary', { textContent: '같은 재료로 다시 만들어 비교하기' }),
+    make('p', { className: 'muted', textContent: one.ask.on ? '누를 때마다 이 그림과 글을 Gemini에 한 번 보내고 돈이 듭니다. 방송에 나간 해설은 바뀌지 않습니다.' : 'Gemini가 꺼져 있습니다. review.py를 --vlm으로 켜면 쓸 수 있습니다.' }),
+    make('label', {}, '모델', model), make('label', {}, '지시문', guide), make('p', { className: 'line' }, go,
+      make('button', { textContent: '지시문 되돌리기', onclick: () => { guide.value = one.guide; again.guide = undefined } }), told), list)
+}
+
+$('name').onchange = e => open(e.target.value).catch(why => { $('name').value = one?.name; fail(why) })
+$('only').onchange = draw
+$('sounds').onclick = e => e.target.dataset.sound && sound(e.target.dataset.sound).catch(fail)
+$('line').onclick = e => {
+  const t = (e.clientX - $('line').getBoundingClientRect().left) / $('line').clientWidth * one.duration
+  seek(t)
+  const b = one.buffers.find(x => t >= x.start && t < x.end)
+  if (b) pick(b.n)
+}
+$('video').onloadeddata = () => fail()
+$('video').onseeked = $('video').ontimeupdate = tick  // 창이 가려지면 아래 step이 멈춘다
+$('video').onerror = async () => { if ($('video').getAttribute('src')) fail(new Error('영상을 틀지 못했습니다. 그림과 기록은 그대로 볼 수 있습니다.')) }
+const step = () => { tick(); requestAnimationFrame(step) }
+step()
+
+call('/list.json').then(({ lives }) => {
+  $('empty').hidden = lives.length > 0
+  $('name').append(...lives.map(x => make('option', { value: x.name, textContent: `${x.name}${x.video ? '' : ' (영상 없음)'} · 해설 ${x.told}개 · 평가 ${x.graded}개` })))
+  const want = decodeURIComponent(location.hash.slice(1))
+  if (lives.some(x => x.name === want)) $('name').value = want
+  if (lives.length) return open($('name').value)
+}).catch(fail)
+</script>
+</html>

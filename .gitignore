@@ -1,0 +1,57 @@
+# ===== 비밀값: 절대 올리지 않아요 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials
+credentials.json
+.aws/
+*.tfvars
+!*.tfvars.example
+
+# ===== OS / 에디터 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ===== 빌드 결과물 / 의존성 =====
+node_modules/
+dist/
+build/
+out/
+.next/
+coverage/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+target/
+.gradle/
+*.class
+
+# ===== 로그 / 임시 =====
+*.log
+logs/
+tmp/
+.cache/
+
+# ===== 인프라 =====
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# ===== 미디어 (대용량 영상·음성은 S3에 올려요) =====
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+*.mp3

@@ -1,0 +1,9 @@
+# 줄바꿈을 자동으로 맞춰요 (Windows / Mac 섞여도 diff가 깨지지 않게)
+* text=auto
+
+# 셸 스크립트와 Git 훅은 반드시 LF (CRLF면 Mac·Linux·Git Bash에서 실행이 안 돼요)
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# PowerShell 스크립트는 CRLF
+*.ps1 text eol=crlf
