@@ -7,12 +7,12 @@
 
   /* 바탕 */
   &.back-none { --caption-back: transparent; }
-  &.back-toon { --edge: #ffffff; --caption-back: #ffffff; border: 3px solid color-mix(in srgb, #111111 var(--left, 100%), transparent); border-radius: 1rem; color: #111111; text-shadow: none; }
+  &.back-toon { --outline: 0 0 0 transparent; --rim-filter: none; --edge: #ffffff; --caption-back: #ffffff; border: 3px solid color-mix(in srgb, #111111 var(--left, 100%), transparent); border-radius: 1rem; color: #111111; text-shadow: none; }
   &.back-toon.sound { --caption-back: #fff2b3; }
-  &.back-tag.sound { --edge: #ffffff; --caption-back: var(--tone); padding: 0.1em 0.7em; border-radius: 99px; color: #111111 !important; text-shadow: none; }
+  &.back-tag.sound { --outline: 0 0 0 transparent; --rim-filter: none; --edge: #ffffff; --caption-back: var(--tone); padding: 0.1em 0.7em; border-radius: 99px; color: #111111 !important; text-shadow: none; }
   &.back-tag .whole { background-clip: border-box !important; }
   &.back-tag.sound .whole { margin: -0.1em -0.7em; padding: 0.1em 0.7em; border-radius: 99px; color: #111111 !important; }
-  &.back-neon { --caption-back: rgb(7 7 15 / 85%); text-shadow: none; }
+  &.back-neon { --outline: 0 0 0 transparent; --rim-filter: none; --caption-back: rgb(7 7 15 / 85%); text-shadow: none; }
   &.back-neon.sound {
     box-shadow:
       0 0 0 0.07em color-mix(in srgb, color-mix(in srgb, var(--tone) var(--ring, 100%), transparent) var(--left, 100%), transparent),
@@ -23,15 +23,15 @@
 
   /* 글자 */
   &.face-film.speech:not(.back-toon) { color: #f4ecd8; }
-  &:is(.face-film, .back-none.face-basic, .back-none.face-toon) { text-shadow: 0 0 0.08em var(--edge), 0 0 0.08em var(--edge), 0 0 0.12em var(--edge), 0 0 0.3em var(--edge), 0 0 0.5em var(--edge); }
+  &:is(.face-film, .back-none.face-basic, .back-none.face-toon) { text-shadow: var(--outline), 0 0 0.08em var(--edge), 0 0 0.08em var(--edge), 0 0 0.12em var(--edge), 0 0 0.3em var(--edge), 0 0 0.5em var(--edge); }
   &.face-film.sound { font-size: 0.88em; }
   &:is(.face-toon, .face-neon) { font-weight: 700; }
-  &.face-neon { text-shadow: 0 0 0.12em var(--glow), 0 0 0.5em var(--glow); }
-  &.back-none.face-neon { text-shadow: 0 0 0.1em #000000, 0 0 0.1em #000000, 0 0 0.2em #000000, 0 0 0.6em currentColor; }
-  &.face-show { --outline: 2px 0 var(--edge), -2px 0 var(--edge), 0 2px var(--edge), 0 -2px var(--edge); font-weight: 900; text-shadow: var(--outline); }
+  &.face-neon { text-shadow: var(--outline), 0 0 0.12em var(--glow), 0 0 0.5em var(--glow); }
+  &.back-none.face-neon { text-shadow: var(--outline), 0 0 0.1em #000000, 0 0 0.1em #000000, 0 0 0.2em #000000, 0 0 0.6em currentColor; }
+  &.face-show { --outline: 2px 0 var(--edge), -2px 0 var(--edge), 0 2px var(--edge), 0 -2px var(--edge); --rim-filter: drop-shadow(2px 0 var(--edge)) drop-shadow(-2px 0 var(--edge)) drop-shadow(0 2px var(--edge)) drop-shadow(0 -2px var(--edge)); font-weight: 900; text-shadow: var(--outline); }
   &.face-show.sound { font-size: 1.15em; }
   /* 움직이는 글자는 저마다 겹쳐 그려져서 text-shadow가 옆 글자를 덮는다. 말 전체에 테두리를 두른다 */
-  &.face-show .whole { text-shadow: none; filter: drop-shadow(2px 0 var(--edge)) drop-shadow(-2px 0 var(--edge)) drop-shadow(0 2px var(--edge)) drop-shadow(0 -2px var(--edge)); }
+  &.face-show .whole { text-shadow: none; filter: var(--rim-filter); }
   &.face-show.move-neon .whole { text-shadow: var(--outline); filter: none; } /* 빛까지 테두리를 두르면 까맣게 번진다 */
 }
 .mark { position: absolute; opacity: 0; pointer-events: none; }

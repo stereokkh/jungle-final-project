@@ -426,6 +426,7 @@ function paintSiren(line: HTMLElement, time: number, colored: boolean, big: bool
   }
   style.color = colored ? 'transparent' : ''
   style.textShadow = colored ? 'none' : ''
+  style.filter = colored ? 'var(--rim-filter, none)' : ''
   style.backgroundImage = colored ? `linear-gradient(90deg,${RED} 0 46%,${BLUE} 50% 96%,${RED})` : ''
   style.backgroundSize = colored ? '7.2em 100%' : ''
   style.backgroundRepeat = colored ? 'repeat-x' : ''
