@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -140,7 +141,8 @@ def test_channel_profile(videos):
     }
     with connect() as conn:
         # 우리에게 없는 채널은 건너뛰어요
-        assert load_channels.load(conn, [profile, profile | {"id": "UC9"}]) == 1
+        rows = [profile, profile | {"id": "UC9"}]
+        assert load_channels.load(conn, rows, date(2026, 12, 29)) == (1, 0)
     channel = client.get("/api/v1/videos/a").json()["channel"]
     assert (channel["picture_url"], channel["youtube_subscribers"]) == (
         "https://p/1",
@@ -153,9 +155,22 @@ def test_channel_profile(videos):
         # 연락처가 적힌 줄은 빼고 저장해요
         assert about.fetchone()["about"] == "매일 집밥을 만들어요.\n구독!"
         # 채널 주인이 수를 숨겼으면 우리도 숨겨요
-        load_channels.load(conn, [profile | {"hidden": True}])
+        load_channels.load(conn, [profile | {"hidden": True}], date(2027, 1, 20))
+        day = conn.execute("SELECT youtube_fetched_on AS day FROM channels").fetchone()
+        assert day["day"] == date(2027, 1, 20)
     assert client.get(url).json()["youtube_subscribers"] is None
     assert client.get("/api/v1/channels/99").status_code == 404
+    with connect() as conn:
+        with pytest.raises(ValueError):  # 빈 파일로 모든 프로필을 지우지 않아요
+            load_channels.load(conn, [], date(2027, 1, 20))
+        # 새 파일에 없는 채널은 유튜브에서 사라진 것이라 비워요
+        rows = [profile | {"id": "UC9"}]
+        assert load_channels.load(conn, rows, date(2027, 1, 21)) == (0, 1)
+        left = conn.execute(
+            """SELECT num_nonnulls(picture_url, about, youtube_subscribers,
+                                   youtube_fetched_on) AS n FROM channels"""
+        )
+        assert left.fetchone()["n"] == 0
     with connect() as conn:  # 공개한 영상이 없는 채널
         conn.execute("UPDATE videos SET status = 'review'")
     assert client.get(url).status_code == 404
