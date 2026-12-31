@@ -4,7 +4,6 @@ import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { usePage } from '../a11y/usePage'
 import { countOf, lengthOf } from '../data/format'
-import { progressOf } from '../data/making'
 import { session } from '../data/session'
 import { pathOf } from '../data/types'
 import { changeVideo, fetchAllMine, publishVideo, uploadErrorText, type MyVideo, type StudioStatus } from './studioApi'
@@ -16,8 +15,9 @@ const SHOW = [['all', '전체'], ['published', '공개 중'], ['review', '공개
 type Show = (typeof SHOW)[number][0]
 const matches = (status: StudioStatus, show: Show) => show === 'all' || status === show || (show === 'making' && (status === 'uploading' || status === 'processing'))
 
-// 자막과 해설이 어디까지 됐는지. 시청 화면과 같은 말을 쓴다(data/making.ts)
-const trackText = ({ tracks }: MyVideo) => (['captions', 'description'] as const).map((name) => `${name === 'captions' ? '자막' : '해설'} ${progressOf(name, tracks[name])?.short ?? '있음'}`).join(' · ')
+// 자막과 해설이 어디까지 됐는지(docs/ux-messages.md 3.3). 실제 상태와 다르게 말하지 않도록 나누고, 모르는 것은 만들기 전으로 본다
+const TRACK_TEXT: Record<string, string> = { done: '있음', processing: '만드는 중', queued: '차례 기다리는 중', failed: '만들지 못함' }
+const trackText = ({ tracks }: MyVideo) => (['captions', 'description'] as const).map((name) => `${name === 'captions' ? '자막' : '해설'} ${TRACK_TEXT[tracks[name] ?? ''] ?? '만들기 전'}`).join(' · ')
 const dayOf = (at: string | null) => (at ? new Date(at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '')
 
 // 실서비스의 동영상 화면. 내가 올린 영상을 서버에서 받아 보고, 고치고, 공개한다(업로드 API: studioApi.ts).

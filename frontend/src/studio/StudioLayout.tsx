@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import CatchErrors from '../app/CatchErrors'
 import { useMedia } from '../app/useMedia'
 import Icon, { type IconName } from '../shared/Icon'
 import AssistDialog from './AssistDialog'
@@ -88,7 +89,7 @@ export default function StudioLayout() {
           </nav>
         )}
         <main id="main" tabIndex={-1} className="st-main" key={pathname} onClickCapture={keepFocus}>
-          <Outlet />
+          <CatchErrors><Outlet /></CatchErrors>
         </main>
       </div>
       {dialog?.kind === 'assist' && <AssistDialog onClose={() => setDialog(null)} />}

@@ -39,6 +39,14 @@ test('화면 하나가 멈춰도 메뉴는 그대로이고, 다시 시도하거�
   await expect(page.getByRole('heading', { level: 1, name: '라이브' })).toBeFocused()
 })
 
+test('스튜디오 화면 하나가 멈춰도 스튜디오 메뉴로 다른 화면에 갈 수 있다', async ({ page }) => {
+  await breakScreen(page, 'studio/RevenuePage.tsx', 'export default function RevenuePage() {')
+  await page.goto('/#/studio/revenue')
+  await expect(page.getByRole('heading', { level: 1, name: STOPPED })).toBeFocused()
+  await page.getByRole('navigation', { name: '스튜디오 메뉴' }).getByRole('link', { name: '대시보드' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '대시보드' })).toBeVisible()
+})
+
 test('위쪽 줄까지 멈춰도 하얀 화면 대신 안내가 나오고 다시 시도할 수 있다', async ({ signedIn: page }) => {
   await breakScreen(page, 'app/TopBar.tsx', await topBarStart(page))
   await page.goto('/')
