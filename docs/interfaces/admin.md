@@ -58,7 +58,7 @@
 | --- | --- |
 | `now`, `since` | 지금 시각, 세기 시작한 시각 |
 | `problems` | 사람이 봐야 할 것. `text`(보여 줄 글), `server`(`main` \| `live` \| `null`), `to`(자세한 내용이 있는 곳). 없으면 빈 목록이다 |
-| `api` | `calls`, `errors`(5xx), `rejected`(4xx), `p95_ms`, `peak`(가장 바빴던 1분), `started_at`, `db_ms`, `counting`(기록이 하나라도 있는지) |
+| `api` | `calls`, `errors`(5xx), `rejected`(4xx), `p95_ms`, `peak`(가장 바빴던 5분), `started_at`, `db_ms`, `counting`(기록이 하나라도 있는지) |
 | `routes`, `errors` | 주소별 요청 수와 응답 시간, 주소와 상태 코드별 오류 수 |
 | `series` | 차트용. `at`, `api_calls`, `api_errors`, `ai_calls`, `ai_cost_usd`. 막대 길이는 `hours` 차례대로 5분, 1시간, 6시간, 1일이다 |
 | `ai`, `jobs` | 모델별 AI 호출 수와 비용, AI 작업의 종류와 상태별 개수 |
