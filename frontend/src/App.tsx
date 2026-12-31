@@ -47,6 +47,7 @@ export default function App() {
             <Route path="start" element={<StartPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="watch/:videoId" element={<WatchPage />} />
+            <Route path="embed/:videoId" element={<WatchPage embed />} />
             <Route path="live" element={<LivesPage />} />
             <Route path="topic/:name" element={<TopicPage />} />
             <Route path="live/:liveId" element={<LivePage />} />

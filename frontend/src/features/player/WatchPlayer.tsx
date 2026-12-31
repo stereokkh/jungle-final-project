@@ -5,6 +5,7 @@ import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
+import { useIsMobile } from '../../app/useIsMobile'
 import { clock, hueOf, spokenTime } from '../../data/format'
 import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
@@ -16,6 +17,8 @@ import CaptionBox, { ResetSpot, type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
 import { useShownCues } from '../sound/useShownCues'
 import FlyingWord from '../sound/FlyingWord'
+import { createStore } from '../../shared/store'
+import EndScreen from './EndScreen'
 import MusicBars, { inBars } from '../sound/MusicBars'
 import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
@@ -31,6 +34,7 @@ const SCENES = SCRIPT.filter((line) => line.cueType === 'description') // 해설
 const NONE: Cue[] = []
 const COUNTDOWN = 8 // 다음 영상을 재생하기 전에 기다리는 시간(초)
 const VISUAL_COUNTDOWN = 20 // 시각 지원은 안내를 다 듣고 취소할 수 있게 더 기다린다(KWCAG 6.2.1 응답시간 조절의 20초)
+const showsLeft = createStore(false) // 플레이어의 시간을 남은 시간으로 볼지. 다음 영상에도 이어진다
 const NAMES: Record<TrackName, string> = { captions: '자막', description: '해설' }
 
 type Props = {
@@ -38,8 +42,10 @@ type Props = {
   player: Player
   element: HTMLVideoElement | null // 예시 영상은 null이다
   nextVideo: Video | undefined
+  suggested: Video[] // 자동재생을 꺼 둔 채 끝나면 보여 줄 영상
   inList: boolean // 재생목록의 다음 영상이면 자동재생을 꺼도 이어진다
   onMinimize: () => void
+  embed: boolean // 다른 사이트에 붙인 화면. 영화관 모드와 소형 플레이어가 없다
   chapters: Chapter[]
   onOpenChapters: () => void
   onFollow: () => void // 다음 영상으로 넘어가 바로 재생한다
@@ -58,7 +64,7 @@ type Props = {
 
 export default function WatchPlayer(props: Props) {
   const { video, player, element, answering, captionsOn, descriptionOn } = props
-  const { waiting, failed, currentMs, durationMs } = usePlayerState(player)
+  const { waiting, failed, paused, currentMs, durationMs } = usePlayerState(player)
   const time = Math.floor(currentMs / 1000)
   const { support, toggle } = useSupport()
 
@@ -104,6 +110,22 @@ export default function WatchPlayer(props: Props) {
     announce(`${COUNTDOWN}초 뒤에 다음 영상이 재생됩니다. ${props.nextVideo!.title}`)
   }), [player, follow, props.nextVideo, props.inList])
   const visualNext = useVisualNext(player, support.visual && support.visualAutoplay && !loop ? props.nextVideo : undefined, props.onFollow)
+  // 넘어갈 영상이 없거나 자동재생을 꺼 두었으면 [다시보기]와 볼 만한 영상을 보여 준다
+  const [ended, setEnded] = useState(false)
+  useEffect(() => {
+    const offs = [
+      player.on('ended', () => {
+        setEnded(true)
+        if (!support.visual && !follow && !loop) announce('영상이 끝났습니다.')
+      }),
+      player.on('play', () => setEnded(false)),
+      player.on('seek', () => setEnded(false)),
+    ]
+    return () => { for (const off of offs) off() }
+  }, [player, support.visual, follow, loop])
+  const over = ended && paused && left === null
+  const mobile = useIsMobile()
+  const remains = showsLeft.use()
   const { toast } = useApp()
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
   useEffect(() => player.on('play', () => setLeft(null)), [player])
@@ -142,6 +164,7 @@ export default function WatchPlayer(props: Props) {
           {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
           {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
+          {over && !support.visual && !mobile && props.suggested.length > 0 && <EndScreen videos={props.suggested} />}
           {visualNext}
           {left !== null && (
             <div className="up-next" role="group" aria-label="다음 영상">
@@ -166,14 +189,17 @@ export default function WatchPlayer(props: Props) {
         )
       }
       timeline={<Timeline video={video} player={player} time={time} duration={duration} chapters={chapters} />}
-      time={`${clock(time)} / ${clock(duration)}`}
+      time={`${remains && !support.visual && !mobile ? `-${clock(Math.max(0, duration - time))}` : clock(time)} / ${clock(duration)}`}
+      left={remains}
+      onTime={() => showsLeft.set(!remains)}
+      ended={over && !support.visual}
       chapter={chapter && <button type="button" className="player-text chapter" aria-label={`챕터: ${chapter.title}. 모두 보기`} onClick={props.onOpenChapters}><span>{chapter.title}</span><Icon name="right" /></button>}
       onChapter={chapters.length > 0 ? toChapter : undefined}
       inList={props.inList}
       move={props.onMove}
       options={
         <>
-          {!support.visual && (
+          {!support.visual && !props.embed && (
             <button type="button" role="switch" aria-checked={support.autoplay} className="player-button autoplay" aria-label="자동재생" onClick={() => toggle('autoplay')}>
               <span className="mini-switch" aria-hidden="true" /><span className="tip" aria-hidden="true">자동재생 {support.autoplay ? '켜짐' : '꺼짐'}</span>
             </button>
@@ -193,9 +219,10 @@ export default function WatchPlayer(props: Props) {
       hasCaptions={props.hasCues}
       hasDescription={hasDescription(video)}
       theater={props.theater}
-      onToggleTheater={props.onToggleTheater}
-      onMinimize={props.onMinimize}
+      onToggleTheater={props.embed ? undefined : props.onToggleTheater}
+      onMinimize={props.embed ? undefined : props.onMinimize}
       path={pathOf(video)}
+      watchLink={props.embed}
       loop={loop}
       onToggleLoop={() => setLoop(!loop)}
     />
@@ -325,6 +352,8 @@ function Timeline({ video, player, time, duration, chapters }: { video: Video; c
   // 내레이터와 NVDA가 같은 시각을 계속 다시 읽는다. 재생한 만큼 차오르는 막대(--played)는 그대로 움직인다.
   const [held, setHeld] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
+  const last = useRef(0) // 마우스가 떠난 뒤 옅어지는 동안 보일 자리
+  if (hover !== null) last.current = hover
   const go = (seconds: number) => {
     player.seekTo(seconds * 1000)
     setSpoken(seconds)
@@ -349,12 +378,12 @@ function Timeline({ video, player, time, duration, chapters }: { video: Video; c
         aria-label="재생 위치"
         aria-valuetext={spokenTime(spoken)}
       />
-      {hover !== null && (
+      {(hover !== null || last.current > 0) && (
         // 유튜브는 그 시각의 장면을 보여 준다. 장면 그림을 서버가 만들어 주기 전까지는 영상의 대표 그림을 쓴다.
-        <span className="timeline-tip" aria-hidden="true" style={{ '--at': `${hover * 100}%`, '--hue': hueOf(video.title) } as CSSProperties}>
+        <span className={hover === null ? 'timeline-tip gone' : 'timeline-tip'} aria-hidden="true" style={{ '--at': `${last.current * 100}%`, '--hue': hueOf(video.title) } as CSSProperties}>
           <span className="timeline-scene"><Picture video={video} /></span>
-          {chapters.length > 0 && <b>{chapterAt(chapters, hover * duration)?.title}</b>}
-          {clock(Math.round(hover * duration))}
+          {chapters.length > 0 && <b>{chapterAt(chapters, last.current * duration)?.title}</b>}
+          <span className="timeline-time">{clock(Math.round(last.current * duration))}</span>
         </span>
       )}
       {chapters.slice(1).map(({ at }) => <span key={at} className="chapter-gap" aria-hidden="true" style={{ left: `${(at / duration) * 100}%` }} />)}

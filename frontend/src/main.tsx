@@ -15,6 +15,7 @@ import './styles/basic.css'
 import './styles/visual.css'
 import './styles/broadcast.css'
 import './styles/streamer.css'
+import './styles/player-basic.css'
 import './styles/motion.css'
 
 // 주소에 #이 붙는 방식(HashRouter)을 쓴다. 지금 배포 설정(CloudFront + S3)에는 /live 같은 주소를 index.html로
