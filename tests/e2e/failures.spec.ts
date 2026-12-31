@@ -84,7 +84,7 @@ test('목록을 받지 못하면 서버 오류와 연결 끊김을 나눠 알리
   await expect(page.getByText('지금 방송 중인 라이브가 없습니다.')).toBeVisible()
 })
 
-test('영상을 받지 못하면 까닭을 알리고, 다시 시도한 뒤 제목으로 초점이 간다', async ({ page }) => {
+test('영상을 받지 못하면 까닭을 알리고, 다시 시도한 뒤 플레이어로 초점이 간다', async ({ page }) => {
   let broken = true
   await useServer(page, (route) => {
     if (!new URL(route.request().url()).pathname.endsWith('/videos/v1')) return route.fulfill({ json: { items: [], next_page: null } })
@@ -99,5 +99,7 @@ test('영상을 받지 못하면 까닭을 알리고, 다시 시도한 뒤 제�
   await expect(page.locator('main')).toContainText(SERVER)
   broken = false
   await page.getByRole('button', { name: '다시 시도' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '다시 받은 영상' })).toBeFocused()
+  // 기본 화면은 영상을 열면 플레이어로 초점이 간다(#280). 플레이어 이름에 영상 제목이 들어 있어 화면 낭독기가 제목을 읽는다
+  await expect(page.getByRole('heading', { level: 1, name: '다시 받은 영상' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /다시 받은 영상/ })).toBeFocused()
 })
