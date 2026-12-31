@@ -48,7 +48,7 @@
   padding: 0 1rem 0.5rem;
   color: var(--caption-color);
   font-family: var(--caption-font);
-  font-size: var(--caption-size);
+  font-size: calc(var(--caption-size) * var(--caption-shrink, 1) * var(--caption-fit, 1)); /* fit은 넘칠 때만 1보다 작다(useFitCaptions.ts) */
   font-weight: 500;
   line-height: 1.35;
   text-align: center;
@@ -233,8 +233,7 @@
 .past p:last-child { border-radius: 0.375rem; background: #ffe066; color: #111418; font-weight: 700; }
 
 @media (width <= 48rem) {
-  .player { --caption-shrink: 0.76; } /* 소리에서 튀어나오는 글자(FlyingWord)도 같은 비율로 줄인다 */
-  .captions { font-size: calc(var(--caption-size) * 0.76); }
+  :is(.player, .caption-preview) { --caption-shrink: 0.76; } /* 휴대폰에서는 자막과 소리에서 튀어나오는 글자(FlyingWord)를 줄인다 */
   .player .caption-reset { top: 3.75rem; right: 0.5rem; }
   .player-cards { top: 0.625rem; left: 0.625rem; max-width: calc(100% - 1.25rem); }
   [data-visual='on'] .player { --pill: 2.5rem; }

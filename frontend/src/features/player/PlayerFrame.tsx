@@ -7,6 +7,7 @@ import Icon, { type IconName } from '../../shared/Icon'
 import { CAPTION_COLORS, captionFontOf, captionSizeBy } from './captionStyle'
 import PlayerSettings from './PlayerSettings'
 import type { Player } from './types'
+import { useFitCaptions } from './useFitCaptions'
 import { usePlayerState } from './usePlayerState'
 
 const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
@@ -51,6 +52,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
+  const captionsRef = useFitCaptions()
   const [real, setReal] = useState(false) // 브라우저의 전체 화면
   const wasReal = useRef(false)
   const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
@@ -278,7 +280,7 @@ export default function PlayerFrame(props: FrameProps) {
       {props.overlay}
       {hud && <div className="hud" aria-hidden="true">{hud}</div>}
       <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
-      <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
+      <div ref={captionsRef} className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
         {props.timeline}
         <div className="controls">
