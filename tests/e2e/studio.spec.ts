@@ -102,9 +102,9 @@ test('버튼을 누른 결과가 화면 낭독기뿐 아니라 눈에도 보인�
 test('다시보기를 지우기 전에 한 번 더 묻고, 취소하면 그대로 남는다', async ({ page }) => {
   await page.goto('/#/studio/content/lives')
   const button = (title: string) => page.getByRole('button', { name: new RegExp(`^지우기\\s*: ${title}`) })
-  const dialog = page.getByRole('dialog', { name: '이 다시보기를 지울까요?' })
+  const dialog = page.getByRole('dialog', { name: '이 영상을 지울까요?' })
   await button('함께 만드는 김장').press('Enter')
-  await expect(dialog).toHaveAccessibleDescription(/함께 만드는 김장.*지우면 되돌릴 수 없습니다\./)
+  await expect(dialog).toHaveAccessibleDescription(/함께 만드는 김장.*지운 영상은 되돌릴 수 없습니다\. 해설, 자막, 댓글도 함께 지워지며, 오늘 올릴 수 있는 횟수에는 그대로 포함됩니다\./)
   await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
@@ -120,7 +120,7 @@ test('다시보기를 지우기 전에 한 번 더 묻고, 취소하면 그대�
   await dialog.getByRole('button', { name: '지우기' }).press('Enter')
   await expect(button('함께 만드는 김장')).toHaveCount(0)
   await expect(button('퇴근길 질문')).toBeFocused()
-  await expectAnnounced(page, '“함께 만드는 김장” 다시보기를 지웠습니다.')
+  await expectAnnounced(page, '“함께 만드는 김장” 영상을 지웠습니다.')
   await expect(button('퇴근길 질문')).toBeFocused()
 
   // 남은 줄을 모두 지워도 초점이 화면 맨 위로 떨어지지 않는다
