@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
@@ -6,14 +6,14 @@ import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import LoginNeeded from '../app/LoginNeeded'
 import { useMember } from '../app/useMember'
-import { fetchMyChannel, USE_SAMPLE } from '../data/api'
+import { USE_SAMPLE } from '../data/api'
 import { useSubscriberText } from '../data/community'
 import { countOf } from '../data/format'
+import { useMyChannel } from '../data/myChannel'
 import { aboutOf, isCommenter, profileOf } from '../data/sample'
-import { session } from '../data/session'
 import { channelPath, pathOf, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
-import { onFailure, useViewer } from '../data/ViewerProvider'
+import { useViewer } from '../data/ViewerProvider'
 import { VideoCard, VideoGrid } from '../features/videos/cards'
 import ListStatus from '../features/videos/ListStatus'
 import Shelf, { SHELF } from '../features/videos/Shelf'
@@ -39,24 +39,12 @@ export default function ChannelPage() {
   const { support } = useSupport()
   const { signedIn, name: myName } = useViewer()
   const mine = name === '나' // 내 채널의 주소. 화면에는 계정 이름을 보여 준다
-  const myChannel = useMyChannel(mine)
+  const myChannel = useMyChannel()
   if (mine && !signedIn) return <LoginNeeded name="내 채널" icon="person" title="내 채널을 확인하세요" text="로그인하면 내 채널과 올린 영상을 볼 수 있습니다." />
   if (status === 'ready' && !videos.some((video) => video.channel.name === name) && !isCommenter(name)) return <NotFoundPage title="채널을 찾을 수 없습니다" />
   const own = videos.filter((video) => (mine ? myChannel && video.channel.id === myChannel.id : video.channel.name === name))
   const props = { name, title: mine ? myName : name, videos: own, channel: mine ? myChannel : own[0]?.channel }
   return support.visual ? <VisualChannel key={name} {...props} ready={status === 'ready'} /> : <Channel key={name} {...props} />
-}
-
-function useMyChannel(mine: boolean) {
-  const token = session.use()?.token
-  const [channel, setChannel] = useState<Video['channel'] | null>()
-  useEffect(() => {
-    if (!mine || !token) return
-    let current = true
-    fetchMyChannel(token).then((next) => { if (current) setChannel(next) }, onFailure)
-    return () => { current = false; setChannel(undefined) }
-  }, [mine, token])
-  return channel
 }
 
 function Channel({ name, title, videos: channel, channel: info }: ChannelProps) {
@@ -101,7 +89,7 @@ function Channel({ name, title, videos: channel, channel: info }: ChannelProps) 
               <span>{about.split('\n')[0]}</span><b>...더보기</b>
             </button>
           )}
-          {name !== '나' && <SubscribeButton channel={name} />}
+          <SubscribeButton channel={name} id={info?.id} />
         </div>
       </div>
       <div ref={tabsRef} className="channel-tabs" role="group" aria-label="채널 메뉴">

@@ -26,6 +26,8 @@ import LiveNoticesPage from './studio/LiveNoticesPage'
 import LivePrepPage from './studio/LivePrepPage'
 import LiveSettingsPage from './studio/LiveSettingsPage'
 import LiveStatsPage from './studio/LiveStatsPage'
+import MyVideosPage from './studio/MyVideosPage'
+import { STUDIO_SAMPLE } from './studio/studioApi'
 import RehearsalPage from './studio/RehearsalPage'
 import RevenuePage from './studio/RevenuePage'
 import ReviewPage from './studio/ReviewPage'
@@ -80,7 +82,7 @@ export default function App() {
             <Route path="viewers/restricted" element={<RestrictedPage />} />
             <Route path="viewers/managers" element={<ManagersPage />} />
             <Route path="content/lives" element={<StudioLivesPage />} />
-            <Route path="content/videos" element={<VideosPage />} />
+            <Route path="content/videos" element={STUDIO_SAMPLE ? <VideosPage /> : <MyVideosPage />} />
             <Route path="content/my-clips" element={<MyClipsPage />} />
             <Route path="content/channel-clips" element={<ChannelClipsPage />} />
             <Route path="content/playlists" element={<PlaylistsPage />} />

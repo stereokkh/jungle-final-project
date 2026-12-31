@@ -38,7 +38,7 @@ export default function VisualChannel({ name, title, videos: all, channel, ready
           <p className="sub">{live && '지금 라이브 중 · '}{subscribers && `${subscribers} · `}영상 {videos.length}개</p>
           <div className="channel-buttons">
             {live && <Link to={pathOf(live)} className="wide-button strong"><Icon name="live" />라이브 바로 보기</Link>}
-            {name !== '나' && <><SubscribeButton channel={name} /><FirstChannelButton name={name} /></>}
+            <SubscribeButton channel={name} id={channel?.id} />{name !== '나' && <FirstChannelButton name={name} />}
             {count > 0 && <ListenButton label={`새 영상 ${count}개 듣기`} text={() => listOf('새 영상', videos.slice(0, FIVE))} />}
           </div>
         </div>

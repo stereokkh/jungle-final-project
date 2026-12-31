@@ -1,5 +1,6 @@
 import { ApiError } from '../data/api'
 import { session } from '../data/session'
+import type { Video } from '../data/types'
 
 // 크리에이터 스튜디오의 영상 올리기 API(backend/src/modules/upload/router.py, prefix /api/v1/studio/videos).
 // 1) POST /studio/videos 로 영상 줄을 만들고 S3에 올릴 주소를 받는다 → 2) 그 주소로 파일을 multipart POST
@@ -11,8 +12,10 @@ const API: string | undefined = import.meta.env.VITE_API_URL
 export const STUDIO_SAMPLE = API === undefined
 export const MAX_BYTES = 2 * 1024 ** 3 // 서버와 같은 한도(2GB)
 
-export type StudioStatus = 'uploading' | 'processing' | 'review' | 'published' | 'failed'
+export type StudioStatus = 'uploading' | 'processing' | 'review' | 'published' | 'failed' | 'hidden' // hidden은 관리자가 내린 것이다
 export type StudioVideo = { video_id: string; title: string; status: StudioStatus; fail_reason: string | null }
+// 서버는 영상 정보(I1)를 모두 준다. 목록 화면이 쓴다
+export type MyVideo = Video & StudioVideo
 type Upload = { video_id: string; url: string; fields: Record<string, string>; expires_at: string }
 
 async function request<T>(path: string, body?: object, method?: 'PATCH'): Promise<T> {
@@ -50,13 +53,24 @@ export function sendFile(upload: Upload, file: File, onProgress: (percent: numbe
   })
 }
 
+const mine = async (path: string, body: object, method?: 'PATCH'): Promise<MyVideo> => ({ ...await request<Omit<MyVideo, 'live'>>(path, body, method), live: null })
 const videoPath = (id: string) => `/studio/videos/${encodeURIComponent(id)}`
 export const markUploaded = (id: string) => request<StudioVideo>(`${videoPath(id)}/uploaded`, {})
 export const fetchMine = (id: string) => request<StudioVideo>(videoPath(id))
+// 내가 올린 영상 전부. 최근에 올린 것부터 온다
+export async function fetchAllMine() {
+  const videos: MyVideo[] = []
+  for (let page: number | null = 1; page;) {
+    const { items, next_page }: { items: Omit<MyVideo, 'live'>[]; next_page: number | null } = await request(`/studio/videos?size=100&page=${page}`)
+    videos.push(...items.map((video) => ({ ...video, live: null })))
+    page = next_page
+  }
+  return videos
+}
 // 세부 정보를 고친다. 보낸 것만 바뀐다
 export const changeVideo = (id: string, changes: { title?: string; category?: string; description?: string }) =>
-  request<StudioVideo>(videoPath(id), changes, 'PATCH')
-export const publishVideo = (id: string) => request<StudioVideo>(`${videoPath(id)}/publish`, {})
+  mine(videoPath(id), changes, 'PATCH')
+export const publishVideo = (id: string) => mine(`${videoPath(id)}/publish`, {})
 
 // 서버가 알려 준 까닭을 화면 말로 바꾼다
 export function uploadErrorText(error: unknown) {
