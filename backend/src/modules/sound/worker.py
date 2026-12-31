@@ -80,6 +80,20 @@ def beat(job_key: str, worker_id: str) -> None:
         queue.heartbeat(conn, job_key, worker_id)
 
 
+def show_first(video_id: str, job_key: str, worker_id: str, track: dict) -> None:
+    """다듬기 전의 자막을 먼저 저장해요. 다듬는 데 몇 분이 걸려도 바로 볼 수 있어요.
+
+    이미 자막이 있으면 바꾸지 않아요. 여기서 실패해도 다듬기는 이어서 해요."""
+    if not track["cues"]:  # 다듬으면서 소리가 더해질 수 있어요
+        return
+    try:
+        with connect() as conn:
+            if queue.heartbeat(conn, job_key, worker_id):  # 아직 내가 맡은 작업일 때만
+                print(job_key, "처음 자막:", load(conn, video_id, track), flush=True)
+    except (Exception, SystemExit) as error:
+        print(job_key, "처음 자막을 저장하지 못함:", type(error).__name__, flush=True)
+
+
 def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
     """영상을 받아 자막을 만들어요. 결과의 모양은 caption_job.run과 같아요."""
     with tempfile.TemporaryDirectory() as folder:
@@ -93,7 +107,8 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
             video["category"],
             beat=partial(beat, job_key, worker_id),
             log=partial(spent, video["video_id"], job_key),
-            first=lambda track: None,  # 넘겨야 이름표와 번역까지 만들어요
+            # 넘겨야 이름표와 번역까지 만들어요.
+            first=partial(show_first, video["video_id"], job_key, worker_id),
         )
 
 
