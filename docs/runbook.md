@@ -6,7 +6,7 @@
 3. **초록이면 정상, 빨강이면 "확인할 것"을 읽어요.** "마지막 갱신"이 3분 넘게 멈췄으면 서버나 DB가 멈춘 거예요. 아래 "어느 상황인지 찾기"로 가요.
 
 > - 읽는 사람: 1/6 서버 당번 김건호 님, 김준우 님
-> - 상태: **초안** (2026-12-29). 명령어는 코드와 맞춰 봤지만 운영 서버에서 실행해 보지는 않았어요. 1/5 연습(#60)에서 확인해요.
+> - 상태: **초안** (2026-12-31). 상태를 **보는** 명령은 12/31에 운영 서버에서 실행해 정상 결과를 확인했어요. **켜기, 다시 시작, 다시 배포**는 아직 실행해 보지 않았고 연습(#60)에서 확인해요.
 > - CDN 캐시 적중률은 대시보드에 아직 없어요. AWS 비용은 오늘이 아니라 이번 달 금액이고, 하루에 한 번 바뀌어요.
 
 ## 시작하기 전에
@@ -41,7 +41,7 @@ curl.exe -i -m 15 "https://audivia.cloud/api/v1/videos?size=1"
 | `200` | `200`이 아니거나 답이 없음 | [상황 2. DB 연결 실패](#상황-2-db-연결-실패) |
 | `200` | `200` | 영상만 안 나오면 [상황 3. 영상 재생 안 됨](#상황-3-영상-재생-안-됨) |
 
-DB가 멈춰도 health는 `200`이에요. 그래서 꼭 두 줄 다 확인해요. DB 알람(#268)을 서버에 설치한 뒤에는 1~2분 안에 디스코드에 🔴가 와요. 설치하기 전에는 알림이 오지 않아요.
+DB가 멈춰도 health는 `200`이에요. 그래서 꼭 두 줄 다 확인해요. DB에 연결되지 않으면 1~2분 안에 디스코드에 🔴가 와요.
 
 ---
 
@@ -163,7 +163,7 @@ curl -s -m 15 "https://audivia.cloud/api/v1/videos?size=1" | jq -r '.items[0].pl
 - `200`: 파일은 정상이에요. 방금 배포한 뒤부터 안 되면 상황 1의 4단계대로 이전 버전으로 돌리고, 아니면 5단계로 가요.
 - `403`, `5xx`, 답 없음: 3단계로 가요.
 
-**3단계. 이번 달 전송량을 봐요.** 디스코드 "전체" 카드의 **영상 전송량**이 무료 100GB의 100%에 가까우면 그것이 원인일 수 있어요(넘으면 어떻게 되는지: 확인 필요). 당번이 고칠 수 없으니 5단계로 가요.
+**3단계. 이번 달 전송량을 봐요.** 디스코드 "전체" 카드의 **영상 전송량**이 무료 100GB의 100%에 가까우면 그것이 원인일 수 있어요. 무료 요금제는 넘어도 추가 요금은 없지만 느려질 수 있어요. 당번이 고칠 수 없으니 5단계로 가요.
 
 **4단계. 영상 CloudFront가 켜져 있는지 봐요.** (CloudShell)
 
@@ -181,7 +181,7 @@ aws cloudfront get-distribution --id E2FTJKDOJ7K4EZ --query 'Distribution.[Statu
 
 ## 필요한 접속 권한
 
-저장소만 보고 정리했어요(2026-12-29). **AWS 권한이 없으면 할 수 있는 것은 다시 배포뿐이에요.** 1/5 연습 전에 두 분 모두 직접 로그인해 확인해요.
+두 분의 AWS 계정에 필요한 권한이 모두 있는 것을 확인했어요(2026-12-31). **AWS에 로그인하지 못하면 할 수 있는 것은 다시 배포뿐이에요.** 연습 전에 두 분 모두 직접 로그인해 봐요.
 
 | 하는 일 | 필요한 권한 | 지금 있나요 |
 | --- | --- | --- |
@@ -189,11 +189,11 @@ aws cloudfront get-distribution --id E2FTJKDOJ7K4EZ --query 'Distribution.[Statu
 | 다시 배포, 이전 버전 | GitHub 저장소 쓰기 권한 | **있음.** 김건호 님, 김준우 님 둘 다 |
 | 디스코드 현황과 알림 | 채널 초대 | 확인 필요 |
 | `/admin.html` | 관리자 비밀번호 | 확인 필요. 강혜성 님이 개인 메시지로 미리 전달해요 |
-| CloudShell | AWS 콘솔 로그인, `AWSCloudShellFullAccess` | **저장소에는 없음.** 확인 필요 |
-| 서버 켜기, 다시 시작 | `ec2:DescribeInstances`, `ec2:StartInstances`, `ec2:RebootInstances` | **저장소에는 없음.** 확인 필요 |
-| 서버 안 접속 | `ssm:StartSession`, `ssm:TerminateSession`, `ssm:DescribeSessions`, `ssm:GetConnectionStatus`, `ssm:DescribeInstanceInformation` | **저장소에는 없음.** 확인 필요 |
-| DB 확인, 켜기, 다시 시작 | `rds:DescribeDBInstances`, `rds:StartDBInstance`, `rds:RebootDBInstance` | **저장소에는 없음.** 확인 필요 |
-| 영상 CloudFront 확인 | `cloudfront:GetDistribution` | **저장소에는 없음.** 확인 필요 |
+| CloudShell | AWS 콘솔 로그인, `AWSCloudShellFullAccess` | **있음** |
+| 서버 켜기, 다시 시작 | `ec2:DescribeInstances`, `ec2:StartInstances`, `ec2:RebootInstances` | **있음** |
+| 서버 안 접속 | `ssm:StartSession`, `ssm:TerminateSession`, `ssm:DescribeSessions`, `ssm:GetConnectionStatus`, `ssm:DescribeInstanceInformation` | **있음** |
+| DB 확인, 켜기, 다시 시작 | `rds:DescribeDBInstances`, `rds:StartDBInstance`, `rds:RebootDBInstance` | **있음** |
+| 영상 CloudFront 확인 | `cloudfront:GetDistribution` | **있음** |
 
 `infra/`가 만드는 AWS 역할은 서버용(`audivia-server`), 배포용(`audivia-deploy`), 변환용(`audivia-convert`)뿐이에요. 사람이 쓰는 계정을 만드는 코드는 없어요.
 
