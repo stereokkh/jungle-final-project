@@ -1,76 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { announce } from '../a11y/announce'
+import { messageOf, useAdmin } from './api.js'
 import Chart from './Chart.jsx'
 import Table from './Table.jsx'
+import { Head } from './ui.jsx'
 import {
   JOBS, JOB_STATES, PARTS, amount, awsDollars, day, dayTime, dollars, megabytes, number, perMinute, percent, routeName, seconds, serviceName, time,
 } from './format.js'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-const TOKEN = 'admin-token'
 const TARGETS = { all: '전체', main: '메인 서버', live: '라이브 서버' }
 const PERIODS = { 1: '1시간', 24: '24시간', 168: '7일', 720: '30일' }
 const FREE_GB = 100 // 영상 CloudFront 무료 요금제의 한 달 전송량
-const MESSAGES = {
-  0: '서버에 연결하지 못했습니다.',
-  401: '로그인한 지 오래됐습니다. 다시 로그인해 주세요.',
-  403: '관리자만 볼 수 있습니다.',
-}
-const messageOf = ({ status }) => MESSAGES[status] ?? '잠시 문제가 생겼습니다.'
 
-async function request(path, options) {
-  const res = await fetch(`${API}/api/v1${path}`, options).catch(() => null)
-  if (!res?.ok) throw Object.assign(new Error('요청 실패'), { status: res?.status ?? 0 })
-  return res.json()
-}
-
-function Login({ notice, onLogin }) {
-  const [error, setError] = useState(notice)
-  const [busy, setBusy] = useState(false)
-
-  async function submit(event) {
-    event.preventDefault()
-    if (busy) return
-    const input = event.currentTarget.elements.password
-    setBusy(true)
-    setError('') // 비웠다가 넣어야 같은 오류도 다시 읽혀요
-    try {
-      const { token } = await request('/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account: 'admin', password: input.value }),
-      })
-      onLogin(token)
-    } catch (failure) {
-      setError(failure.status === 401 ? '비밀번호가 틀렸습니다.' : messageOf(failure))
-      setBusy(false)
-      input.focus()
-    }
-  }
-
-  return (
-    <main>
-      <h1 tabIndex={-1}>서비스 현황 로그인</h1>
-      <p role="alert" id="login-error">{error}</p>
-      <form onSubmit={submit}>
-        <input type="hidden" name="username" value="admin" autoComplete="username" />
-        <label htmlFor="password">관리자 비밀번호</label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required aria-describedby="login-error" />
-        <button aria-disabled={busy}>로그인</button>
-      </form>
-    </main>
-  )
+// 주소의 #은 화면을 고르는 데 써서, 같은 화면 안에서는 초점만 옮겨요. 초점을 받은 곳으로 화면이 내려가요.
+function Jump({ to, ...props }) {
+  return <a href="#/status" onClick={(event) => { event.preventDefault(); document.getElementById(to)?.focus() }} {...props} />
 }
 
 const videoGb = (aws) => (aws?.data?.traffic.video_bytesdownloaded ?? 0) / 1e9
 
 function Card({ to, name, value, children }) {
   return (
-    <a className="card" href={`#${to}`}>
+    <Jump className="card" to={to}>
       <span>{name}</span>
       <strong>{value}</strong>
       <small>{children}</small>
-    </a>
+    </Jump>
   )
 }
 
@@ -107,16 +63,6 @@ const AI_COLUMNS = [
   { name: '한 번에', value: (a) => a.cost_usd / a.calls, show: (a) => (a.cost_usd === null || a.unknown_calls ? '-' : dollars(a.cost_usd / a.calls)) },
   { name: '넣은 양', value: (a) => a.input_amount, show: (a) => amount(a.input_amount, a.unit) },
   { name: '받은 양', value: (a) => a.output_amount, show: (a) => (a.output_amount ? amount(a.output_amount, a.unit) : '-') },
-]
-const partCost = (video, part) => video.parts.find((p) => p.part === part)
-const VIDEO_COLUMNS = [
-  { name: '영상', value: (v) => v.title ?? v.video_id ?? '영상과 상관없는 호출' },
-  { name: '합계', value: (v) => v.cost_usd && Number(v.cost_usd), show: (v) => <>{dollars(v.cost_usd)}<small>{number(v.calls)}번</small></> },
-  ...Object.entries(PARTS).map(([part, name]) => ({
-    name,
-    value: (v) => Number(partCost(v, part)?.cost_usd ?? 0),
-    show: (v) => (partCost(v, part) ? dollars(partCost(v, part).cost_usd) : '-'),
-  })),
 ]
 const SERVICE_COLUMNS = [
   { name: '서비스', value: (s) => serviceName(s.name) },
@@ -182,31 +128,19 @@ function Server({ name, now }) {
 }
 
 export default function Dashboard() {
-  // 새로 고쳐도 로그인이 남아요. 탭을 닫으면 지워져요.
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN))
+  const { api: get } = useAdmin()
   const [hours, setHours] = useState(24)
   const [target, setTarget] = useState('all')
-  const [page, setPage] = useState(1)
   const [data, setData] = useState(null)
   const [aws, setAws] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [auto, setAuto] = useState(true)
   const latest = useRef(0)
-  const opened = useRef(false)
-
-  const logout = useCallback((notice = '') => {
-    sessionStorage.removeItem(TOKEN)
-    setToken(null)
-    setData(null)
-    setAws(null)
-    setError(notice)
-  }, [])
 
   // 직접 부른 것만 소리로 알려요. 30초마다 받는 것까지 읽으면 다른 말을 끊어요.
   const load = useCallback(async (quiet) => {
     const mine = ++latest.current
-    const get = (path) => request(path, { headers: { Authorization: `Bearer ${token}` } })
     setBusy(true)
     if (!quiet) {
       setError('')
@@ -217,40 +151,26 @@ export default function Dashboard() {
     try {
       const stats = await get(`/admin/stats?hours=${hours}`)
       // 표와 카드의 숫자가 맞도록 같은 시각부터 세요.
-      const costs = await get(`/admin/costs?size=10&page=${page}&since=${encodeURIComponent(stats.since)}`)
+      const costs = await get(`/admin/costs?size=1&since=${encodeURIComponent(stats.since)}`)
       if (mine !== latest.current) return // 그사이 기간을 바꿨으면 늦게 온 답은 버려요
       setData({ ...stats, costs, hours })
       setError('')
       if (!quiet) announce('현황을 불러왔습니다.')
     } catch (failure) {
       if (mine !== latest.current) return
-      if (failure.status === 401) logout(messageOf(failure))
-      else setError(messageOf(failure))
+      setError(messageOf(failure))
     }
     setBusy(false)
-  }, [token, hours, page, logout])
+  }, [get, hours])
+
+  useEffect(() => { load() }, [load])
 
   useEffect(() => {
-    if (token) load()
-  }, [token, load])
-
-  useEffect(() => {
-    if (!token || !auto) return
+    if (!auto) return
     // 보고 있을 때만 30초마다 새로 받아요.
     const timer = setInterval(() => document.hidden || load(true), 30_000)
     return () => clearInterval(timer)
-  }, [token, auto, load])
-
-  // 로그인하거나 로그아웃하면 누른 버튼이 사라져서, 초점을 새 화면의 제목으로 옮겨요.
-  useEffect(() => {
-    document.title = `서비스 현황${token ? '' : ' 로그인'} - 관리자`
-    if (opened.current) document.querySelector('h1').focus()
-    opened.current = true
-  }, [token])
-
-  if (!token) {
-    return <Login notice={error} onLogin={(next) => { sessionStorage.setItem(TOKEN, next); setError(''); setToken(next) }} />
-  }
+  }, [auto, load])
 
   const problems = data?.problems.filter((p) => target === 'all' || p.server === target)
   const aiCost = data?.costs.total
@@ -259,11 +179,9 @@ export default function Dashboard() {
   const [all, main, live] = Object.keys(TARGETS).map((key) => key === target)
 
   return (
-    <main>
-      <header>
-        <h1 tabIndex={-1}>서비스 현황</h1>
-        <button className="plain" onClick={() => logout()}>로그아웃</button>
-      </header>
+    <>
+      <Head title="서비스 현황">서버, API, AWS 비용이 지금 어떤지 봅니다.</Head>
+      <div className="status">
       <div className="toolbar">
         <div className="choices" role="group" aria-label="볼 서버">
           {Object.entries(TARGETS).map(([value, name]) => (
@@ -272,7 +190,7 @@ export default function Dashboard() {
         </div>
         <div className="choices" role="group" aria-label="기간">
           {Object.entries(PERIODS).map(([value, name]) => (
-            <button key={value} aria-pressed={hours === Number(value)} onClick={() => { setHours(Number(value)); setPage(1) }}>{name}</button>
+            <button key={value} aria-pressed={hours === Number(value)} onClick={() => setHours(Number(value))}>{name}</button>
           ))}
         </div>
         <button className="plain" onClick={() => load()}>새로 고침</button>
@@ -286,7 +204,7 @@ export default function Dashboard() {
         <div className="content">
           <section className="state" data-bad={problems.length > 0 || undefined} aria-label="지금 상태">
             <strong>{problems.length ? `⚠ 확인할 것 ${problems.length}개` : '✓ 문제가 없습니다'}</strong>
-            {problems.length > 0 && <ul>{problems.map(({ text, to }) => <li key={text}>{text} <a href={`#${to}`}>자세히 보기</a></li>)}</ul>}
+            {problems.length > 0 && <ul>{problems.map(({ text, to }) => <li key={text}>{text} <Jump to={to}>자세히 보기</Jump></li>)}</ul>}
           </section>
 
           <div className="cards">
@@ -353,19 +271,7 @@ export default function Dashboard() {
             <section id="ai" tabIndex={-1} aria-labelledby="ai-title">
               <h2 id="ai-title">AI 호출과 비용</h2>
               <Table caption="쓰는 곳과 모델별 AI 비용" columns={AI_COLUMNS} rows={data.ai} empty="이 기간에는 AI 호출이 없습니다." />
-              {data.costs.items.length > 0 && (
-                <>
-                  <h3>영상별 비용</h3>
-                  <Table caption="영상별 AI 비용" columns={VIDEO_COLUMNS} rows={data.costs.items} />
-                  {(page > 1 || data.costs.next_page) && (
-                    <nav aria-label="영상별 비용 쪽 이동">
-                      <button className="plain" aria-disabled={page === 1} onClick={() => setPage(Math.max(1, page - 1))}>이전</button>
-                      <span role="status">{page}쪽</span>
-                      <button className="plain" aria-disabled={!data.costs.next_page} onClick={() => setPage(data.costs.next_page ?? page)}>다음</button>
-                    </nav>
-                  )}
-                </>
-              )}
+              <p><Link to="/costs">영상별 비용 보기</Link></p>
             </section>
           )}
 
@@ -394,6 +300,7 @@ export default function Dashboard() {
           </section>
         </div>
       )}
-    </main>
+      </div>
+    </>
   )
 }
