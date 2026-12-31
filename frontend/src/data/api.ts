@@ -81,7 +81,7 @@ export const openChat = (liveId: string) => new WebSocket(`${(API || location.or
 type LoggedIn = { token: string; expires_at: string; user: { account: string; name: string } }
 export type SignUpInput = { account: string; password: string; name: string; agreed: string[] }
 export const signUp = (input: SignUpInput) => request<LoggedIn>('/signup', { body: input })
-export const logIn = (account: string, password = '') => request<LoggedIn>('/login', { body: { account, password } })
+export const logIn = (account: string, password: string) => request<LoggedIn>('/login', { body: { account, password } })
 
 // 시청 기록(I6). 최근에 본 순서다.
 type ApiHistory = { video: { video_id: string }; position_ms: number; watched_at: string }

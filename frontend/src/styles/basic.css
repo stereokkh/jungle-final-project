@@ -68,8 +68,6 @@
   .button.donate:hover { background: var(--donate); }
   .button.outline { border: 1px solid var(--edge); background: none; color: var(--accent); }
   .button.outline:hover { background: var(--tint); }
-  .trial-start { min-height: 3rem; font-size: 1rem; }
-  .trial-numbers .button { flex: 1 0 3.25rem; min-height: 3rem; padding: 0; }
   .button.plain { background: none; }
   .button.plain:hover { background: var(--face); }
   .button.plain:disabled { background: none; }

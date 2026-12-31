@@ -17,7 +17,6 @@ import SignupPage from './pages/SignupPage'
 import StartPage from './pages/StartPage'
 import SubscriptionsPage, { AllChannelsPage } from './pages/SubscriptionsPage'
 import TopicPage from './pages/TopicPage'
-import TrialPage from './pages/TrialPage'
 import WatchPage from './pages/WatchPage'
 
 export default function App() {
@@ -45,7 +44,6 @@ export default function App() {
             <Route path="studio/live" element={<BroadcastPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="signup" element={<SignupPage />} />
-            <Route path="trial" element={<TrialPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
