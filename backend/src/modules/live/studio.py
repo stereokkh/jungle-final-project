@@ -17,15 +17,16 @@ from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.community.reactions import no_store
+from src.modules.live import replay, thumbnail
 from src.modules.live.detection import Detection
-from src.modules.live.replay import run_in_background
 from src.modules.live.router import GONE, Live, get_running, to_live
 from src.modules.upload.router import Category, Description, Title
 from src.modules.users.auth import CurrentUser, User
 
 router = APIRouter(tags=["studio"], dependencies=[Depends(no_store)])
 if settings.media_bucket and settings.database_url:
-    run_in_background()
+    replay.run_in_background()
+    thumbnail.run_in_background()
 
 Key = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 
