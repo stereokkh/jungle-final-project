@@ -80,7 +80,12 @@ export function BarClosedDialog({ onClose }: Props) {
   )
 }
 
-const CREATE: { name: string; icon: IconName; to?: string }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '방송하기', icon: 'live', to: '/studio/live' }]
+// to가 있는 항목은 그 화면으로 간다. 둘 다 크리에이터 스튜디오(#170)로 간다. to가 없으면 「준비 중」을 알린다.
+// 이름 아래 한 줄 설명은 Figma v0.7 「만들기 메뉴 — 스튜디오」를 따른다
+const CREATE: { name: string; icon: IconName; to?: string; about: string }[] = [
+  { name: '영상 올리기', icon: 'upload', to: '/studio/upload', about: 'AI가 해설⁠·⁠자막을 자동으로 만듭니다' },
+  { name: '방송하기', icon: 'live', to: '/studio/live', about: '방송 제목을 정하고 OBS로 방송합니다' },
+]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
   const { soon } = useApp()
@@ -90,7 +95,11 @@ export function CreateDialog({ anchor, onClose }: Menu) {
       {(close) => (
         <>
           <div className="menu">
-            {CREATE.map(({ name, icon, to }) => <button key={name} type="button" onClick={() => { close(); if (to) navigate(to); else soon(name) }}><Icon name={icon} />{name}</button>)}
+            {CREATE.map(({ name, icon, to, about }) => (
+              <button key={name} type="button" onClick={() => { close(); if (to) navigate(to); else soon(name) }}>
+                <Icon name={icon} /><span className="create-item"><span>{name}</span><span className="create-about">{about}</span></span>
+              </button>
+            ))}
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>
@@ -191,7 +200,7 @@ export function AccountDialog({ anchor, onClose }: Menu) {
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
               {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
-              <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
+              <Link to="/studio" onClick={close}><Icon name="dashboard" />크리에이터 스튜디오</Link>
               <hr />
               <button ref={themeRef} type="button" onClick={() => setChoosing(true)}><Icon name="moon" />화면 색: {THEMES.find(({ value }) => value === support.theme)!.label}<Icon name="right" /></button>
               <button type="button" onClick={() => { close(); openDialog('shortcuts') }}><Icon name="keyboard" />키보드 단축키</button>
