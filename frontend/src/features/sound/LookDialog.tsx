@@ -3,7 +3,7 @@ import Modal from '../../a11y/Modal'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { forgetCaptionKinds } from '../player/captionKind'
 import type { Clock } from '../player/followPlayer'
-import { CAPTION_COLORS } from '../player/captionStyle'
+import { CAPTION_COLORS, captionFontOf } from '../player/captionStyle'
 import CaptionLine from './CaptionLine'
 import { FIRST_LOOK, FIT, lineLookOf, MIX_PARTS, mixFrom, partsOf, PRESETS, SOUNDS, soundLookOf, swatches, WAYS, withSound, type Amp, type CaptionLook, type Mix, type SoundId, type Way } from './look'
 import type { Cue } from './types'
@@ -85,6 +85,7 @@ export default function LookDialog({ onClose }: { onClose: () => void }) {
 
   const style = {
     '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-font': captionFontOf(support.captionFont),
     '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
   } as CSSProperties
 

@@ -33,6 +33,7 @@ export default function CaptionBox({ spot, onMove, children }: { spot: Spot | nu
   useEffect(() => {
     const watcher = new ResizeObserver(() => seatRef.current())
     watcher.observe(ref.current!.closest('.player')!)
+    watcher.observe(ref.current!) // 긴 자막은 글자를 줄이므로(useFitCaptions) 줄어든 크기로 자리를 다시 잡는다
     return () => watcher.disconnect()
   }, [])
 
