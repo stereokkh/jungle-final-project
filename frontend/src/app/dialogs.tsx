@@ -1,8 +1,8 @@
 import { Fragment, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { announce } from '../a11y/announce'
+import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
-import { useSupport, type Theme } from '../a11y/support'
+import { useSupport, VISUAL_ON, type Theme } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
 import { addressOf, channelPath, pathOf, type Video } from '../data/types'
@@ -120,14 +120,15 @@ export function StartDialog({ onClose }: Props) {
   function closed() {
     change({ start: choice.current })
     onClose()
-    if (choice.current === 'home') return toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (choice.current === 'home') return void setTimeout(() => toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.'), AFTER_FOCUS)
     if (pathname === '/') return void navigate('/start')
-    toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } })
+    setTimeout(() => toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } }), AFTER_FOCUS)
   }
   return (
-    <Modal title="어떤 화면으로 시작할까요?" onClose={closed}>
+    <Modal title="어떤 화면으로 시작할까요?" describedBy="start-about" onClose={closed}>
       {(close) => (
         <>
+          <p id="start-about">{VISUAL_ON}</p>
           <div className="choices described">
             <button type="button" onClick={() => { choice.current = 'home'; close() }}><Icon name="home" /><span>홈으로 시작<small>검색창과 추천 영상이 있는 홈이 나옵니다.</small></span></button>
             <button type="button" onClick={() => { choice.current = 'buttons'; close() }}><Icon name="start" /><span>큰 버튼으로 시작<small>검색, 마이크, 홈, 설정 버튼 네 개만 나옵니다.</small></span></button>

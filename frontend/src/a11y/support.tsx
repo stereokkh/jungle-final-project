@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { useMedia } from '../app/useMedia'
 import { FIRST_LOOK, readLook, type CaptionLook } from '../features/sound/look'
 import { createStore } from '../shared/store'
-import { announce } from './announce'
+import { AFTER_FOCUS, announce } from './announce'
 
 export type Size = 1 | 2 | 3
 export type CaptionKind = 'speech' | 'sound' | 'all' // 대사만, 소리만, 대사와 소리
@@ -38,6 +38,9 @@ export type Support = {
   daily: boolean // 시각 지원: 라이브가 아닌 알림은 하루에 한 번 모아 받는다
 }
 export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ? K : never }[keyof Support]
+
+// 시각 지원을 켰을 때 알리는 말. 해설은 아직 없는 영상이 많으므로 완성된 영상에서만 나온다고 알린다
+export const VISUAL_ON = '시각 지원을 켰습니다. 글자와 버튼이 커지고, 해설이 완성된 영상에서는 해설이 나옵니다.'
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
@@ -93,13 +96,14 @@ function useSupportState() {
   const toggle = (name: SupportOption) => setSupport((old) => ({ ...old, [name]: !old[name] }))
 
   // 시각 지원을 켜면 해설과 큰 글자도 함께 켠다. 글자 크기를 이미 키운 사람의 값은 건드리지 않는다.
-  function setVisual(on: boolean) {
+  // told는 뒤이어 여는 창이 켜졌다고 알려 주는 것이다. 창이 열리면 창 바깥의 알림은 읽히지 않는다(#360).
+  function setVisual(on: boolean, { told = false } = {}) {
     setSupport((old) => {
       if (old.visual === on) return old
       const raised = on && old.textSize === 1
       return { ...old, visual: on, description: on, textRaised: raised, textSize: raised ? 2 : !on && old.textRaised ? 1 : old.textSize }
     })
-    announce(on ? '시각 지원을 켰습니다. 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
+    if (!told) setTimeout(() => announce(on ? VISUAL_ON : '시각 지원을 껐습니다.'), AFTER_FOCUS)
   }
 
   // 자막을 끄거나, 대사만, 소리만, 대사와 소리 가운데 하나로 켠다. 끄더라도 고른 종류는 남아서 CC를 다시 누르면 그대로 나온다.

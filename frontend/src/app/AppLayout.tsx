@@ -124,8 +124,9 @@ export default function AppLayout() {
   // 첫 바로가기. 화면 낭독기 사용자는 사이트의 접근성 창을 잘 열지 않으므로, 한 번 누르면 바로 시각 지원이 켜진다.
   // 켜고 나면 같은 자리가 [접근성 설정 바로가기]가 되어, 끄거나 다른 설정을 바꿀 때는 창을 연다. 홈에서 켜는 방법은 useVisualToggle과 같다.
   function turnOnVisual() {
-    setVisual(true)
-    if (support.start === 'ask' && !mobile) app.openDialog('start') // 어느 화면에서 켜든 처음 한 번 묻는다
+    const asks = support.start === 'ask' && !mobile
+    setVisual(true, { told: asks })
+    if (asks) app.openDialog('start') // 어느 화면에서 켜든 처음 한 번 묻는다
     else if (pathname === '/' && startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
   }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다

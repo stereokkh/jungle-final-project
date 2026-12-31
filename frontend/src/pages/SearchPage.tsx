@@ -73,6 +73,16 @@ function Results({ query }: { query: string }) {
   // 말로 찾은 사람에게는 실패도 말로 알린다
   const { state } = useLocation()
   useEffect(() => { if (problem && state?.read) speak(problem) }, [problem, state])
+  // 찾는 동안 초점은 이미 제목에 가 있어서, 뒤늦게 제목에 붙는 개수는 읽히지 않는다. 결과가 오면 한 번 알린다(#361).
+  // 시각 지원에서 말로 찾았을 때는 목록을 읽으면서 개수도 말하므로 알리지 않는다. 실패는 아래의 role="alert"가 알린다.
+  const waited = useRef(false)
+  useEffect(() => {
+    if (status === 'loading') waited.current = true
+    if (status !== 'ready' || !waited.current) return
+    waited.current = false
+    if (support.visual && state?.read) return
+    announce(results.length > 0 ? `영상 ${results.length}개를 찾았습니다.` : channels.length > 0 ? '이름이 맞는 채널을 찾았습니다. 영상은 없습니다.' : '검색 결과가 없습니다. 다른 말로 찾아 주세요.')
+  }, [status])
   const progress = (
     <>
       {status === 'loading' && <p role="status" className={support.visual ? undefined : 'sr-only'}>찾고 있습니다.</p>}
