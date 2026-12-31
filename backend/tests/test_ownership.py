@@ -92,6 +92,7 @@ def test_others_cannot_change_mine(db, live, aws):  # noqa: F811
     ).json()["id"]
     put(owner, f"/comments/{comment}/vote", {"vote": "like"})
     donate(owner)
+    client.post(f"{API}/videos/a/reports", json={"reason": "기타"}, headers=owner)
     before = rows_of(db, owner_id)
     assert all(before.values()), before  # 모든 표에 지켜야 할 줄이 있어야 해요
 
@@ -121,6 +122,8 @@ def test_others_cannot_change_mine(db, live, aws):  # noqa: F811
         body = fake | {"amount": 1000, "name": NEW["name"]}
         res = client.post(f"{API}/lives/on/{kind}", json=body, headers=other)
         assert res.json()["name"] == "회원 1"
+    body = fake | {"reason": "기타", "video_id": "b"}
+    client.post(f"{API}/videos/a/reports", json=body, headers=other)
     client.post(f"{API}/logout", headers=other)
     assert client.delete(f"{API}/me", headers=member(1)).status_code == 204
 

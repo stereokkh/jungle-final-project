@@ -1,5 +1,7 @@
 from fastapi import APIRouter
 
+from src.modules.admin.router import router as admin
+from src.modules.admin.router import viewer as reports
 from src.modules.community.comments import router as comments
 from src.modules.community.reactions import router as reactions
 from src.modules.cost.router import router as cost
@@ -40,6 +42,8 @@ for module in (
     reactions,
     comments,
     live,
+    admin,
+    reports,
 ):
     login_api.include_router(module)
 login_api.include_router(live_studio)

@@ -13,7 +13,7 @@ from src.config import settings
 from src.errors import add_error_handlers
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = """live_chats, lives, live_settings,
+TABLES = """reports, live_chats, lives, live_settings,
             video_views, video_votes, subscriptions, comment_votes, comments,
             api_stats, aws_usage, server_stats, discord_message, ai_jobs,
             watch_history, login_tickets, consents, tokens, users, ai_calls,
@@ -154,7 +154,9 @@ def test_costs_are_for_admin_only(db):
 def test_cost_sums(db):
     who = headers("admin", "test-admin")
     empty = client.get("/api/v1/admin/costs", headers=who).json()
-    assert empty["total"] == {"cost_usd": None, "calls": 0, "unknown_calls": 0}
+    nothing = {"calls": 0, "unknown_calls": 0, "unpriced_calls": 0}
+    assert empty["total"] == {"cost_usd": None} | nothing
+    assert (empty["video_count"], empty["ten_minutes"]["videos"]) == (0, 0)
     assert (empty["parts"], empty["items"], empty["next_page"]) == ([], [], None)
 
     db.execute(
@@ -174,7 +176,8 @@ def test_cost_sums(db):
         ("voice", 1),
     ]
     assert body["parts"][2]["cost_usd"] is None  # 모르는 금액은 0이 아니에요
-    a, deleted, no_video = body["items"]
+    assert (body["video_count"], body["video_total"]["calls"]) == (2, 4)
+    a, deleted = body["items"]
     assert (a["video_id"], a["title"], a["calls"]) == ("a", "영상 a", 3)
     assert Decimal(a["cost_usd"]) == Decimal("0.3")
     assert [(p["part"], p["unknown_calls"]) for p in a["parts"]] == [
@@ -182,10 +185,9 @@ def test_cost_sums(db):
         ("sound", 1),
     ]
     assert (deleted["video_id"], deleted["title"]) == ("deleted", None)
-    assert (no_video["video_id"], no_video["cost_usd"]) == (None, None)
 
-    paged = client.get("/api/v1/admin/costs?size=2", headers=who).json()
-    assert (len(paged["items"]), paged["next_page"]) == (2, 2)
+    paged = client.get("/api/v1/admin/costs?size=1", headers=who).json()
+    assert (len(paged["items"]), paged["next_page"]) == (1, 2)
     assert paged["total"] == body["total"]  # 합계는 쪽과 상관없이 전체예요
 
 
