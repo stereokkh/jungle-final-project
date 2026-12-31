@@ -7,7 +7,7 @@ import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
 import { useSearch } from '../data/search'
-import { channelPath, type Video } from '../data/types'
+import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
 import { Choices } from '../features/player/PlayerSettings'
 import ChannelCard from '../features/videos/ChannelCard'
@@ -23,14 +23,17 @@ const DAY = 86_400_000
 const KINDS = [{ value: 'all', label: '전체' }, { value: 'video', label: '영상' }, { value: 'channel', label: '채널' }, { value: 'live', label: '라이브' }]
 const SORTS = [{ value: 'match', label: '관련순' }, { value: 'recent', label: '최신순' }, { value: 'views', label: '조회수순' }]
 const SINCE = [{ value: 0, label: '전체' }, { value: 1, label: '오늘' }, { value: 7, label: '이번 주' }, { value: 30, label: '이번 달' }, { value: 365, label: '올해' }]
+// "있음"이라고 하면 특정 영상에만 넣는 기능처럼 들린다. 모든 영상에 만들 수 있으므로 다 만든 것을 "완성"이라고 부른다
+const AIDS = [{ value: 'all', label: '전체' }, { value: 'description', label: '해설 완성' }, { value: 'captions', label: '자막 완성' }]
 const LENGTHS = [{ value: 'all', label: '전체' }, { value: 'short', label: '3분 미만' }, { value: 'middle', label: '3~20분' }, { value: 'long', label: '20분 초과' }]
 // 영상 정보(I1)의 분류 가운데 실제로 쓰는 것
 const TOPICS = ['전체', '요리', '여행', '음악', '교육', '다큐', '드라마', '연예·일상', '게임', '스포츠', '뉴스', '기타'].map((name) => ({ value: name, label: name }))
 
-type Filters = { kind: string; length: string; since: number; topic: string; sort: string }
-const NO_FILTERS: Filters = { kind: 'all', length: 'all', since: 0, topic: '전체', sort: 'match' }
+type Filters = { kind: string; aid: string; length: string; since: number; topic: string; sort: string }
+const NO_FILTERS: Filters = { kind: 'all', aid: 'all', length: 'all', since: 0, topic: '전체', sort: 'match' }
 const GROUPS: { name: keyof Filters; legend: string; choices: { value: string | number; label: string }[] }[] = [
   { name: 'kind', legend: '종류', choices: KINDS },
+  { name: 'aid', legend: '해설과 자막', choices: AIDS },
   { name: 'length', legend: '길이', choices: LENGTHS },
   { name: 'since', legend: '올린 때', choices: SINCE },
   { name: 'topic', legend: '주제', choices: TOPICS },
@@ -38,11 +41,12 @@ const GROUPS: { name: keyof Filters; legend: string; choices: { value: string | 
 ]
 
 // 검색 API(I6)에는 아직 필터가 없어서 받은 결과(최대 20개) 안에서 거르고 줄을 세운다
-function applyFilters(videos: Video[], { kind, length, since, topic, sort }: Filters): Video[] {
+function applyFilters(videos: Video[], { kind, aid, length, since, topic, sort }: Filters): Video[] {
   const lengthOf = (video: Video) => (video.duration_ms < 180_000 ? 'short' : video.duration_ms <= 1_200_000 ? 'middle' : 'long')
   const found = videos.filter((video) =>
     kind !== 'channel' &&
     (kind === 'all' || (kind === 'live') === (video.live !== null)) &&
+    (aid === 'all' || (aid === 'description' ? hasDescription(video) : hasCaptions(video))) &&
     (length === 'all' || (!video.live && lengthOf(video) === length)) &&
     (since === 0 || Date.now() - Date.parse(video.published_at) < since * DAY) &&
     (topic === '전체' || video.category === topic))
@@ -92,6 +96,12 @@ function Results({ query }: { query: string }) {
 // named: 이름이 검색어와 맞는 채널, progress: 찾는 중이거나 실패했을 때 목록 자리에 보이는 것
 type ResultsProps = { query: string; results: Video[]; named: string[]; ready: boolean; progress: ReactNode; titleRef: Ref<HTMLHeadingElement> }
 const isDefault = (filters: Filters) => (Object.keys(NO_FILTERS) as (keyof Filters)[]).every((name) => filters[name] === NO_FILTERS[name])
+// 필터를 바꾼 뒤 읽는 말. 하나도 없으면 "0개를 보여 줍니다" 대신 없다고 말한다.
+function countText(filters: Filters, results: Video[], named: string[]) {
+  const count = filters.kind === 'channel' ? named.length : applyFilters(results, filters).length
+  const what = filters.kind === 'channel' ? '채널' : '영상'
+  return count > 0 ? `${what} ${count}개를 보여 줍니다.` : `맞는 ${what}이 없습니다.`
+}
 const chosenIn = (filters: Filters) => GROUPS.filter(({ name }) => filters[name] !== NO_FILTERS[name]).map(({ name, choices }) => choices.find(({ value }) => value === filters[name])!.label)
 
 // 시각 지원의 검색 결과. 다섯 개씩 번호를 붙여 보여 주고, 필터는 큰 버튼 창에서 고른다.
@@ -122,8 +132,7 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
     const next = { ...filters, ...changes }
     setFilters(next)
     setPage(0)
-    const count = next.kind === 'channel' ? `채널 ${named.length}개` : `영상 ${applyFilters(results, next).length}개`
-    setTimeout(() => announce(`${chosenIn(next).join(', ') || '필터 없음'}. ${count}를 보여 줍니다.`), 100)
+    setTimeout(() => announce(`${chosenIn(next).join(', ') || '필터 없음'}. ${countText(next, results, named)}`), 100)
   }
 
   // 말로 찾았을 때는 결과를 바로 읽어 준다
@@ -141,7 +150,7 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
     ...(chosen.length > 0 ? [{ phrase: '필터 지워 줘', run: () => change(NO_FILTERS) }] : []),
     // "최신순으로", "요리만", "이번 주만"
     ...GROUPS.flatMap(({ name, choices }) => choices.filter(({ value }) => value !== NO_FILTERS[name]).map(({ value, label }) => ({
-      phrase: name === 'sort' ? `${label}으로` : `${label}만`,
+      phrase: name === 'sort' ? `${label}으로` : name === 'aid' ? `${label.replace('완성', '완성된 것')}만` : `${label}만`,
       quiet: label !== '최신순' && label !== '요리',
       run: () => change({ [name]: value }),
     }))),
@@ -214,7 +223,7 @@ function FilterDialog({ filters, onChange, onClose }: { filters: Filters; onChan
   )
 }
 
-// 기본 화면의 검색 결과. 결과 위의 [필터]를 누르면 다섯 묶음이 펼쳐진다.
+// 기본 화면의 검색 결과. 결과 위의 [필터]를 누르면 여섯 묶음이 펼쳐진다.
 function BasicResults({ query, results, named: channels, ready, progress, titleRef }: ResultsProps) {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [open, setOpen] = useState(false)
@@ -226,7 +235,7 @@ function BasicResults({ query, results, named: channels, ready, progress, titleR
   function change(changes: Partial<Filters>) {
     const next = { ...filters, ...changes }
     setFilters(next)
-    announce(next.kind === 'channel' ? `채널 ${channels.length}개를 보여 줍니다.` : `영상 ${applyFilters(results, next).length}개를 보여 줍니다.`)
+    announce(countText(next, results, channels))
   }
   return (
     <div className="results">

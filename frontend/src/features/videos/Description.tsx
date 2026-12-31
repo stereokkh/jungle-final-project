@@ -36,11 +36,11 @@ export default function Description({ video, foldable = false, heading, footer, 
   onSeek?: (ms: number) => void
   footer?: ReactNode // 펼쳤을 때 맨 아래에 놓는 것
 }) {
+  const added = [hasDescription(video) && '해설', hasCaptions(video) && '자막'].filter(Boolean).join('·')
   const [open, setOpen] = useState(false)
   const lines = useMemo(() => video.description.trim().split(/\r?\n/), [video.description])
-  const long = foldable && (lines.length > FOLDED_LINES || lines.join('').length > FOLDED_LETTERS || Boolean(footer) || Boolean(video.credit))
+  const long = foldable && (lines.length > FOLDED_LINES || lines.join('').length > FOLDED_LETTERS || Boolean(footer) || Boolean(video.credit) || Boolean(added))
   const text = useMemo(() => withLinks(long && !open ? shorten(lines.slice(0, FOLDED_LINES).join('\n')) : lines.join('\n'), video.duration_ms / 1000, onSeek), [lines, long, open, video.duration_ms, onSeek])
-  const added = [hasDescription(video) && '해설', hasCaptions(video) && '자막'].filter(Boolean).join('·')
   return (
     <div
       className={foldable ? `description box${long && !open ? ' folded' : ''}` : 'description'}
@@ -56,6 +56,7 @@ export default function Description({ video, foldable = false, heading, footer, 
           {added && ` · AI ${added} 추가`}
         </p>
       )}
+      {(open || !long) && added && <p className="made-by"><b>{added}</b> {video.reviewed_at ? 'AI가 만들고 크리에이터가 검수했습니다.' : 'AI가 만들었습니다. 틀린 곳이 있을 수 있습니다.'}</p>}
       {(open || !long) && footer}
       {long && (
         <button type="button" className="text-button" aria-expanded={open} aria-label={open ? '설명 간략히 보기' : '설명 더보기'} onClick={() => setOpen(!open)}>

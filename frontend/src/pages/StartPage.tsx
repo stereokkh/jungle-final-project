@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { useSupport, usedStart } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
@@ -9,6 +9,11 @@ import Icon from '../shared/Icon'
 
 // 시각 지원의 큰 버튼 화면. 누를 곳을 네 개로 줄였고, 새 알림이 있을 때만 하나가 더 있다.
 export default function StartPage() {
+  const { support } = useSupport()
+  return support.visual ? <BigButtons /> : <Navigate to="/" replace /> // 시각 지원을 켜지 않고 주소로 들어오면 홈을 보여 준다
+}
+
+function BigButtons() {
   const { unread } = useNotices()
   const titleRef = usePage('시작 화면')
   const mobile = useIsMobile()

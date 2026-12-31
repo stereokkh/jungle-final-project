@@ -4,8 +4,9 @@ import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
 import { useApp } from '../../app/AppContext'
+import { useIsMobile } from '../../app/useIsMobile'
 import { clock, hueOf, spokenTime } from '../../data/format'
-import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
+import { canMake, isMaking, makeTrack, progressOf, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
@@ -18,11 +19,13 @@ import FlyingWord from '../sound/FlyingWord'
 import MusicBars, { inBars } from '../sound/MusicBars'
 import { isSound, languageTags, type Cue } from '../sound/types'
 import PlayerFrame, { PlayerButton } from './PlayerFrame'
+import ResumeNote from './ResumeNote'
 import { stopsAtEnd, useSleep } from './sleep'
 import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { watching } from './mini'
 import type { Player } from './types'
+import { usePauseAway } from './usePauseAway'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
 
@@ -41,6 +44,9 @@ type Props = {
   chapters: Chapter[]
   onOpenChapters: () => void
   onMove: { previous: (() => void) | undefined; next: (() => void) | undefined }
+  resumed: string | null // 보던 곳부터 이어질 때 알리는 말
+  onRestart: () => void
+  onCloseResumed: () => void
   answering: boolean
   cues: Cue[]
   hasCues: boolean // 받아 온 자막이 있는지
@@ -97,6 +103,7 @@ export default function WatchPlayer(props: Props) {
     setLeft(COUNTDOWN)
     announce(`${COUNTDOWN}초 뒤에 다음 영상이 재생됩니다. ${props.nextVideo!.title}`)
   }), [player, follow, props.nextVideo, props.inList])
+  usePauseAway(player, element)
   const { toast } = useApp()
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
   useEffect(() => player.on('play', () => setLeft(null)), [player])
@@ -131,6 +138,7 @@ export default function WatchPlayer(props: Props) {
       status={statusOf()}
       overlay={
         <>
+          {props.resumed && <ResumeNote text={props.resumed} player={player} onRestart={props.onRestart} onClose={props.onCloseResumed} />}
           {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
           {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
           {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
@@ -175,7 +183,7 @@ export default function WatchPlayer(props: Props) {
             ? <PlayerButton text="CC" label={props.noCaptions ? '자막 CC 없음' : '자막 CC'} shortcut="C" pressed={captionsOn} disabled={!props.hasCues} onClick={props.onToggleCaptions} />
             : <MakeButton video={video} name="captions" />}
           {hasDescription(video)
-            ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} onClick={props.onToggleDescription} />
+            ? <PlayerButton text="AD" label="화면 해설 AD, 장면을 말로 설명" shortcut="D" pressed={descriptionOn} onClick={props.onToggleDescription} />
             : <MakeButton video={video} name="description" />}
         </>
       }
@@ -185,6 +193,7 @@ export default function WatchPlayer(props: Props) {
       onToggleDescription={props.onToggleDescription}
       hasCaptions={props.hasCues}
       hasDescription={hasDescription(video)}
+      tracks={video.tracks}
       theater={props.theater}
       onToggleTheater={props.onToggleTheater}
       onMinimize={props.onMinimize}
@@ -196,16 +205,19 @@ export default function WatchPlayer(props: Props) {
 export function MakeButton({ video, name, big = false }: { video: Video; name: TrackName; big?: boolean }) {
   const { toast } = useApp()
   const { change, setCaptions, support } = useSupport()
+  const mobile = useIsMobile()
   const status = video.tracks[name]
   const label = NAMES[name]
   const making = isMaking(status)
   const wait = making && name === 'captions' ? waitOf(video.video_id).short : ''
 
-  if (!canMake(video, name) && !making) return null // 해설 만들기는 서버에 연결되기 전(#76)이라 숨긴다
+  // 해설 만들기는 서버에 연결되기 전(#76)이라, 만드는 중일 때만 알린다. 휴대폰에서는 자리가 좁아 설정 창에서만 알린다
+  const able = canMake(video, name) || (name === 'captions' && making)
+  if (!able && (!making || mobile)) return null
 
   async function make() {
     const waiting = () => name === 'captions' ? waitOf(video.video_id).long : '' // 누른 뒤에 받은 순번이라 그때 다시 읽는다
-    if (making) return toast(`${label}을 만들고 있습니다.${waiting()} 다 되면 알려 드립니다.`)
+    if (making) return toast(able ? `${label}을 만들고 있습니다.${waiting()} 다 되면 알려 드립니다.` : progressOf(name, status)!.text)
     const start = () => toast(`AI가 ${label}을 만들기 시작했습니다.${waiting()} 다 되면 알려 드립니다.`)
     let finished = false
     const done = (ok: boolean) => {
@@ -229,7 +241,7 @@ export function MakeButton({ video, name, big = false }: { video: Video; name: T
   return (
     <button type="button" className={big ? 'big' : 'player-text make'} onClick={make}>
       {big && !making && <Icon name="sound" />}
-      {making ? <><span className="making" aria-hidden="true" />{label} 만드는 중{wait && <span className="wait">{wait}</span>}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
+      {making ? <><span className="making" aria-hidden="true" />{label} {able ? '만드는 중' : progressOf(name, status)!.short}{wait && <span className="wait">{wait}</span>}</> : `${label} ${status === 'failed' ? '다시 만들기' : '만들기'}`}
     </button>
   )
 }
