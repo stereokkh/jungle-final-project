@@ -100,7 +100,6 @@
   .player:is(:fullscreen, .filled) { grid-template-rows: minmax(0, 1fr) auto; border-radius: 0; }
   .player:is(:fullscreen, .filled) .screen { height: 100%; aspect-ratio: auto; }
   .controls { flex-wrap: wrap; }
-  .player-pill { backdrop-filter: none; }
   .player-time { font-size: 1.0625rem; font-weight: 600; }
   .player-button .icon { width: 1.75rem; height: 1.75rem; }
   .letters { font-size: 0.9375rem; }
