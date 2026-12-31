@@ -110,7 +110,6 @@
   .options, .view { border-radius: 1.75rem; }
   .view { margin-left: 0; }
   .volume input { width: 3.5rem; }
-  .player-pill { backdrop-filter: none; }
   .player-time { padding: 0 0.75rem; font-size: 1.0625rem; font-weight: 600; }
   .player-button .icon { width: 1.5rem; height: 1.5rem; }
   .letters { font-size: 0.9375rem; }

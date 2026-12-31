@@ -1,7 +1,7 @@
 /* 플레이어: 영상 위에 놓이므로 고대비와 관계없이 늘 어두운 바탕을 쓴다. 모양과 크기는 유튜브 플레이어(2025-10)를 쟀다 */
 .player {
   --pill: 3rem;
-  --glass: rgb(0 0 0 / 0.45); /* 유튜브는 0.3이지만 밝은 장면에서도 흰 그림이 3:1로 보이게 진하게 한다 */
+  --glass: rgb(0 0 0 / 0.6); /* 유튜브는 0.3이지만 밝은 장면에서도 흰 글자가 4.5:1로 보이게 진하게 한다 */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -97,7 +97,7 @@
 
 .player-bar { position: relative; padding: 0 0.75rem 0.75rem; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); }
 .controls { display: flex; align-items: center; gap: 0.5rem; }
-.player-pill { display: flex; flex: none; align-items: center; height: var(--pill); border-radius: 1.75rem; background: var(--glass); backdrop-filter: blur(16px); }
+.player-pill { display: flex; flex: none; align-items: center; height: var(--pill); border-radius: 1.75rem; background: var(--glass); } /* backdrop-filter로 흐리게 하지 않는다. 맥 크롬에서는 버튼이 보이는 동안 영상을 그리는 길이 바뀌어 화면 전체의 색이 달라진다 */
 .player-pill:empty { display: none; }
 .player-time { padding: 0 1rem; font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } /* 숫자 폭이 같아야 시간이 바뀔 때 흔들리지 않는다 */
 .options { margin-left: auto; }
