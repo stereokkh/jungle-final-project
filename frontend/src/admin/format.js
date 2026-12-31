@@ -1,3 +1,5 @@
+import { clock } from '../data/format'
+
 const KST = { timeZone: 'Asia/Seoul' }
 
 export const number = (value) => value.toLocaleString('ko-KR')
@@ -66,3 +68,49 @@ const SERVICES = {
   'AWS Cost Explorer': '비용 조회 (Cost Explorer)',
 }
 export const serviceName = (name) => SERVICES[name] ?? name
+
+// 아래는 와이어프레임 v0.7의 관리자 화면에서 써요.
+const parts = (at) => Object.fromEntries(
+  new Intl.DateTimeFormat('en-US', { ...KST, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(at)).map(({ type, value }) => [type, value]),
+)
+export const shortTime = (at) => (({ month, day: date, hour, minute }) => `${month}/${date} ${hour}:${minute}`)(parts(at)) // 12/23 09:40
+export const longDay = (at) => (({ month, day: date }) => `${month}월 ${date}일`)(parts(at))
+export const longTime = (at) => (({ hour, minute }) => `${longDay(at)} ${hour}:${minute}`)(parts(at))
+export const lengthOf = (video) => (video.duration_ms ? clock(Math.round(video.duration_ms / 1000)) : '길이 확인 전')
+
+// 표에서 자릿수가 맞게 늘 넷째 자리까지 보여요. 금액을 모르면 —
+export function usd(value) {
+  if (value === null || value === undefined) return '—'
+  const amountUsd = Number(value)
+  return amountUsd > 0 && amountUsd < 0.0001 ? '$0.0001 미만' : `$${amountUsd.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`
+}
+
+export const FEATURES = { description: '화면 해설', sound: '소리 자막', voice: '음성 명령', search: '검색' }
+export const costOf = (parts, part) => parts.find((p) => p.part === part)
+// 10분으로 환산한 금액은 해설과 자막을 모두 만든 영상만 셈해요(지표 M4).
+export const isFinished = (video) => video.description_status === 'done' && (video.captions_status === 'done' || video.has_audio === false)
+export const perTenMinutes = (video) => (isFinished(video) && video.duration_ms && video.cost_usd !== null ? (Number(video.cost_usd) * 600_000) / video.duration_ms : null)
+
+export const STATUS = {
+  published: { name: '공개', tone: 'good' },
+  uploading: { name: '올리는 중', tone: 'busy' },
+  processing: { name: '처리 중', tone: 'busy' },
+  review: { name: '공개 전', tone: 'wait' },
+  hidden: { name: '공개 중지됨', tone: 'warn' },
+  failed: { name: '변환 실패', tone: 'fail' },
+}
+const TRACKS = {
+  done: { name: '완료', tone: 'good' },
+  processing: { name: '만드는 중', tone: 'busy' },
+  queued: { name: '대기', tone: 'wait' },
+  failed: { name: '실패', tone: 'fail' },
+}
+export const TRACK = (video) => TRACKS[video.description_status] ?? { name: '작업 전' }
+export const CAPTIONS = (video) => TRACKS[video.captions_status] ?? { name: video.has_audio === false ? '소리 없음' : '작업 전' }
+
+// 다시 처리할 것. 실패한 것이 여럿이면 앞의 것부터 해요.
+export function failedOf(video) {
+  if (video.status === 'failed') return video.origin === 'collected' ? null : 'convert'
+  return ['description', 'captions'].find((type) => video[`${type}_status`] === 'failed') ?? null
+}

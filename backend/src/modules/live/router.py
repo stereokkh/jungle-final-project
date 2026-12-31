@@ -15,7 +15,7 @@ from src.config import settings
 from src.db import connect
 from src.errors import ApiError
 from src.modules.community.reactions import no_store
-from src.modules.live import rooms
+from src.modules.live import rooms, thumbnail
 from src.modules.live.detection import Detection
 from src.modules.live.words import has_blocked_word
 from src.modules.users.auth import CurrentUser, User
@@ -39,6 +39,7 @@ class Live(BaseModel):
     started_at: datetime
     viewer_count: int  # 채팅에 연결된 수
     playback_url: str
+    thumbnail_url: str | None  # 아직 못 찍었으면 비어 있어요
 
 
 class LiveList(BaseModel):
@@ -88,6 +89,7 @@ def to_live(row: dict) -> Live:
         channel=Channel(id=row["channel_id"], name=row["channel_name"]),
         viewer_count=rooms.viewers(live_id),
         playback_url=f"{settings.media_url}/hls/live/{live_id}/index.m3u8",
+        thumbnail_url=thumbnail.url_of(live_id),
     )
 
 

@@ -38,7 +38,9 @@ class Video(BaseModel):
     tags: list[str]
     series_title: str | None
     episode: int | None
-    status: Literal["uploading", "processing", "review", "published", "failed"]
+    status: Literal[
+        "uploading", "processing", "review", "published", "hidden", "failed"
+    ]
     tracks: Tracks
     view_count: int
     created_at: datetime

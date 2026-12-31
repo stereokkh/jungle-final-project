@@ -53,6 +53,9 @@ def check_password(password: str, stored: str) -> bool:
 
 
 def new_token(conn: psycopg.Connection, user: dict) -> LoginResult:
+    if user["suspended_at"]:
+        message = "이용이 정지된 계정입니다. 운영자에게 문의해 주세요."
+        raise ApiError(403, "suspended", message)
     token = secrets.token_urlsafe(32)
     conn.execute("DELETE FROM tokens WHERE expires_at <= now()")
     row = conn.execute(
@@ -72,7 +75,8 @@ def current_user(sent: Sent) -> User:
         with connect() as conn:
             row = conn.execute(
                 """SELECT u.* FROM tokens t JOIN users u ON u.id = t.user_id
-                   WHERE t.token_hash = %s AND t.expires_at > now()""",
+                   WHERE t.token_hash = %s AND t.expires_at > now()
+                     AND u.suspended_at IS NULL""",
                 [hash_token(sent.credentials)],
             ).fetchone()
     if row is None:
