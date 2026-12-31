@@ -72,6 +72,8 @@ ul.facts { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .lines { list-style: none; display: grid; gap: 4px; max-height: 150px; overflow-y: auto; } .lines li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 4px 10px; border-left: 4px solid transparent; } .lines li.on { border-left-color: #4fd08b; background: #29303a; }
 
 /* 결과 */
+.tries { padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; } .try.on { background: #1f6fc4; border-color: #1f6fc4; } .trying { color: #8cc4ff; }
+.row .act { grid-area: 1 / 2 / 3; align-self: center; display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; } .row .try { padding: 0 10px; font-size: 13px; line-height: 20px; }
 .result { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; height: calc(100vh - 76px); min-height: 640px; }
 .player { display: flex; flex-direction: column; gap: 6px; min-height: 0; } .player .screen { flex: 1; min-height: 0; } .player > .line { min-height: 26px; }
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; } .side > p { padding: 8px 12px; border-bottom: 1px solid var(--line); }

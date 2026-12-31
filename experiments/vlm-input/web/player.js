@@ -4,7 +4,7 @@ import { make, set } from '/web/common.js';
 const AHEAD = 20, SLIP = .08;  // 이만큼 앞의 해설까지 예약하고, 영상과 이만큼 어긋나면 다시 맞춘다
 
 /** tick(t): 재생 위치가 바뀔 때마다. address(file): 결과 파일의 주소 */
-export default function player(meta, address, tick) {
+export default function player(meta, address, tick, lost) {
   const video = make('video'), still = make('img'), boxes = make('div', 'boxes marks'), note = make('p', 'muted'), screen = make('div', 'screen', null, video, still, boxes);
   const both = make('input'), choice = make('label', 'radio', null, both, '나레이션 함께 듣기'), box = make('div', 'player', null, screen, make('div', 'line', null, choice, note));
   let film = meta.video, held = false, want = null, at = 0, over = false, last = -1, pics = [];
@@ -12,7 +12,7 @@ export default function player(meta, address, tick) {
   Object.assign(video, { controls: true, preload: 'auto', playsInline: true });
   if (film) video.src = `/video?name=${encodeURIComponent(meta.name)}`; else noFilm('원본 영상을 저장하기 전에 만든 결과입니다. 가장 가까운 프레임을 보여 줍니다.');
   video.onerror = () => { if (film) noFilm('원본 영상을 재생하지 못했습니다. 가장 가까운 프레임을 보여 줍니다.'); };
-  function noFilm(words) { at = want ?? (video.currentTime || 0); want = null; film = false; choice.hidden = true; boxes.replaceChildren(); video.hidden = true; still.hidden = false; set(note, words); show(); }
+  function noFilm(words) { at = want ?? (video.currentTime || 0); want = null; film = false; choice.hidden = true; boxes.replaceChildren(); video.hidden = true; still.hidden = false; set(note, words); show(); queueMicrotask(() => lost?.()); }
   still.hidden = film;
 
   const now = () => film ? want ?? video.currentTime : at;
@@ -77,8 +77,10 @@ export default function player(meta, address, tick) {
     }));
     return ready.get(clip.file);
   }
+  const TAIL = '영상은 끝났고 나레이션이 이어지고 있습니다.';
+  let tail = false;  // 영상이 끝난 뒤 남은 해설을 들려주는 중
   function hush() {
-    base = null;
+    base = null; tail = false; if (note.textContent === TAIL) set(note, '');
     for (const one of playing.values()) one?.stop();
     playing = new Map();
     if (duck) { duck.gain.cancelScheduledValues(0); duck.gain.setValueAtTime(1, sound.currentTime); }
@@ -119,9 +121,18 @@ export default function player(meta, address, tick) {
   }, 250);
   const loud = () => { if (voice) voice.gain.value = video.muted ? 0 : video.volume; };
   video.addEventListener('volumechange', loud);
-  video.addEventListener('ratechange', sync);
+  video.addEventListener('ratechange', () => { if (!tail) sync(); });
   video.addEventListener('playing', () => { alone.pause(); sound?.resume(); sync(); });
-  for (const e of ['pause', 'waiting', 'ended']) video.addEventListener(e, () => { if (sound) hush(); tell(); });
+  for (const e of ['pause', 'waiting', 'ended']) video.addEventListener(e, () => {
+    // 영상보다 늦게 끝나는 해설은 끝까지 들려준다
+    const left = sound && video.ended ? [...playing].filter(([c, one]) => one && c.end > video.duration + .1).map(x => x[1]) : [];
+    if (left.length && !tail) {
+      const mine = playing; let more = left.length;
+      base = null; tail = true; set(note, TAIL);
+      for (const one of left) one.onended = () => { if (!--more && playing === mine) hush(); };
+    } else if (sound && !tail) hush();
+    tell();
+  });
   both.onchange = () => { chose = true; sync(); };
 
   // ---- 해설 하나만 듣기 ----
@@ -131,20 +142,24 @@ export default function player(meta, address, tick) {
     const same = alone.dataset.file === file && !alone.paused;
     alone.pause(); ring = changed;
     if (same) return;
-    video.pause();
+    video.pause(); if (sound) hush();
     if (alone.dataset.file !== file) { alone.dataset.file = file; alone.src = address('voice/' + file); } else alone.currentTime = 0;
     alone.play().then(() => set(note, ''), why => { if (why.name === 'AbortError') return; changed(false); set(note, '음성을 재생하지 못했습니다.'); });
   }
 
   choice.hidden = true;
   return {
-    box, video, seek, now, mark, solo,
+    box, video, seek, now, mark, solo, playable: () => film,
     /** 단추를 새로 그렸을 때, 듣고 있던 것이면 상태를 이어받는다. */
     listening(file, changed) { const on = alone.dataset.file === file && !alone.paused && !alone.ended; if (on) ring = changed; return on; },
     pictures(list) { pics = list; if (!film) show(); },
     /** 끌어서 넘기는 동안에는 멈춘다. 놓으면 하던 재생을 잇는다. */
     hold(on) { if (on) { held = film && !video.paused; if (held) video.pause(); } else if (held) { held = false; video.play().catch(() => { }); } },
-    narration(rows, how) { clips = rows; mix = how; choice.hidden = !film || !rows.length; sync(); },
+    /** on: 해설을 새로 넣어 봤으니 함께 듣기를 켠다 */
+    narration(rows, how, on) { clips = rows; mix = how; if (on) both.checked = true; choice.hidden = !film || !rows.length;
+      if (!tail) return sync();
+      for (const [c, one] of playing) if (one && !rows.some(r => r.file === c.file && r.start === c.start)) one.stop();  // 뺀 것만 멈춘다
+    },
     /** 나레이션 탭에서는 함께 듣는 것이 기본이다. 사용자가 한 번 고르면 그대로 둔다. */
     suggest(on) { if (!chose && both.checked !== on) { both.checked = on; sync(); } },
     close() { over = true; clearInterval(watch); sizer.disconnect(); video.onerror = null; alone.pause(); hush(); sound?.close(); video.pause(); video.removeAttribute('src'); video.load(); },

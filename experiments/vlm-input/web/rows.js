@@ -42,7 +42,8 @@ export default function rows(draw, pick) {
   const sizer = new ResizeObserver(paint); sizer.observe(box);
   return {
     box,
-    fill(list) { all = list; active = new Set(); chosen = -1; inner.style.height = `${all.length * TALL}px`; for (const one of made.values()) one.remove(); made.clear(); box.scrollTop = 0; paint(); },
+    /** keep: 넘겨 보던 자리를 그대로 둔다 */
+    fill(list, keep) { const top = keep ? box.scrollTop : 0; all = list; active = new Set(); chosen = -1; inner.style.height = `${all.length * TALL}px`; for (const one of made.values()) one.remove(); made.clear(); box.scrollTop = top; paint(); },
     /** 지금 시각에 걸친 줄을 밝힌다. 사용자가 목록을 넘겨 보는 중이면 따라가지 않는다. */
     light(list, follow) {
       const before = active; active = new Set(list);

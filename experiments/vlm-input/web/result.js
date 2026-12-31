@@ -4,6 +4,7 @@ import player from '/web/player.js';
 import rows from '/web/rows.js';
 import strip from '/web/strip.js';
 import timeline from '/web/timeline.js';
+import { places, spare } from '/web/trial.js';
 
 const LABELS = { frames: '프레임 인풋', audio: '오디오', ocr: 'OCR', voice: '나레이션' };
 const SOUNDS = { speech: ['발화', '#4fd08b'], effect: ['효과음', '#ffb84d'], music: ['배경음악', '#ff7ac6'], other: ['기타', '#9aa1ab'] };
@@ -50,21 +51,66 @@ function build(app, name, meta) {
   const version = Date.now(), address = file => `/out/${enc(name)}/${file.split('/').map(enc).join('/')}?v=${version}`;
   const loaded = {}, chosen = {};  // 탭마다 받은 자료와 고른 줄
   let tab = '', items = [], active = [], over = false, filled = null;
-  const watch = player(meta, address, tick);
+  const watch = player(meta, address, tick, () => { if (voices) { trying.clear(); put([], false); } });
   const list = rows((x, i) => TABS[tab].row(x.of, i), pick), track = timeline(meta.duration, t => watch.seek(t)), film = strip(meta, address, t => watch.seek(t), on => watch.hold(on));
+  const trying = new Set();  // 넣어 보고 있는 빠진 해설. 화면을 나가면 사라진다
+  let spots = new Map();
+  const every = button('', () => { const all = extras(); put(all, !all.every(r => trying.has(r))); }), many = make('div', 'line tries', null, every, make('span', 'muted', '결과는 바뀌지 않습니다.'));
   const count = make('p', 'muted'), detail = make('section', 'detail');
-  const body = make('div', 'result', null, watch.box, make('section', 'side', null, count, list.box), make('section', 'under', null, detail, track.box));
+  const body = make('div', 'result', null, watch.box, make('section', 'side', null, count, many, list.box), make('section', 'under', null, detail, track.box));
   app.append(body);
 
   const load = key => loaded[key] ??= get(`/test/${key}.json?name=${enc(name)}`).catch(why => { delete loaded[key]; throw why; });
   // 영상을 먼저 보여 주고, 다른 탭의 자료는 그 뒤에 받아 둔다
   const early = setTimeout(async () => { for (const key in TABS) { if (over) return; await load(key).catch(() => { }); } }, 800);
   load('frames').then(got => watch.pictures(got.batches.flatMap(b => b.frames).sort((a, b) => a.t - b.t))).catch(() => { });
-  load('voice').then(got => watch.narration(got.rows.filter(r => r.state === 'placed' && r.file), got.mix)).catch(() => { });
+  load('voice').then(got => watch.narration(clips(got), got.mix)).catch(() => { });
+
+  // ---- 빠진 해설 넣어 보기 ----
+  let voices = null;
+  const extras = () => watch.playable() && voices ? voices.rows.filter(spare) : [];
+  const clips = got => [...got.rows.filter(r => r.state === 'placed' && r.file), ...[...spots].map(([r, x]) => ({ file: r.file, start: x.start, end: x.end }))];
+  function put(some, on) {
+    for (const r of some) if (on) trying.add(r); else trying.delete(r);
+    spots = places(voices.rows, trying, meta.duration);
+    watch.narration(clips(voices), voices.mix, on);
+    if (tab !== 'voice') return;
+    const was = some.length === 1 ? some[0] : items[chosen.voice]?.of, held = detail.contains(document.activeElement);
+    items = TABS.voice.items(voices); active = []; filled = null; set(count, TABS.voice.count(voices, items)); offer();
+    list.fill(items, true); track.fill(TABS.voice.lanes(voices, items));
+    const i = Math.max(0, items.findIndex(x => x.of === was)); chosen.voice = i;
+    tick.picking = true; tick(watch.now(), true); choose(i, true);
+    if (on && some.length === 1) watch.seek(Math.max(0, spots.get(some[0]).start - 1));  // 바로 들어 볼 수 있게 조금 앞으로 간다
+    tick.picking = false;
+    if (held) detail.querySelector('.try')?.focus();
+  }
+  function offer() {
+    const all = tab === 'voice' ? extras() : [];
+    many.hidden = !all.length; set(every, all.every(r => trying.has(r)) ? `넣어 본 해설 ${all.length}개 모두 빼기` : `빠진 해설 ${all.length}개 모두 넣어 보기`);
+  }
+  function attempt(r) {
+    if (!extras().includes(r)) return '';
+    const on = trying.has(r), one = button(on ? '빼기' : '넣어 보기', () => put([r], !trying.has(r)), on ? 'try on' : 'try');
+    one.setAttribute('aria-label', `영상에 나레이션 ${on ? '빼기' : '넣어 보기'}`);
+    return one;
+  }
+  function sideOf(r) {
+    const one = attempt(r), tag = badge(...PUT[r.state]);
+    if (!one) return tag;
+    one.tabIndex = -1;  // 글쇠로는 아래 자세한 내용의 단추를 쓴다
+    return make('span', 'act', null, tag, one);
+  }
+  /** 넣어 본 자리가 어떤 자리인지 */
+  function told(r) {
+    const x = spots.get(r);
+    if (!x) return '';
+    const more = [x.past > .05 && `조용한 자리를 ${seconds(x.past)} 넘깁니다.`, x.over > .05 && `다른 해설과 ${seconds(x.over)} 겹칩니다.`, x.end > meta.duration + .05 && `영상이 끝난 뒤에도 ${seconds(x.end - meta.duration)} 이어집니다.`].filter(Boolean);
+    return make('p', 'trying', `${fineRange(x.start, x.end)}에 넣어 보는 중입니다. ${more.join(' ')}`);
+  }
 
   async function show(key) {
     tab = key; items = []; active = []; filled = null;
-    body.className = `result ${key}`;
+    body.className = `result ${key}`; many.hidden = true;
     list.fill([]); track.fill([]); watch.mark([]); detail.replaceChildren(); set(count, '불러오는 중입니다.'); count.className = 'muted';
     watch.suggest(key === 'voice');
     let got;
@@ -74,6 +120,7 @@ function build(app, name, meta) {
       return detail.replaceChildren(button('다시 시도', () => show(key)));
     }
     if (tab !== key || over) return;
+    if (key === 'voice') { voices = got; offer(); }
     items = TABS[key].items(got); set(count, TABS[key].count(got, items));
     list.fill(items); track.fill(TABS[key].lanes(got, items));
     if (!items.length) detail.replaceChildren(make('p', 'muted', TABS[key].none(got)));
@@ -179,16 +226,16 @@ function build(app, name, meta) {
         facts([['처음 읽은 시각', fine(r.start)], ['탐지 영역', r.area || '전체 화면'], ['좌표', r.box ? where(r.box) : '저장되지 않음'], ['인식 점수', r.score == null ? null : `${Math.round(r.score * 100)}%`]])],
     },
     voice: {
-      items: got => spans(got.rows, r => r.at, r => r.end ?? r.at + 1).map(x => ({ ...x, go: x.of.at })),
-      count: (got, items) => got.on || items.length ? `해설 ${items.length}개 · 삽입 ${got.rows.filter(r => r.state === 'placed').length}개${got.model ? ` · ${got.model}` : ''}${got.voice ? ` · ${got.voice}` : ''}` : 'LLM API를 쓰지 않은 테스트입니다.',
+      items: got => spans(got.rows, r => spots.get(r)?.start ?? r.at, r => spots.get(r)?.end ?? r.end ?? r.at + 1).map(x => ({ ...x, go: x.start })).sort((a, b) => a.start - b.start),
+      count: (got, items) => got.on || items.length ? `해설 ${items.length}개 · 삽입 ${got.rows.filter(r => r.state === 'placed').length}개${spots.size ? ` · 넣어 봄 ${spots.size}개` : ''}${got.model ? ` · ${got.model}` : ''}${got.voice ? ` · ${got.voice}` : ''}` : 'LLM API를 쓰지 않은 테스트입니다.',
       none: got => got.on ? '만들어진 해설이 없습니다.' : 'LLM API를 사용하지 않고 분석해서 나레이션이 없습니다. 프레임, 오디오, OCR 결과는 볼 수 있습니다.',
-      row: r => line(r.start == null ? `${fine(r.at)} 삽입 안 함` : fineRange(r.start, r.end), r.text || r.why || PUT[r.state][0], badge(...PUT[r.state])),
+      row: r => line(spots.has(r) ? `${fineRange(spots.get(r).start, spots.get(r).end)} 넣어 봄` : r.start == null ? `${fine(r.at)} 삽입 안 함` : fineRange(r.start, r.end), r.text || r.why || PUT[r.state][0], sideOf(r)),
       lanes: got => [
         { name: '나레이션', color: PUT.placed[1], items: got.rows.filter(r => r.start != null).map(r => ({ start: r.start, end: r.end, label: r.text })) },
-        { name: '빠진 해설', color: '#ff8a3d', items: got.rows.filter(r => r.start == null && r.state !== 'empty').map(r => ({ start: r.at, color: PUT[r.state][1] })) },
+        { name: '빠진 해설', color: '#ff8a3d', items: got.rows.filter(r => r.start == null && r.state !== 'empty').map(r => spots.has(r) ? { start: spots.get(r).start, end: Math.min(spots.get(r).end, meta.duration), color: PUT[r.state][1], label: r.text } : { start: r.at, color: PUT[r.state][1] }) },
         { name: '넣을 수 있는 자리', color: '#6b7683', items: got.slots.map(s => ({ start: s.start, end: s.end })) }],
-      detail: r => [make('div', 'line heading', null, make('h2', '', r.start == null ? `${fine(r.at)} · 삽입하지 않음` : fineRange(r.start, r.end)), badge(...PUT[r.state]), r.file ? listen(r.file) : ''),
-        make('p', 'big', r.text || '(해설 없음)'), r.why ? make('p', r.state === 'failed' ? 'bad' : 'muted', r.why) : '',
+      detail: r => [make('div', 'line heading', null, make('h2', '', r.start == null ? `${fine(r.at)} · 삽입하지 않음` : fineRange(r.start, r.end)), badge(...PUT[r.state]), r.file ? listen(r.file) : '', attempt(r)),
+        make('p', 'big', r.text || '(해설 없음)'), r.why ? make('p', r.state === 'failed' ? 'bad' : 'muted', r.why) : '', told(r),
         facts([['음성 길이', r.file ? seconds(r.length) : '음성 없음'], ['VLM 응답', seconds(r.answer_took)], ['음성 생성', seconds(r.voice_took)],
           [r.live ? `시청자 화면 (${r.live}초 늦춤)` : '라이브였다면', r.behind == null ? null : r.behind ? `${r.behind.toFixed(1)}초 늦음` : '제때 나감'], ['근거 묶음', batches([r.n])]]),
         make('div', 'folds', null, ...inputs(r.n))],
