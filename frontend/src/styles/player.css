@@ -108,7 +108,8 @@
 .letters { padding: 0.0625rem 0.25rem; border: 2px solid currentColor; border-radius: 0.25rem; font-size: 0.75rem; font-weight: 800; line-height: 1.2; }
 .player-button[aria-pressed='true'] .letters { background: #ffffff; color: #0f0f0f; }
 .player-text { gap: 0.4rem; padding: 0 0.875rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
-.making { width: 0.875rem; height: 0.875rem; border: 2px solid #ffffff66; border-top-color: #ffffff; border-radius: 50%; animation: spin 1s linear infinite; }
+.player-text .wait { opacity: 0.8; font-weight: 400; }
+.making { flex: none; width: 0.875rem; height: 0.875rem; border: 2px solid #ffffff66; border-top-color: #ffffff; border-radius: 50%; animation: spin 1s linear infinite; }
 
 /* 버튼 이름: 눈으로 보는 용도. 스크린 리더는 aria-label을 읽는다 */
 .tip { position: absolute; z-index: 3; bottom: calc(100% + 1rem); left: 50%; padding: 0.25rem 0.5rem; border-radius: 0.375rem; background: rgb(0 0 0 / 0.8); font-size: 0.75rem; font-weight: 500; line-height: 1.4; white-space: nowrap; opacity: 0; translate: -50% 0; pointer-events: none; }

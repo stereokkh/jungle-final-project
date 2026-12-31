@@ -1101,6 +1101,11 @@
     .view .player-button::before { inset: 0.75rem 0.5rem 0.25rem; }
     .autoplay { width: 3.25rem; }
     .player-text { padding: 0 0.625rem; font-size: 0.75rem; }
+    /* 자리가 모자라면 왼쪽 위 버튼을 가리지 않게 자막의 순번부터 줄인다. 해설도 만드는 중이면 숨기고, 버튼을 누르면 알려 준다. */
+    .options:not(:has(.make + .make)) { max-width: calc(100% - 4rem); }
+    .make:has(+ .make) .wait { display: none; }
+    .make:not(:has(+ .make)):has(.wait) { flex-shrink: 1; min-width: 0; }
+    .wait { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
     .player-time { position: absolute; bottom: 1.25rem; left: 0.5rem; height: 1.75rem; padding: 0 0.625rem; font-size: 0.75rem; }
     .view { position: absolute; right: 0.5rem; bottom: 1.125rem; margin: 0; border-radius: 1.25rem; }
     .timeline { position: absolute; right: 0; bottom: -0.25rem; left: 0; margin: 0; height: 1.5rem; }

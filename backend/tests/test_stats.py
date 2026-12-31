@@ -133,12 +133,16 @@ def group(service, kind, usd):
 
 
 class FakeAws:
-    """비용은 두 쪽으로 나눠 주고, 물어본 횟수를 세요."""
+    """비용은 두 쪽으로 나눠 주고, 물어본 횟수를 세요. 전송량은 물어볼 때마다 늘어요."""
 
     asked = 0
+    traffic = 0
+    broken = False
 
     def get_cost_and_usage(self, NextPageToken=None, **ask):
         FakeAws.asked += 1
+        if FakeAws.broken:
+            raise TimeoutError
         today = datetime.now(UTC).date()
         old = str(today.replace(day=1) - timedelta(days=1))
         if NextPageToken is None:
@@ -151,17 +155,21 @@ class FakeAws:
         return {"ResultsByTime": [result]}
 
     def get_metric_data(self, **ask):
+        FakeAws.traffic += 1
         ids = [q["Id"] for q in ask["MetricDataQueries"]]
-        return {"MetricDataResults": [{"Id": i, "Values": [1.0, 2.0]} for i in ids]}
+        values = [1.0, float(FakeAws.traffic)]
+        return {"MetricDataResults": [{"Id": i, "Values": values} for i in ids]}
 
 
-def test_aws_is_asked_once_a_day(admin, db, monkeypatch):  # noqa: F811
+def test_aws_costs_daily_and_traffic_hourly(admin, db, monkeypatch):  # noqa: F811
     def read():
         return client.get("/api/v1/admin/aws", headers=admin).json()
 
     def no_permission(name):
         raise PermissionError("비밀 정보가 든 글")
 
+    for name, value in (("asked", 0), ("traffic", 0), ("broken", True)):
+        monkeypatch.setattr(FakeAws, name, value)
     monkeypatch.setattr(aws, "client", no_permission)
     assert read() == {"fetched_at": None, "data": None, "error": "PermissionError"}
     monkeypatch.setattr(aws, "client", lambda name: FakeAws())
@@ -169,14 +177,33 @@ def test_aws_is_asked_once_a_day(admin, db, monkeypatch):  # noqa: F811
 
     later = "UPDATE aws_usage SET tried_at = now() - interval '2 hours'"
     db.execute(later)
+    assert read()["data"] is None  # 비용 없이 전송량만 있으면 화면이 읽지 못해요
+
+    monkeypatch.setattr(FakeAws, "broken", False)
+    db.execute(later)
     data = read()["data"]
     assert (data["month_usd"], data["credit_usd"]) == ("1.75", "-1.5")
     assert [s["name"] for s in data["services"]] == ["EC2", "S3"]
     assert [d["usd"] for d in data["days"]] == ["9", "1.75"]
     assert data["traffic"]["video_bytesdownloaded"] == 3
+    asked = FakeAws.asked
+    assert read()["data"] == data  # 한 시간 안에는 저장한 값을 써요
+
     db.execute(later)
-    read()
-    assert FakeAws.asked == 2  # 두 쪽을 한 번 받은 뒤로는 저장한 값을 써요
+    hourly = read()["data"]
+    assert hourly == {**data, "traffic": {k: 4 for k in data["traffic"]}}
+    assert FakeAws.asked == asked  # 비용은 하루가 지나야 다시 물어봐요
+
+    # 비용을 받지 못해도 전송량은 새것이에요. 비용은 다음 시간에 다시 물어봐요.
+    db.execute("UPDATE aws_usage SET fetched_at = now() - interval '25 hours'")
+    monkeypatch.setattr(FakeAws, "broken", True)
+    for traffic in (5, 6):
+        db.execute(later)
+        body = read()
+        assert body["error"] == "TimeoutError"
+        assert body["data"]["month_usd"] == "1.75"
+        assert body["data"]["traffic"]["video_bytesdownloaded"] == traffic
+    assert FakeAws.asked == asked + 2
 
 
 def test_real_app_counts_calls():
