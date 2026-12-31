@@ -175,7 +175,10 @@ def new_key(user: CurrentUser) -> LiveSettings:
 def find_key(conn: psycopg.Connection, key: str) -> dict:
     """설정 줄을 잠가서, 두 서버가 같이 물어도 방송을 하나만 만들어요."""
     row = conn.execute(
-        "SELECT * FROM live_settings WHERE stream_key = %s FOR UPDATE", [key]
+        """SELECT s.* FROM live_settings s JOIN channels c ON c.id = s.channel_id
+           JOIN users u ON u.id = c.user_id
+           WHERE s.stream_key = %s AND u.suspended_at IS NULL FOR UPDATE OF s""",
+        [key],
     ).fetchone()
     if row is None:
         raise ApiError(403, "forbidden", "없는 송출 키입니다.")

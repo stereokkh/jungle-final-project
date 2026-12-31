@@ -179,7 +179,8 @@ def start(conn: psycopg.Connection, video: dict) -> None:
         raise Rejected("영상 파일이 아니거나 읽을 수 없는 형식입니다.") from None
     used = conn.execute(
         """SELECT coalesce(sum(duration_ms), 0) AS ms FROM videos
-           WHERE convert_job IS NOT NULL AND created_at > now() - interval '1 day'"""
+           WHERE convert_job IS NOT NULL
+             AND coalesce(retried_at, created_at) > now() - interval '1 day'"""
     ).fetchone()["ms"]
     if used + info["duration_ms"] > MAX_DAY_MS:
         raise Rejected("오늘 변환할 수 있는 양을 다 썼습니다. 내일 다시 올려 주세요.")
@@ -257,7 +258,7 @@ def check() -> None:
                    WHEN 'uploading' THEN '파일 올리기가 끝나지 않았습니다.'
                    ELSE '변환이 너무 오래 걸려서 멈췄습니다.' END
                WHERE origin = 'upload' AND status IN ('uploading', 'processing')
-                 AND created_at < now() - interval '3 hours'"""
+                 AND coalesce(retried_at, created_at) < now() - interval '3 hours'"""
         )
         videos = conn.execute(
             """SELECT video_id, raw_key, convert_job FROM videos

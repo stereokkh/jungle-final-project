@@ -67,7 +67,7 @@ AWS 콘솔 → EC2 → `audivia-server` → **연결** → **Session Manager**. 
 API 호출, 오류, 응답 시간, AI 비용, AWS 비용, 메인 서버와 라이브 서버의 상태를 봐요.
 
 - **디스코드:** 현황 채널을 열면 돼요. 라이브 서버, 메인 서버, 전체 카드가 있고 1분마다 바뀌어요. "마지막 갱신"이 3분 넘게 멈췄으면 메인 서버를 확인해요.
-- **웹(`/admin.html`):** 기간과 서버를 골라 더 자세히 봐요. 로그인(`LOGIN_ENABLED`)을 켜야 열려요. 비밀번호는 CloudShell에서 `aws ssm get-parameter --name /audivia/admin-password --with-decryption --query Parameter.Value --output text`로 봐요.
+- **웹(`/admin.html`의 서비스 현황):** 기간과 서버를 골라 더 자세히 봐요. 로그인(`LOGIN_ENABLED`)을 켜야 열려요. 아이디는 `admin`이고 비밀번호는 CloudShell에서 `aws ssm get-parameter --name /audivia/admin-password --with-decryption --query Parameter.Value --output text`로 봐요.
 
 **처음 한 번 준비하기** (CloudShell, 저장소 폴더에서)
 1. `bash infra/connect-db.sh`로 표를 만들고 배포해요(Actions → Run workflow). API 호출은 이때부터 세요.
