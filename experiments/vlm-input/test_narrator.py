@@ -9,15 +9,20 @@ import numpy as np
 
 import finish
 import voice
-from narrator import LEAD, Narrator
+from narrator import Narrator
 
 
 def bundle(n, *slots):
     return {"n": n, "start": 0, "end": 15, "sent": 15, "asked": True, "slots": [{"start": a, "end": b} for a, b in slots]}
 
+LEAD = 1.5
+
 
 class NarratorTest(unittest.TestCase):
     def setUp(self):
+        lead = patch("narrator.LEAD", LEAD)  # 아래의 시각은 이 값으로 셈했다
+        lead.start()
+        self.addCleanup(lead.stop)
         box = tempfile.TemporaryDirectory()
         self.addCleanup(box.cleanup)
         self.out, self.t, self.said = Path(box.name), 0.0, []
@@ -140,6 +145,16 @@ class NarratorTest(unittest.TestCase):
         one.quiet = lambda start: ([{"start": 5.0, "end": 15.0}], None)
         self.t = 14 + 15 + 20.0  # 말하려던 때보다 15초 넘게 지났다
         self.assertEqual(self.many(one, bundle(1, (5, 15)), (14, "글"))[0]["state"], "late")
+
+    def test_lines_that_come_one_by_one_keep_their_numbers_and_order(self):
+        one, rows = self.make(), []
+        one.ask(bundle(1, (5, 20)), {"lines": [{"at": 12, "text": "뒤"}], "took": 1.0})
+        time.sleep(0.2)
+        one.ask(bundle(1, (5, 20)), {"lines": [{"at": 6, "text": "앞"}], "took": 1.5}, 2)
+        for _ in range(100):
+            rows += one.take()
+            time.sleep(0.01)
+        self.assertEqual([(r["k"], r["start"], r["file"]) for r in rows], [(1, 12, "001.wav"), (2, 6, "001-2.wav")])
 
     def test_the_last_line_may_run_past_the_end(self):
         one = self.make()

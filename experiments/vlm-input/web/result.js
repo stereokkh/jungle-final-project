@@ -185,8 +185,8 @@ function build(app, name, meta) {
 
   const TABS = {
     frames: {
-      items: got => spans(got.batches, b => b.own, b => b.end).map(x => ({ ...x, go: x.of.frames.length ? x.of.frames[0].t + .005 : x.of.own })),
-      count: got => `묶음 ${got.batches.length}개 · 프레임 ${got.batches.reduce((n, b) => n + b.frames.length, 0)}장`,
+      items: got => spans(got.batches, b => b.own, b => b.end).map(x => ({ ...x, go: (x.of.frames.find(f => f.came !== 'again')?.t ?? x.of.own) + .005 })),
+      count: got => `묶음 ${got.batches.length}개 · 프레임 ${got.batches.reduce((n, b) => n + b.frames.filter(f => !f.came).length, 0)}장`,
       none: () => '만들어진 프레임 묶음이 없습니다.',
       row: b => [make('span', 'what strong', `${range(b.start, b.end)} | ${b.frames.length} frames`), make('span', ['error', 'lost', 'unsent'].includes(b.state) ? 'side bad' : 'side muted', GIVEN[b.state])],
       lanes: got => [

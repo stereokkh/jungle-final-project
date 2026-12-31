@@ -238,7 +238,7 @@ function detail(b, bundle, sent, base) {
   }
   box.append(make('h3', { textContent: '말 없는 자리' }), make('p', { textContent: b.slots.map(x => `${clock(x.start)}~${clock(x.end)} (${sec(x.end - x.start)})`).join(', ') || '없음' }))
   if (bundle) {
-    const pics = [...(bundle.carried?.frames ?? []).map(f => [f, '앞 묶음에서 넘어옴']), ...(bundle.before ? [[bundle.before, '앞에서 이미 보냄']] : []), ...bundle.frames.map(f => [f, ''])]
+    const pics = [...(bundle.carried?.frames ?? []).map(f => [f, '앞 묶음에서 넘어옴']), ...(bundle.context ?? []).flatMap(p => p.frames.map(f => [f, '앞에서 이미 보냄'])), ...(bundle.before ? [[bundle.before, '앞에서 이미 보냄']] : []), ...bundle.frames.map(f => [f, ''])]
     box.append(make('h3', { textContent: b.asked ? '모델이 본 그림' : '모은 그림 (모델에 보내지 않음)' }), make('div', { className: 'pics' }, ...pics.map(([f, old]) => {
       const things = [...new Set((f.found ?? []).map(x => x.group))].join(', '), reason = (f.why ?? []).map(w => w.what).join(', ')
       return make('a', { href: `${base}/${f.file}`, target: '_blank', className: old && 'old' }, make('img', { src: `${base}/${f.file}`, loading: 'lazy', alt: `${sec(f.t)} 화면` }),

@@ -20,7 +20,7 @@ from vlm import BAD, MOST
 
 WHY = {"김": "해설할 자리보다 깁니다.", "늦음": "목소리가 완성됐을 때 시청자 화면이 이미 넣을 자리를 지났습니다.", "겹침": "다른 해설이 있어 들어갈 자리가 없습니다."}
 SPARE = "구글 목소리를 제때 만들지 못해 윈도우 목소리로 말했습니다."
-LEAD = 1.5  # 자리를 고른 뒤 화면이 목소리를 받아 틀 준비를 할 때까지
+LEAD = 0.8  # 자리를 고른 뒤 화면이 목소리를 받아 틀 준비를 할 때까지
 PATIENCE = 15.0  # 말하려던 시각이 이만큼 지날 때까지 자리를 찾는다. 더 지나면 지금 화면과 다른 이야기가 된다
 USUAL = 5.0  # 답과 목소리에 걸리는 초를 아직 재지 못했을 때
 
@@ -54,14 +54,15 @@ class Narrator:
         """시청자가 아직 보지 않은 첫 시각."""
         return self.now() - self.delay + LEAD
 
-    def ask(self, bundle, answer):
+    def ask(self, bundle, answer, first=1):
+        """first: answer의 첫 해설이 묶음에서 몇 번째인가. 답이 나오는 대로 나눠 줄 때 쓴다."""
         new = []
-        for k, one in enumerate(lines(answer), 1):
+        for k, one in enumerate(lines(answer), first):
             self.waiting += 1
             row = blank(bundle, answer, k, one) | {"live": self.delay}
             new.append({"bundle": bundle, "line": one, "row": row, "made": None if one.get("heard") else self.voices.submit(self.make, one["text"])})
         with self.turn:
-            self.items = sorted([*self.items, *new], key=lambda x: (x["row"]["n"], x["row"]["k"]))
+            self.items = sorted([*self.items, *new], key=lambda x: (x["row"]["n"], x["line"]["at"] or 0.0, x["row"]["k"]))
             self.turn.notify()
 
     def work(self):
@@ -137,7 +138,7 @@ class Narrator:
         if self.quiet and over is None:  # 아직 들리지 않은 뒤쪽에 말할 해설의 몫은 여기서 남기지 않아도 된다
             later = [x for x in later if x["at"] is not None and slots and x["at"] <= slots[-1]["end"]]
         room = without(slots, self.placed)
-        free = max((r["end"] + REST for r in self.rows if r["n"] == row["n"] and r["state"] == "placed" and r["k"] < row["k"]), default=0.0)
+        free = max((r["end"] + REST for r in self.rows if r["n"] == row["n"] and r["state"] == "placed" and (r["want"] or 0.0, r["k"]) < (row["want"] or 0.0, row["k"])), default=0.0)
         spot, why = settle(room, line, clip, soon, free, self.fit, later) if room else (None, "겹침")
         if spot and self.quiet and spot[0] > limit:
             spot, why = None, "늦음"

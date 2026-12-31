@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 import build
+import vlm
 from bundle import Bundler, Sorter, Texts
 from common import event
 
@@ -144,6 +145,48 @@ class Cuts(Run):
         self.assertEqual([b["end"] for b in got[:-1]], [b["start"] for b in got[1:]])
         self.assertTrue(all(12 <= b["end"] - b["start"] <= 15 for b in got[:-1]))
         self.assertEqual([t for b in got for t in times(b)], [float(t) for t in range(0, 100, 2)])
+
+
+class Often(Run):
+    """5초마다 넘기되 VLM은 최근 15초를 본다."""
+
+    def test_the_scene_before_is_shown_again_but_not_as_new(self):
+        got = self.run_all(25, span=5.0, speech=[say(1, 2, "하나."), say(12, 12.6, "둘.")], texts=[row(11, 14, "입구")])
+        self.assertEqual([(b["start"], b["end"]) for b in got], [(0, 5), (5, 10), (10, 15), (15, 20), (20, 25)])
+        self.assertEqual([t for b in got for t in times(b)], [float(t) for t in range(0, 25, 2)])  # 새 그림은 겹치지 않는다
+        self.assertEqual([[p["n"] for p in b["context"]] for b in got], [[], [1], [1, 2], [2, 3], [3, 4]])
+        sent = self.send(4)
+        self.assertLess(sent.index("[앞 장면] 10.0~15.0초"), sent.index("둘."))
+        self.assertLess(sent.index("둘."), sent.index("[이번 묶음] 15.0~20.0초"))
+        self.assertIn("입구", sent[:sent.index("[이번 묶음]")])
+        self.assertNotIn("하나.", sent)
+        self.assertEqual(len([x for x in vlm.parts(self.out / "004") if x["type"] == "image"]), sent.count("[프레임 "))
+        self.assertIsNone(self.run_all(16)[0]["context"])
+
+    def test_a_quiet_place_across_two_bundles_is_not_lost(self):
+        got = self.run_all(10, span=5.0, speech=[say(0, 3.5, "가."), say(6.5, 10, "나.")])
+        self.assertEqual([b["slots"] for b in got], [[], [{"start": 3.8, "end": 6.2}]])
+        got = self.run_all(10, span=5.0)  # 앞 묶음이 이미 쓴 곳은 다시 주지 않는다
+        self.assertEqual([b["slots"] for b in got], [[{"start": 0, "end": 5}], [{"start": 5, "end": 10}]])
+
+    def test_what_was_not_narrated_is_carried_only_once(self):
+        got = self.run_all(15, span=5.0, speech=[say(0, 4.9, "말."), say(5, 7, "끝.")], voices=[say(0, 7, "")])
+        self.assertEqual([b["asked"] for b in got], [False, True, True])
+        self.assertEqual((got[1]["carried"]["from"], got[1]["context"]), ([1], []))
+        self.assertEqual([p["n"] for p in got[2]["context"]], [1, 2])
+
+    def test_a_skipped_or_failed_scene_is_not_called_narrated(self):
+        got = self.run_all(16, span=5.0, speech=[say(5, 9.9, "말.")])
+        self.assertEqual([b["asked"] for b in got], [True, False, True])
+        sent = self.send(3)
+        self.assertLess(sent.index("[앞 장면] 0.0~5.0초"), sent.index("[해설하지 않고 지나간 것]"))
+        self.assertNotIn("~10.0초. 앞에서", sent)
+        b = Bundler(self.out / "b", SIZE, span=5.0)
+        for i in range(101):
+            if i == 60:
+                b.failed(1)
+            b.feed(i / 10, IMAGE)
+        self.assertIn("[해설을 만들지 못한 장면] 0.0~5.0초", (self.out / "b" / "002" / "send.txt").read_text(encoding="utf-8"))
 
 
 class Late(Run):

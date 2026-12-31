@@ -220,7 +220,8 @@ def narrate(folder, buffers, speak, fit=None):
     rows, free = [], 0.0
     total = sum(not x.get("heard") for _, a in todo for x in lines(a))
     made = 0
-    for b, a, k, line, later in ((b, a, k, line, [x for x in lines(a)[k:] if not x.get("heard")]) for b, a in todo for k, line in enumerate(lines(a) or [None], 1)):
+    order = [(b, a, sorted(enumerate(lines(a) or [None], 1), key=lambda x: (x[1] or {}).get("at") or 0.0)) for b, a in todo]  # 나오는 대로 받은 답은 말할 차례가 아닐 수 있다
+    for b, a, k, line, later in ((b, a, k, line, [x for _, x in some[i:] if x and not x.get("heard")]) for b, a, some in order for i, (k, line) in enumerate(some, 1)):
         row = blank(b, a, k, line)
         before = old.get((b["n"], k), {})
         if before.get("live") and before.get("text") == row["text"]:

@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 import cv2
 
 from common import PACE, PUBG
-from flow import DELAY, MARGIN, SLOT, THINK, History, choose_cut, find_slots, hold
+from flow import DELAY, MARGIN, RECENT, SLOT, THINK, History, choose_cut, find_slots, hold
 
 NEAR = 0.3  # 이 안의 프레임은 같은 그림으로 본다
 KEEP = 5.0  # 늦게 확정되는 일을 위해 지난 프레임을 들고 있는 시간
@@ -18,6 +18,7 @@ SHORT_SOUND = 5.0  # 이보다 짧은 소리(총소리 등)는 둘로 나누면 
 
 CARRY = 8  # 요청하지 않은 묶음에서 다음 요청으로 넘기는 프레임 수
 CARRY_TEXT = 1500  # 함께 넘기는 사건 글자와 말의 글자 수
+SHORT = 5.0  # 자주 넘길 때 해설 하나의 길이. 짧을수록 목소리가 빨리 나오고 들어갈 자리도 많다
 FACTS = 5  # 다시 알려 주는 지난 사건 수
 
 AGAIN = {"사건": 3.0, "채팅": 3.0, "화면": 1.0, "칸": 3.0}  # 앞 묶음에서 이미 보낸 글이 이 안에 다시 읽히면 이어진 글이다
@@ -277,13 +278,19 @@ def written(one):
     if one["facts"]:
         lines.append("[화면 글자로 확인한 지난 사건]")
         lines += [f"{x['start']:.1f}초 {x['text']}" for x in one["facts"]]
+    parts = [(p["start"], [f"[{'해설을 만들지 못한' if p.get('failed') else '앞'} 장면] {p['start']:.1f}~{p['end']:.1f}초. " +
+                           ("아직 필요한 것은 이번에 말한다" if p.get("failed") else "앞에서 맡은 부분이라 상황을 아는 데만 쓰고 해설하지 않는다"),
+                           *timeline(p["frames"], [], p["texts"], p["speech"], p["sounds"])]) for p in one["context"] or []]
     if old := one["carried"]:
-        lines.append("[해설하지 않고 지나간 것]")
-        lines += timeline(old["frames"], old["earlier"], {"사건": [r for r in old["texts"] if "area" not in r], "채팅": [], "화면": [], "칸": [r for r in old["texts"] if "area" in r]}, old["speech"], [])
+        begin = min((x[k] for some, k in ((old["frames"], "t"), (old["texts"], "start"), (old["speech"], "start")) for x in some), default=0.0)
+        parts.append((begin, ["[해설하지 않고 지나간 것]" + (" 아직 필요한 것은 이번에 말한다" if one["context"] is not None else ""), *timeline(
+            old["frames"], old["earlier"], {"사건": [r for r in old["texts"] if "area" not in r], "채팅": [], "화면": [], "칸": [r for r in old["texts"] if "area" in r]}, old["speech"], [])]))
+    lines += [x for _, some in sorted(parts, key=lambda p: p[0]) for x in some]
     if one["before"]:
         lines += ["[이미 보낸 장면]", f"[프레임 {one['before']['t']:.1f}초]"]
+    most = SHORT if one["context"] is not None else float("inf")
     lines.append("[해설할 자리] " + ", ".join(
-        f"{x['start']:.1f}~{x['end']:.1f}초({x['end'] - x['start']:.1f}초, {int((x['end'] - x['start']) * PACE)}자까지)" for x in one["slots"]))
+        f"{x['start']:.1f}~{x['end']:.1f}초({x['end'] - x['start']:.1f}초, {int(min(most, x['end'] - x['start']) * PACE)}자까지)" for x in one["slots"]) + ("" if one["context"] is None else ". 이번에는 하나만 말한다"))
     rest = f" ({one['end']:.1f}~{one['sent']:.1f}초는 다음에 보여 줌)" if one["sent"] - one["end"] > 0.05 else ""
     lines.append(f"[이번 묶음] {one['start']:.1f}~{one['end']:.1f}초{rest}")
     lines += timeline(one["frames"], one["earlier"], one["texts"], one["speech"], one["sounds"])
@@ -323,10 +330,12 @@ class Bundler:
     - 소리: 짧으면 시작한 묶음. 음악처럼 길면 묶음마다 그 안의 부분만 나눠 넣는다.
     """
 
-    def __init__(self, out, size, every=2.0, limit=8, start=0.0, think=THINK):
-        self.out, self.every, self.limit, self.think = out, every, limit, think
+    def __init__(self, out, size, every=2.0, limit=8, start=0.0, think=THINK, span=DELAY):
+        """span: 넘기는 간격. DELAY보다 짧으면 그 앞의 장면도 함께 보여 줘서 VLM은 늘 DELAY초를 본다."""
+        self.out, self.every, self.limit, self.think, self.span = out, every, limit, think, span
+        self.past = []  # 앞 장면으로 다시 보여 줄 지난 묶음
         self.texts, self.speech, self.sounds, self.voices = [], [], [], []
-        self.reader, self.history = Texts(Sorter(size)), History()
+        self.reader, self.history = Texts(Sorter(size)), History(RECENT if span >= DELAY else 2 * RECENT)
         self.start = self.origin = self.next = start
         self.ring = deque()  # 지난 프레임. JPEG로 KEEP초만 들고 있는다
         self.times, self.hits, self.scenes = deque(), [], []  # 자를 곳을 고를 때만 쓴다
@@ -356,8 +365,8 @@ class Bundler:
             else:
                 self.lose(why, f"{KEEP:.0f}초보다 오래된 프레임이라 남아 있지 않음")
         done = None
-        if t - self.start >= DELAY - 1e-6:
-            cut, why = choose_cut(self.start, t, self.times, self.speech, self.voices, self.hits, self.scenes)
+        if t - self.start >= self.span - 1e-6:
+            cut, why = choose_cut(self.start, t, self.times, self.speech, self.voices, self.hits, self.scenes, self.span)
             done = self.close(round(cut, 3), round(t, 3), why)
         if t + 1e-6 >= self.next:
             self.frames.append({**now, "base": True, "why": []})
@@ -369,6 +378,12 @@ class Bundler:
         self.history.save(n, say, memo)
         (self.out / f"{n:03d}" / "answer.json").write_text(
             json.dumps({"say": say, **({"lines": lines} if lines is not None else {}), "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def failed(self, n):
+        """답을 받지 못했다. 앞 장면으로 다시 보여 줄 때 해설했다고 하지 않는다."""
+        for one in self.past:
+            if one["n"] == n:
+                one["failed"] = True
 
     def finish(self, end):
         """영상이 끝났다. 15초가 안 되어도 남은 것을 모두 담는다. 남은 것이 없으면 None."""
@@ -424,8 +439,11 @@ class Bundler:
         # 넘기는 순간(sent)까지 들은 말로 자리를 찾는다. 답이 오기 전에 지나갈 앞부분은 뺀다
         voices = [*self.voices, *self.speech]
         begin = max(start, sent - DELAY + self.think)
-        slots = find_slots(voices, begin, sent)
-        self.voices = [{"start": v["start"], "end": v["end"]} for v in voices if v["end"] > cut - MARGIN]
+        often = self.span < DELAY
+        if often and not (self.buffers and self.buffers[-1]["slots"] and self.buffers[-1]["slots"][-1]["end"] >= start - 0.05):
+            begin = max(start - SLOT, sent - DELAY + self.think, self.origin)  # 묶음 사이에 걸쳐 둘로 나뉜 조용한 곳을 놓치지 않는다
+        slots = [s for s in find_slots(voices, begin, sent) if s["end"] > start]
+        self.voices = [{"start": v["start"], "end": v["end"]} for v in voices if v["end"] > cut - MARGIN - SLOT]
         # 화면에 까닭을 보여 주려고, 들렸지만 받아쓴 글이 없는 목소리를 남긴다
         heard = [{"start": max(start, v["start"]), "end": min(sent, v["end"])} for v in voices
                  if v["start"] < sent and v["end"] > start and "text" not in v and not any(
@@ -448,15 +466,17 @@ class Bundler:
         if not slots:
             skip = (f"남은 길이가 {SLOT:.0f}초보다 짧음" if sent - begin < SLOT
                     else f"{'받아쓰지 못한 것까지 ' if heard else ''}목소리가 이어져서 {SLOT:.0f}초 넘게 빈 곳이 없음") + (" (마지막이라 넘길 다음 묶음도 없음)" if last else "")
+        self.past = [p for p in self.past if p["end"] > sent - DELAY]
+        context = [p for p in self.past if p["n"] not in self.carry["from"]] if often else None  # 해설하지 않은 것은 carried로 간다
         one = {"n": n, "start": start, "end": cut, "sent": sent, "cut": reason, "asked": not skip, "skip": skip,
                "slots": slots, "frames": frames, "texts": texts, "speech": speech, "sounds": sounds, "voices": heard,
-               "dropped": self.lost, "earlier": earlier, "continued": again, "before": None if skip else self.tail,
+               "dropped": self.lost, "earlier": earlier, "continued": again, "before": None if skip or context else self.tail, "context": None if skip else context,
                "facts": [] if skip else list(self.facts), "history": {"memo": "", "recent": []} if skip else self.history.look(),
                "carried": self.carry if self.carry["from"] and not skip else None}
         self.lost = []
         folder = self.out / f"{n:03d}"
         folder.mkdir(parents=True, exist_ok=True)
-        for f in [*frames, *(one["carried"] or nothing())["frames"], *([one["before"]] if one["before"] else [])]:
+        for f in [*frames, *(one["carried"] or nothing())["frames"], *(f for p in one["context"] or [] for f in p["frames"]), *([one["before"]] if one["before"] else [])]:
             f["file"] = f"{f['t']:08.3f}.jpg"
             (folder / f["file"]).write_bytes(f["jpg"])
         send = before = ""
@@ -470,6 +490,7 @@ class Bundler:
             json.dumps(bare(one), ensure_ascii=False, indent=1), encoding="utf-8")
         carried = len(one["carried"]["frames"]) if one["carried"] else 0
         self.pass_on(one)
+        self.past.append({k: one[k] for k in ("n", "start", "end", "frames", "texts", "speech", "sounds")})
         done = {k: one[k] for k in ("n", "start", "end", "sent", "cut", "asked", "skip", "slots")}
         done |= {"frames": len(frames), "extra": extra, "carried": carried, "dropped": len(one["dropped"]),
                  "chars": len(send), "chars_before": len(before)}

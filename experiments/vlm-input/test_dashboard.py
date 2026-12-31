@@ -141,9 +141,9 @@ class RefusedTest(unittest.TestCase):
     def ask(self, answers):
         import vlm
         with tempfile.TemporaryDirectory() as root:
-            called, bundler = [], type("B", (), {"answer": lambda *a: None})()
+            called, bundler = [], type("B", (), {"answer": lambda *a: None, "failed": lambda *a: None})()
 
-            def call(folder):
+            def call(folder, emit):
                 called.append(folder.name)
                 if answers[len(called) - 1]:
                     return "글", "메모"

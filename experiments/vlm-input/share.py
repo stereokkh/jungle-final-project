@@ -15,7 +15,7 @@ from listen import HEAD
 
 HERE = Path(__file__).resolve().parent
 PYTHON = python("yolo-world")
-SHOWN = 40  # 화면에 알려 주는 최근 해설 수. 0.5초마다 물어보므로 놓치지 않는다
+SHOWN = 40  # 화면에 알려 주는 최근 해설 수. 0.25초마다 물어보므로 놓치지 않는다
 BUSY = ("loading", "ready", "on", "ending")
 
 
@@ -29,7 +29,7 @@ class Share:
         self.lock, self.pipe = threading.Lock(), threading.Lock()
         self.run, self.name, self.status, self.voices = None, "", {"state": "none"}, []
 
-    def start(self, every=2.0, custom=None, api=None, delay=30.0):
+    def start(self, every=2.0, custom=None, api=None, delay=20.0):
         if not 2.0 <= every <= 3.0:  # NaN도 여기서 걸린다
             raise Refused(400, "프레임 간격은 2초에서 3초 사이로 골라 주세요.")
         if not 15 <= delay <= 60:

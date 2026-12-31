@@ -21,7 +21,7 @@ KNOWN = {
         "gemini-3-flash-preview": "중간, 미리보기", "gemini-3.8-flash": "중간", "gemini-helium": "중간", "gemini-4-hydrogen": "중간",
         "gemini-4-neon": "무겁고 비쌈", "gemini-4-carbon": "가장 무겁고 비쌈", "gemini-3.1-pro-preview": "무겁고 비쌈, 미리보기",
         "gemini-2.5-flash-lite": "예전에 쓰던 계정만"},
-    "tts": {"gemini-3.8-flash-tts": "품질 우선", "gemini-3.8-flash-lite-tts": "빠르고 저렴", "gemini-3.1-flash-tts-preview": "2027년 1월 30일 종료"}}
+    "tts": {"gemini-3.8-flash-lite-tts": "빠르고 저렴, 기본", "gemini-3.8-flash-tts": "품질 우선", "gemini-3.1-flash-tts-preview": "2027년 1월 30일 종료"}}
 OTHER = re.compile(r"image|banana|live|embedding|transcri|translat|robotics|computer|audio|omni")  # 글로 답하는 모델이 아니다
 VERSION = "v1beta"  # 모델 목록을 받는 곳과 부르는 곳이 같아야 확인한 모델을 실제로 쓸 수 있다
 KEEP = 300  # 초. 확인한 모델 목록을 이만큼 다시 쓴다

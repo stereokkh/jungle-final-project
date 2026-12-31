@@ -67,8 +67,8 @@ async function viewer(canvas, delay) {
   };
 }
 `;
-const DELAYS = [15, 20, 25, 30, 45];  // 15초를 모은 뒤 남는 만큼이 답과 목소리를 만드는 시간이다
-export const delays = () => { const one = make('select'); one.append(...DELAYS.map(n => new Option(`${n}초 늦춤${n < 25 ? " (해설이 빠질 수 있음)" : ""}`, n))); one.value = 30; return one; };
+const DELAYS = [15, 20, 25, 30, 45];  // 5초를 모은 뒤 남는 만큼이 답과 목소리를 만드는 시간이다
+export const delays = () => { const one = make('select'); one.append(...DELAYS.map(n => new Option(`${n}초 늦춤${n < 20 ? ' (해설이 빠질 수 있음)' : ''}`, n))); one.value = 20; return one; };
 export const able = () => 'VideoEncoder' in window && 'VideoDecoder' in window && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
 
 /** screen: 화면이 들어갈 자리. track: 공유한 소리(없을 수 있음). alone: 나레이션이 다시 공유되지 않는지 */

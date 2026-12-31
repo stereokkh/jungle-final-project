@@ -296,7 +296,7 @@ export default function capture(app) {
     } catch (why) { say(`소리를 받지 못했습니다: ${why.message}`); }
   }
 
-  /** 0.5초마다 서버의 상태를 묻는다. */
+  /** 0.25초마다 서버의 상태를 묻는다. */
   async function watch(mine) {
     let lost = 0;
     while (session === mine && !mine.stopping && !over) {
@@ -309,8 +309,8 @@ export default function capture(app) {
         if (got.state === 'done' || got.state === 'ending') return leave(mine, '화면이 들어오지 않아 분석을 끝냈습니다.');
         if (!mine.sending && (got.state === 'ready' || got.state === 'on')) feed(mine);
         mine.view?.add(got.voices); tell(got);
-      } catch (why) { if (++lost > 5) return leave(mine, why.message); }
-      await new Promise(ok => setTimeout(ok, 500));
+      } catch (why) { if (++lost > 10) return leave(mine, why.message); }
+      await new Promise(ok => setTimeout(ok, 250));
     }
   }
   function tell(got) {
@@ -342,11 +342,11 @@ export default function capture(app) {
       const got = await get('/live.json').catch(() => null);
       if (session !== mine) return;
       lost = got ? 0 : lost + 1;
-      if (lost > 10) return leave(mine, '서버에 닿지 못해 분석이 끊겼습니다.');
+      if (lost > 12) return leave(mine, '서버에 닿지 못해 분석이 끊겼습니다.');
       if (got?.name === mine.name && got.state === 'fail') return leave(mine, `분석이 멈췄습니다: ${got.error}`);
       if (got?.name === mine.name) mine.view.add(got.voices);
       if (got && (got.name !== mine.name || got.state === 'done')) mine.view.made();
-      await new Promise(ok => setTimeout(ok, 300));
+      await new Promise(ok => setTimeout(ok, 250));
     }
   }
   /** 입력을 끊는다. 시청자 화면이 없으면 바로 목록으로 간다. 남은 일은 서버가 이어서 한다. */

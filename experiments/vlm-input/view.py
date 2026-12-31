@@ -30,6 +30,7 @@ def frames(folder, index):
         n = f"{b['n']:03d}"
         given = [(f, "") for f in full.get("frames", [])]
         given += [(f, "passed") for f in (full.get("carried") or {}).get("frames", [])]
+        given += [(sent.get(f["file"], {}) | f, "again") for p in full.get("context") or [] for f in p["frames"]]
         if full.get("before"):
             given.append((sent.get(full["before"]["file"], {}) | full["before"], "again"))
         sent |= {f["file"]: f for f, _ in given}
