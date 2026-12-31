@@ -21,13 +21,18 @@ from src.modules.upload.convert import aws
 logger = logging.getLogger("uvicorn.error")
 
 
+def piece_names(text: str) -> list[str]:
+    """재생목록의 조각 이름. 올리지 못한 조각(GAP)은 파일이 없어서 빼요."""
+    names = re.findall(r"(#EXT-X-GAP\n)?#EXTINF:[\d.]+,\n(\S+)", text)
+    return [name for gap, name in names if not gap]
+
+
 def read_playlist(text: str) -> tuple[list[str], int]:
-    """(조각 이름, 길이 ms). 올리지 못한 조각(GAP)은 파일이 없어서 이름에서 빼요."""
+    """(조각 이름, 길이 ms)."""
     if "#EXT-X-ENDLIST" not in text:
         raise ValueError("아직 끝나지 않은 방송이에요")
-    names = re.findall(r"(#EXT-X-GAP\n)?#EXTINF:[\d.]+,\n(\S+)", text)
     seconds = sum(float(s) for s in re.findall(r"#EXTINF:([\d.]+)", text))
-    return [name for gap, name in names if not gap], round(seconds * 1000)
+    return piece_names(text), round(seconds * 1000)
 
 
 def look(piece: bytes) -> tuple[bytes, bool]:

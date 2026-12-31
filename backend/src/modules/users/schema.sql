@@ -41,3 +41,11 @@ CREATE TABLE IF NOT EXISTS consents (
     agreed_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, term)
 );
+
+-- 가입한 때. 이 칸이 생기기 전에 가입한 사람은 약관에 동의한 때로 채우고, 그것도 없으면 비워 둬요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE users ALTER COLUMN created_at SET DEFAULT now();
+UPDATE users SET created_at = (SELECT min(agreed_at) FROM consents WHERE user_id = users.id) WHERE created_at IS NULL;
+
+-- 관리자가 이용을 정지한 때. 비어 있으면 쓰고 있는 계정이에요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at timestamptz;
