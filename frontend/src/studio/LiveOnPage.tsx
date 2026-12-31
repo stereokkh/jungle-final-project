@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import { keyOf } from '../a11y/shortcuts'
 import { speak } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
 import AssistDialog from './AssistDialog'
-import { assist, flipAssist, KeyHint, shortcut } from './assist'
+import { assist, flipAssist, KeyHint, shortcut, studioKeys, type StudioKey } from './assist'
 import { STUDIO_SAMPLE } from './studioApi'
 import { ExampleNote } from './ui'
 
@@ -71,20 +72,21 @@ export default function LiveOnPage() {
     announce('시청자에게 “곧 답할게요”를 보여 줍니다.')
   }
   const top = chats.find((chat) => chat.name !== '방송인') // 맨 위 채팅. [활동 제한] 단축키가 적용된다
-  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에는 Alt 조합만 받는다.
-  // 맥에서는 Alt와 함께 누르면 다른 글자가 들어오므로 글자(key)가 아니라 자판의 자리(code)로 본다
+  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에도 듣지만, 모두 Alt나 Ctrl과 함께 누르는 키라 글자가 찍히지 않는다.
+  studioKeys.use() // 다른 탭에서 바꾼 키도 버튼에 바로 나온다
   useEffect(() => {
     if (!help.keys) return
     const keydown = (event: KeyboardEvent) => {
-      if (!event.altKey) return
-      const run: Record<string, () => void> = {
-        Digit2: toggleChat, Digit4: toggleRead,
-        ...(help.visual && { KeyH: sayNow, Digit5: () => changeRate(-0.25), Digit6: () => changeRate(0.25) }),
-        ...(help.hearing && { Digit1: checkNotice, Digit3: pastNotices }),
+      const id = studioKeys.userOf(keyOf(event))
+      if (!id) return
+      const run: Partial<Record<StudioKey, () => void>> = {
+        chatStop: toggleChat, readChat: toggleRead,
+        ...(help.visual && { now: sayNow, slower: () => changeRate(-0.25), faster: () => changeRate(0.25) }),
+        ...(help.hearing && { noticeOk: checkNotice, noticePast: pastNotices }),
         // 창이 열려 있을 때는 다른 창을 겹쳐 열지 않는다
-        ...(!dialog && { Digit7: () => { if (top) setDialog({ restrict: top }) }, Digit8: () => setDialog('remote'), Digit9: () => setDialog('assist'), Digit0: () => showLater(QUESTIONS[0].id) }),
+        ...(!dialog && { restrict: () => { if (top) setDialog({ restrict: top }) }, remote: () => setDialog('remote'), assist: () => setDialog('assist'), later: () => showLater(QUESTIONS[0].id) }),
       }
-      if (run[event.code]) { event.preventDefault(); run[event.code]() }
+      if (run[id]) { event.preventDefault(); run[id]() }
     }
     addEventListener('keydown', keydown)
     return () => removeEventListener('keydown', keydown)

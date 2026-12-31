@@ -290,11 +290,11 @@ body:has(.st-layout) [data-announce] p:not(.sr-only):not(:last-child) { display:
 }
 
 /* 설정(S9) */
-.st-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; }
-.st-shortcuts > div { display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: 0.25rem 0.5rem 0.25rem 1rem; border-radius: 0.5rem; background: var(--bg); font-size: 0.875rem; }
-.st-shortcuts span { flex: 1; }
+.st-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 0.5rem 1rem; } /* 글자를 키우거나 좁으면 한 줄에 하나씩 놓는다 */
+.st-shortcuts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-height: 3rem; padding: 0.25rem 0.5rem 0.25rem 1rem; border-radius: 0.5rem; background: var(--bg); font-size: 0.875rem; }
+.st-shortcuts > div > span { flex: 1 0 7rem; }
+.st-shortcuts > div > b { flex: none; min-width: 3.5rem; }
 .st-shortcuts .button { min-height: 2.25rem; padding: 0 0.875rem; font-size: 0.8125rem; }
-@media (width < 48rem) { .st-shortcuts { grid-template-columns: minmax(0, 1fr); } }
 
 /* 재생목록(S21) */
 .st-pick-list { display: grid; gap: 0.5rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }

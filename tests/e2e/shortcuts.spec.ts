@@ -52,7 +52,7 @@ test('쓸 수 없는 키는 까닭을 알리고 저장하지 않는다', async (
   await expectAnnounced(page, '다른 기능과 겹칩니다')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
-  // 처음 값을 다시 누르는 것은 된다
+  // 기본값을 다시 누르는 것은 된다
   await page.keyboard.press('Alt+m')
   await expect(dialog.locator('.field-error')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -138,4 +138,25 @@ test('바꾸거나 끈 단축키를 되돌리고, 그 사이 다른 기능에 �
   await expect(nowKey(page, '마이크')).toContainText('Alt+M')
   await page.getByRole('button', { name: '실행취소' }).click()
   await expect(nowKey(page, '마이크')).toHaveText('꺼 둠')
+})
+
+test('스튜디오의 방송 단축키도 바꾸고 되돌린다', async ({ page }) => {
+  await page.goto('/#/studio/live/settings')
+  const key = page.locator('.st-shortcuts > div', { hasText: '채팅 듣기' }).locator('b')
+  await change(page, '채팅 듣기', 'Alt+j')
+  await expect(key).toContainText('Alt+J')
+
+  await page.goto('/#/studio/live/on')
+  await page.getByRole('button', { name: '접근성 창 열기' }).click()
+  for (const name of [/^시각 지원/, /^단축키/]) await page.locator('dialog').getByRole('switch', { name }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '듣기 켜기' })).toHaveAttribute('aria-keyshortcuts', 'Alt+J')
+  await page.keyboard.press('Alt+4')
+  await expect(page.getByText(/^채팅 듣기: 꺼짐/)).toBeVisible()
+  await page.keyboard.press('Alt+j')
+  await expect(page.getByText(/^채팅 듣기: 켜짐/)).toBeVisible()
+
+  await page.goto('/#/studio/live/settings')
+  await page.getByRole('button', { name: '모두 기본값으로' }).click()
+  await expect(key).toContainText('Alt+4')
 })
