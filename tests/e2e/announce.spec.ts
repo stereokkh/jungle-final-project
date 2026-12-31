@@ -86,15 +86,37 @@ test.describe('검색 결과 알림', () => {
     })
   }
 
-  test('시각 지원에서 말로 찾으면 목록과 함께 읽은 개수를 다시 알리지 않는다', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('audivia.support', JSON.stringify({ visual: true, start: 'home' })))
+  test('시각 지원에서 말로 찾으면 개수와 앞의 세 개를 알리고, 목소리는 [이 목록 듣기]를 눌러야 나온다', async ({ page }) => {
+    items = [1, 2, 3, 4].map((id) => ({ ...video, video_id: `v${id}`, title: `김장 ${id}편` }))
+    await page.addInitScript(() => {
+      localStorage.setItem('audivia.support', JSON.stringify({ visual: true, start: 'home' }))
+      // 한국어 목소리가 있는 컴퓨터처럼 꾸미고, 소리 내어 읽은 글을 적어 둔다
+      const spoken: string[] = []
+      Object.assign(window, { spoken, SpeechSynthesisUtterance: class { constructor(readonly text: string) {} } })
+      Object.assign(window.speechSynthesis, { getVoices: () => [{ lang: 'ko-KR' }], speak: ({ text }: { text: string }) => spoken.push(text), cancel: () => {} })
+    })
+    const spoken = () => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)
+    const ask = async (words: string) => {
+      await page.keyboard.press('Alt+KeyM')
+      const input = page.getByRole('dialog', { name: '말하거나 입력하기' }).getByRole('textbox', { name: '할 말' })
+      await input.fill(words)
+      await input.press('Enter')
+    }
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeAttached()
-    await page.keyboard.press('Alt+KeyM')
-    const words = page.getByRole('dialog', { name: '말하거나 입력하기' }).getByRole('textbox', { name: '할 말' })
-    await words.fill('김장 영상 찾아 줘')
-    await words.press('Enter')
-    await expectAnnounced(page, '검색 결과 2개입니다.') // 시험 브라우저에는 한국어 목소리가 없어 알림으로 나온다
-    expect(await count(page, '찾았습니다.')).toBe(0)
+    await ask('김장 영상 찾아 줘')
+    await expectAnnounced(page, '영상 4개를 찾았습니다. 1번. 김장 1편. 2번. 김장 2편. 3번. 김장 3편.')
+    await page.waitForTimeout(700)
+    expect(await count(page, '찾았습니다.')).toBe(1)
+    expect(await spoken()).toEqual([])
+
+    await page.getByRole('button', { name: '이 목록 듣기' }).press('Enter')
+    await expect.poll(spoken).toEqual([expect.stringContaining('김장 검색 결과 4개입니다.')])
+
+    // 실패도 목소리로 겹쳐 읽지 않는다. role="alert"가 한 번 읽는다
+    broken = true
+    await ask('김치 영상 찾아 줘')
+    await expect(page.getByRole('alert')).toBeVisible()
+    expect(await spoken()).toHaveLength(1)
   })
 })
