@@ -27,8 +27,14 @@ import { useDescribed, useDescribedSource } from '../features/player/useLiveDesc
 import { useCaptionKind } from '../features/player/captionKind'
 import { usePlayer } from '../features/player/usePlayer'
 import { usePlayerState } from '../features/player/usePlayerState'
+import { useCues } from '../features/player/useCues'
 import { useTheater } from '../features/player/theater'
 import VideoScreen from '../features/player/VideoScreen'
+import CaptionLine from '../features/sound/CaptionLine'
+import MusicBars, { inBars } from '../features/sound/MusicBars'
+import { isSound } from '../features/sound/types'
+import { useLiveCaptions } from '../features/sound/useLiveCaptions'
+import { useShownCues } from '../features/sound/useShownCues'
 import Actions from '../features/videos/Actions'
 import { CompactCard, NumberedList, Picture } from '../features/videos/cards'
 import Description from '../features/videos/Description'
@@ -93,7 +99,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const [reactionsOn, setReactionsOn] = useState(true)
   const [optionsFrom, setOptionsFrom] = useState<HTMLElement | null>(null) // 채팅의 옵션 메뉴를 연 버튼
 
-  // 라이브 자막은 웹소켓으로 받을 예정이다. 지금은 예시 줄을 4초마다 넘긴다.
+  // 예시 방송에서는 예시 줄을 4초마다 넘긴다. 진짜 방송은 아래의 useLiveCaptions가 받는다.
   const running = hasCaptions(video) && playing && dialog === null
   useEffect(() => {
     if (playing) watch(video)
@@ -116,12 +122,18 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   // CC와 해설은 이 방송을 보는 동안만 바꾼다. 처음 값은 저장된 설정이고, 바꿔도 설정을 덮어쓰지 않는다(#153 완료 기준 2).
   useEffect(() => remote.setCaptions(support.captions), [remote, support.captions])
   useEffect(() => remote.setDescription(support.description), [remote, support.description])
-  const captionsOn = hasCaptions(video) && usePlayerState(remote, (state) => state.captionsOn)
+  const wantsCaptions = usePlayerState(remote, (state) => state.captionsOn)
+  const heard = useLiveCaptions(video, element, wantsCaptions && playing)
+  const captioned = hasCaptions(video) || heard.found
+  const captionsOn = captioned && wantsCaptions
   const kind = useCaptionKind(remote)
-  const withSounds = showsSounds(kind)
+  const soundOnly = heard.found && !heard.talk // 소리 자막만 있는 방송에서 처음 값인 '대사만'을 따르면 CC를 켜도 아무것도 나오지 않는다
+  const withSounds = showsSounds(kind) || soundOnly
+  const shown = useShownCues(heard.cues)
+  const cues = useCues(remote, shown)
   const describable = hasDescription(video) || described === 'found'
   const descriptionOn = useDescribedSource(video, remote, element, describable)
-  const line = LIVE_LINES[lineIndex]
+  const line = hasCaptions(video) ? LIVE_LINES[lineIndex] : null
 
   function toggleCaptions() {
     remote.setCaptions(!captionsOn)
@@ -164,6 +176,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       overlay={
         <>
           {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
+          {element && captionsOn && withSounds && <MusicBars cues={shown} player={remote} element={element} busy={{ left: false, right: false }} />}
           {/* 낭독기에는 받을 때 한 번 알렸고, 내용은 채팅 목록에도 있다 */}
           {gift && (
             <div key={gift.id} className="gift" aria-hidden="true" style={{ '--tier': tierOf(gift.amount!).back, '--on-tier': tierOf(gift.amount!).text } as CSSProperties}>
@@ -175,15 +188,18 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       }
       captions={captionsOn && (
         <>
-          {line.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
-          {line.sound && withSounds && <span className="sound">[{line.text}]</span>}
-          {!line.sound && showsSpeech(kind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
+          {line?.answer && <span className="question"><b>답하는 질문</b> {LIVE_QUESTION}</span>}
+          {line?.sound && withSounds && <span className="sound">[{line.text}]</span>}
+          {line && !line.sound && showsSpeech(kind) && <span className="speech">{withSounds && <b>진행자: </b>}{line.text}</span>}
+          {cues.filter((cue) => (isSound(cue) ? withSounds : showsSpeech(kind)) && !inBars(cue, shown)).map((cue) => (
+            <CaptionLine key={cue.id} cue={cue} player={remote} letterByLetter={false} withSpeaker={false} />
+          ))}
         </>
       )}
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}
       options={
         <>
-          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!hasCaptions(video)} onClick={toggleCaptions} />
+          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
           <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
         </>
       }
@@ -191,7 +207,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       onToggleCaptions={toggleCaptions}
       descriptionOn={descriptionOn}
       onToggleDescription={toggleDescription}
-      hasCaptions={hasCaptions(video)}
+      hasCaptions={captioned}
+      soundOnly={soundOnly && !hasCaptions(video)}
       hasDescription={describable}
       theater={theater}
       onToggleTheater={toggleTheater}

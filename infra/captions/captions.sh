@@ -6,6 +6,9 @@
 #   bash infra/captions/captions.sh add 영상id    그 영상의 자막을 만들게 해요. 수집한 영상만 돼요
 #   bash infra/captions/captions.sh status       램, CPU, 최근 기록을 봐요
 #   bash infra/captions/captions.sh off          끄고 이미지까지 지워요. 만든 자막은 DB에 남아요
+#   bash infra/captions/captions.sh live         on 다음에: 방송의 소리 자막을 켜요. 방송 받기(infra/live)가 있어야 해요
+#   bash infra/captions/captions.sh live talk    live와 같고 대사도 만들어요. 방송 소리가 구글로 가니 팀이 정한 뒤에만 켜요
+#   bash infra/captions/captions.sh live-off     방송의 소리 자막을 꺼요. off보다 먼저 해요
 # 먼저 DB에 자막 표가 있어야 해요(infra/connect-db.sh).
 set -euo pipefail
 export AWS_PAGER="" AWS_REGION=ap-northeast-2 AWS_DEFAULT_REGION=ap-northeast-2
@@ -57,7 +60,20 @@ add)
   [[ ${2:-} =~ ^[A-Za-z0-9_-]+$ ]] || { echo "영상 id를 적어요."; exit 1; }
   on_server "docker exec captions python -m src.modules.sound.worker add $2"
   ;;
-status) on_server 'docker stats --no-stream --format "{{.Name}} 램 {{.MemUsage}} CPU {{.CPUPerc}}"; docker logs --tail 30 captions 2>&1' ;;
+live)
+  # on이 만든 이미지를 그대로 써요. talk을 붙이지 않으면 소리를 밖으로 보내지 않아 구글 키도 DB도 필요 없고, 읽고 쓰는 곳은 hls/live/뿐이에요(권한은 setup-live.sh가 줬어요).
+  # 라이브 자막 켜는 법: 소리만은 live, 대사까지는 live talk. 켜져 있으면 live-off를 먼저 해요. 아무것도 안 하면 꺼져 있어요.
+  TALK=off; [ "${2:-}" != talk ] || TALK=on
+  on_server "SHA=$(git rev-parse HEAD) LIVE_TALK=$TALK"'
+docker image inspect "audivia-captions:$SHA" >/dev/null 2>&1 || { echo "이 커밋의 이미지가 없어요. on을 먼저 해요."; exit 1; }
+export API=https://audivia.cloud/api/v1 MEDIA_BUCKET LIVE_TALK GEMINI_API_KEY=
+[ $LIVE_TALK = off ] || GEMINI_API_KEY=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/gemini-key --with-decryption --query Parameter.Value --output text)
+MEDIA_BUCKET=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/media-bucket --query Parameter.Value --output text)
+docker run -d --label audivia=captions-live --name captions-live --restart unless-stopped --memory 900m --memory-swap 900m --cpus 1 -e MEDIA_BUCKET -e API -e LIVE_TALK -e GEMINI_API_KEY --log-opt max-size=10m --log-opt max-file=3 "audivia-captions:$SHA" python -u /captions/live_ear.py >/dev/null
+sleep 8; docker ps --filter name=captions-live --format "{{.Names}} {{.Status}}"; docker logs --tail 3 captions-live 2>&1'
+  ;;
+live-off) on_server 'docker stop captions-live >/dev/null; docker container prune -f --filter "label=audivia=captions-live" >/dev/null; echo 껐어요' ;;
+status) on_server 'docker stats --no-stream --format "{{.Name}} 램 {{.MemUsage}} CPU {{.CPUPerc}}"; docker logs --tail 30 captions 2>&1; docker logs --tail 10 captions-live 2>&1 || true' ;;
 off) on_server 'docker rm -f captions >/dev/null; docker images -q audivia-captions | xargs -r docker rmi -f >/dev/null; echo 껐어요' ;;
-*) sed -n 3,8p "$0"; exit 1 ;;
+*) sed -n 3,11p "$0"; exit 1 ;;
 esac

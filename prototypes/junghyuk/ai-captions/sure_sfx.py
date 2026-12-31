@@ -48,6 +48,7 @@ DEAF = 0.05  # 구글이 낸 줄을 이 모델이 이만큼도 못 들었으면 
 GAP, LEAST = 12, 8  # 이만큼(약 0.5초)까지 끊긴 것은 잇고, 이보다 짧게(0.32초) 난 것은 버린다
 LOW, LEAD = 0.5, 2000  # 소리는 작게 시작해 커진다. 찾은 자리에서 기준의 절반을 넘는 데까지 2초 안에서 시작을 앞으로 되짚는다. 본 영상의 틀린 줄은 9 그대로고, 처음 보는 영상은 19/37 → 20/37이었다 (2026-12-28)
 REST = 37  # 박수와 환호는 이만큼(약 1.5초)까지 잦아들어도 이어진 것으로 보고 자막을 끄지 않는다. 사용자의 요청 (2026-12-28)
+CHEER = 4000  # 스포츠에서는 환호를 이만큼(ms)까지만 띄운다. 관중 소리가 끊이지 않아 줄 하나가 영상 내내 떠 있었다. 박수는 그대로다. 사용자의 결정 (2026-12-30)
 SEG, HOP = 10 * G.SR, 5 * G.SR  # 10초씩 듣고 가운데 5초의 점수만 쓴다. 가장자리는 앞뒤를 못 들어 점수가 흔들린다
 KNOWN = {text: group for _, names in Q.NAMES.values() for _, text, group in names} | {"감탄": "laugh", "비명": "scream", Q.DOOR: "door"} | {TEXT[g]: g for g in ("break", "horn", "dog", "cat", *SCENE)}
 
@@ -88,9 +89,9 @@ def listen(sound: Path):
     return np.concatenate(out)[: count * 1000 // G.SR // CELL + 1]
 
 
-def onset(p, group: str, ms: int, lead: int = LEAD) -> int:
+def onset(p, group: str, ms: int, lead: int = LEAD, least: float | None = None) -> int:
     """ms에서 앞으로 되짚은 시작. 예: 웃음 점수가 0.1, 0.25, 0.3, 0.5이고 기준이 0.4면 0.5가 아니라 0.25인 칸(기준의 절반은 0.2)"""
-    score, low = p[:, GROUPS.index(group)], SURE[group] * LOW
+    score, low = p[:, GROUPS.index(group)], (least or SURE[group]) * LOW
     i = first = min(ms // CELL, len(score) - 1)
     stop = max(0, i - lead // CELL)
     while i > stop and first - i <= GAP:
@@ -193,6 +194,16 @@ def hold(cues: list[dict], p) -> list[dict]:
     return keep
 
 
+def brief(cues: list[dict], category: str | None) -> list[dict]:
+    """스포츠면 환호 줄을 CHEER까지만 남긴다. hold가 이은 뒤에 불러야 한 번 이어진 환호가 여러 줄로 나뉘지 않는다. 예: 환호 10~95초 → 10~14초"""
+    for c in cues if category == "스포츠" else []:
+        if c["cueType"] == "sfx" and c["text"] == "환호 소리" and c["endMs"] > c["startMs"] + CHEER:
+            c["endMs"] = c["startMs"] + CHEER
+            if "heard" in c:
+                c["heard"] = [[a, min(b, c["endMs"])] for a, b in c["heard"] if a < c["endMs"]]
+    return cues
+
+
 def knocks(p):
     """칸마다 노크로 들었는지. 두드리는 사이와 앞뒤 0.5초까지 넓힌다"""
     if p.shape[1] <= GROUPS.index("knock"):
@@ -200,10 +211,10 @@ def knocks(p):
     return np.convolve(p[:, GROUPS.index("knock")] >= SURE["knock"], np.ones(2 * GAP + 1), "same") > 0
 
 
-def sounds(p) -> list[dict]:
+def sounds(p, sure: dict | None = None) -> list[dict]:
     """점수 → 소리마다 {group, text, startMs, endMs, sure}. 예: 웃음이 0.4를 넘은 칸 50~80 → 2.0~3.24초의 웃음소리"""
     rows, knock = [], knocks(p)
-    for group, least in SURE.items():
+    for group, least in (sure or SURE).items():
         before = 0
         if p.shape[1] <= GROUPS.index(group):
             continue
@@ -216,7 +227,7 @@ def sounds(p) -> list[dict]:
                 continue
             a, b = int(run[0]), int(run[-1]) + 1
             cheer = group == "clap" and p.shape[1] > 7 and p[a:b, 7].max() >= score[a:b].max()
-            rows.append({"group": group, "text": "환호 소리" if cheer else TEXT[group], "startMs": max(before, onset(p, group, a * CELL)), "endMs": max(b * CELL, a * CELL + (SHARD if group == "break" else Q.LEAST)), "sure": float(score[a:b].max()) / least})
+            rows.append({"group": group, "text": "환호 소리" if cheer else TEXT[group], "startMs": max(before, onset(p, group, a * CELL, least=least)), "endMs": max(b * CELL, a * CELL + (SHARD if group == "break" else Q.LEAST)), "sure": float(score[a:b].max()) / least})
             before = rows[-1]["endMs"]
     return sorted(rows, key=lambda r: r["startMs"])
 
@@ -314,7 +325,8 @@ def get() -> None:
 
 def main() -> None:
     video, path = map(Path, sys.argv[1:3])
-    rule = Q.rule_of(sys.argv[3] if len(sys.argv) > 3 else None)
+    category = sys.argv[3] if len(sys.argv) > 3 else None
+    rule = Q.rule_of(category)
     if not rule.sounds:
         return print("효과음을 내지 않는 분류")
     if not (MODEL.exists() and MEL.exists()):
@@ -327,7 +339,9 @@ def main() -> None:
 
     if p.shape[1] > GROUPS.index("music"):
         path.with_name(path.name + ".tunes").write_text(json.dumps([round(float(x), 3) for x in p[:, GROUPS.index("music")]]), encoding="utf-8")
-    X.side(path).write_text(json.dumps(X.doubts(p)), encoding="utf-8")
+    doubts = X.missing(X.doubts(p), track["cues"])  # 환호를 줄이기 전에 고른다. 줄인 뒤에 고르면 빈자리의 환호를 다시 묻는다
+    X.side(path).write_text(json.dumps(doubts), encoding="utf-8")
+    brief(track["cues"], category)
     temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)

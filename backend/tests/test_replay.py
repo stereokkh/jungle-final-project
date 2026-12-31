@@ -111,6 +111,16 @@ def test_ended_live_becomes_a_video(host, s3):  # noqa: F811
         assert (picture.width, picture.height) == (640, 360)
 
 
+@pytest.mark.parametrize("on", [False, True])
+def test_captions_only_after_the_team_decides(host, s3, db, monkeypatch, on):  # noqa: F811
+    monkeypatch.setattr(replay, "REPLAYS", on)
+    video_id = broadcast(host, s3)
+    replay.check()
+    query = "SELECT status FROM ai_jobs WHERE video_id = %s AND type = 'captions'"
+    jobs = db.execute(query, [video_id]).fetchall()
+    assert len(jobs) == on
+
+
 def test_replay_can_be_turned_off(host, s3):  # noqa: F811
     studio(host, save_replay=False)
     video_id = broadcast(host, s3)

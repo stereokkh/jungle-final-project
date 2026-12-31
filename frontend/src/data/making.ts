@@ -9,9 +9,9 @@ type Status = Video['tracks'][TrackName]
 const SAMPLE_MS = 6000
 const CHECK_MS = 10_000 // 만드는 동안 다 됐는지 다시 묻는 간격
 
-// 서버의 자막 프로그램은 소리가 있는, 모아 온 영상만 맡는다
+// 서버의 자막 프로그램이 맡는 영상인지는 서버가 알려 준다(backend/src/modules/sound/sources.py)
 export const canMake = (video: Video, name: TrackName) =>
-  USE_SAMPLE || (name === 'captions' && video.origin === 'collected' && video.has_audio === true)
+  USE_SAMPLE || (name === 'captions' && video.can_make_captions === true)
 export const isMaking = (status: Status) => status === 'queued' || status === 'processing'
 
 const made = new Map<string, Status>()

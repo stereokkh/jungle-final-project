@@ -1121,6 +1121,7 @@
   .player.idle:not(:has(:focus-visible)) { cursor: none; }
   .player.idle:not(:has(:focus-visible)) .player-bar { opacity: 0; }
   .player.idle:not(:has(:focus-visible)) .captions { translate: 0 calc(var(--pill) + 1.25rem); }
+  .player.idle:not(:has(:focus-visible, .timeline)) .captions { translate: 0 var(--pill); } /* 라이브에는 재생바가 없어 그만큼 덜 내린다. 똑같이 내리면 자막이 영상 끝에 붙는다 */
 }
 @media (width <= 48rem) {
   :root[data-visual] {

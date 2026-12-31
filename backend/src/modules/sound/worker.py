@@ -23,7 +23,9 @@ from src.config import settings
 from src.db import connect
 from src.modules.cost.log import log_ai_call
 from src.modules.jobs import queue
+from src.modules.live import replay_file
 from src.modules.sound.load_captions import load
+from src.modules.sound.sources import ALLOWED
 from src.modules.upload.convert import aws
 
 IDLE = 5  # 할 일이 없을 때 쉬는 시간(초)
@@ -31,9 +33,6 @@ LIMIT = "ai_daily_limit"  # 구글의 하루 한도를 다 썼다는 오류 이�
 SETUP = "server_setup"  # 구글 키가 없거나 막혔다는 오류 이름
 FIXING = 3600  # 키를 고칠 때까지 쉬는 시간(초). 안 쉬면 남은 작업이 모두 실패해요
 GOOGLE = ZoneInfo("America/Los_Angeles")  # 하루 한도는 이곳의 자정에 다시 차요
-# 자막을 만들면 소리와 화면이 구글로 가요. 올린 영상도 보낼지 정하기 전에는
-# 수집한 영상만 맡아요.
-ORIGIN = "collected"
 FAILED = {"code": "failed", "message": "자막을 만들지 못했습니다."}
 
 
@@ -99,7 +98,11 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         # 자막 코드가 파일 이름을 영상 id로 써요.
         path = Path(folder, f"{video['video_id']}.mp4")
-        download(video["raw_key"], path)
+        if video["raw_key"]:
+            download(video["raw_key"], path)
+        else:  # 다시보기에는 원본 파일이 없고 조각만 있어요
+            alive = partial(beat, job_key, worker_id)
+            replay_file.join(video["playback_url"], path, alive)
         beat(job_key, worker_id)
         return run(
             path,
@@ -115,10 +118,11 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
 def work(run: Callable, worker_id: str) -> str | None:
     """작업 하나를 끝내고 결과를 알려 줘요: done, lost, 오류 이름. 없으면 None"""
     with connect() as conn:
-        job = queue.claim(conn, "captions", worker_id, ORIGIN)
+        job = queue.claim(conn, "captions", worker_id, ALLOWED)
         if job is None:
             return None
-        query = "SELECT video_id, category, raw_key FROM videos WHERE video_id = %s"
+        query = """SELECT video_id, category, raw_key, playback_url
+                   FROM videos WHERE video_id = %s"""
         video = conn.execute(query, [job["video_id"]]).fetchone()
     key = job["job_key"]
     try:
@@ -143,11 +147,11 @@ def work(run: Callable, worker_id: str) -> str | None:
 
 def waiting() -> bool:
     """맡을 자막 작업이 남았는지. 한도 때문에 돌려놓은 것도 들어가요."""
-    query = """SELECT 1 FROM ai_jobs JOIN videos USING (video_id)
-               WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = %s
-               LIMIT 1"""
+    query = f"""SELECT 1 FROM ai_jobs JOIN videos v USING (video_id)
+                WHERE type = 'captions' AND ai_jobs.status = 'queued' AND {ALLOWED}
+                LIMIT 1"""
     with connect() as conn:
-        return conn.execute(query, [ORIGIN]).fetchone() is not None
+        return conn.execute(query).fetchone() is not None
 
 
 def clean(folder: Path) -> None:
@@ -159,9 +163,9 @@ def clean(folder: Path) -> None:
 def main(words: list[str]) -> None:
     if words[:1] == ["add"]:
         with connect() as conn:
-            query = "SELECT 1 FROM videos WHERE video_id = %s AND origin = %s"
-            if not conn.execute(query, [words[1], ORIGIN]).fetchone():
-                print("수집한 영상이 아니에요. 올린 영상은 아직 구글로 보내지 않아요")
+            query = f"SELECT 1 FROM videos v WHERE video_id = %s AND {ALLOWED}"
+            if not conn.execute(query, [words[1]]).fetchone():
+                print("자막을 만들지 않는 영상이에요(sound/sources.py)")
                 return
             job = queue.request(conn, words[1], "captions")
         print("줄 세웠어요" if job else "이미 있거나 소리가 없어요")
