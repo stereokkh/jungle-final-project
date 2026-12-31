@@ -16,6 +16,8 @@
 | `POST /admin/reports/{id}/close` | 신고 끝내기 | 신고 관리 |
 | `GET /admin/users` | 사용자 목록. `kind`(`member` \| `demo` \| `admin`), `q`, `page`, `size` | 사용자 관리 |
 | `POST /admin/users/{id}/suspend`, `/restore` | 이용 정지, 다시 허용 | 사용자 관리 |
+| `GET /admin/stats` | API, 서버, AI, 작업의 현황 숫자와 볼 문제. `hours` | 서비스 현황 |
+| `GET /admin/aws` | AWS 비용과 이번 달 CloudFront 전송량 | 서비스 현황 |
 | `POST /videos/{video_id}/reports` | **시청자가** 신고하기. 로그인 필요 | 시청 화면 |
 
 ## 처리 상태: `work`
@@ -44,6 +46,43 @@
 
 - 바로 로그아웃되고, 다시 로그인하면 `403` `suspended`다. 방송도 시작할 수 없다.
 - 이미 올린 영상은 그대로 보인다. 관리자는 정지할 수 없다.
+
+## 서비스 현황
+
+`GET /admin/stats?hours=24`
+
+- `hours`는 `1`, `24`(기본), `168`, `720` 가운데 하나다. 그 밖의 값은 `422`다.
+- 디스코드 현황 카드도 같은 숫자를 쓴다. 브라우저는 두 API의 응답을 저장하지 않는다(`no-store`).
+
+| 칸 | 내용 |
+| --- | --- |
+| `now`, `since` | 지금 시각, 세기 시작한 시각 |
+| `problems` | 사람이 봐야 할 것. `text`(보여 줄 글), `server`(`main` \| `live` \| `null`), `to`(자세한 내용이 있는 곳). 없으면 빈 목록이다 |
+| `api` | `calls`, `errors`(5xx), `rejected`(4xx), `p95_ms`, `peak`(가장 바빴던 1분), `started_at`, `db_ms`, `counting`(기록이 하나라도 있는지) |
+| `routes`, `errors` | 주소별 요청 수와 응답 시간, 주소와 상태 코드별 오류 수 |
+| `series` | 차트용. `at`, `api_calls`, `api_errors`, `ai_calls`, `ai_cost_usd`. 막대 길이는 `hours` 차례대로 5분, 1시간, 6시간, 1일이다 |
+| `ai`, `jobs` | 모델별 AI 호출 수와 비용, AI 작업의 종류와 상태별 개수 |
+| `servers` | `main`과 `live`의 마지막 상태. `running`은 2분 30초 안에 기록이 있었는지다. 한 번도 켜지 않은 서버는 없다 |
+| `server_series` | 서버별 차트용. 꺼져 있던 때는 `0`이 아니라 `null`이다 |
+
+`GET /admin/aws`
+
+```json
+{
+  "fetched_at": "2026-12-31T05:54:02Z",
+  "data": {
+    "month_usd": "12.34", "credit_usd": "-12.34",
+    "days": [{ "day": "2026-12-31", "usd": "1.23" }],
+    "services": [{ "name": "Amazon CloudFront", "usd": "1.23" }],
+    "traffic": { "video_bytesdownloaded": 1000, "video_requests": 10, "site_bytesdownloaded": 1000, "site_requests": 10 }
+  },
+  "error": null
+}
+```
+
+- 금액은 달러이고 글자로 준다. `credit_usd`는 깎아 준 돈이라 음수다. `days`는 최근 31일, 나머지는 이번 달이다.
+- 화면을 열 때 전송량은 1시간, 비용은 하루가 지났으면 AWS에 다시 묻는다. `fetched_at`은 **비용**을 받은 시각이다.
+- 다시 묻다가 실패해도 `200`이고, `error`에 오류 이름이, `data`에 전에 받은 값이 있다. 한 번도 받지 못했으면 `data`는 `null`이다.
 
 ## 신고하기
 
