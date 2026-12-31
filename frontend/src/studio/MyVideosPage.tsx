@@ -10,7 +10,7 @@ import { changeVideo, fetchAllMine, publishVideo, uploadErrorText, type MyVideo,
 import { Box, Chips, Find, Page } from './ui'
 import { CATEGORIES } from './UploadPage'
 
-const STATUS: Record<StudioStatus, string> = { uploading: '올리는 중', processing: '준비 중', review: '공개 전', published: '공개 중', failed: '만들지 못함', hidden: '운영자가 숨김' }
+const STATUS: Record<StudioStatus, string> = { uploading: '올리는 중', processing: '준비 중', review: '공개 전', published: '공개 중', failed: '만들지 못함', hidden: '공개 중지됨' }
 const SHOW = [['all', '전체'], ['published', '공개 중'], ['review', '공개 전'], ['making', '준비 중']] as const
 type Show = (typeof SHOW)[number][0]
 const matches = (status: StudioStatus, show: Show) => show === 'all' || status === show || (show === 'making' && (status === 'uploading' || status === 'processing'))
@@ -87,7 +87,7 @@ export default function MyVideosPage() {
                         <span>{video.title}<small className="st-hint">{[dayOf(video.published_at), video.duration_ms ? lengthOf(video) : '', `조회수 ${countOf(video.view_count)}회`].filter(Boolean).join(' · ')}</small></span>
                       </span>
                     </th>
-                    <td data-label="공개 상태">{STATUS[video.status]}{video.status === 'failed' && video.fail_reason && <small className="st-hint"> {video.fail_reason}</small>}</td>
+                    <td data-label="공개 상태">{STATUS[video.status]}{video.status === 'failed' && video.fail_reason && <small className="st-hint"> {video.fail_reason}</small>}{video.status === 'hidden' && <small className="st-hint"> 운영자가 공개를 멈췄습니다. 다시 공개하려면 운영자에게 문의해 주세요.</small>}</td>
                     <td data-label="자막·해설">{trackText(video)}</td>
                     <td><div className="st-cells">
                       {video.status === 'published' && <Link to={pathOf(video)} className="button st-outline">보기<span className="sr-only">: {video.title}</span></Link>}

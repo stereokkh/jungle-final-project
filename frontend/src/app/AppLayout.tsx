@@ -11,6 +11,7 @@ import MicDialog from '../features/voice/MicDialog'
 import { AppContext, type DialogName, type MenuOptions, type ToastAction, type VoiceCommand } from './AppContext'
 import CatchErrors from './CatchErrors'
 import { AccountDialog, BarClosedDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
+import ReportDialog from '../features/videos/ReportDialog'
 import Guide, { GuideMini, GuideTabs } from './Guide'
 import Notices from './Notices'
 import OfflineBar from './OfflineBar'
@@ -40,6 +41,7 @@ export default function AppLayout() {
   const [menu, setMenu] = useState<{ video: Video; anchor?: HTMLElement; options?: MenuOptions } | null>(null)
   const [shared, setShared] = useState<{ path: string; seconds?: number } | null>(null)
   const [saving, setSaving] = useState<Video | null>(null)
+  const [reporting, setReporting] = useState<Video | null>(null)
   const [message, setMessage] = useState<{ text: string; action?: ToastAction } | null>(null)
   const [toastHeld, setToastHeld] = useState(false) // 가리키거나 초점이 있는 동안에는 사라지지 않는다
   const [commands, setAllCommands] = useState<Record<string, VoiceCommand[]>>({})
@@ -63,6 +65,7 @@ export default function AppLayout() {
       openVideoMenu: (video: Video, anchor?: HTMLElement, options?: MenuOptions) => setMenu({ video, anchor, options }),
       share: (path: string, seconds?: number) => setShared({ path, seconds }),
       saveTo: setSaving,
+      report: setReporting,
       toast,
       soon: (name: string) => toast(`${name}: 아직 준비 중입니다.`),
       setCommands,
@@ -185,6 +188,7 @@ export default function AppLayout() {
       {menu && <VideoMenu video={menu.video} anchor={menu.anchor} options={menu.options} onClose={() => setMenu(null)} />}
       {shared && <ShareDialog {...shared} onClose={() => setShared(null)} />}
       {saving && <SaveDialog video={saving} onClose={() => setSaving(null)} />}
+      {reporting && <ReportDialog video={reporting} onClose={() => setReporting(null)} />}
       {!playing && !visual && <MiniPlayer />}
       <AnnounceRegion page />
     </AppContext>

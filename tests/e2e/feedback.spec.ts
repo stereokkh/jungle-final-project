@@ -132,4 +132,49 @@ test.describe('서버에 연결했을 때', () => {
     await expect(page.getByRole('switch')).toHaveCount(1)
     await expect(page.getByText('준비 중', { exact: true })).toHaveCount(6)
   })
+
+  test('영상을 신고하면 고른 까닭이 서버로 간다', async ({ page }) => {
+    const reports: unknown[] = []
+    let status = 429
+    await page.route('**/api/v1/videos/*/reports', (route) => {
+      reports.push([new URL(route.request().url()).pathname.split('/').at(-2), route.request().postDataJSON()])
+      return route.fulfill({ status, body: status === 204 ? '' : '{}' })
+    })
+    await page.goto('/')
+    await page.locator('.card h3 a', { hasText: other.title }).first().focus()
+    await page.keyboard.press('Shift+F10')
+    await page.getByRole('dialog').getByRole('button', { name: '신고' }).click()
+    const dialog = page.getByRole('dialog', { name: '동영상 신고' })
+    await dialog.getByRole('button', { name: '신고', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('신고하는 까닭을 골라 주세요.')
+    await expect(dialog.getByRole('radio').first()).toBeFocused()
+
+    await dialog.getByRole('radio', { name: '저작권 침해' }).check()
+    await dialog.getByLabel('자세한 내용 (선택)').fill('제 영상이에요.')
+    await dialog.getByRole('button', { name: '신고', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('신고를 너무 많이 보냈습니다. 10분 뒤에 다시 해 주세요.')
+    status = 204
+    await dialog.getByRole('button', { name: '신고', exact: true }).click()
+    await expect(page.getByText('신고했습니다. 운영자가 확인하겠습니다.')).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    expect(reports.at(-1)).toEqual([other.video_id, { reason: '저작권 침해', detail: '제 영상이에요.' }])
+  })
+
+  test('운영자가 공개를 멈춘 영상은 공개 중지됨으로 보이고 공개하기 버튼이 없다', async ({ page }) => {
+    await page.route('**/api/v1/studio/videos*', (route) => route.fulfill({ json: { items: [{ ...video, status: 'hidden' }], next_page: null } }))
+    await page.goto('/#/studio/content/videos')
+    await expect(page.getByRole('cell', { name: /공개 중지됨.*운영자에게 문의/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^공개하기/ })).toHaveCount(0)
+  })
+})
+
+test('이용이 정지된 계정으로 로그인하면 까닭을 알려 준다', async ({ page }) => {
+  await useServer(page, (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 403, json: { error: { code: 'suspended', message: '' } } })
+    : route.fulfill({ json: { items: [], next_page: null } }))
+  await page.goto('/#/login')
+  await page.getByLabel('아이디', { exact: true }).fill('cook')
+  await page.getByLabel('비밀번호', { exact: true }).fill('test-only-value')
+  await page.getByRole('button', { name: '아이디로 로그인' }).click()
+  await expect(page.getByText('이용이 정지된 계정입니다. 운영자에게 문의해 주세요.')).toBeVisible()
 })

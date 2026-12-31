@@ -263,7 +263,7 @@ function LeaveDialog({ token, onClose }: { token: string } & Props) {
 
 export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Video; options?: MenuOptions } & Menu) {
   const { saved, hidden, blocked, toggle } = useViewer()
-  const { share, saveTo, soon, toast } = useApp()
+  const { share, saveTo, report, soon, toast } = useApp()
   const { support } = useSupport()
   const { pathname } = useLocation()
   const member = useMember()
@@ -293,7 +293,7 @@ export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Vid
   const shareItem: Item = { name: '공유', icon: 'share', run: () => share(pathOf(video)) }
   const hideItem: Item = { name: isHidden ? '다시 추천받기' : pathname === '/subscriptions' ? '숨기기' : '관심 없음', icon: 'hide', run: () => member('추천을 바꾸려면', hide) }
   const wrongItem: Item = { name: '틀린 해설·자막 알리기', icon: 'text', run: () => soon('틀린 해설·자막 알리기') }
-  const flagItem: Item = { name: '신고', icon: 'flag', run: () => member('신고하려면', () => soon('신고')) }
+  const flagItem: Item = { name: '신고', icon: 'flag', run: () => member('신고하려면', () => (video.live ? soon('라이브 신고') : report(video))) }
   const listItem: Item = { name: '재생목록에 저장', icon: 'playlist', run: () => member('재생목록에 저장하려면', () => saveTo(video)) }
   const queueItem: Item = { name: '현재 재생목록에 추가', icon: 'queue', run: enqueue }
 
