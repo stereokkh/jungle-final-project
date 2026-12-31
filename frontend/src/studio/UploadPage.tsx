@@ -63,7 +63,7 @@ export default function UploadPage() {
     return () => clearInterval(timer)
   }, [videoId, uploaded, ready, failed])
   useEffect(() => { if (uploaded === 100 && file) announce('영상을 올렸습니다. AI가 해설과 자막을 만들고 있습니다.') }, [uploaded, file])
-  useEffect(() => { if (failed) announce(failed) }, [failed])
+  useEffect(() => { if (failed) announce(failed, { readOnly: true }) }, [failed])
   useEffect(() => {
     if (!ready || !file) return
     announce('AI가 해설과 자막을 다 만들었습니다.')
@@ -99,7 +99,7 @@ export default function UploadPage() {
 
   function refuse(message: string) {
     setError(message)
-    announce(message)
+    announce(message, { readOnly: true })
     if (fileRef.current) fileRef.current.value = ''
     fileRef.current?.focus()
   }
@@ -158,7 +158,7 @@ export default function UploadPage() {
     setError('')
     setStep(next)
     titleRef.current?.focus()
-    announce(`${next + 1}단계 ${STEPS[next].replace(/\u2060/g, '')}`)
+    announce(`${next + 1}단계 ${STEPS[next].replace(/\u2060/g, '')}`, { readOnly: true })
   }
 
   async function finish(event: FormEvent) {

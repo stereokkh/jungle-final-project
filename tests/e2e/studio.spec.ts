@@ -89,3 +89,11 @@ test('활동 제한 결과 창이 풀리는 시각을 기간에 맞게 알려 �
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
 })
+
+test('버튼을 누른 결과가 화면 낭독기뿐 아니라 눈에도 보인다', async ({ page }) => {
+  await page.goto('/#/studio/content/lives')
+  const result = page.getByRole('status').filter({ hasText: '준비 중입니다.' })
+  await page.getByRole('button', { name: /^고치기/ }).first().click()
+  await expect(result.getByText('고치기 화면은 아직 준비 중입니다.')).toBeInViewport({ ratio: 1 })
+  expect((await result.boundingBox())!.width).toBeGreaterThan(100) // 눈에 보이지 않는 1px 영역이 아니다
+})

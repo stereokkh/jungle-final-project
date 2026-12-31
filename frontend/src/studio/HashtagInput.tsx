@@ -33,7 +33,7 @@ export default function HashtagInput({ tags, onChange, id = 'live-tags' }: { tag
       ;(rest?.[index] ?? rest?.[rest.length - 1] ?? inputRef.current)?.focus()
     })
   }
-  function fail(message: string) { setError(message); announce(message) }
+  function fail(message: string) { setError(message); announce(message, { readOnly: true }) }
   function remove(tag: string) {
     onChange(tags.filter((item) => item !== tag))
     setError('')
