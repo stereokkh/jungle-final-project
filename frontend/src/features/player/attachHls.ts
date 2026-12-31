@@ -1,5 +1,8 @@
 import type { Attach } from './types'
 
+// 지금 나오는 조각. number는 파일 이름의 번호, startMs는 플레이어의 시각이다. 라이브 자막이 때를 맞추는 데 쓴다
+export type Piece = { number: number; startMs: number }
+
 let measured = 0 // 앞에서 본 영상을 받으며 잰 인터넷 속도(bps)
 
 // preview면 가장 낮은 화질로 몇 초만 앞서 받는다. 카드 크기에서는 충분하고, 잠깐 보고 마는 영상의 전송량을 줄인다.
@@ -54,6 +57,11 @@ export const attachHls = (video: HTMLVideoElement, url: string, preview = false)
       hls.trigger(Hls.Events.BUFFER_FLUSHING, { startOffset: from, endOffset: start, type: 'video' })
     }
     kept.push({ start, height })
+  })
+  // 라이브 조각의 이름은 000123.ts이고, 해설을 섞은 것은 000123-ad.ts다. 번호는 같다(docs/interfaces/streaming.md)
+  hls.on(Hls.Events.FRAG_CHANGED, (_, { frag }) => {
+    const name = /(\d+)(?:-ad)?\.ts$/.exec(frag.relurl ?? '')
+    if (name) video.dispatchEvent(new CustomEvent<Piece>('piece', { detail: { number: Number(name[1]), startMs: Math.round(frag.start * 1000) } }))
   })
   let recovered = false
   hls.on(Hls.Events.ERROR, (_, { fatal, type }) => {

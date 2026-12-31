@@ -166,7 +166,7 @@ export default function LookDialog({ onClose }: { onClose: () => void }) {
                 <button type="button" className="button" disabled={!look.sounds[id]} onClick={() => setSound(null)}>처음으로</button>
               </div>
               {!mine.show && <p className="look-note">숨긴 소리라 영상에 나오지 않습니다.</p>}
-              {!sounds && <p className="look-note">지금은 소리 자막이 꺼져 있습니다. [보일 것]에서 [소리]를 켜면 나옵니다.</p>}
+              {!sounds && <p className="look-note">설정에 소리 자막이 꺼져 있습니다. [보일 것]에서 [소리]를 켜면 다른 영상에서도 나옵니다.</p>}
               <div className={mine.show ? 'look-big' : 'look-big gone'}><Preview cue={sound.sample} look={look} still={stopped} said /></div>
 
               <h4>움직임</h4>

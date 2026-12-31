@@ -12,6 +12,7 @@ from src.errors import ApiError
 from src.limits import ViewerIp, limit
 from src.modules.jobs import queue
 from src.modules.sound.captions import to_vtt
+from src.modules.sound.sources import ALLOWED
 
 router = APIRouter(tags=["sound"])
 
@@ -19,9 +20,9 @@ router = APIRouter(tags=["sound"])
 # 한 곳에 모여 테스트하면 모두 같은 주소로 보여서, 주소마다의 한도는 넉넉하게 둬요.
 MOST_PER_HOUR = 20  # 한 주소에서 한 시간에 새로 만들 수 있는 영상 수
 MOST_WAITING = 30  # 기다리는 영상이 이만큼이면 더 받지 않아요
-WAITING = """
-SELECT count(*) AS n FROM ai_jobs JOIN videos USING (video_id)
-WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = 'collected'
+WAITING = f"""
+SELECT count(*) AS n FROM ai_jobs JOIN videos v USING (video_id)
+WHERE type = 'captions' AND ai_jobs.status = 'queued' AND {ALLOWED}
 """
 
 # 영상 1분의 자막을 만드는 데 걸리는 시간(분). 2026-12-30에 배포 서버에서 8편(37분)을
@@ -29,7 +30,7 @@ WHERE type = 'captions' AND ai_jobs.status = 'queued' AND origin = 'collected'
 PACE = 1.5
 # 다듬기 전의 자막은 차례가 오면 1분 안에 나와서, 앞에 있는 영상만 세요.
 # 맡는 순서는 jobs/queue.py의 CLAIM과 같아요. 신호가 끊긴 작업은 만드는 중으로 안 봐요.
-LINE = """
+LINE = f"""
 WITH line AS (
     SELECT j.video_id, j.status,
            row_number() OVER w - 1 AS ahead,
@@ -37,7 +38,7 @@ WITH line AS (
            extract(epoch FROM now() - j.updated_at) * 1000 AS spent_ms,
            j.heartbeat_at > now() - interval '2 minutes' AS alive
     FROM ai_jobs j JOIN videos v USING (video_id)
-    WHERE j.type = 'captions' AND v.origin = 'collected'
+    WHERE j.type = 'captions' AND {ALLOWED}
       AND j.status IN ('queued', 'processing')
     WINDOW w AS (ORDER BY j.status = 'queued', j.updated_at, j.job_key
                  ROWS UNBOUNDED PRECEDING))
@@ -105,8 +106,8 @@ class CaptionJob(BaseModel):
     minutes: int | None = None
 
 
-VIDEO = """
-SELECT origin, has_audio, captions_status AS status FROM videos
+VIDEO = f"""
+SELECT {ALLOWED} AS allowed, has_audio, captions_status AS status FROM videos v
 WHERE status = 'published' AND video_id = %s
 """
 
@@ -149,7 +150,7 @@ def make_captions(video_id: str, ip: ViewerIp, response: Response) -> CaptionJob
         if video["status"] in ("queued", "processing", "done"):
             return job_of(conn, video_id)
         # 자막 프로그램(worker.py)이 맡지 않는 영상을 줄 세우면 끝없이 기다려요.
-        if video["origin"] != "collected" or video["has_audio"] is not True:
+        if not video["allowed"] or video["has_audio"] is not True:
             message = "이 영상은 자막을 만들 수 없습니다."
             raise ApiError(409, "captions_unavailable", message)
         busy = "지금은 요청이 많습니다. 잠시 뒤에 다시 시도해 주세요."

@@ -20,6 +20,7 @@ export type Video = {
   credit: string | null // 수집한 영상의 출처 한 줄. 화면에 꼭 보여 준다
   origin?: 'upload' | 'collected' // 올린 영상인지 모아 온 영상인지. 예시 영상과 라이브에는 없다
   has_audio?: boolean | null
+  can_make_captions?: boolean // 자막이 없을 때 만들어 달라고 할 수 있는지. 서버가 정한다
   live: { viewers: number } | null // I1에 없는 값. 라이브 형식이 정해지면 맞춘다
 }
 

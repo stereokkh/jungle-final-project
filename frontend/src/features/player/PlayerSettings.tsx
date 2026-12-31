@@ -52,15 +52,16 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, descriptionOn, onToggleDescription, onShortcuts, onLook, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, onShortcuts, onLook, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
   hasCaptions: boolean
+  soundOnly?: boolean // 소리 자막만 있는 방송이면 고를 것이 '끄기'와 '소리만'이다
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
   onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
-  onLook?: () => void // [자막 옵션] 창을 연다. 라이브 자막에는 아직 쓰지 않아서 없다
+  onLook?: () => void // [자막 옵션] 창을 연다. 자막이 없는 방송에는 없다
   onClose: () => void
 }) {
   const { support, change, toggle } = useSupport()
@@ -85,7 +86,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   }, [view])
 
   const kind = useCaptionKind(player)
-  const captions = captionsOn ? kind : 'off'
+  const captions = !captionsOn ? 'off' : soundOnly ? 'sound' : kind
+  const choices = soundOnly ? CAPTION_CHOICES.filter(({ value }) => value === 'off' || value === 'sound') : CAPTION_CHOICES
   // 자막 종류와 켜고 끄기는 이 영상을 보는 동안만 바꾼다. 자막 모양(크기, 색, 배경)은 다음 영상에도 이어지도록 저장한다.
   function chooseCaptions(value: 'off' | CaptionKind) {
     if (value !== 'off') setCaptionKind(player, value)
@@ -125,7 +127,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
         </>
       )}
-      {view === 'captions' && page('자막', <Choices name="player-captions" legend="자막" choices={CAPTION_CHOICES} value={captions} onChange={chooseCaptions} />)}
+      {view === 'captions' && page('자막', <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />)}
       {view === 'rate' && page('재생 속도', <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
       {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
       {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}

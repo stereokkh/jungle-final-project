@@ -197,7 +197,8 @@ def ask_all(bodies, key: str, until: float) -> tuple[list, list[str]]:
 
 def main() -> None:
     video, path = map(Path, sys.argv[1:3])
-    rule, note = Q.rule_of(sys.argv[3] if len(sys.argv) > 3 else None), side(path)
+    category = sys.argv[3] if len(sys.argv) > 3 else None
+    rule, note = Q.rule_of(category), side(path)
     if not note.exists():
         return print("후보가 없음")
     if video.stem not in Q.G.MAY_SEND:
@@ -219,6 +220,7 @@ def main() -> None:
         answers, errors = ask_all([maker(r) for r in rows], Q.G.read_key(), begin + STOP)
     found = [(r, got[0]) for r, a in zip(rows, answers) if (got := pick(a, r.get("family", "other"))) and (got[0] == "water" or not r.get("beside"))]
     new = add(track["cues"], found, rule)
+    S.brief(track["cues"], category)
     temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)
