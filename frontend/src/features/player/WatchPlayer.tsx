@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
@@ -12,7 +12,7 @@ import { SCRIPT } from '../../data/sample'
 import { hasCaptions, hasDescription, type Video } from '../../data/types'
 import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
-import CaptionBox, { type Spot } from '../sound/CaptionBox'
+import CaptionBox, { ResetSpot, type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
 import { useShownCues } from '../sound/useShownCues'
 import FlyingWord from '../sound/FlyingWord'
@@ -77,12 +77,6 @@ export default function WatchPlayer(props: Props) {
   const scene = descriptionOn && !answering ? scenes[0] : undefined
   const languages = useMemo(() => languageTags(props.cues), [props.cues])
   const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
-  function resetSpot(event: MouseEvent) {
-    // 누른 버튼이 사라지므로 초점을 자막으로 옮긴다
-    event.currentTarget.closest('.player')!.querySelector<HTMLElement>('.caption-box')!.focus()
-    setSpot(null)
-    announce('자막을 원래 자리로 옮겼습니다.')
-  }
 
   const duration = Math.round((durationMs || video.duration_ms) / 1000)
   const { chapters } = props
@@ -141,8 +135,7 @@ export default function WatchPlayer(props: Props) {
           {props.resumed && <ResumeNote text={props.resumed} player={player} onRestart={props.onRestart} onClose={props.onCloseResumed} />}
           {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
           {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
-          {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
-          {spot && captionsOn && <button type="button" className="player-text caption-reset" onClick={resetSpot}>자막 자리 되돌리기</button>}
+          {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
           {left !== null && (
             <div className="up-next" role="group" aria-label="다음 영상">

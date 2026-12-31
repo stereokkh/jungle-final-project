@@ -48,7 +48,7 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, contrastChosen: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'speech', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false, pauseAway: false,
+  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false, pauseAway: false,
   autoplay: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }

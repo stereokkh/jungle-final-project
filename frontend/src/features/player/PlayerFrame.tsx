@@ -38,6 +38,7 @@ type FrameProps = {
   descriptionOn: boolean
   onToggleDescription: () => void
   hasCaptions: boolean
+  soundOnly?: boolean // 소리 자막만 있는 방송. 설정에서 '끄기'와 '소리만'만 고른다
   hasDescription: boolean
   tracks?: Video['tracks'] // 라이브에는 없다
   theater?: boolean
@@ -330,11 +331,12 @@ export default function PlayerFrame(props: FrameProps) {
           live={live}
           captionsOn={props.captionsOn}
           hasCaptions={props.hasCaptions}
+          soundOnly={props.soundOnly}
           tracks={props.tracks}
           descriptionOn={props.descriptionOn}
           onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
           onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
-          onLook={live ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openWindow('look') }}
+          onLook={live && !props.hasCaptions ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openWindow('look') }}
           onClose={() => { setSettings(false); settingsRef.current?.focus() }}
         />
       )}

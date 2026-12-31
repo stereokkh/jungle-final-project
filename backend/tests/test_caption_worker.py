@@ -12,6 +12,7 @@ from src.db import connect
 from src.main import app
 from src.modules.jobs import queue
 from src.modules.sound import router, worker
+from src.modules.sound.sources import allowed
 
 MODULES = Path(__file__).parents[1] / "src/modules"
 VIDEOS = """
@@ -37,10 +38,10 @@ def db(monkeypatch):
     monkeypatch.setattr(worker, "download", save)
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(
-            """DROP TABLE IF EXISTS caption_tracks, ai_jobs, ai_calls, videos,
-               channels CASCADE"""
+            """DROP TABLE IF EXISTS caption_tracks, ai_jobs, ai_calls, videos, lives,
+               live_chats, live_settings, users, channels CASCADE"""
         )
-        for name in ("videos", "jobs", "sound", "cost"):
+        for name in ("users", "videos", "live", "jobs", "sound", "cost"):
             conn.execute((MODULES / name / "schema.sql").read_text(encoding="utf-8"))
         conn.execute(VIDEOS)
         with connect() as mine:
@@ -186,12 +187,42 @@ def test_never_takes_uploaded_videos(db, capsys):
     assert (sent, state(db)) == ([], ("queued", 0, None))
     assert not worker.waiting()
     worker.main(["add", "up"])
-    assert "수집한 영상이 아니에요" in capsys.readouterr().out
+    assert "자막을 만들지 않는 영상" in capsys.readouterr().out
 
     # 올린 영상이 먼저 줄 서 있어도 수집한 영상은 맡아요.
     worker.main(["add", "a"])
     assert worker.work(run, "w") == "done"
     assert sent == ["a.mp4"]
+
+
+def test_replays_only_after_the_team_decides(db, monkeypatch):
+    """다시보기는 켰을 때만 맡아요. 켜도 직접 올린 영상과 너무 긴 방송은 빠져요."""
+    db.execute("DELETE FROM ai_jobs")
+    db.execute(
+        """INSERT INTO lives (live_id, title, channel_id, category)
+           VALUES ('l_r', '방송', 1, '게임'), ('l_long', '방송', 1, '게임')"""
+    )
+    db.execute(
+        """INSERT INTO videos (video_id, duration_ms, origin, title, channel_id,
+                               category, status, has_audio, playback_url)
+           SELECT id, ms, 'upload', '방송', 1, '게임', 'review', true, 'u'
+           FROM (VALUES ('v_r', 60000), ('v_long', 7200000), ('v_up', 60000))
+                AS t (id, ms)"""
+    )
+    with connect() as conn:
+        for video_id in ("v_long", "v_up", "v_r"):
+            assert queue.request(conn, video_id, "captions")
+    joined = []
+    monkeypatch.setattr(
+        worker.replay_file, "join", lambda url, to, beat: joined.append((url, to.name))
+    )
+    run = lambda *a, **k: {"track": TRACK}  # noqa: E731
+    assert worker.work(run, "w") is None and joined == []
+
+    monkeypatch.setattr(worker, "ALLOWED", allowed(True))
+    assert worker.work(run, "w") == "done"
+    assert joined == [("u", "v_r.mp4")]
+    assert worker.work(run, "w") is None and not worker.waiting()
 
 
 @pytest.mark.parametrize("code", ["ai_daily_limit", "server_setup"])
