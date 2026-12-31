@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { announce } from '../../a11y/announce'
 
 export type Spot = { x: number; y: number } // 자막 가운데의 자리. 플레이어 전체를 1로 본다
 
@@ -8,6 +9,17 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 // 가운데 자리를 플레이어 안으로 들인다. 아래로는 버튼을 덮지 않는 데까지만 간다
 const keep = (at: number, size: number, end: number) => Math.max(size / 2, Math.min(end - size / 2, at))
 const floorOf = (player: Element) => player.querySelector<HTMLElement>('.player-bar')!.offsetTop
+
+// 옮긴 자막을 원래 자리로 되돌리는 버튼. 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다
+export function ResetSpot({ onReset }: { onReset: () => void }) {
+  function reset(event: MouseEvent) {
+    // 누른 버튼이 사라지므로 초점을 자막으로 옮긴다
+    event.currentTarget.closest('.player')!.querySelector<HTMLElement>('.caption-box')!.focus()
+    onReset()
+    announce('자막을 원래 자리로 옮겼습니다.')
+  }
+  return <button type="button" className="player-text caption-reset" onClick={reset}>자막 자리 되돌리기</button>
+}
 
 // 끌거나 화살표로 옮길 수 있는 자막. spot이 null이면 원래 자리다.
 // 줄이 없는 동안에도 남겨 두어 키보드로 고른 것이 풀리지 않는다.

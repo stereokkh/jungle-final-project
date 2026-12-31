@@ -16,6 +16,8 @@ import av
 
 from src.config import settings
 from src.db import connect
+from src.modules.jobs.queue import request
+from src.modules.sound.sources import REPLAYS
 from src.modules.upload.convert import aws
 
 logger = logging.getLogger("uvicorn.error")
@@ -85,6 +87,8 @@ def save(live: dict) -> None:
             "UPDATE lives SET replay_pending = false WHERE live_id = %s",
             [live["live_id"]],
         )
+        if REPLAYS and has_audio:  # 올린 영상처럼 자막을 줄 세워요
+            request(conn, video_id, "captions")
     logger.info("다시보기 %s: 조각 %d개", video_id, len(names))
 
 

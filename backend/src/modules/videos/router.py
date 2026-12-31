@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from src.db import connect
 from src.errors import ApiError
+from src.modules.sound.sources import ALLOWED
 
 router = APIRouter(tags=["videos"])
 
@@ -53,6 +54,7 @@ class Video(BaseModel):
     license: str | None
     license_url: str | None
     credit: str | None
+    can_make_captions: bool  # 자막이 없을 때 만들어 달라고 할 수 있는지
 
 
 class VideoPage(BaseModel):
@@ -61,13 +63,14 @@ class VideoPage(BaseModel):
 
 
 # raw_key와 flags는 서버 안에서만 써서 Video에 없어요.
-ALL_VIDEOS = """
+ALL_VIDEOS = f"""
 SELECT v.*,
        json_build_object('id', c.id, 'handle', c.handle, 'name', c.name,
                          'picture_url', c.picture_url,
                          'youtube_subscribers', c.youtube_subscribers) AS channel,
        json_build_object('description', v.description_status,
-                         'captions', v.captions_status) AS tracks
+                         'captions', v.captions_status) AS tracks,
+       {ALLOWED} AND v.has_audio IS TRUE AS can_make_captions
 FROM videos v JOIN channels c ON c.id = v.channel_id
 """
 # 시청자에게는 공개된 영상만 보내요.

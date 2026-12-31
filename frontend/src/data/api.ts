@@ -55,7 +55,7 @@ export async function fetchVideoPage(page: number) {
 // 검색(I6). 뜻이 가까운 영상을 잘 맞는 순서로 최대 20개 준다.
 export const fetchSearch = async (query: string) => (await request<Page<ApiVideo>>(`/search?${new URLSearchParams({ q: query })}`)).items.map(toVideo)
 
-// 라이브(docs/interfaces/live-chat.md). 화면은 라이브도 영상 1개로 다룬다. 라이브 자막은 아직 없고, 해설이 있는지는 화면이 확인한다(useLiveDescription).
+// 라이브(docs/interfaces/live-chat.md). 화면은 라이브도 영상 1개로 다룬다. 라이브 자막은 useLiveCaptions가 따로 받고, 해설이 있는지는 화면이 확인한다(useLiveDescription).
 export type ApiLive = Pick<Video, 'title' | 'description' | 'channel' | 'category' | 'playback_url' | 'thumbnail_url'> & { live_id: string; started_at: string; viewer_count: number }
 const liveToVideo = ({ live_id, started_at, viewer_count, title, description, channel, category, playback_url, thumbnail_url }: ApiLive): Video => ({
   video_id: live_id, title, description, channel, category, playback_url, thumbnail_url,
