@@ -127,7 +127,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const captioned = hasCaptions(video) || heard.found
   const captionsOn = captioned && wantsCaptions
   const kind = useCaptionKind(remote)
-  const soundOnly = heard.found && !heard.talk // 소리 자막만 있는 방송에서 처음 값인 '대사만'을 따르면 CC를 켜도 아무것도 나오지 않는다
+  const soundOnly = heard.found && !heard.talk // 소리 자막만 있는 방송에서 '대사만'을 따르면 CC를 켜도 아무것도 나오지 않는다
   const withSounds = showsSounds(kind) || soundOnly
   const shown = useShownCues(heard.cues)
   const cues = useCues(remote, shown)
