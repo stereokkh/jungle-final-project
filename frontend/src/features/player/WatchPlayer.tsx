@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from 'react'
-import { announce } from '../../a11y/announce'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { AFTER_FOCUS, announce } from '../../a11y/announce'
+import { speaking } from '../../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
 import { chapterAt, type Chapter } from '../../data/chapters'
@@ -21,7 +22,7 @@ import PlayerFrame, { PlayerButton } from './PlayerFrame'
 import { stopsAtEnd, useSleep } from './sleep'
 import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
-import { watching } from './mini'
+import { nextWaiting, watching } from './mini'
 import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
@@ -29,6 +30,7 @@ import VideoScreen from './VideoScreen'
 const SCENES = SCRIPT.filter((line) => line.cueType === 'description') // 해설(#80)이 생기면 그것으로 바꾼다
 const NONE: Cue[] = []
 const COUNTDOWN = 8 // 다음 영상을 재생하기 전에 기다리는 시간(초)
+const VISUAL_COUNTDOWN = 20 // 시각 지원은 안내를 다 듣고 취소할 수 있게 더 기다린다(KWCAG 6.2.1 응답시간 조절의 20초)
 const NAMES: Record<TrackName, string> = { captions: '자막', description: '해설' }
 
 type Props = {
@@ -40,6 +42,7 @@ type Props = {
   onMinimize: () => void
   chapters: Chapter[]
   onOpenChapters: () => void
+  onFollow: () => void // 다음 영상으로 넘어가 바로 재생한다
   onMove: { previous: (() => void) | undefined; next: (() => void) | undefined }
   answering: boolean
   cues: Cue[]
@@ -91,7 +94,7 @@ export default function WatchPlayer(props: Props) {
     void player.play()
   }), [player, loop])
 
-  // 영상이 끝나면 다음 영상으로 넘어간다. 그 전에 취소할 수 있고, 시각 지원에서는 저절로 넘어가지 않는다.
+  // 영상이 끝나면 다음 영상으로 넘어간다. 그 전에 취소할 수 있다. 시각 지원은 아래의 useVisualNext가 맡는다.
   const [left, setLeft] = useState<number | null>(null)
   const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined && !loop
   useEffect(() => player.on('ended', () => {
@@ -100,6 +103,7 @@ export default function WatchPlayer(props: Props) {
     setLeft(COUNTDOWN)
     announce(`${COUNTDOWN}초 뒤에 다음 영상이 재생됩니다. ${props.nextVideo!.title}`)
   }), [player, follow, props.nextVideo, props.inList])
+  const visualNext = useVisualNext(player, support.visual && support.visualAutoplay && !loop ? props.nextVideo : undefined, props.onFollow)
   const { toast } = useApp()
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
   useEffect(() => player.on('play', () => setLeft(null)), [player])
@@ -138,6 +142,7 @@ export default function WatchPlayer(props: Props) {
           {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
           {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
+          {visualNext}
           {left !== null && (
             <div className="up-next" role="group" aria-label="다음 영상">
               <p>다음 영상 <b>{left}</b>초 후</p>
@@ -196,6 +201,81 @@ export default function WatchPlayer(props: Props) {
     />
   )
 }
+
+// 열어 둔 창이나 쓰던 글이 있으면 다음 영상으로 넘어가지 않는다. 넘어가면 사라진다.
+const inTheMiddle = () => document.querySelector('dialog[open]') !== null
+  || document.activeElement?.matches('input:not([type=range], [type=checkbox], [type=radio])') === true
+  || [...document.querySelectorAll<HTMLInputElement>('main .write input')].some((box) => box.value.trim() !== '')
+
+// 시각 지원의 다음 영상 자동재생(#363). 켠 사람에게만 한다. 영상이 끝나면 알리고, 20초 뒤에 넘어간다.
+// 안내는 한 번만 들리게 한 길로만 보낸다. 플레이어 둘레에 초점이 있으면 [취소]로 옮겨 그 설명으로 읽히게 하고,
+// 댓글처럼 다른 곳에 있으면 초점은 그대로 두고 알림으로 보낸다. 어디에 있든 Esc로 취소한다.
+function useVisualNext(player: Player, next: Video | undefined, onFollow: () => void) {
+  const [left, setLeft] = useState<number | null>(null)
+  const [ended, setEnded] = useState(false)
+  const talking = speaking.use() !== null // 마지막 해설을 아직 읽고 있으면 다 읽은 뒤에 알린다
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const from = useRef<HTMLElement | null>(null) // 취소하면 돌아갈 곳
+  const about = useId()
+  const waiting = left !== null
+  const text = `영상이 끝났습니다. ${VISUAL_COUNTDOWN}초 뒤에 다음 영상을 재생합니다. ${next?.title}. 취소하려면 Esc를 누르세요.`
+
+  function stop(said: string) {
+    setLeft(null)
+    setTimeout(() => announce(said), AFTER_FOCUS)
+  }
+  useEffect(() => player.on('ended', () => { if (next && !stopsAtEnd()) setEnded(true) }), [player, next])
+  useEffect(() => player.on('play', () => { setEnded(false); setLeft(null) }), [player])
+  useEffect(() => { if (!next) { setEnded(false); setLeft(null) } }, [next])
+  useEffect(() => {
+    if (!ended || talking) return
+    setEnded(false)
+    if (inTheMiddle()) return announce(BUSY)
+    setLeft(VISUAL_COUNTDOWN)
+  }, [ended, talking])
+  useEffect(() => {
+    nextWaiting.set(waiting)
+    if (!waiting) return
+    const active = document.activeElement as HTMLElement | null
+    if (active === null || active === document.body || active.closest('.player, .video-title, .big-buttons')) {
+      from.current = active === document.body ? null : active
+      cancelRef.current?.focus()
+    } else announce(text)
+    const onKeyDown = (event: KeyboardEvent) => {
+      // 열린 창과 설정은 Esc로 먼저 닫힌다
+      if (event.key === 'Escape' && !document.querySelector('dialog[open], .player-settings')) stop(CANCELLED)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      nextWaiting.set(false)
+      // 누른 버튼이 사라졌으면 전에 있던 곳으로 돌아간다
+      setTimeout(() => { if (document.activeElement === document.body) (from.current ?? document.querySelector<HTMLElement>('h1'))?.focus() })
+    }
+  }, [waiting])
+  useEffect(() => {
+    if (left === null) return
+    if (left === 0) return inTheMiddle() ? stop(BUSY) : onFollow()
+    const timer = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [left])
+
+  if (left === null || !next) return null
+  return (
+    <div className="up-next" role="group" aria-label="다음 영상">
+      <p>다음 영상 <b>{left}</b>초 후</p>
+      <p className="up-next-title">{next.title}</p>
+      <p>{next.channel.name}</p>
+      <p id={about} hidden>{text}</p>
+      <div className="row">
+        <button ref={cancelRef} type="button" className="player-text" aria-describedby={about} onClick={() => stop(CANCELLED)}>취소</button>
+        <button type="button" className="player-text strong" onClick={onFollow}>지금 재생</button>
+      </div>
+    </div>
+  )
+}
+const CANCELLED = '다음 영상으로 넘어가지 않습니다.'
+const BUSY = '영상이 끝났습니다. 열어 둔 창이나 쓰던 글이 있어 다음 영상으로 넘어가지 않습니다.'
 
 // 자막이나 해설이 없는 영상에서 그 버튼 자리에 나온다. 한 번 만들면 다음 사람은 바로 쓴다.
 export function MakeButton({ video, name, big = false }: { video: Video; name: TrackName; big?: boolean }) {

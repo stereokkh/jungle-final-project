@@ -32,6 +32,7 @@ export type Support = {
   captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
+  visualAutoplay: boolean // 시각 지원의 다음 영상 자동재생. 소리가 저절로 나는 일이라 직접 켠 사람에게만 한다(KWCAG 5.4.2). 그래서 위의 것과 따로 두고 꺼 둔 채로 시작한다
   previews: boolean // 카드에 마우스를 올리면 소리 없이 미리 재생한다
   barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
   whileWatching: 'gather' | 'now' | 'off' // 시각 지원: 영상을 보는 중에 온 알림을 모았다가, 바로, 또는 알리지 않는다
@@ -45,7 +46,7 @@ export const VISUAL_ON = '시각 지원을 켰습니다. 글자와 버튼이 커
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
   captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
-  autoplay: true, previews: true, barClosed: false, whileWatching: 'gather', daily: false,
+  autoplay: true, visualAutoplay: false, previews: true, barClosed: false, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
 

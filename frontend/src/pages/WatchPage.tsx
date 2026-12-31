@@ -89,7 +89,7 @@ const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 
 function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
   const video = useMadeTracks(found)
-  const { support } = useSupport()
+  const { support, toggle } = useSupport()
   // 다른 화면에서 영상을 열면 유튜브처럼 초점을 플레이어에 둔다. 플레이어 이름에 영상 제목이 있어 화면 낭독기가 제목을 읽고,
   // 다음 Tab이 재생 위치, 재생 버튼으로 간다. 기본 화면은 제목(h1)이 플레이어 아래에 있어서 제목에 두면 Tab이 채널로 넘어갔다.
   // 시각 지원 화면은 제목이 플레이어 위에 있어 제목 다음 Tab이 바로 플레이어이므로 그대로 둔다.
@@ -226,6 +226,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       nextVideo={nextVideo}
       inList={inList?.next !== undefined}
       onMove={{ previous: go(inList?.previous ?? previous), next: go(nextVideo) }}
+      onFollow={() => { if (nextVideo) navigate(pathOf(nextVideo), { state: { play: true } }) }}
       onMinimize={minimize}
       chapters={chapters}
       onOpenChapters={() => openPanel('chapters')}
@@ -320,6 +321,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
             ? <button type="button" className="big" onClick={replay}><Icon name="back" />해설 다시 듣기</button>
             : <MakeButton video={video} name="description" big />}
           <ListenButton label={`다음 영상 ${Math.min(FIVE, nextVideos.length)}개 듣기`} text={() => { remote.pause(); return listOf('다음 영상', nextVideos.slice(0, FIVE)) }} />
+          <button type="button" role="switch" aria-checked={support.visualAutoplay} className="wide-button" onClick={() => toggle('visualAutoplay')}>
+            <Icon name="next" />다음 영상 자동재생 <span aria-hidden="true">{support.visualAutoplay ? '켜짐' : '꺼짐'}</span>
+          </button>
         </div>
         {owner}
         {description}

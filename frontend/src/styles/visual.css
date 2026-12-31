@@ -20,7 +20,7 @@
   :is(.wide-button, .big, .listen) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.5rem; width: auto; min-height: 3rem; margin: 0 0.5rem 0.75rem 0; padding: 0.25rem 1.25rem 0.25rem 1rem; border: 0; border-radius: 1.5rem; background: var(--face); color: inherit; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; }
   :is(.wide-button, .big, .listen):hover { background: var(--face-hover); }
   :is(.wide-button.strong, .big.primary, .listen), :is(.wide-button.strong, .big.primary, .listen):hover { background: var(--text); color: var(--bg); }
-  .wide-button[aria-pressed='true'] .icon { fill: currentColor; }
+  .wide-button:is([aria-pressed='true'], [aria-checked='true']) .icon { fill: currentColor; }
   .wide-button.plain { background: none; text-decoration: underline; text-underline-offset: 4px; }
   .listen span { font-size: 1rem; font-weight: 400; }
   .big-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
@@ -94,6 +94,9 @@
   .player .captions { align-self: end; z-index: 1; }
   .player-cards { position: relative; top: 0; left: 0; align-self: start; padding: 0.875rem; }
   .hud { position: relative; top: 0; left: 0; place-self: start center; margin-top: 2rem; translate: none; }
+  /* 휴대폰처럼 영상이 작으면 안내에 맞춰 영상 자리가 늘어난다. 아래의 재생바와 겹치지 않는다 */
+  .up-next { position: relative; }
+  .up-next .player-text { height: 3rem; }
   .player-bar { grid-area: 2 / 1; padding: 0.5rem 0.75rem 0.75rem; background: none; }
   .theater > .player:not(:fullscreen, .filled) { border-radius: 0; }
   .theater > .player:not(:fullscreen, .filled) .screen { height: min(56.25vw, max(20rem, 100dvh - 21rem)); aspect-ratio: auto; }

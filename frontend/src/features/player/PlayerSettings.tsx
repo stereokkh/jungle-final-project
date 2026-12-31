@@ -121,7 +121,8 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           {!live && !support.visual && row('sleep', '취침 타이머', sleepNow)}
           {!live && row('rate', '재생 속도', rateName(rate))}
           {!live && !support.visual && row('quality', '화질', qualityName, qualities.length === 0)}
-          {!live && onOff('자동재생', support.autoplay, () => toggle('autoplay'))}
+          {/* 시각 지원은 영상 아래의 [다음 영상 자동재생] 버튼으로 켠다(WatchPage) */}
+          {!live && !support.visual && onOff('자동재생', support.autoplay, () => toggle('autoplay'))}
           {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
           {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}><span>키보드 단축키</span><small>?</small></button>}
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
