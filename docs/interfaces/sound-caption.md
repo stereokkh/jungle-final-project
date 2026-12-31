@@ -16,7 +16,8 @@
 | --- | --- |
 | `GET /api/v1/videos/{video_id}/captions` | 아래 JSON |
 | `GET /api/v1/videos/{video_id}/captions?format=vtt` | WebVTT (`text/vtt; charset=utf-8`) |
-| `POST /api/v1/videos/{video_id}/caption-jobs` | 자막 만들기를 요청한다. `{"status": "queued"}` |
+| `POST /api/v1/videos/{video_id}/caption-jobs` | 자막 만들기를 요청한다. 아래 "자막 만들기 요청" |
+| `GET /api/v1/videos/{video_id}/caption-jobs` | 자막이 어디까지 됐는지 본다. 작업을 만들지 않는다 |
 
 `video_id`는 I1의 값이다. 시청 화면은 영상 id만 알기 때문에 영상을 기준으로 주소를 정했다.
 
@@ -30,6 +31,7 @@
 
 - 화면은 I1의 `tracks.captions`가 `done`일 때만 요청한다. 만드는 중인지 실패했는지도 그 값으로 안다.
 - 만드는 중인 영상을 보고 있으면 화면이 10초마다 `GET /api/v1/videos/{video_id}`로 상태를 다시 물어, 다 되면 새로 고치지 않아도 자막이 나온다.
+- 자막은 두 번 저장한다. 대사와 효과음이 처음 나오면 바로 저장해 `done`으로 바꾸고(`polishing`은 `true`), 놓친 소리, 이름표, 번역까지 다듬으면 그 자막으로 바꾼다. `polishing`이 `true`인 동안 화면은 10초마다 자막을 다시 받아, 보는 중에도 바꿔 넣는다.
 - 소리가 없는 영상(`has_audio`가 `false`)은 자막 작업을 만들지 않는다. 그래서 요청하면 `404` `captions_not_found`다.
 - 오류 본문의 모양은 I9, 작업과 캐시의 규칙은 I4를 따른다. `?format=vtt`로 요청해도 오류 본문은 JSON이고, 오류 응답에는 `Cache-Control: no-store`를 붙인다.
 
@@ -45,6 +47,16 @@
 | 한 주소에서 한 시간에 20편을 넘게 요청했거나, 기다리는 영상이 30편임 | `429` `too_many_requests` |
 | 영상이 없거나 공개 전 | `404` `video_not_found` |
 
+`POST`와 `GET` 모두 같은 모양으로 답한다. 예: `{"status": "queued", "ahead": 3, "minutes": 24}`
+
+| 필드 | 형식 | 비어도 되나 | 설명 |
+| --- | --- | --- | --- |
+| `status` | I4의 상태 | 예 | 아직 아무도 요청하지 않았으면 `null` |
+| `ahead` | 정수 | 예 | 먼저 만들 영상 수. `queued`, `processing`일 때만 있다 |
+| `minutes` | 정수 | 예 | 자막이 처음 나올 때까지 남은 시간의 어림(분). 앞에 있는 영상의 길이를 더해 1.5배 한다 |
+
+지금 만들고 있는 영상이 없으면 `minutes`는 `null`이다. 하루 한도를 다 써서 쉬거나 자막 프로그램이 꺼져 있으면 언제 될지 모르기 때문이다. 화면은 이때 순번만 보여 준다.
+
 ## JSON 예시
 
 지어낸 값이다.
@@ -57,6 +69,7 @@
   "version": 1,
   "aiGenerated": true,
   "reviewed": false,
+  "polishing": false,
   "credit": "AI가 만든 자막 (검수 전)",
   "usedFonts": ["pretendard", "hakgyo-dunggeunmiso"],
   "styles": { "default": { "fontKey": "pretendard", "fontScale": 0.045 } },
@@ -96,6 +109,7 @@
 | `version` | 정수 | 아니요 | 내용이 바뀐 횟수. 바뀌면 `ETag`도 바뀐다 |
 | `aiGenerated` | 참/거짓 | 아니요 | AI가 만들었는지 |
 | `reviewed` | 참/거짓 | 아니요 | 크리에이터가 검수했는지. 검수 전에는 `false` |
+| `polishing` | 참/거짓 | 아니요 | 먼저 나온 자막이고 아직 다듬는 중인지. 다듬기가 끝나거나 끝내 실패하면 `false` |
 | `credit` | 글자 | 아니요 | 자막을 어떻게 만들었는지 한 줄. 영상의 출처는 I1의 `credit`에 있다 |
 | `usedFonts` | 글자 목록 | 아니요 | 이 영상에 쓰는 `fontKey`. 재생 전에 이것만 받는다 |
 | `styles` | 객체 | 아니요 | 공통 스타일. `default`는 꼭 있다 |
@@ -137,7 +151,7 @@
 
 ### 글꼴
 
-영상 하나에 최대 5종이다. 목록에 없는 `fontKey`를 받으면 `pretendard`로 보여 준다.
+영상 하나에 최대 5종이다. 목록에 없는 `fontKey`를 받으면 `pretendard`로 보여 준다. 화면은 아직 `fontKey`를 쓰지 않고, 사용자가 자막 설정에서 고른 글꼴 하나로 모든 줄을 보여 준다.
 
 | `fontKey` | 이름 | 쓰는 곳 |
 | --- | --- | --- |

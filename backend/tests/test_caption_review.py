@@ -13,7 +13,9 @@ from src.errors import add_error_handlers
 from src.modules.sound.load_captions import load
 
 MODULES = Path(__file__).parents[1] / "src/modules"
-TABLES = "watch_history, tokens, users, ai_calls, caption_tracks, videos, channels"
+TABLES = (
+    "watch_history, tokens, users, ai_calls, ai_jobs, caption_tracks, videos, channels"
+)
 VIDEOS = """
 INSERT INTO channels (name) VALUES ('집밥');
 INSERT INTO videos (video_id, origin, title, channel_id, category, status,
@@ -53,7 +55,7 @@ def admin(monkeypatch):
     monkeypatch.setattr(settings, "admin_password", "test-admin")
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(f"DROP TABLE IF EXISTS {TABLES} CASCADE")
-        for name in ("users", "videos", "sound"):
+        for name in ("users", "videos", "jobs", "sound"):
             conn.execute((MODULES / name / "schema.sql").read_text(encoding="utf-8"))
         conn.execute(VIDEOS)
     with connect() as conn:

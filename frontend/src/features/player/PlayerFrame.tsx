@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { announce, AnnounceRegion } from '../../a11y/announce'
-import { useSupport, type Size } from '../../a11y/support'
+import { useSupport } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import Icon, { type IconName } from '../../shared/Icon'
-import { CAPTION_COLORS } from './captionStyle'
-import PlayerSettings, { CAPTION_SIZE_CHOICES } from './PlayerSettings'
+import { CAPTION_COLORS, captionFontOf, captionSizeBy } from './captionStyle'
+import PlayerSettings from './PlayerSettings'
 import type { Player } from './types'
+import { useFitCaptions } from './useFitCaptions'
 import { usePlayerState } from './usePlayerState'
 
-export const CAPTION_SIZES = { 1: 18, 2: 22, 3: 28 } // 작게, 보통, 크게(px). 보통은 예전의 처음 크기와 같다
 const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기는 시간(ms)
 const SEEK = 5
 const JUMP = 10
@@ -52,6 +52,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
+  const captionsRef = useFitCaptions()
   const [real, setReal] = useState(false) // 브라우저의 전체 화면
   const wasReal = useRef(false)
   const [filled, setFilled] = useState(false) // 전체 화면을 쓸 수 없는 곳(아이폰, 다른 페이지 안)에서는 창을 가득 채운다
@@ -191,11 +192,10 @@ export default function PlayerFrame(props: FrameProps) {
     say(`재생 속도 ${rate}배`, `${rate}배`)
   }
 
-  function resizeCaptions(step: number) {
-    const captionSize = Math.max(1, Math.min(3, support.captionSize + step)) as Size
+  function resizeCaptions(steps: number) {
+    const captionSize = captionSizeBy(support.captionSize, steps)
     change({ captionSize })
-    const name = CAPTION_SIZE_CHOICES.find(({ value }) => value === captionSize)!.label
-    say(`자막 글자 크기 ${name}`, `자막 ${name}`)
+    say(`자막 크기 ${captionSize}`)
   }
 
   // 단축키는 유튜브와 같다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
@@ -255,8 +255,9 @@ export default function PlayerFrame(props: FrameProps) {
 
   // 자막 크기는 글자·버튼 크기와 따로 고르므로 rem이 아니라 px로 정한다
   const style = {
-    '--caption-size': `${CAPTION_SIZES[support.captionSize] + (fullscreen ? 8 : 0)}px`,
+    '--caption-size': `${support.captionSize + (fullscreen ? 8 : 0)}px`,
     '--caption-color': CAPTION_COLORS[support.captionColor],
+    '--caption-font': captionFontOf(support.captionFont),
     '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
   } as CSSProperties
   const quiet = muted || volume === 0
@@ -279,7 +280,7 @@ export default function PlayerFrame(props: FrameProps) {
       {props.overlay}
       {hud && <div className="hud" aria-hidden="true">{hud}</div>}
       <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
-      <div className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
+      <div ref={captionsRef} className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
       <div className="player-bar">
         {props.timeline}
         <div className="controls">
