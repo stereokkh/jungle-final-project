@@ -44,6 +44,11 @@ export async function text(path) {
   return answer.text();
 }
 
+/** 해설이 어떻게 됐는지 보여 주는 말과 색 */
+export const PUT = { placed: ['삽입함', '#4fd08b'], late: ['늦어서 빠짐', '#ff5c5c'], long: ['자리보다 길어 빠짐', '#ff8a3d'], overlap: ['앞 해설과 겹쳐 빠짐', '#ff8a3d'], empty: ['해설할 내용 없음', '#9aa1ab'],
+  failed: ['생성 실패', '#ff5c5c'], voiceless: ['음성 없음', '#ffd24d'] };
+export const badge = (words, color) => { const one = make('span', 'badge tint', words); one.style.setProperty('--c', color); return one; };
+
 let timer = 0;
 export function toast(words, bad = false) {
   const one = document.getElementById('toast');

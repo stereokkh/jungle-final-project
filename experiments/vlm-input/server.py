@@ -221,8 +221,10 @@ class Page(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return None
             if path == "/live/start":
-                custom, which = self.chosen(body.decode("utf-8", "replace"), ask)
-                name = share.start(every, custom, which)
+                text = body.decode("utf-8", "replace")
+                custom, which = self.chosen(text, ask)
+                delay = json.loads(text).get("delay", 20) if text else 20
+                name = share.start(every, custom, which, delay if type(delay) in (int, float) else 0)
             elif path == "/live/custom":
                 share.change(name, self.server.customs.find(ask.get("custom")))
             elif path == "/live/stop":
@@ -234,7 +236,7 @@ class Page(BaseHTTPRequestHandler):
         except (ConnectionError, TimeoutError):
             self.close_connection = True
             return None
-        self.answer(200, {"name": name})
+        self.answer(200, {"name": name, **({"mix": view.MIX} if path == "/live/start" else {})})
 
     def refuse(self, code, text):
         """거절하고 연결을 닫는다. 안 읽은 본문이 있는데 끊으면 브라우저가 까닭을 못 받으므로, 상대가 끊을 때까지 읽어서 버린다."""

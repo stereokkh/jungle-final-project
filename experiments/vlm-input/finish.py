@@ -194,8 +194,17 @@ def patient(speak, every, wait=20.0):
     return call
 
 
+def blank(b, answer):
+    """해설 하나의 기록. 아직 자리를 고르지 않았다."""
+    return {"n": b["n"], "text": answer.get("say", ""), "state": "empty", "why": "", "start": None, "end": None, "file": None,
+            "slots": b["slots"], "answer_took": answer.get("took") or None, "voice_took": None, "behind": None}
+
+
 def narrate(folder, buffers, speak, fit=None):
-    """해설마다 목소리를 만들고 방송용 onair.py와 같은 규칙으로 자리를 고른다. speak가 없으면 목소리는 만들지 않는다."""
+    """해설마다 목소리를 만들고 방송용 onair.py와 같은 규칙으로 자리를 고른다. speak가 없으면 목소리는 만들지 않는다.
+
+    분석하는 동안 이미 넣은 해설(narrator.py)은 시청자 화면에 나간 그대로 둔다.
+    """
     import voice
     from onair import REST, choose
 
@@ -206,15 +215,18 @@ def narrate(folder, buffers, speak, fit=None):
     total = sum(bool(a.get("say")) for _, a in todo)
     made = 0
     for b, a in todo:
-        row = {"n": b["n"], "text": a.get("say", ""), "state": "empty", "why": "", "start": None, "end": None, "file": None,
-               "slots": b["slots"], "answer_took": a.get("took") or None, "voice_took": None, "behind": None}
+        row, before = blank(b, a), old.get(b["n"], {})
+        if before.get("live") and before.get("text") == row["text"]:
+            rows.append(before)
+            free, made = max(free, (before["end"] or 0) + REST), made + 1
+            continue
         rows.append(row)
         if "error" in a:
             row.update(state="failed", why=a["error"])
         if not row["text"]:
             continue
         tell("해설 목소리 만들기", done=made, total=total)
-        file, before = folder / "voice" / f"{b['n']:03d}.wav", old.get(b["n"], {})
+        file = folder / "voice" / f"{b['n']:03d}.wav"
         clip, tick = None, time.monotonic()
         if file.is_file() and before.get("text") == row["text"]:
             clip, row["voice_took"] = load(file), before.get("voice_took")
@@ -277,16 +289,9 @@ def main():
         save(folder / "ocr.json", found)
     import voice
 
-    speak = None
-    try:
-        speak = None if ask.voice == "none" else voice.speaker(ask.voice)
-        if ask.voice == "gemini":
-            speak = patient(speak, 6.2)
-    except voice.Failed as why:
-        text = str(why)
-
-        def speak(_):
-            raise voice.Failed(text)
+    speak = None if ask.voice == "none" else voice.careful(ask.voice)
+    if ask.voice == "gemini":
+        speak = patient(speak, 6.2)
     narrate(folder, index["buffers"], speak)
     tell("", trouble=trouble)
 

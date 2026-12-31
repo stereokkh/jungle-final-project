@@ -84,7 +84,9 @@ def connect(version=None):
     from google.genai import types
 
     # 늦은 답은 쓸모가 없으므로 SDK가 스스로 다시 부르지 않게 한다
-    return genai.Client(http_options=types.HttpOptions(api_version=version or os.environ.get("VLM_VERSION") or None, retry_options=types.HttpRetryOptions(attempts=1)))
+    client = genai.Client(http_options=types.HttpOptions(api_version=version or os.environ.get("VLM_VERSION") or None, retry_options=types.HttpRetryOptions(attempts=1)))
+    client.interactions  # 처음 쓸 때 불러오는 데 1~4초가 걸려 첫 해설이 늦는다. 켜는 동안 미리 불러 둔다
+    return client
 
 
 def explain(why, which=None):

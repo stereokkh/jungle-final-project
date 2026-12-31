@@ -1,33 +1,43 @@
 // 화면 공유와 탐지 범위 설정, 분석 시작과 종료
 import areas from '/web/areas.js';
+import viewer, { able, delays, LATE } from '/web/viewer.js';
 import { ask, button, clock, enc, get, make, post, set, toast } from '/web/common.js';
 
 // 이 화면이 가려져도 느려지지 않게 그림은 워커가 보낸다. 늘 가장 새 화면만 1초에 열 장까지 보낸다
-const PICTURES = `onmessage = async ({ data: { frames, base, name } }) => {
+const PICTURES = `${LATE}
+let view = null, halt = false, end = () => { };
+onmessage = ({ data }) => { if (data.stop) { halt = true; view?.stop(); end(); } else run(data); };
+async function run({ frames, base, name, canvas, delay }) {
+  if (canvas) view = await viewer(canvas, delay);
   let last = null, wake = null, ended = false;
-  const reader = frames.getReader(), pad = new OffscreenCanvas(16, 16), pen = pad.getContext('2d');
+  const reader = frames.getReader(), pad = new OffscreenCanvas(16, 16), pen = pad.getContext('2d'); let sent = false;
   const post = async (path, body) => {
     const answer = await fetch(base + path + '?name=' + encodeURIComponent(name), { method: 'POST', body });
     if (!answer.ok) throw Error((await answer.json()).error);
   };
+  end = () => { ended = true; wake?.(); };
   (async () => {
-    try { for (;;) { const { value, done } = await reader.read(); if (done) break; last?.close(); last = value; wake?.(); } }
+    try { for (;;) { const { value, done } = await reader.read(); if (done || halt) { value?.close(); break; } view?.add(clockNow(), value); last?.close(); last = value; wake?.(); } }
     finally { ended = true; wake?.(); }
   })();
   try {
+    // 압축기가 켜지는 데 2초쯤 걸린다. 그동안의 화면이 비지 않게, 켜진 뒤에 첫 그림을 보내 분석을 시작한다
+    for (const until = clockNow() + 4000; view && !view.ready() && !ended && clockNow() < until;) await new Promise(ok => setTimeout(ok, 30));
     while (!ended) {
-      if (!last) await new Promise(ok => { wake = ok; setTimeout(ok, 2000); });
-      if (!last) { if (!ended) await post('/live/alive', ''); continue; }  // 화면이 멈춰 있으면 새 그림이 오지 않는다
+      if (!last) await new Promise(ok => { wake = ok; setTimeout(ok, 500); });
+      if (!last) { if (!ended) { if (sent) view?.add(clockNow()); await post('/live/alive', ''); } continue; }  // 화면이 멈춰 있으면 새 그림이 오지 않는다
       const frame = last, began = performance.now(); last = null;
       const w = Math.min(1920, frame.displayWidth), h = Math.round(w * frame.displayHeight / frame.displayWidth);
       if (pad.width !== w || pad.height !== h) { pad.width = w; pad.height = h; }
       pen.drawImage(frame, 0, 0, w, h); frame.close();
-      await post('/live/frame', await pad.convertToBlob({ type: 'image/jpeg', quality: .9 }));
+      const picture = await pad.convertToBlob({ type: 'image/jpeg', quality: .9 }), left = clockNow();
+      await post('/live/frame', picture);
+      if (!sent) { sent = true; postMessage({ began: (left + clockNow()) / 2 }); }  // 분석은 이 그림이 닿은 때부터 센다
       await new Promise(ok => setTimeout(ok, Math.max(0, 95 - (performance.now() - began))));
     }
-    postMessage({ ended: true });
-  } catch (why) { postMessage({ error: why.message }); }
-};`;
+    if (!halt) postMessage({ ended: true });
+  } catch (why) { if (!halt) postMessage({ error: why.message }); }
+}`;
 // 소리를 한 채널로 모아 0.25초씩 준다. 16kHz로 바꾸는 일은 AudioContext가 한다
 const SOUND = `registerProcessor('take', class extends AudioWorkletProcessor {
   constructor() { super(); this.box = new Int16Array(4000); this.at = 0; }
@@ -43,12 +53,13 @@ const SOUND = `registerProcessor('take', class extends AudioWorkletProcessor {
   }
 });`;
 const code = words => URL.createObjectURL(new Blob([words], { type: 'text/javascript' }));
+const DONE = '분석을 끝냈습니다.';
 const KEEP = '키는 이번 분석에만 쓰고 저장하지 않습니다.';
 const TYPE = '직접 입력';  // 고르는 칸의 값. 모델 이름에는 한글이 들어가지 않아 겹치지 않는다
 let secret = '';  // 이 탭을 닫거나 새로고침하면 사라진다. 어디에도 저장하지 않는다
 
 export default function capture(app) {
-  let shared = '', stream = null, file = null, session = null, over = false, sending = null, picking = false, checking = false;
+  let shared = '', stream = null, file = null, sharing = {}, session = null, over = false, sending = null, picking = false, checking = false;
   const video = make('video'), stage = make('div', 'boxes'), start = button('분석 시작', begin, 'main big'), stop = button('분석 종료', () => finish(), 'danger big');
   const cover = make('button', 'cover', null, make('strong', '', '분석할 화면 선택'), make('span', '', '눌러서 공유할 탭, 창, 화면을 고르세요. 오디오도 함께 공유해야 말과 소리를 분석합니다.'));
   cover.type = 'button'; cover.onclick = choose;
@@ -91,9 +102,10 @@ export default function capture(app) {
     typed.onchange = () => inspect();
     return one;
   };
+  const late = delays();
   const model = chooser('LLM 모델', 'model'), voice = chooser('해설 목소리', 'tts', '없음: 윈도우 목소리 (무료)');
   inner.disabled = true;
-  inner.append(make('label', 'field', null, make('span', '', 'API Key'), key), keyNote, ...model.parts, ...voice.parts,
+  inner.append(make('label', 'field', null, make('span', '', 'API Key'), key), keyNote, ...model.parts, ...voice.parts, make('label', 'field', null, make('span', '', '시청자 화면'), late),
     make('p', 'muted', '사용하면 묶음에 든 프레임과 글이 구글(Gemini API)로 전송되고 요금이 들 수 있습니다.'));
   off[0].onchange = on[0].onchange = () => { inner.disabled = !on[0].checked; if (on[0].checked) { key.focus(); inspect(); } };
   key.onchange = () => inspect();
@@ -143,7 +155,7 @@ export default function capture(app) {
   function draw() {
     const ready = !!(stream || file), run = !!session;
     if (run) back.removeAttribute('href'); else back.href = '#';
-    cover.hidden = ready; cover.disabled = run || picking; stage.hidden = !ready || !video.videoWidth;
+    cover.hidden = ready || run; cover.disabled = run || picking; stage.hidden = !ready || !video.videoWidth || !!session?.view;
     change.hidden = !ready; change.disabled = fromFile.disabled = setup.disabled = run || picking || checking;
     start.disabled = !ready || run || picking || checking; stop.disabled = !run || !!session.stopping;
     back.classList.toggle('off', run); back.setAttribute('aria-disabled', run);
@@ -157,13 +169,17 @@ export default function capture(app) {
     if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaStreamTrackProcessor) return say('이 브라우저에서는 화면을 받을 수 없습니다. Chrome이나 Edge로 열어 주세요.');
     picking = true; draw();
     try {
-      const got = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      const stay = window.CaptureController && new CaptureController();
+      stay?.setFocusBehavior?.('focus-capturing-application');  // 고른 탭으로 넘어가지 않고 이 화면에 남는다
+      const got = await navigator.mediaDevices.getDisplayMedia({ ...stay && { controller: stay },
+        video: { frameRate: 30 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: true, restrictOwnAudio: true },
         systemAudio: 'include', selfBrowserSurface: 'exclude' });
       if (over) return got.getTracks().forEach(t => t.stop());
       release();
       stream = got; video.srcObject = got; video.play().catch(() => { });
-      const [picture] = got.getVideoTracks();
+      const [picture] = got.getVideoTracks(), how = got.getAudioTracks()[0]?.getSettings() ?? {}, tab = picture.getSettings().displaySurface === 'browser';
+      sharing = { tab, alone: !got.getAudioTracks().length || tab || how.restrictOwnAudio === true };
+      video.muted = !(tab && how.suppressLocalAudioPlayback === true);  // 공유한 탭의 소리는 그 탭에서 꺼지므로 여기서 들려준다
       set(source, '고른 화면을 불러오는 중입니다.');
       shared = got.getAudioTracks().length ? '화면과 소리를 공유하고 있습니다.' : '소리 없이 공유하고 있어 말과 소리는 분석하지 못합니다. 넣으려면 화면을 다시 고르며 오디오 공유를 켜세요.';
       picture.onended = () => {
@@ -179,7 +195,7 @@ export default function capture(app) {
     if (!one) return;
     if (!/\.(mp4|mkv|mov|webm)$/i.test(one.name)) return say('넣을 수 있는 파일은 mp4, mkv, mov, webm입니다.');
     if (one.size > 2 ** 31) return say('2GB보다 큰 파일은 넣을 수 없습니다.');
-    say(''); release(); file = one; video.src = URL.createObjectURL(one); set(source, one.name); draw();
+    say(''); release(); file = one; video.muted = true; video.src = URL.createObjectURL(one); set(source, one.name); draw();
   };
   function release() {
     const old = stream; stream = file = null;
@@ -190,7 +206,7 @@ export default function capture(app) {
   /** 영상은 비율을 지키며 가운데에 놓인다. 그림이 실제로 그려진 자리에 네모를 맞춰야 분석하는 자리와 같다. */
   function fit() {
     const w = video.videoWidth, h = video.videoHeight;
-    stage.hidden = !w;
+    stage.hidden = !w || !!session?.view;
     if (!w) return;
     const size = Math.min(video.clientWidth / w, video.clientHeight / h);
     Object.assign(stage.style, { left: `${(video.clientWidth - w * size) / 2}px`, top: `${(video.clientHeight - h * size) / 2}px`, width: `${w * size}px`, height: `${h * size}px` });
@@ -211,12 +227,13 @@ export default function capture(app) {
       if (!fine) return note.textContent || say('설정이 바뀌었습니다. 다시 시작해 주세요.');
     }
     if (typed) secret = typed;
-    const plan = { every: +app.querySelector('[name=every]:checked').value, custom: roi.value(), api: use ? { on: true, key: secret, model: model.value, voice: voice.value ? 'gemini' : 'windows', tts: voice.value } : { on: false } };
+    const plan = { every: +app.querySelector('[name=every]:checked').value, custom: roi.value(), delay: +late.value, api: use ? { on: true, key: secret, model: model.value, voice: voice.value ? 'gemini' : 'windows', tts: voice.value } : { on: false } };
     const mine = session = { stopping: false, sending: false };
     draw(); status.hidden = false; status.replaceChildren(make('strong', '', '분석을 시작하는 중입니다.'));
     try {
       if (file) return await send(mine, plan);
-      mine.name = (await post('/live/start?every=' + plan.every, JSON.stringify(plan))).name;
+      const got = await post('/live/start?every=' + plan.every, JSON.stringify(plan));
+      Object.assign(mine, { name: got.name, mix: got.mix, delay: use && able() ? plan.delay : 0 });
       if (mine.stopping || over) return await post('/live/stop?name=' + enc(mine.name));
       key.value = '';
       watch(mine);
@@ -250,8 +267,17 @@ export default function capture(app) {
     const [picture] = stream.getVideoTracks(), [sound] = stream.getAudioTracks();
     const { readable } = new MediaStreamTrackProcessor({ track: picture, maxBufferSize: 1 });
     mine.worker = new Worker(code(PICTURES));
-    mine.worker.onmessage = ({ data }) => { if (!mine.stopping) finish(data.error ? `분석을 끝냈습니다: ${data.error}` : '화면 공유가 끊겨 분석을 끝냈습니다.'); };
-    mine.worker.postMessage({ frames: readable, base: location.origin, name: mine.name }, [readable]);
+    mine.worker.onmessage = ({ data }) => {
+      if (data.began) return mine.view?.begin(data.began);
+      if (data.shown) { video.muted = true; return mine.view?.show(); }
+      if (data.dark) return say(`시청자 화면을 그리지 못했습니다: ${data.dark} 분석은 계속합니다.`);
+      if (!mine.stopping) finish(data.error ? `분석을 끝냈습니다: ${data.error}` : '화면 공유가 끊겨 분석을 끝냈습니다.');
+    };
+    if (mine.delay) {
+      const view = mine.view = viewer(screen, { ...sharing, name: mine.name, delay: mine.delay, mix: mine.mix, track: sound });
+      video.muted = true; stage.hidden = true; status.before(view.box);
+    }
+    mine.worker.postMessage({ frames: readable, base: location.origin, name: mine.name, canvas: mine.view?.paper, delay: mine.delay * 1000 }, [readable, ...mine.view ? [mine.view.paper] : []]);
     if (!sound) return;
     try {
       const audio = mine.audio = new AudioContext({ sampleRate: 16000 });
@@ -282,7 +308,7 @@ export default function capture(app) {
         if (got.state === 'fail') return leave(mine, `분석이 멈췄습니다: ${got.error}`);
         if (got.state === 'done' || got.state === 'ending') return leave(mine, '화면이 들어오지 않아 분석을 끝냈습니다.');
         if (!mine.sending && (got.state === 'ready' || got.state === 'on')) feed(mine);
-        tell(got);
+        mine.view?.add(got.voices); tell(got);
       } catch (why) { if (++lost > 5) return leave(mine, why.message); }
       await new Promise(ok => setTimeout(ok, 500));
     }
@@ -297,25 +323,47 @@ export default function capture(app) {
       said ? make('p', 'muted', `방금 들은 말: ${said}`) : '', got.vlm?.error ? make('p', 'bad', `해설 오류: ${got.vlm.error}`) : '');
   }
 
-  function quiet(mine) {
-    mine.stopping = true; mine.worker?.terminate();
+  function quiet(mine, tail) {
+    mine.stopping = true;
+    if (tail) mine.worker.postMessage({ stop: true }); else { mine.worker?.terminate(); mine.view?.close(); }
     if (mine.audio && mine.audio.state !== 'closed') mine.audio.close();
   }
   function leave(mine, words) { quiet(mine); session = null; toast(words, true); location.hash = ''; }
-  /** 입력을 끊고 바로 목록으로 간다. 남은 일은 서버가 이어서 한다. */
-  function finish(words = '분석을 끝냈습니다. 결과는 뒤에서 만들고 있습니다.') {
+  /** 늦춰 둔 시청자 화면을 끝까지 튼다. 그동안 서버는 마지막 묶음의 해설과 결과를 만든다. */
+  async function rest(mine, words) {
+    const skip = button('기다리지 않고 목록으로', () => away()), head = make('strong');
+    const away = () => { if (session !== mine) return; quiet(mine); session = null; toast(words); location.hash = ''; };
+    status.replaceChildren(head, words === DONE ? '' : make('p', 'bad', words), make('p', 'muted', '마지막 부분까지 해설을 만들어 넣고 있습니다. 시청자 화면이 끝나면 목록으로 돌아갑니다.'), make('div', 'line', null, skip));
+    status.setAttribute('aria-live', 'off');  // 남은 초가 바뀔 때마다 읽으면 나레이션을 가린다
+    mine.view.finish(away); draw();
+    let lost = 0;
+    while (session === mine && !over) {
+      set(head, `분석 종료 · 시청자 화면 ${mine.view.left()}초 남음`);
+      const got = await get('/live.json').catch(() => null);
+      if (session !== mine) return;
+      lost = got ? 0 : lost + 1;
+      if (lost > 10) return leave(mine, '서버에 닿지 못해 분석이 끊겼습니다.');
+      if (got?.name === mine.name && got.state === 'fail') return leave(mine, `분석이 멈췄습니다: ${got.error}`);
+      if (got?.name === mine.name) mine.view.add(got.voices);
+      await new Promise(ok => setTimeout(ok, 300));
+    }
+  }
+  /** 입력을 끊는다. 시청자 화면이 없으면 바로 목록으로 간다. 남은 일은 서버가 이어서 한다. */
+  function finish(words = DONE) {
     const mine = session;
     if (!mine || mine.stopping) return;
-    quiet(mine);
+    const tail = !!mine.view && !over;
+    quiet(mine, tail);
     if (sending && !mine.name) { sending.abort(); session = null; status.hidden = true; return draw(); }  // 올리던 파일은 서버가 버린다
     if (mine.name) post('/live/stop?name=' + enc(mine.name)).catch(() => { });  // 이미 끝났으면 멈출 것이 없다
+    if (tail) return rest(mine, words);  // 공유는 끝까지 붙들어 둔다. 놓으면 그 탭의 소리가 다시 나와 겹쳐 들린다
     session = null; toast(words); location.hash = '';
   }
-  const guard = e => { if (session) e.preventDefault(); };
+  const guard = e => { if (session && !session.stopping) e.preventDefault(); };
   addEventListener('beforeunload', guard);
   return {
     async mayLeave() {
-      if (!session) return true;
+      if (!session || session.stopping) return true;  // 끝난 뒤에는 남은 화면을 보지 않고 가도 결과가 그대로 남는다
       if (!await ask('분석을 끝낼까요?', ['다른 화면으로 가면 지금까지 분석한 것만 결과로 남습니다.'], '분석 종료')) return !session;
       finish(); return true;
     },

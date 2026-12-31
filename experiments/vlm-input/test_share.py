@@ -5,6 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
+from api import Api
 from jobs import Refused
 from share import Share
 
@@ -103,6 +104,19 @@ class Sharing(unittest.TestCase):
         self.state("fail")
         self.assertIn("그래픽 메모리", self.share.view()["error"])
         wait(lambda: not self.gpu.locked())
+
+    def test_voices_reach_the_page_and_start_empty_again(self):
+        self.share.command = [sys.executable, "-X", "utf8", "-c", LIVE.replace('say(state="ending")', 'say(voice={"n": 1, "argv": sys.argv[1:]})')]
+        name = self.share.start(api=Api(True, "gemini-x", "windows", "k"), delay=30)
+        self.share.stop(name)
+        self.state("done")
+        argv = self.share.view()["voices"][0]["argv"]
+        self.assertEqual(argv[-4:], ["--voice", "windows", "--delay", "30"])
+        self.share.start()
+        self.assertEqual(self.share.view()["voices"], [])
+        for delay in (0, 14, 61, float("nan")):
+            with self.subTest(delay), self.assertRaises(Refused):
+                self.share.start(delay=delay)
 
     def test_strange_interval_is_refused(self):
         for every in (1.0, 9.0, float("nan")):

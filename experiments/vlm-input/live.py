@@ -19,10 +19,12 @@ from contextlib import suppress
 import cv2
 import numpy as np
 
+import voice
 from bundle import SHORT_SOUND, WIDTH, Bundler
 from common import DATA, HERE, LOOK, group_areas, python, save
 from flow import DELAY, MARGIN, THINK
 from listen import HEAD, SR, Tape, messages, say
+from narrator import Narrator
 from pixels import Pixels
 from record import Film
 from share import kill
@@ -127,6 +129,7 @@ class Live:
     teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
     patient = False  # 첫 그림이 올 때까지 끝없이 기다리는지. worker.py가 방송 전에 켜 둘 때
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
+    narrator = None  # 해설을 바로 목소리로 바꾸는 것. 화면에 시청자 화면을 틀 때만 있다
     film = heard = texts = None  # 돌아볼 때 쓰는 녹화: 본 그림, 들은 소리, 읽은 글자
 
     def __init__(self, out, every):
@@ -335,9 +338,7 @@ class Live:
         if self.trouble:
             raise self.trouble
         self.take()
-        if self.teller:
-            for one in self.teller.take(self.bundler):
-                say(**one)
+        self.answers()
         while self.line and not self.line[0]["open"]:
             t = self.line[0]["t"]
             closing = t - self.bundler.start >= DELAY - 1e-6
@@ -358,6 +359,15 @@ class Live:
                 say(bundle=done)
                 if self.teller:
                     self.teller.ask(done)
+
+    def answers(self):
+        """온 해설을 알리고 목소리로 바꾸게 한다."""
+        for one in self.teller.take(self.bundler) if self.teller else ():
+            say(**one)
+            if self.narrator and one.get("text"):
+                self.narrator.ask(next(b for b in self.bundler.buffers if b["n"] == one["answer"]), {"say": one["text"], "took": one["took"]})
+        for row in self.narrator.take() if self.narrator else ():
+            say(voice=row)
 
     def caught_up(self, t, now):
         sound = self.sound_at is not None and now - self.sound_at < 2
@@ -395,15 +405,18 @@ class Live:
         until = time.monotonic() + 6
         while time.monotonic() < until and any(self.helpers[r].run.poll() is None for r in ("read", "hear")):
             self.take()
+            self.answers()  # 끝나기를 기다리는 동안에도 시청자 화면은 흐른다
             time.sleep(0.05)
         self.take()
         self.helpers["voice"].end()
         until = time.monotonic() + 2
         while time.monotonic() < until and self.known.naming:
             self.take()
+            self.answers()
             time.sleep(0.02)
         until = time.monotonic() + 3
         while any(one["open"] for one in self.line) and not self.trouble and time.monotonic() < until:
+            self.answers()
             time.sleep(0.02)
         with self.turn:
             self.next = None, None
@@ -416,7 +429,12 @@ class Live:
         self.save(end, False)
         if self.teller:
             self.teller.ask(last)
-            self.teller.take(self.bundler, TIMEOUT + 2)
+            if not self.narrator:
+                self.teller.take(self.bundler, TIMEOUT + 2)
+        until = time.monotonic() + TIMEOUT + 2 * voice.TIMEOUT
+        while self.narrator and (self.teller.waiting or self.narrator.waiting) and time.monotonic() < until:
+            self.answers()
+            time.sleep(0.05)
 
     def line_end(self):
         return max(self.line[-1]["t"] if self.line else 0.0, self.bundler.times[-1] if self.bundler and self.bundler.times else 0.0)
@@ -428,8 +446,9 @@ class Live:
             if file:
                 with suppress(OSError):
                     file.close()
-        if self.teller:
-            self.teller.close()
+        for one in (self.teller, self.narrator):
+            if one:
+                one.close()
         for helper in self.helpers.values():
             helper.end()
         for helper in self.helpers.values():
@@ -451,12 +470,16 @@ def main():
     ask.add_argument("--every", type=float, default=2.0)
     ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
     ask.add_argument("--record", action="store_true", help="돌아볼 수 있게 본 것과 들은 것을 모두 남긴다")
+    ask.add_argument("--voice", choices=("none", "windows", "gemini"), help="해설을 바로 목소리로 바꿔 시청자 화면에 넣을 자리를 고른다")
+    ask.add_argument("--delay", type=float, default=20.0, help="시청자 화면이 방송보다 늦은 초")
     ask = ask.parse_args()
     out = DATA / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
     say(state="loading")
     live = Live(out, ask.every)
     live.patient = ask.patient
+    if ask.voice and live.teller:
+        live.narrator = Narrator(out, None if ask.voice == "none" else voice.careful(ask.voice), ask.delay, lambda: time.monotonic() - live.begun)
     try:
         if ask.record:
             live.record()

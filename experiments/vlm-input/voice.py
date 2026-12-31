@@ -136,6 +136,18 @@ def speaker(name):
     raise ValueError(f"모르는 목소리: {name}")
 
 
+def careful(name):
+    """speaker와 같다. 지금 만들 수 없으면 부를 때마다 그 까닭을 준다."""
+    try:
+        return speaker(name)
+    except Failed as why:
+        text = str(why)
+
+        def refuse(_):
+            raise Failed(text, True)
+        return refuse
+
+
 def fit(clip, seconds):
     """높낮이는 그대로 두고 seconds 안에 들어가게 빠르게 한다. 1.2배로도 안 되면 None."""
     room = int(seconds * RATE)

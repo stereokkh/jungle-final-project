@@ -1,5 +1,5 @@
 // 결과: 원본 영상, 시간순 목록, 자세한 내용, 시간 줄. 네 탭이 같은 틀과 같은 재생 위치를 쓴다
-import { areaColor, BASE, button, enc, fine, fineRange, get, make, OBJECT, range, set, text } from '/web/common.js';
+import { areaColor, badge, BASE, button, enc, fine, fineRange, get, make, OBJECT, PUT, range, set, text } from '/web/common.js';
 import player from '/web/player.js';
 import rows from '/web/rows.js';
 import strip from '/web/strip.js';
@@ -8,10 +8,6 @@ import timeline from '/web/timeline.js';
 const LABELS = { frames: '프레임 인풋', audio: '오디오', ocr: 'OCR', voice: '나레이션' };
 const SOUNDS = { speech: ['발화', '#4fd08b'], effect: ['효과음', '#ffb84d'], music: ['배경음악', '#ff7ac6'], other: ['기타', '#9aa1ab'] };
 const GIVEN = { given: 'VLM에 전달함', error: 'VLM 요청 실패', lost: '답을 받지 못함', off: 'LLM API를 쓰지 않아 전달하지 않음', unsent: 'VLM에 전달하지 않음', skip: '요청하지 않고 건너뜀' };
-const PUT = { placed: ['삽입함', '#4fd08b'], long: ['자리보다 길어 빠짐', '#ff8a3d'], overlap: ['앞 해설과 겹쳐 빠짐', '#ff8a3d'], empty: ['해설할 내용 없음', '#9aa1ab'],
-  failed: ['생성 실패', '#ff5c5c'], voiceless: ['음성 없음', '#ffd24d'] };
-
-const badge = (words, color) => { const one = make('span', 'badge tint', words); one.style.setProperty('--c', color); return one; };
 const seconds = n => n == null ? '기록 없음' : `${n.toFixed(1)}초`;
 function facts(list) {
   const box = make('dl', 'facts');
@@ -194,7 +190,7 @@ function build(app, name, meta) {
       detail: r => [make('div', 'line heading', null, make('h2', '', r.start == null ? `${fine(r.at)} · 삽입하지 않음` : fineRange(r.start, r.end)), badge(...PUT[r.state]), r.file ? listen(r.file) : ''),
         make('p', 'big', r.text || '(해설 없음)'), r.why ? make('p', r.state === 'failed' ? 'bad' : 'muted', r.why) : '',
         facts([['음성 길이', r.file ? seconds(r.length) : '음성 없음'], ['VLM 응답', seconds(r.answer_took)], ['음성 생성', seconds(r.voice_took)],
-          ['라이브였다면', r.behind == null ? null : r.behind ? `${r.behind.toFixed(1)}초 늦음` : '제때 나감'], ['근거 묶음', batches([r.n])]]),
+          [r.live ? `시청자 화면 (${r.live}초 늦춤)` : '라이브였다면', r.behind == null ? null : r.behind ? `${r.behind.toFixed(1)}초 늦음` : '제때 나감'], ['근거 묶음', batches([r.n])]]),
         make('div', 'folds', null, ...inputs(r.n))],
     },
   };

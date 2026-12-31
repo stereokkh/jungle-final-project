@@ -8,6 +8,7 @@ from finish import length_of, read, size_of, tidy
 from flow import THINK
 from mix import AFTER, BEFORE, DUCK
 
+MIX = {"duck": DUCK, "before": BEFORE, "after": AFTER}
 MUSIC = ("음악", "노래")
 
 
@@ -127,7 +128,7 @@ def narration(folder, index):
         r["at"] = r["start"] if r["start"] is not None else r["slots"][0]["start"] if r["slots"] else sent[r["n"]]
     asked, used = read(folder / "asked.json", {}), (read(folder / "state.json", {}) or {}).get("api") or {}
     return {"rows": sorted(rows, key=lambda r: r["at"]), "slots": slots, "model": asked.get("model", ""), "guide": asked.get("guide", ""),
-            "mix": {"duck": DUCK, "before": BEFORE, "after": AFTER}, "think": THINK, "on": bool(asked),
+            "mix": MIX, "think": THINK, "on": bool(asked),
             "voice": (used.get("tts") or "윈도우 목소리") if used.get("on") and (used.get("tts") or used.get("voice") == "windows") else ""}
 
 

@@ -15,6 +15,7 @@ from listen import HEAD
 
 HERE = Path(__file__).resolve().parent
 PYTHON = python("yolo-world")
+SHOWN = 20  # 화면에 알려 주는 최근 해설 수. 0.5초마다 물어보므로 놓치지 않는다
 BUSY = ("loading", "ready", "on", "ending")
 
 
@@ -26,11 +27,13 @@ class Share:
         self.command = command or [str(PYTHON), "-W", "ignore", str(HERE / "live.py"), "--record"]
         self.shelf = None  # 목록. 시작과 끝을 알린다
         self.lock, self.pipe = threading.Lock(), threading.Lock()
-        self.run, self.name, self.status = None, "", {"state": "none"}
+        self.run, self.name, self.status, self.voices = None, "", {"state": "none"}, []
 
-    def start(self, every=2.0, custom=None, api=None):
+    def start(self, every=2.0, custom=None, api=None, delay=20.0):
         if not 2.0 <= every <= 3.0:  # NaN도 여기서 걸린다
             raise Refused(400, "프레임 간격은 2초에서 3초 사이로 골라 주세요.")
+        if not 15 <= delay <= 60:
+            raise Refused(400, "시청자 화면은 15초에서 60초 사이로 늦춰 주세요.")
         with self.lock:
             if self.status["state"] in BUSY:
                 raise Refused(409, "이미 화면을 공유하고 있습니다. 먼저 멈춰 주세요.")
@@ -45,7 +48,8 @@ class Share:
                 if self.shelf:
                     self.shelf.begin(name, api)
                 errors = tempfile.TemporaryFile()
-                self.run = subprocess.Popen([*self.command, f"--name={name}", "--every", str(every)], cwd=HERE,
+                self.run = subprocess.Popen([*self.command, f"--name={name}", "--every", str(every),
+                                             *(["--voice", api.voice, "--delay", str(delay)] if api.on else [])], cwd=HERE,
                                             env=api.env(), stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=errors)
             except BaseException as why:
@@ -53,7 +57,7 @@ class Share:
                 if self.shelf:
                     self.shelf.ended(name, f"분석 프로그램을 켜지 못했습니다: {type(why).__name__}")
                 raise
-            self.name, self.status = name, {"state": "loading"}
+            self.name, self.status, self.voices = name, {"state": "loading"}, []
             if custom:
                 self.change(name, custom)
             threading.Thread(target=self.follow, args=(self.run, errors, name, api), daemon=True).start()
@@ -69,6 +73,8 @@ class Share:
                     continue  # 모델이 찍은 안내 글
                 if isinstance(said, dict) and "state" in said:
                     self.status = {**self.status, **said} if said["state"] != "done" else {**self.status, "state": "ending"}
+                elif isinstance(said, dict) and "voice" in said:
+                    self.voices = [*self.voices, said["voice"]][-SHOWN:]
             run.stdout.close()
             failed = run.wait()
             errors.seek(0)
@@ -114,7 +120,7 @@ class Share:
                 pass
 
     def view(self):
-        return {"name": self.name, **self.status}
+        return {"name": self.name, **self.status, "voices": self.voices}
 
     def kill(self):
         if self.run:
