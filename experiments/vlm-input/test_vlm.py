@@ -123,6 +123,10 @@ class Sending(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_the_guide_file_matches_the_answer_shape(self):
+        for word in [*vlm.SHAPE["properties"], *vlm.LINE["properties"], f"{vlm.MOST}개까지", "[해설할 자리]", "[말]", "[소리]"]:
+            self.assertIn(word, vlm.GUIDE)
+
     def test_request_is_not_stored_and_the_answer_is_read(self):
         Google.status = 200
         self.assertEqual(vlm.request(vlm.connect(), self.folder), ([{"at": None, "text": "문이 열린다.", "heard": False}], "집 안"))
