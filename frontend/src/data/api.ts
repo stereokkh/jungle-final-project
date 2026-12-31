@@ -41,11 +41,14 @@ export const fetchMyChannel = async (token: string) => (await request<Page<ApiVi
 
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
 
-export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string }>(`/videos/${encodeURIComponent(id)}/captions`)
+// polishing은 먼저 나온 자막을 보여 주면서 서버가 아직 다듬는 중이라는 뜻이다. 다듬은 자막이 오면 version이 오른다.
+export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string; version: number; polishing: boolean }>(`/videos/${encodeURIComponent(id)}/captions`)
 
 // 자막을 만들어 달라고 한다(I4). 이미 있거나 만드는 중이면 그 상태를 돌려준다.
-export const askCaptions = async (id: string) =>
-  (await request<{ status: Video['tracks']['captions'] }>(`/videos/${encodeURIComponent(id)}/caption-jobs`, { method: 'POST' })).status
+// ahead는 먼저 만들 영상 수, minutes는 자막이 나올 때까지 남은 시간의 어림이다. 언제 될지 모르면 null이다.
+export type CaptionJob = { status: Video['tracks']['captions']; ahead: number | null; minutes: number | null }
+export const askCaptions = (id: string) => request<CaptionJob>(`/videos/${encodeURIComponent(id)}/caption-jobs`, { method: 'POST' })
+export const fetchCaptionJob = (id: string) => request<CaptionJob>(`/videos/${encodeURIComponent(id)}/caption-jobs`)
 
 export async function fetchVideoPage(page: number) {
   const { items, next_page } = await request<Page<ApiVideo>>(`/videos?page=${page}&size=100`)
