@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useApp, type MenuOptions } from '../../app/AppContext'
 import { ago, countOf, hueOf, lengthOf, sentenceOf, viewsOf } from '../../data/format'
@@ -7,13 +7,14 @@ import { useViewer } from '../../data/ViewerProvider'
 import Avatar from '../../shared/Avatar'
 import Icon from '../../shared/Icon'
 import { glow } from './glow'
+import { usePreview } from './Preview'
 
 // 그림은 꾸밈이라 읽지 않는다(제목이 옆에 있다). 받지 못하면 숨겨서 영상마다 다른 바탕색이 보이게 한다.
 export const Picture = ({ video }: { video: Video }) =>
   video.thumbnail_url && <img src={video.thumbnail_url} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />
 
 // 보다 만 영상에는 본 만큼 막대를 그린다
-export function Thumbnail({ video, watched: given, number }: { video: Video; watched?: number; number?: number }) {
+export function Thumbnail({ video, watched: given, number, preview }: { video: Video; watched?: number; number?: number; preview?: ReactNode }) {
   const { positions } = useViewer()
   const at = positions[video.video_id]
   const watched = given ?? (at && !video.live ? Math.min(1, at / video.duration_ms) : undefined)
@@ -21,7 +22,8 @@ export function Thumbnail({ video, watched: given, number }: { video: Video; wat
     <span className="thumbnail" style={{ '--hue': hueOf(video.title) } as CSSProperties}>
       <Picture video={video} />
       {video.live ? <span className="live-mark"><Icon name="live" />라이브</span> : <span className="length">{lengthOf(video)}</span>}
-      {watched !== undefined && <span className="watched" style={{ width: `${watched * 100}%` }} />}
+      {!preview && watched !== undefined && <span className="watched" style={{ width: `${watched * 100}%` }} />}
+      {preview}
       {number !== undefined && <span className="number">{number}</span>}
     </span>
   )
@@ -88,14 +90,16 @@ function Removed({ text, undo }: { text: string; undo: () => void }) {
 export function VideoCard({ video, note, row = false, watched, own = false, feed = false, remove }: CardProps) {
   const { hidden, blocked, toggle } = useViewer()
   const menuKeys = useMenuKeys(video, remove)
+  const { preview, hover } = usePreview(video)
   if (row) return <ResultCard video={video} remove={remove} />
   if (feed && hidden.includes(video.video_id)) return <Removed text="이 영상을 추천하지 않습니다." undo={() => toggle('hidden', video.video_id)} />
   if (feed && blocked.includes(video.channel.name)) return <Removed text={`${video.channel.name} 채널을 추천하지 않습니다.`} undo={() => toggle('blocked', video.channel.name)} />
+  const { style, onPointerEnter } = glowOf(video)
   // 제목 링크가 카드 전체로 넓어져 있어서, 채널과 [더보기]가 아닌 곳은 어디를 눌러도 영상이 열린다
   return (
-    <div className="card glow" {...glowOf(video)}>
+    <div className="card glow" style={style} onPointerEnter={(event) => { onPointerEnter(event); hover.onPointerEnter(event) }} onPointerLeave={hover.onPointerLeave}>
       <div className="card-main">
-        <Thumbnail video={video} watched={watched} />
+        <Thumbnail video={video} watched={watched} preview={preview} />
         <div className="card-text">
           {!own && <ChannelIcon channel={video.channel} />}
           <span>
@@ -113,10 +117,11 @@ export function VideoCard({ video, note, row = false, watched, own = false, feed
 // 검색 결과 한 줄: 큰 그림 옆에 제목, 조회수, 채널, 설명
 function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['remove'] }) {
   const menuKeys = useMenuKeys(video, remove)
+  const { preview, hover } = usePreview(video)
   return (
-    <div className="card result">
+    <div className="card result" {...hover}>
       <div className="card-main">
-        <Thumbnail video={video} />
+        <Thumbnail video={video} preview={preview} />
         <div className="result-text">
           <h3><Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</Link></h3>
           <span className="views"><Views video={video} /></span>
