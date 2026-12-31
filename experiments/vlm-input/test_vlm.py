@@ -56,6 +56,18 @@ class Asking(unittest.TestCase):
         self.assertEqual((first["say"], first["memo"], second["error"]), ("차가 멈춘다.", "차에 탔다", "한도"))
         self.assertEqual((t.waiting, t.answers, t.error), (0, 2, "한도"))
 
+    def test_several_lines_are_kept_in_order_without_empty_ones(self):
+        told = [{"at": 9, "text": " 둘 "}, {"at": 5.04, "text": "하나"}, {"at": 7, "text": " "}, {"at": 6, "text": "총을 쏜다", "heard": True}]
+        t = vlm.Teller(self.out, lambda folder: (told, "메모"))
+        self.addCleanup(t.close)
+        t.ask(self.done[0])
+        [got] = t.take(self.b, 5)
+        want = [{"at": 5.04, "text": "하나", "heard": False}, {"at": 6.0, "text": "총을 쏜다", "heard": True}, {"at": 9.0, "text": "둘", "heard": False}]
+        self.assertEqual((got["text"], got["lines"]), ("하나 둘", want))
+        one = json.loads((self.out / "001" / "answer.json").read_text(encoding="utf-8"))
+        self.assertEqual((one["say"], one["lines"]), ("하나 둘", want))
+        self.assertEqual((vlm.tidy([]), len(vlm.tidy([{"at": i, "text": "글"} for i in range(9)]))), ([], vlm.MOST))
+
     def test_bad_key_stops_asking_and_skipped_bundles_are_never_sent(self):
         asked = []
 
@@ -113,7 +125,7 @@ class Sending(unittest.TestCase):
 
     def test_request_is_not_stored_and_the_answer_is_read(self):
         Google.status = 200
-        self.assertEqual(vlm.request(vlm.connect(), self.folder), ("문이 열린다.", "집 안"))
+        self.assertEqual(vlm.request(vlm.connect(), self.folder), ([{"at": None, "text": "문이 열린다.", "heard": False}], "집 안"))
         path, sent = Google.seen
         self.assertTrue(path.endswith("/interactions"), path)
         self.assertEqual((sent["model"], sent["store"], sent["generation_config"]["thinking_level"]), (vlm.MODEL, False, "minimal"))
@@ -123,7 +135,7 @@ class Sending(unittest.TestCase):
     def test_a_busy_server_is_asked_once_more(self):
         Google.status, Google.heal, Google.count = 503, True, 0
         self.addCleanup(setattr, Google, "heal", False)
-        self.assertEqual(vlm.request(vlm.connect(), self.folder), ("문이 열린다.", "집 안"))
+        self.assertEqual(vlm.request(vlm.connect(), self.folder), ([{"at": None, "text": "문이 열린다.", "heard": False}], "집 안"))
         self.assertEqual(Google.count, 2)
         Google.status, Google.heal, Google.count = 503, False, 0
         with self.assertRaises(vlm.Failed):

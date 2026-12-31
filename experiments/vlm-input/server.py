@@ -31,7 +31,7 @@ KINDS = {".json": "application/json; charset=utf-8", ".txt": "text/plain; charse
          ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
 LIVE = {"/live/frame": (b"J", 8 << 20), "/live/sound": (b"S", 4 << 20), "/live/alive": (b"P", 0), "/live/start": (None, 64 << 10)}  # 종류와 가장 큰 크기
 # out/<이름>/ 아래에서 내보내는 파일은 이 모양뿐이다
-FILES = re.compile(r"(index|asked)\.json|voice/\d{3,}\.wav|\d{3,}/((bundle|answer)\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
+FILES = re.compile(r"(index|asked)\.json|voice/\d{3,}(-\d)?\.wav|\d{3,}/((bundle|answer)\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
 
 
 def results():

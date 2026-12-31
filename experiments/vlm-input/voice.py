@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import wave
+from collections import deque
 from fractions import Fraction
 
 import av
@@ -22,6 +23,7 @@ from vlm import Failed
 
 RATE = 48000
 MODEL = "gemini-3.8-flash-tts"  # 환경변수 TTS_MODEL로 바꾼다. 1분에 10번까지만 부를 수 있다(Tier 1)
+LIMIT = 10  # 환경변수 TTS_PER_MINUTE로 바꾼다. 넘겨 부르면 거절되고 시간만 버린다
 STYLE, NAME = "차분하고 또렷한 화면해설, 조금 빠르게", "Kore"
 TIMEOUT = 10.0  # 글을 보내고 마지막 소리까지. 이보다 늦으면 해설할 자리가 지나간다
 LOUD, PEAK = 0.12, 0.89  # 말소리의 크기(RMS)와 넘지 않을 꼭대기
@@ -105,9 +107,17 @@ def stream(client, text, until):
 class Gemini:
     def __init__(self, client=None):
         self.client = client or vlm.connect("v1beta")  # 목소리 모델은 v1beta에만 있다
+        self.lock, self.calls, self.limit = threading.Lock(), deque(), int(os.environ.get("TTS_PER_MINUTE") or LIMIT)
 
     def __call__(self, text):
         """SDK의 시간 제한은 조각 하나를 기다리는 시간이라, 전체 시간은 따로 잰다."""
+        with self.lock:
+            now = time.monotonic()
+            while self.calls and self.calls[0] <= now - 60:
+                self.calls.popleft()
+            if len(self.calls) >= self.limit:
+                raise Failed(f"1분에 만들 수 있는 목소리 {self.limit}개를 다 썼습니다.")
+            self.calls.append(now)
         box = []
 
         def work():

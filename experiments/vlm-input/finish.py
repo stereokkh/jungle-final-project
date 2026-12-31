@@ -15,11 +15,11 @@ from pathlib import Path
 
 import numpy as np
 
-from common import DATA, group_areas, save
+from common import DATA, HEARD, group_areas, lines, save
 from flow import DELAY, THINK
 from listen import SR
 
-STATES = {"김": "long", "늦음": "overlap"}  # onair.choose의 까닭. 여기서는 앞 해설이 있는 자리만 늦은 것으로 친다
+STATES = {"김": "long", "늦음": "late", "겹침": "overlap"}  # onair.settle의 까닭
 
 
 def tell(step, **more):
@@ -194,10 +194,16 @@ def patient(speak, every, wait=20.0):
     return call
 
 
-def blank(b, answer):
-    """해설 하나의 기록. 아직 자리를 고르지 않았다."""
-    return {"n": b["n"], "text": answer.get("say", ""), "state": "empty", "why": "", "start": None, "end": None, "file": None,
+def blank(b, answer, k=1, line=None):
+    """해설 하나의 기록. 아직 자리를 고르지 않았다. k: 같은 묶음에서 몇 번째 해설인가, want: 말하려던 시각"""
+    line = line or {"at": None, "text": ""}
+    heard = line.get("heard", False)
+    return {"n": b["n"], "k": k, "want": line["at"], "text": line["text"], "state": "heard" if heard else "empty", "why": HEARD if heard else "", "start": None, "end": None, "file": None,
             "slots": b["slots"], "answer_took": answer.get("took") or None, "voice_took": None, "behind": None}
+
+
+def wav(row):
+    return f"{row['n']:03d}{'-%d' % row['k'] if row['k'] > 1 else ''}.wav"
 
 
 def narrate(folder, buffers, speak, fit=None):
@@ -206,27 +212,40 @@ def narrate(folder, buffers, speak, fit=None):
     분석하는 동안 이미 넣은 해설(narrator.py)은 시청자 화면에 나간 그대로 둔다.
     """
     import voice
-    from onair import REST, choose
+    from onair import REST, settle
 
-    old = {r["n"]: r for r in read(folder / "narration.json", [])}
+    old = {(r["n"], r.get("k", 1)): r for r in read(folder / "narration.json", [])}
     asked, missing = (folder / "asked.json").is_file(), {"error": "답을 받기 전에 분석이 끝났습니다."}
     todo = [(b, a) for b in buffers if (a := read(folder / f"{b['n']:03d}" / "answer.json") or (missing if asked and b.get("asked") else None))]
     rows, free = [], 0.0
-    total = sum(bool(a.get("say")) for _, a in todo)
+    total = sum(not x.get("heard") for _, a in todo for x in lines(a))
     made = 0
-    for b, a in todo:
-        row, before = blank(b, a), old.get(b["n"], {})
+    for b, a, k, line, later in ((b, a, k, line, [x for x in lines(a)[k:] if not x.get("heard")]) for b, a in todo for k, line in enumerate(lines(a) or [None], 1)):
+        row = blank(b, a, k, line)
+        before = old.get((b["n"], k), {})
         if before.get("live") and before.get("text") == row["text"]:
-            rows.append(before)
-            free, made = max(free, (before["end"] or 0) + REST), made + 1
+            rows.append(before := {"k": 1, "want": None, **before})
+            made += before["state"] != "heard"
+            if before["state"] == "placed":
+                free = before["end"] + REST
+            elif before["state"] == "voiceless" and speak:  # 시청자 화면에는 못 나갔지만 결과에서 넣어 볼 수 있게 목소리를 만든다
+                tell("해설 목소리 만들기", done=made - 1, total=total)
+                try:
+                    clip = speak(before["text"])
+                    file = folder / "voice" / wav(before)
+                    file.parent.mkdir(exist_ok=True)
+                    keep(file, clip, voice.RATE)
+                    before.update(state="late", file=file.name, length=round(len(clip) / voice.RATE, 2), why=f"분석하는 동안 목소리를 만들지 못했습니다. {before['why']}")
+                except voice.Failed as why:
+                    before["why"] = str(why)
             continue
         rows.append(row)
         if "error" in a:
             row.update(state="failed", why=a["error"])
-        if not row["text"]:
+        if not row["text"] or row["state"] == "heard":
             continue
         tell("해설 목소리 만들기", done=made, total=total)
-        file = folder / "voice" / f"{b['n']:03d}.wav"
+        file = folder / "voice" / wav(row)
         clip, tick = None, time.monotonic()
         if file.is_file() and before.get("text") == row["text"]:
             clip, row["voice_took"] = load(file), before.get("voice_took")
@@ -242,7 +261,7 @@ def narrate(folder, buffers, speak, fit=None):
             row.update(state="voiceless", why="목소리를 만들지 않도록 골랐습니다.")
         made += 1
         if clip is not None:
-            spot, why = choose(b["slots"], clip, free, fit or voice.fit)
+            spot, why = settle(b["slots"], line, clip, float("-inf"), free, fit or voice.fit, later)
             row["file"] = file.name
             if spot:
                 at, clip = spot
@@ -250,14 +269,14 @@ def narrate(folder, buffers, speak, fit=None):
                 row.update(state="placed", start=round(at, 2), end=round(at + len(clip) / voice.RATE, 2))
                 free = row["end"] + REST
             else:
-                row.update(state=STATES[why], why={"long": "해설할 자리보다 깁니다.", "overlap": "앞 해설이 끝나지 않아 들어갈 자리가 없습니다."}[STATES[why]])
+                row.update(state=STATES[why], why={"long": "해설할 자리보다 깁니다.", "overlap": "다른 해설이 있어 들어갈 자리가 없습니다."}[STATES[why]])
             if row["answer_took"] is not None and row["voice_took"] is not None:
                 spent = (b.get("late") or 0) + row["answer_took"] + row["voice_took"]
                 # 시청자는 DELAY초 늦게 본다. 그보다 늦게 완성됐으면 라이브에서는 이만큼 늦었을 것이다
                 row["behind"] = round(max(0.0, b["sent"] + spent - (DELAY + row["start"]) if spot else spent - THINK), 2)
             row["length"] = round(len(clip) / voice.RATE, 2)
-        done = {r["n"] for r in rows}  # 여기서 꺼져도 다음 묶음의 목소리를 다시 만들지 않게 옛 기록을 함께 둔다
-        save(folder / "narration.json", rows + [r for n, r in old.items() if n not in done])
+        done = {(r["n"], r["k"]) for r in rows}  # 여기서 꺼져도 다음 묶음의 목소리를 다시 만들지 않게 옛 기록을 함께 둔다
+        save(folder / "narration.json", rows + [r for key, r in old.items() if key not in done])
     save(folder / "narration.json", rows)
     if total:
         tell("해설 목소리 만들기", done=total, total=total)

@@ -112,6 +112,18 @@ def group_areas(shots, step, length):
     return sorted(rows, key=lambda r: (r["start"], r.get("order", 0), r["box"][1]))
 
 
+PACE = 5  # 해설을 1초에 읽는 글자 수
+HEARD = "말과 소리만 들어도 알 수 있는 내용이라 뺐습니다."
+
+
+def lines(answer):
+    """답 하나에 든 해설들 [{"at": 말하려는 시각 또는 None, "text", "heard": 소리만으로 알 수 있어 뺄 것인가}]. 해설이 하나뿐이던 때의 답도 읽는다."""
+    if answer.get("lines") is not None:
+        return answer["lines"]
+    text = answer.get("say") or answer.get("text")
+    return [{"at": None, "text": text, "heard": False}] if text else []
+
+
 def save(file, what):
     part = file.with_name(file.name + ".part")
     part.write_text(json.dumps(what, ensure_ascii=False, indent=1), encoding="utf-8")

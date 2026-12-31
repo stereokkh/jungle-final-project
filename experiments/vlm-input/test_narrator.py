@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -69,6 +70,67 @@ class NarratorTest(unittest.TestCase):
         with patch("narrator.keep", side_effect=OSError(28, "가득 참")):
             row = self.run_one(one, bundle(1, (5, 15)))
         self.assertEqual((row["state"], row["start"], row["file"], one.placed), ("voiceless", None, None, []))
+
+    def many(self, one, b, *told):
+        one.ask(b, {"lines": [{"at": at, "text": text} for at, text in told], "took": 1.0})
+        rows = []
+        for _ in range(500):
+            rows += one.take()
+            if len(rows) == len(told):
+                return rows
+            time.sleep(0.01)
+        self.fail("해설이 모두 오지 않았다")
+
+    def test_one_bundle_speaks_several_times_near_the_moments(self):
+        one = self.make()
+        rows = self.many(one, bundle(1, (5, 8), (10, 15)), (5.5, "하나"), (10, "둘"), (14.5, "셋"))
+        self.assertEqual([(r["k"], r["state"], r["start"], r["file"]) for r in rows],
+                         [(1, "placed", 5.5, "001.wav"), (2, "placed", 10.0, "001-2.wav"), (3, "placed", 13.0, "001-3.wav")])
+        self.assertTrue(all((self.out / "voice" / r["file"]).is_file() for r in rows))
+
+    def test_a_line_does_not_take_the_place_of_the_next_one(self):
+        one = self.make(seconds=4.0)
+        rows = self.many(one, bundle(1, (5, 7), (10, 15)), (5, "하나"), (10, "둘"))
+        self.assertEqual([(r["state"], r["start"]) for r in rows], [("overlap", None), ("placed", 10.0)])
+
+    def test_what_the_sound_already_tells_is_left_out(self):
+        one, b = self.make(), bundle(1, (5, 15))
+        answer = {"lines": [{"at": 5, "text": "총을 쏜다", "heard": True}, {"at": 5, "text": "문 뒤에 숨는다", "heard": False}], "took": 1.0}
+        one.ask(b, answer)
+        rows = []
+        while len(rows) < 2:
+            rows += one.take()
+            time.sleep(0.01)
+        self.assertEqual([(r["state"], r["start"], r["file"], bool(r["why"])) for r in rows], [("heard", None, None, True), ("placed", 5, "001-2.wav", False)])
+        self.assertEqual(self.said, ["문 뒤에 숨는다"])
+        (self.out / "001").mkdir()
+        finish.save(self.out / "001" / "answer.json", answer)
+        with patch.object(finish, "tell"):
+            self.assertEqual(finish.narrate(self.out, [b], None), rows)  # 끝난 뒤에도 그대로다
+            (self.out / "narration.json").unlink()
+            self.assertEqual([r["state"] for r in finish.narrate(self.out, [b], None)], ["heard", "voiceless"])
+
+    def test_a_slow_voice_does_not_hold_the_next_one(self):
+        one = self.make()
+        go = threading.Event()
+        self.addCleanup(go.set)
+        one.speak = lambda text: (text == "하나" and go.wait(5), np.full(voice.RATE, 0.1, np.float32))[1]
+        self.t = 25.0  # 시청자는 5초를 본다
+        threading.Timer(0.3, lambda: setattr(self, "t", 28.6)).start()
+        rows = self.many(one, bundle(1, (5, 20)), (5, "하나"), (10, "둘"))
+        self.assertEqual([r["state"] for r in rows], ["voiceless", "placed"])
+        go.set()
+        (self.out / "001").mkdir()
+        finish.save(self.out / "001" / "answer.json", {"lines": [{"at": 5, "text": "하나"}, {"at": 10, "text": "둘"}], "took": 1.0})
+        with patch.object(finish, "tell"):  # 끝난 뒤에 목소리를 만들어 결과에서 넣어 볼 수 있다
+            late = finish.narrate(self.out, [bundle(1, (5, 20))], one.speak)
+        self.assertEqual([(r["state"], r["file"], r["start"]) for r in late], [("late", "001.wav", None), ("placed", "001-2.wav", rows[1]["start"])])
+
+    def test_voices_of_one_bundle_are_made_together(self):
+        one, gate = self.make(), threading.Barrier(3, timeout=5)
+        one.speak = lambda text: (gate.wait(), np.full(voice.RATE, 0.1, np.float32))[1]
+        rows = self.many(one, bundle(1, (5, 15)), (5, "하나"), (8, "둘"), (11, "셋"))
+        self.assertEqual([r["start"] for r in rows], [5.0, 8.0, 11.0])
 
     def test_wrong_key_is_not_called_again(self):
         one = self.make(why=voice.Failed("키", True))

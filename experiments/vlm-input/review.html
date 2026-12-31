@@ -112,8 +112,8 @@ async function call(path, body) {
 const fail = why => { $('error').textContent = why?.message ?? ''; $('error').hidden = !why }
 
 // 묶음 하나가 어떻게 끝났는지. [이름, 색 이름, 까닭]
-function end(b) {
-  const row = b.line, longest = Math.max(0, ...b.slots.map(s => s.end - s.start))
+function end(b, row = b.line) {
+  const longest = Math.max(0, ...b.slots.map(s => s.end - s.start))
   if (!b.asked) return ['건너뜀', '', b.skip]
   if (!row) {
     if (b.answer?.error) return ['실패', 'fail', b.answer.error]
@@ -123,8 +123,9 @@ function end(b) {
   if (row.result === '올림') return ['나감', 'ok', `${clock(row.at)}부터 ${sec(row.duration)} 동안 나갔습니다.`]
   if (row.result === '김') return ['너무 김', 'drop', `목소리가 ${sec(row.length)}인데 가장 긴 빈자리가 ${sec(longest)}입니다.`]
   if (row.result === '늦음') return ['늦음', 'drop', row.why ? `${row.why}. 일부가 시청자에게 들렸을 수 있습니다.` : '준비됐을 때 빈자리가 이미 시청자에게 나갔거나 앞 해설과 겹쳤습니다.']
+  if (row.result === '겹침') return ['겹침', 'drop', '다른 해설이 있어 들어갈 자리가 없었습니다.']
   if (row.result === '실패') return ['실패', 'fail', row.why]
-  return [row.result, '', '모델이 새로 알릴 것이 없다고 답했습니다.']
+  return [row.result, '', row.why || '모델이 새로 알릴 것이 없다고 답했습니다.']
 }
 const say = b => b.line?.text || b.answer?.say || ''
 const kept = b => ({ '': true, ok: end(b)[1] === 'ok', drop: ['drop', 'fail'].includes(end(b)[1]), todo: say(b) && !one.notes[b.n]?.verdict })[$('only').value]
@@ -177,7 +178,7 @@ function draw() {
   for (const b of one.buffers) {
     bar(`b r-${end(b)[1]}${b.n === picked ? ' now' : ''}`, b.start, b.end)
     for (const s of b.slots) bar('slot', s.start, s.end)
-    if (b.line?.result === '올림') bar('on', b.line.at, b.line.at + b.line.duration)
+    for (const x of b.lines) if (x.result === '올림') bar('on', x.at, x.at + x.duration)
   }
   line.append(make('i', { id: 'head' }))
   $('list').replaceChildren(...one.buffers.filter(kept).map(b => {
@@ -197,8 +198,8 @@ function tick() {
   if (!one || goal !== null) return
   const t = one.video ? $('video').currentTime : one.buffers.find(b => b.n === picked)?.start ?? 0
   if ($('head')) $('head').style.left = `${t / (one.duration || 1) * 100}%`
-  const now = one.video && one.buffers.find(b => b.line?.result === '올림' && t >= b.line.at && t < b.line.at + b.line.duration)
-  const text = now ? `해설: ${now.line.text}` : ''
+  const now = one.video && one.buffers.flatMap(b => b.lines).find(x => x.result === '올림' && t >= x.at && t < x.at + x.duration)
+  const text = now ? `해설: ${now.text}` : ''
   if ($('said').textContent !== text) $('said').textContent = text
 }
 
@@ -227,6 +228,7 @@ function detail(b, bundle, sent, base) {
   const box = $('detail'), [name, kind, why] = end(b), row = b.line, s = row?.spent
   box.replaceChildren(make('div', { className: 'line' }, make('h2', { textContent: `${b.n}번 묶음  ${clock(b.start)}~${clock(b.end)}` }),
     make('span', { className: `chip r-${kind}`, textContent: name })), make('p', { className: 'muted', textContent: why }))
+  if (b.lines.length > 1) box.append(make('ul', {}, ...b.lines.map(x => make('li', { textContent: `${x.text} (${end(b, x)[0]}) ${end(b, x)[2]}` }))))
   if (say(b)) box.append(make('p', { className: 'text', textContent: say(b) }), grade(b))
   if (s) {
     const steps = [['묶음 만들기', s.bundle], ['글 받기', s.answer - s.bundle]]

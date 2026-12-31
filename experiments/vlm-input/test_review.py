@@ -145,7 +145,7 @@ class Asking(Base):
 
     def test_asking_again_keeps_every_answer_and_needs_the_switch(self):
         body = {"name": NAME, "n": 1, "model": "gemini-3.5-flash-lite", "guide": "짧게"}
-        with mock.patch.object(vlm, "request", side_effect=[("새 해설", "메모"), vlm.Failed("한도")]) as asked:
+        with mock.patch.object(vlm, "request", side_effect=[([{"at": 5.0, "text": "새 해설"}], "메모"), vlm.Failed("한도")]) as asked:
             self.assertEqual(self.ask("/again", body)[0], 409)
             self.review.client = object()
             self.assertEqual(self.ask("/again", {**body, "n": 2})[0], 404)  # 보낸 적이 없는 묶음

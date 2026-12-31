@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from common import HEARD, lines
 from finish import length_of, read, size_of, tidy
 from flow import THINK
 from mix import AFTER, BEFORE, DUCK
@@ -120,12 +121,13 @@ def narration(folder, index):
         for b in index["buffers"]:
             if a := read(folder / f"{b['n']:03d}" / "answer.json"):
                 bad = a.get("error", "")
-                rows.append({"n": b["n"], "text": a.get("say", ""), "state": "failed" if bad else "voiceless" if a.get("say") else "empty",
-                             "why": bad or ("목소리를 만들기 전의 결과입니다." if a.get("say") else ""), "start": None, "end": None, "file": None,
-                             "slots": b.get("slots", []), "answer_took": a.get("took") or None, "voice_took": None, "behind": None})
+                for k, x in enumerate(lines(a) or [{"at": None, "text": ""}], 1):
+                    rows.append({"n": b["n"], "k": k, "want": x["at"], "text": x["text"], "state": "failed" if bad else "heard" if x.get("heard") else "voiceless" if x["text"] else "empty",
+                                 "why": bad or (HEARD if x.get("heard") else "목소리를 만들기 전의 결과입니다." if x["text"] else ""), "start": None, "end": None, "file": None,
+                                 "slots": b.get("slots", []), "answer_took": a.get("took") or None, "voice_took": None, "behind": None})
     sent = {b["n"]: b.get("sent", b["end"]) for b in index["buffers"]}
     for r in rows:  # 들어가지 못한 해설도 시간순으로 늘어놓을 자리가 있어야 한다
-        r["at"] = r["start"] if r["start"] is not None else r["slots"][0]["start"] if r["slots"] else sent[r["n"]]
+        r["at"] = r["start"] if r["start"] is not None else r["want"] if r.get("want") is not None and any(s["start"] <= r["want"] <= s["end"] for s in r["slots"]) else r["slots"][0]["start"] if r["slots"] else sent[r["n"]]
     asked, used = read(folder / "asked.json", {}), (read(folder / "state.json", {}) or {}).get("api") or {}
     return {"rows": sorted(rows, key=lambda r: r["at"]), "slots": slots, "model": asked.get("model", ""), "guide": asked.get("guide", ""),
             "mix": MIX, "think": THINK, "on": bool(asked),

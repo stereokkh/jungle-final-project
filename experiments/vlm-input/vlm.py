@@ -18,20 +18,28 @@ TIMEOUT = 20.0  # 이보다 늦은 해설은 라이브에서 쓸 자리가 이�
 # 생각을 거의 끄는 minimal을 받는 모델. 나머지는 low가 가장 낮다
 QUICK = {"gemini-helium", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"}
 PLACE = re.compile(r"\[프레임 ([\d.]+)초\]")
-SHAPE = {"type": "object", "properties": {"say": {"type": "string"}, "memo": {"type": "string"}},
+MOST = 3  # 묶음 하나의 해설 수. 목소리는 1분에 10번까지만 만들 수 있다(voice.py)
+LINE = {"type": "object", "properties": {"at": {"type": "number"}, "text": {"type": "string"}, "heard": {"type": "boolean"}},
+        "required": ["at", "text", "heard"]}
+SHAPE = {"type": "object", "properties": {"say": {"type": "array", "items": LINE}, "memo": {"type": "string"}},
          "required": ["say", "memo"]}
 
 GUIDE = """너는 게임 방송의 화면 해설 작가다. 화면을 볼 수 없는 시청자가 상황을 따라가도록, 소리만으로는 알 수 없는 것을 말로 알려 준다.
 
 입력은 약 15초 분량의 방송이다. [프레임 12.0초] 다음에 그 시각의 그림이 오고, 말·소리·화면 글자가 시간 순서로 섞여 있다.
 
-say: 성우가 그대로 읽을 해설.
-- [해설할 자리]에 들어갈 길이로 쓴다. 1초에 다섯 글자쯤이다. 자리가 여럿이면 가장 긴 자리 하나에 맞춘다.
-- [이번 묶음]에서 새로 일어난 가장 중요한 일을 한두 문장으로 쓴다. 누가 무엇을 하는지, 장소와 상황이 어떻게 바뀌었는지를 먼저 말한다.
-- 방송에서 이미 말로 나온 내용과 앞에서 한 해설은 되풀이하지 않는다.
+say: 성우가 그대로 읽을 해설의 목록. 해설마다 at(말하기 시작할 시각, 초), text(읽을 글), heard를 쓴다.
+- 화면을 봐야만 알 수 있는 것만 쓴다. 시청자는 방송의 소리를 그대로 듣는다. [말]과 [소리]에 나온 내용은 물론, 그것만 듣고 짐작할 수 있는 일도 쓰지 않는다. 웃음소리가 들리면 웃는다고, 총소리가 들리면 총을 쏜다고 쓰지 않는다.
+- 소리가 난 일이라도 소리로는 모르는 것(누가, 어디서, 무엇으로, 결과가 어떤지)이 화면에 있으면 그것만 쓴다.
+- heard: 화면을 못 보고 [말]과 [소리]만 들은 사람도 이 해설의 내용을 알 수 있으면 true, 화면을 봐야만 알면 false다. true인 해설은 방송에서 뺀다.
+- [이번 묶음]에서 새로 일어난 일 가운데 알려 줄 것마다 해설을 하나씩 쓴다. 일이 여럿이고 자리가 있으면 여러 번 말한다. 3개까지 쓴다.
+- 자리를 채우려고 쓰지 않는다. 알려 줄 것이 없는 자리는 비워 두고, 하나도 없으면 빈 목록으로 둔다.
+- at은 [해설할 자리] 안에서 그 일이 보이는 때와 가까운 시각이다. 한 자리에 여러 번 말해도 된다.
+- text는 at부터 그 자리가 끝나거나 다음 해설이 시작할 때까지 다 읽을 수 있어야 한다. 1초에 다섯 글자쯤이고, 자리마다 적힌 글자 수를 넘기지 않는다.
+- 누가 무엇을 하는지, 장소와 상황이 어떻게 바뀌었는지를 먼저 말한다. 해설 하나는 짧은 문장 하나가 좋다.
+- 앞에서 한 해설은 되풀이하지 않는다.
 - 그림에서 확인되는 것만 쓴다. '틀릴 수 있음'이라고 적힌 이유와 화면 글자는 그림과 맞을 때만 쓴다.
-- '-다'로 끝나는 짧은 현재형 한국어 문장으로 쓴다. 시각, 프레임, 묶음 같은 말은 쓰지 않는다.
-- 새로 알려 줄 것이 없으면 빈 글로 둔다.
+- '-다'로 끝나는 짧은 현재형 한국어 문장으로 쓴다. text에는 시각, 프레임, 묶음 같은 말을 쓰지 않는다.
 
 memo: 다음 해설을 쓸 때 볼 메모. 지금까지의 상황과 이번 묶음을 합쳐 200자 안으로 새로 쓴다.
 
@@ -108,7 +116,7 @@ def explain(why, which=None):
 
 
 def request(client, folder, which=None, guide=GUIDE):
-    """(해설, 메모). which는 모델 이름이고, 없으면 model()을 쓴다."""
+    """(해설 목록, 메모). which는 모델 이름이고, 없으면 model()을 쓴다."""
     begun = time.monotonic()
     try:
         return once(client, folder, TIMEOUT, which or model(), guide)
@@ -131,9 +139,24 @@ def once(client, folder, timeout, which, guide):
         raise explain(why, which) from why
     try:
         said = json.loads(got.output_text)
-        return said["say"].strip(), said["memo"].strip()
+        return tidy(said["say"]), said["memo"].strip()
     except (TypeError, ValueError, KeyError, AttributeError):
         raise Failed("Gemini의 답을 읽을 수 없습니다.") from None
+
+
+def tidy(say):
+    """빈 것을 빼고 말할 차례로 놓는다."""
+    if isinstance(say, str):
+        say = [{"at": None, "text": say}]
+    got = [{"at": round(float(x["at"]), 2) if x.get("at") is not None else None, "text": x["text"].strip(), "heard": x.get("heard") is True} for x in say]
+    got = sorted((x for x in got if x["text"]), key=lambda x: x["at"] if x["at"] is not None else 0.0)
+    kept = [x for x in got if not x["heard"]][:MOST]
+    return [x for x in got if x["heard"] or x in kept]
+
+
+def whole(got):
+    """말할 해설들을 이은 글. 다음 요청의 지난 해설과 기록에 쓴다."""
+    return " ".join(x["text"] for x in got if not x.get("heard"))
 
 
 class Teller:
@@ -183,8 +206,9 @@ class Teller:
                     json.dumps({"error": str(got), "took": took}, ensure_ascii=False), encoding="utf-8")
             else:
                 self.error, self.good = "", True
-                bundler.answer(n, *got, took)
-            done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": got[0]})})
+                said = tidy(got[0])
+                bundler.answer(n, whole(said), got[1], took, said)
+            done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": whole(said), "lines": said})})
         return done
 
     def close(self):

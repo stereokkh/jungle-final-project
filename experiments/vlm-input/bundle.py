@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 
 import cv2
 
-from common import PUBG
+from common import PACE, PUBG
 from flow import DELAY, MARGIN, SLOT, THINK, History, choose_cut, find_slots, hold
 
 NEAR = 0.3  # 이 안의 프레임은 같은 그림으로 본다
@@ -283,7 +283,7 @@ def written(one):
     if one["before"]:
         lines += ["[이미 보낸 장면]", f"[프레임 {one['before']['t']:.1f}초]"]
     lines.append("[해설할 자리] " + ", ".join(
-        f"{x['start']:.1f}~{x['end']:.1f}초({x['end'] - x['start']:.1f}초)" for x in one["slots"]))
+        f"{x['start']:.1f}~{x['end']:.1f}초({x['end'] - x['start']:.1f}초, {int((x['end'] - x['start']) * PACE)}자까지)" for x in one["slots"]))
     rest = f" ({one['end']:.1f}~{one['sent']:.1f}초는 다음에 보여 줌)" if one["sent"] - one["end"] > 0.05 else ""
     lines.append(f"[이번 묶음] {one['start']:.1f}~{one['end']:.1f}초{rest}")
     lines += timeline(one["frames"], one["earlier"], one["texts"], one["speech"], one["sounds"])
@@ -364,11 +364,11 @@ class Bundler:
             self.next = self.origin + (int((t - self.origin) / self.every + 1e-6) + 1) * self.every
         return done
 
-    def answer(self, n, say, memo, took=None):
-        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다. took은 답이 오는 데 걸린 초다."""
+    def answer(self, n, say, memo, took=None, lines=None):
+        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다. took은 답이 오는 데 걸린 초, lines는 말할 시각을 나눈 해설들이다."""
         self.history.save(n, say, memo)
         (self.out / f"{n:03d}" / "answer.json").write_text(
-            json.dumps({"say": say, "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
+            json.dumps({"say": say, **({"lines": lines} if lines is not None else {}), "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def finish(self, end):
         """영상이 끝났다. 15초가 안 되어도 남은 것을 모두 담는다. 남은 것이 없으면 None."""

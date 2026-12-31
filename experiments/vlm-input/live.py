@@ -364,8 +364,8 @@ class Live:
         """온 해설을 알리고 목소리로 바꾸게 한다."""
         for one in self.teller.take(self.bundler) if self.teller else ():
             say(**one)
-            if self.narrator and one.get("text"):
-                self.narrator.ask(next(b for b in self.bundler.buffers if b["n"] == one["answer"]), {"say": one["text"], "took": one["took"]})
+            if self.narrator and one.get("lines"):
+                self.narrator.ask(next(b for b in self.bundler.buffers if b["n"] == one["answer"]), {"lines": one["lines"], "took": one["took"]})
         for row in self.narrator.take() if self.narrator else ():
             say(voice=row)
 

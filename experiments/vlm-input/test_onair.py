@@ -139,6 +139,23 @@ class Choosing(unittest.TestCase):
         self.assertEqual(opens(parts, 200, 20), float("inf"))
 
 
+class Settling(unittest.TestCase):
+    def put(self, slots, at, long, later=(), soon=0.0, free=0.0):
+        spot, why = onair.settle([{"start": a, "end": b} for a, b in slots], {"at": at}, clip(long), soon, free, plain, [{"at": t, "text": x} for t, x in later])
+        return spot[0] if spot else why
+
+    def test_order_and_moment_are_kept(self):
+        self.assertEqual(self.put([(0, 8)], 7, 2.5, free=7.0), "겹침")  # 앞 해설보다 먼저 말하지 않는다
+        self.assertEqual(self.put([(0, 4), (6, 9), (12, 13)], 11, 2.5), 6.5)  # 긴 자리보다 가까운 자리
+        self.assertEqual(self.put([(0, 4), (12, 13)], 12, 2.5), "김")  # 한참 앞에서 미리 말하지 않는다
+
+    def test_room_is_left_for_the_next_lines(self):
+        first = self.put([(0, 7)], 2, 3, [(4, "열다섯 글자가 되는 해설이다")])
+        self.assertLessEqual(first + 3 + 0.5 + 3, 7)
+        self.assertEqual(self.put([(0, 1.5), (4, 14)], 1, 3, [(10, "다음")]), 4)
+        self.assertEqual(self.put([(0, 1.5), (4, 14)], 1, 3, [(5, "다음")]), "겹침")
+
+
 class Working(unittest.TestCase):
     def make(self, old, speak=lambda text: clip(3), delay=20.0, count=8):
         """old초 전에 마지막 조각이 끝난 방송."""
@@ -191,7 +208,16 @@ class Working(unittest.TestCase):
         desk = self.make(old=1)
         self.assertEqual(self.ask(desk, [{"start": 6.0, "end": 15.0}])["at"], 6.0)
         self.assertEqual(self.ask(desk, [{"start": 6.0, "end": 15.0}], n=2)["at"], 9.5)
-        self.assertEqual(self.ask(desk, [{"start": 6.0, "end": 15.0}], n=3)["result"], "늦음")
+        self.assertEqual(self.ask(desk, [{"start": 6.0, "end": 15.0}], n=3)["result"], "겹침")
+
+    def test_one_answer_can_be_said_several_times(self):
+        desk = self.make(old=1, speak=lambda text: clip(2))
+        desk.hear({"bundle": {"n": 1, "sent": 16.0, "asked": True, "slots": [{"start": 6.0, "end": 9.0}, {"start": 10.0, "end": 15.0}]}})
+        desk.hear({"answer": 1, "text": "하나 둘 셋", "lines": [{"at": 6.5, "text": "하나"}, {"at": 10, "text": "둘"}, {"at": 13, "text": "셋"}]})
+        until = time.monotonic() + 3
+        while len(self.rows) < 3 and time.monotonic() < until:
+            time.sleep(0.01)
+        self.assertEqual([(r["text"], r["result"], r["at"]) for r in self.rows], [("하나", "올림", 6.5), ("둘", "올림", 10.0), ("셋", "올림", 13.0)])
 
     def test_segment_that_arrives_after_the_line_is_mixed_too(self):
         desk = self.make(old=1)

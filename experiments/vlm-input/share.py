@@ -15,7 +15,7 @@ from listen import HEAD
 
 HERE = Path(__file__).resolve().parent
 PYTHON = python("yolo-world")
-SHOWN = 20  # 화면에 알려 주는 최근 해설 수. 0.5초마다 물어보므로 놓치지 않는다
+SHOWN = 40  # 화면에 알려 주는 최근 해설 수. 0.5초마다 물어보므로 놓치지 않는다
 BUSY = ("loading", "ready", "on", "ending")
 
 

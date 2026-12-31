@@ -92,6 +92,7 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
   heard.onchange = told.onchange = loud; loud();
 
   let queue = Promise.resolve(), began = 0, shown = false, end = Infinity, over = false, low = 0, rows = [], done = () => { };
+  const id = row => `${row.n}-${row.k ?? 1}`;  // 한 묶음에 해설이 여럿일 수 있다
   const known = new Map(), now = () => performance.timeOrigin + performance.now(), at = () => (now() - began) / 1000 - delay;
   const timer = setInterval(() => {
     if (!began || over) return;
@@ -101,7 +102,7 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
     set(when, t < 0 ? '시청자 화면을 기다리는 중' : `시청자 화면 ${fine(Math.min(t, end))}${end < Infinity ? ` / ${fine(end)}` : ` (방송보다 ${delay}초 늦음)`}`);
     const one = rows.find(r => r.state === 'placed' && t >= r.start && t < r.end + .3);
     said.hidden = !one; if (one) set(said, one.text);
-    for (const [n, li] of known) li.classList.toggle('on', one?.n === n);
+    for (const [key, li] of known) li.classList.toggle('on', !!one && id(one) === key);
     if (t > end + .4) done();
   }, 100);
 
@@ -123,9 +124,9 @@ export default function viewer(screen, { name, delay, mix, track, alone, tab }) 
     show() { shown = true; },
     /** 새로 만들어진 해설. 이미 본 것은 넘긴다. */
     add(some) {
-      for (const row of some ?? []) if (!known.has(row.n) && began) {
-        const li = make('li', '', null, make('span', 'when', row.start == null ? fine(row.slots[0]?.start ?? 0) : fineRange(row.start, row.end)), make('span', '', row.text), badge(...PUT[row.state]), row.why ? make('span', 'muted', row.behind ? `${row.why} (${row.behind.toFixed(1)}초 늦음)` : row.why) : '');
-        known.set(row.n, li); rows.push(row); list.prepend(li);
+      for (const row of some ?? []) if (!known.has(id(row)) && began) {
+        const li = make('li', '', null, make('span', 'when', row.start == null ? fine(row.want ?? row.slots[0]?.start ?? 0) : fineRange(row.start, row.end)), make('span', '', row.text), badge(...PUT[row.state]), row.why ? make('span', 'muted', row.behind ? `${row.why} (${row.behind.toFixed(1)}초 늦음)` : row.why) : '');
+        known.set(id(row), li); rows.push(row); list.prepend(li);
         if (row.state === 'placed') queue = queue.then(() => place(row)).catch(() => { li.append(make('span', 'bad', '목소리를 읽지 못했습니다.')); });
       }
     },

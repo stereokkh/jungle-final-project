@@ -133,11 +133,13 @@ class Review:
         told = rows(folder)
         lines = {}
         for r in told:
-            if "n" in r:
-                lines.setdefault(r["n"], r)  # 올린 뒤에 난 오류가 뒤에 더 적힐 수 있다
+            if "n" in r and r.get("text") not in [x.get("text") for x in lines.setdefault(r["n"], [])]:  # 올린 뒤에 난 오류가 뒤에 더 적힐 수 있다
+                lines[r["n"]].append(r)
         took = next((r for r in told if "live" in r), {})
         for b in index["buffers"]:
-            b["line"] = lines.get(b["n"])
+            some = lines.get(b["n"])  # 한 묶음에 해설이 여럿이면 나간 것을 앞세우고 글은 잇는다
+            b["lines"] = some or []
+            b["line"] = some and {**next((x for x in some if x["result"] == "올림"), some[0]), "text": " ".join(x["text"] for x in [y for y in some if y["result"] == "올림"] or some if x.get("text"))}
             b["answer"] = read(folder / f"{b['n']:03d}" / "answer.json")
         asked, notes = read(folder / "asked.json", {}), read(folder / "review.json")
         return {"name": name, "live": took.get("live", ""), "model": took.get("model") or asked.get("model", ""), "onair": bool(told), "duration": index["duration"],
@@ -191,7 +193,8 @@ class Review:
         self.note(name, n, lambda one: None)  # 저장할 수 없으면 돈을 쓰기 전에 멈춘다
         begun, got = time.monotonic(), {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": which, "guide": guide}
         try:
-            got["say"], got["memo"] = vlm.request(self.client, folder / f"{n:03d}", which, guide)
+            said, got["memo"] = vlm.request(self.client, folder / f"{n:03d}", which, guide)
+            got["say"], got["lines"] = vlm.whole(said), said
         except vlm.Failed as why:
             got["error"] = str(why)
         got["took"] = round(time.monotonic() - begun, 2)

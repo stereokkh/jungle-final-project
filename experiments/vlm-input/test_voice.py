@@ -81,6 +81,15 @@ class Clip(unittest.TestCase):
 
 
 class Gemini(unittest.TestCase):
+    def test_no_more_than_the_limit_in_a_minute(self):
+        with patch.dict("os.environ", {"TTS_PER_MINUTE": "2"}):
+            say = voice.Gemini(Client(spoken().tobytes()))
+        say("글"), say("글")
+        with self.assertRaisesRegex(voice.Failed, "1분"):
+            say("글")
+        say.calls[0] -= 61
+        say("글")
+
     def test_stream_becomes_one_clip(self):
         client = Client(spoken().tobytes())
         self.assertAlmostEqual(len(voice.Gemini(client)("차가 멈춘다.")) / RATE, 1.05, delta=0.03)
