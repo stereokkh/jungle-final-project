@@ -1,4 +1,5 @@
 import json
+from unittest.mock import ANY
 
 import boto3
 import psycopg
@@ -8,6 +9,7 @@ from psycopg.rows import dict_row
 from test_users_history import client, db, error, headers  # noqa: F401
 
 from src.config import settings
+from src.modules.stats.aws import CDN
 from src.modules.upload import convert, router
 from src.modules.users.auth import new_token
 
@@ -21,7 +23,7 @@ KEYS = {"aws_access_key_id": "x", "aws_secret_access_key": "x"}
 def aws(db, monkeypatch):  # noqa: F811
     """진짜 AWS를 부르지 않아요. 대신 보내는 값의 모양은 AWS 정의대로 검사해요."""
     stubs = {}
-    for name in ("s3", "mediaconvert"):
+    for name in ("s3", "mediaconvert", "cloudfront"):
         fake = boto3.client(name, region_name=convert.REGION, **KEYS)
         stubs[name] = Stubber(fake)
         stubs[name].activate()
@@ -257,3 +259,100 @@ def test_no_sound_output_without_audio_and_30_frames():
     quiet = convert.read_info(probe(audio=False, fps=60))
     text = json.dumps(convert.job_settings("v_1", "s3://b/x", quiet))
     assert "Audio" not in text and '"FramerateNumerator": 30' in text
+
+
+def listed(aws, folder, *names):
+    """이 폴더에 이런 파일이 있다고 답해요. 지울 때 보낼 키를 돌려줘요."""
+    found = {"Contents": [{"Key": folder + name} for name in names]}
+    where = {"Bucket": "bucket", "Prefix": folder}
+    aws["s3"].add_response("list_objects_v2", found, where)
+    return [folder + name for name in names]
+
+
+def will_delete(aws, keys, answer=None):
+    objects = {"Objects": [{"Key": key} for key in keys], "Quiet": True}
+    body = {"Bucket": "bucket", "Delete": objects}
+    aws["s3"].add_response("delete_objects", answer or {}, body)
+
+
+def will_clear(aws, *paths):
+    batch = {
+        "Paths": {"Quantity": len(paths), "Items": list(paths)},
+        "CallerReference": ANY,
+    }
+    sent = {"DistributionId": CDN["video"], "InvalidationBatch": batch}
+    aws["cloudfront"].add_response("create_invalidation", {}, sent)
+
+
+def set_ready(db, video_id):  # noqa: F811
+    db.execute(
+        """UPDATE videos SET status = 'published', published_at = now(),
+               duration_ms = 60000, has_audio = true, thumbnail_url = 't',
+               playback_url = 'p' WHERE video_id = %s""",
+        [video_id],
+    )
+
+
+def test_delete_my_video(db, aws):  # noqa: F811
+    who = member(1)
+    video_id = upload(aws, who)
+    url = f"{URL}/{video_id}"
+    convert_all(aws, probe())
+    assert error(client.delete(url, headers=who)) == (409, "still_converting")
+    set_ready(db, video_id)
+    raw, folder = f"raw/upload/{video_id}", f"hls/{video_id}/"
+
+    # 파일을 못 지우면 영상도 그대로예요.
+    keys = [raw, *listed(aws, folder, "index.m3u8")]
+    will_delete(aws, keys, {"Errors": [{"Key": raw, "Code": "AccessDenied"}]})
+    assert client.delete(url, headers=who).status_code == 500
+    # 남은 사본을 못 지워도 그대로예요.
+    keys = [raw, *listed(aws, folder, "index.m3u8")]
+    will_delete(aws, keys)
+    aws["cloudfront"].add_client_error(
+        "create_invalidation", "TooManyInvalidationsInProgress"
+    )
+    assert error(client.delete(url, headers=who)) == (503, "service_unavailable")
+    assert mine(who, video_id)["status"] == "published"
+
+    keys = [raw, *listed(aws, folder)]
+    will_delete(aws, keys)
+    will_clear(aws, f"/{folder}*")
+    assert client.delete(url, headers=who).status_code == 204
+    assert error(client.delete(url, headers=who)) == (404, "video_not_found")
+    assert client.get(URL, headers=who).json()["items"] == []
+    for stub in aws.values():
+        stub.assert_no_pending_responses()
+
+
+def test_deleting_does_not_reset_the_daily_limits(db, aws):  # noqa: F811
+    who = member(1)
+    video_id = upload(aws, who)
+    convert_all(aws, probe(seconds=1800))
+    set_ready(db, video_id)
+    db.execute("UPDATE videos SET duration_ms = %s", [convert.MAX_DAY_MS - 1000])
+    will_delete(aws, [f"raw/upload/{video_id}", *listed(aws, f"hls/{video_id}/")])
+    will_clear(aws, f"/hls/{video_id}/*")
+    assert client.delete(f"{URL}/{video_id}", headers=who).status_code == 204
+    # 변환한 길이는 서비스 전체에서 세요.
+    other = member(2)
+    late = upload(aws, other)
+    aws["mediaconvert"].add_response("probe", probe())
+    convert.check()
+    assert "오늘 변환할 수 있는 양" in mine(other, late)["fail_reason"]
+    # 올린 개수는 사람마다 세요.
+    codes = [client.post(URL, json=NEW, headers=who).status_code for _ in range(5)]
+    assert codes == [201] * 4 + [429]
+
+
+def test_delete_a_replay_with_its_live_pieces(db, aws):  # noqa: F811
+    who = member(1)
+    video_id = client.post(URL, json=NEW, headers=who).json()["video_id"]
+    db.execute("UPDATE videos SET raw_key = NULL WHERE video_id = %s", [video_id])
+    set_ready(db, video_id)
+    live = f"hls/live/l{video_id[1:]}/"
+    keys = [f"raw/upload/{video_id}", *listed(aws, f"hls/{video_id}/", "000000.ts")]
+    will_delete(aws, keys + listed(aws, live, "000000.ts", "thumb-1.jpg"))
+    will_clear(aws, f"/hls/{video_id}/*", f"/{live}*")
+    assert client.delete(f"{URL}/{video_id}", headers=who).status_code == 204
+    aws["s3"].assert_no_pending_responses()
