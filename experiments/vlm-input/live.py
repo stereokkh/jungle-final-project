@@ -1,7 +1,7 @@
 """공유한 화면 하나를 실시간으로 보고 들으며 15초마다 VLM에 넘길 묶음을 만든다. server.py가 켠다.
 
 표준 입력으로 그림(J, JPEG), 소리(S, 16kHz 한 채널 int16), 살아 있다는 신호(P), 탐지 범위 설정(C, JSON)을 받는다. 입력이 끊기면 남은 것을 묶고 끝낸다.
-화면은 저장하지 않는다. 묶음에 들어가는 프레임만 out/<이름>/에 남는다.
+묶음에 들어가는 프레임은 out/<이름>/에 남는다. --record를 주면 본 그림(video.mkv), 들은 소리(sound.pcm), 읽은 글자(ocr.jsonl)도 모두 남긴다.
 """
 
 import argparse
@@ -14,15 +14,17 @@ import sys
 import threading
 import time
 from collections import deque
+from contextlib import suppress
 
 import cv2
 import numpy as np
 
 from bundle import SHORT_SOUND, WIDTH, Bundler
-from common import HERE, LOOK, group_areas, python
+from common import DATA, HERE, LOOK, group_areas, python, save
 from flow import DELAY, MARGIN, THINK
 from listen import HEAD, SR, Tape, messages, say
 from pixels import Pixels
+from record import Film
 from share import kill
 from vlm import TIMEOUT, teller
 
@@ -125,6 +127,7 @@ class Live:
     teller = None  # Gemini에 묶음을 보내는 것. server.py를 --vlm으로 켰을 때만 있다
     patient = False  # 첫 그림이 올 때까지 끝없이 기다리는지. worker.py가 방송 전에 켜 둘 때
     custom = None  # 지금 쓰는 탐지 범위. None이면 기본 방식
+    film = heard = texts = None  # 돌아볼 때 쓰는 녹화: 본 그림, 들은 소리, 읽은 글자
 
     def __init__(self, out, every):
         from objects import Objects
@@ -184,7 +187,26 @@ class Live:
 
     def hand(self, body):
         self.tape.add(np.frombuffer(body, np.int16).astype(np.float32) / 32768)
+        self.write(self.heard, body)
         self.helpers["hear"].give(b"S", 0, body)
+
+    # ---- 남기기 ----
+
+    def record(self):
+        run = subprocess.Popen([sys.executable, str(HERE / "record.py"), str(self.out / "video.mkv")], stdin=subprocess.PIPE,
+                               stdout=subprocess.DEVNULL, env={**os.environ, "PYTHONUTF8": "1"})
+        self.film = Film(run)
+        self.heard, self.texts = (self.out / "sound.pcm").open("wb"), (self.out / "ocr.jsonl").open("w", buffering=1, encoding="utf-8")  # 갑자기 꺼져도 읽은 데까지 남게
+
+    def write(self, file, what):
+        """남기지 못해도 분석은 계속한다."""
+        if file and not file.closed:
+            try:
+                file.write(what)
+            except OSError as why:
+                print(f"기록하지 못함: {why.strerror}", file=sys.stderr, flush=True)
+                with suppress(OSError):  # 닫을 때 남은 것을 또 쓰려다 같은 오류가 난다
+                    file.close()
 
     # ---- 보기 ----
 
@@ -276,12 +298,14 @@ class Live:
             self.bundler = Bundler(self.out, (wide, high), self.every)
         sorter = self.bundler.reader.sorter
         sorter.w, sorter.h = wide, high  # 공유한 창의 크기는 중간에 바뀔 수 있다
+        if self.film:
+            self.film.show(t, jpeg)
         if wide > WIDTH:
             image = cv2.resize(image, (WIDTH, round(high * WIDTH / wide)), interpolation=cv2.INTER_AREA)
         one["image"] = image
         self.line.append(one)
         if not self.reading:  # 읽기는 1초쯤 걸리므로, 끝날 때마다 가장 새 화면을 준다
-            self.reading = True
+            self.reading, self.size = True, (wide, high)
             self.helpers["read"].give(b"J", t, jpeg)
 
     # ---- 묶기 ----
@@ -298,6 +322,8 @@ class Live:
                 raise SystemExit("말과 글자를 읽는 프로그램이 멈췄습니다.")
             if "read" in what:
                 self.reading = False
+                if self.texts:
+                    self.write(self.texts, json.dumps({"t": what["read"], "size": self.size, "lines": what["lines"]}, ensure_ascii=False) + "\n")
             if one := self.known.take(what, self.bundler.speech):
                 clip = self.tape[int(one["start"] * SR):int(one["end"] * SR)]
                 self.helpers["voice"].give(b"S", one["start"], (clip * 32767).astype(np.int16).tobytes())
@@ -349,15 +375,7 @@ class Live:
         index = {"video": None, "live": live, "duration": round(now, 2), "every": self.every, "delay": DELAY, "think": THINK,
                  "asked": sum(b["asked"] for b in self.bundler.buffers), "timing": {**speed, "unit": "프레임당 ms"},
                  "custom": self.custom, "buffers": self.bundler.buffers}
-        part = self.out / "index.json.part"
-        part.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
-        for left in reversed(range(20)):
-            try:
-                return part.replace(self.out / "index.json")
-            except PermissionError:  # 화면이 마침 읽는 중이다
-                if not left:
-                    raise
-                time.sleep(0.05)
+        save(self.out / "index.json", index)
 
     def tell(self, now):
         b = self.bundler
@@ -404,6 +422,12 @@ class Live:
         return max(self.line[-1]["t"] if self.line else 0.0, self.bundler.times[-1] if self.bundler and self.bundler.times else 0.0)
 
     def close(self):
+        if self.film:
+            self.film.close()
+        for file in (self.heard, self.texts):
+            if file:
+                with suppress(OSError):
+                    file.close()
         if self.teller:
             self.teller.close()
         for helper in self.helpers.values():
@@ -413,6 +437,11 @@ class Live:
                 helper.run.wait(3)
             except subprocess.TimeoutExpired:
                 kill(helper.run)
+        if self.film:
+            try:
+                self.film.run.wait(30)
+            except subprocess.TimeoutExpired:
+                kill(self.film.run)
 
 
 def main():
@@ -421,13 +450,16 @@ def main():
     ask.add_argument("--name", required=True)
     ask.add_argument("--every", type=float, default=2.0)
     ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
+    ask.add_argument("--record", action="store_true", help="돌아볼 수 있게 본 것과 들은 것을 모두 남긴다")
     ask = ask.parse_args()
-    out = HERE / "out" / ask.name
+    out = DATA / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
     say(state="loading")
     live = Live(out, ask.every)
     live.patient = ask.patient
     try:
+        if ask.record:
+            live.record()
         live.go()
     finally:
         live.close()

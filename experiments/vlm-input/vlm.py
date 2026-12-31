@@ -13,7 +13,10 @@ from queue import Empty, Queue
 
 MODEL = "gemini-3.5-flash-lite"  # 환경변수 VLM_MODEL로 바꾼다
 AGAIN = 6.0  # 이 안에 구글 쪽 오류로 실패하면 한 번만 다시 부른다. 더 늦으면 해설할 자리가 지나간다
+BAD = 3
 TIMEOUT = 20.0  # 이보다 늦은 해설은 라이브에서 쓸 자리가 이미 지나갔다
+# 생각을 거의 끄는 minimal을 받는 모델. 나머지는 low가 가장 낮다
+QUICK = {"gemini-helium", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"}
 PLACE = re.compile(r"\[프레임 ([\d.]+)초\]")
 SHAPE = {"type": "object", "properties": {"say": {"type": "string"}, "memo": {"type": "string"}},
          "required": ["say", "memo"]}
@@ -36,11 +39,11 @@ memo: 다음 해설을 쓸 때 볼 메모. 지금까지의 상황과 이번 묶�
 
 
 class Failed(Exception):
-    """화면에 그대로 보여 줄 까닭. final이면 다시 불러도 같으므로 더 부르지 않는다. busy면 구글 쪽이 잠깐 바쁜 것이다."""
+    """화면에 그대로 보여 줄 까닭. final이면 다시 불러도 같으므로 더 부르지 않는다. busy면 구글 쪽이 잠깐 바쁜 것이다. bad면 요청의 모양을 받지 않은 것이다."""
 
-    def __init__(self, text, final=False, busy=False):
+    def __init__(self, text, final=False, busy=False, bad=False):
         super().__init__(text)
-        self.final, self.busy = final, busy
+        self.final, self.busy, self.bad = final, busy, bad
 
 
 def wanted():
@@ -81,7 +84,7 @@ def connect(version=None):
     from google.genai import types
 
     # 늦은 답은 쓸모가 없으므로 SDK가 스스로 다시 부르지 않게 한다
-    return genai.Client(http_options=types.HttpOptions(api_version=version, retry_options=types.HttpRetryOptions(attempts=1)))
+    return genai.Client(http_options=types.HttpOptions(api_version=version or os.environ.get("VLM_VERSION") or None, retry_options=types.HttpRetryOptions(attempts=1)))
 
 
 def explain(why, which=None):
@@ -91,6 +94,8 @@ def explain(why, which=None):
         return Failed("Gemini API 키가 맞지 않거나 권한이 없습니다.", True)
     if code == 404:
         return Failed(f"모델을 찾을 수 없습니다: {which or model()}", True)
+    if code == 400:
+        return Failed("Gemini가 요청을 받지 않았습니다(400). 이 모델이 지원하지 않는 설정일 수 있습니다.", bad=True)
     if code == 429:
         return Failed("Gemini 사용 한도를 넘었습니다.")
     if isinstance(code, int) and code >= 500:
@@ -116,7 +121,7 @@ def once(client, folder, timeout, which, guide):
     try:
         got = client.interactions.create(
             model=which, system_instruction=guide, input=parts(folder),
-            generation_config={"thinking_level": "low" if "3.8" in which else "minimal"},  # 3.8은 minimal을 받지 않는다
+            generation_config={"thinking_level": "minimal" if which in QUICK else "low"},
             response_format={"type": "text", "mime_type": "application/json", "schema": SHAPE},
             store=False,  # 그냥 두면 보낸 화면이 구글 서버에 저장된다
             timeout=timeout)
@@ -133,7 +138,7 @@ class Teller:
     """묶음을 뒤에서 보내고, 온 답을 모아 둔다. Bundler는 한 줄기에서만 만져야 하므로 답은 take를 부른 쪽이 넣는다."""
 
     def __init__(self, out, call=None):
-        self.out, self.box, self.waiting, self.answers, self.error, self.over = out, Queue(), 0, 0, "", False
+        self.out, self.box, self.waiting, self.answers, self.error, self.over, self.good, self.bad = out, Queue(), 0, 0, "", False, False, 0
         if call is None:
             client = connect()
             call = lambda folder: request(client, folder)  # noqa: E731
@@ -141,7 +146,10 @@ class Teller:
 
     def ask(self, done):
         """방금 끝난 묶음. 해설할 자리가 없는 묶음은 보내지 않는다."""
-        if done and done["asked"] and not self.over:
+        if done and done["asked"] and self.over:  # 키가 틀렸으면 더 보내지 않는다. 보낸 것처럼 보이지 않게 적어 둔다
+            (self.out / f"{done['n']:03d}" / "answer.json").write_text(
+                json.dumps({"error": f"앞에서 난 오류 때문에 보내지 않았습니다: {self.error}", "unsent": True, "took": 0}, ensure_ascii=False), encoding="utf-8")
+        elif done and done["asked"]:
             self.waiting += 1
             self.pool.submit(self.work, done["n"])
 
@@ -166,11 +174,13 @@ class Teller:
             self.waiting -= 1
             self.answers += 1
             if isinstance(got, Failed):
-                self.error, self.over = str(got), self.over or got.final
+                self.bad += got.bad
+                # 한 번도 되지 않고 세 번 거절되면 모델이 안 맞는 것이다. 묶음 하나의 그림이 문제일 수도 있어 한 번에 그만두지는 않는다
+                self.error, self.over = str(got), self.over or got.final or self.bad >= BAD and not self.good
                 (self.out / f"{n:03d}" / "answer.json").write_text(
                     json.dumps({"error": str(got), "took": took}, ensure_ascii=False), encoding="utf-8")
             else:
-                self.error = ""
+                self.error, self.good = "", True
                 bundler.answer(n, *got, took)
             done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": got[0]})})
         return done

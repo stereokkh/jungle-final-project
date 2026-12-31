@@ -1,4 +1,4 @@
-"""화면을 공유하거나 영상을 넣으면 VLM에 넘길 묶음을 만들고 보여 주는 화면. 이 PC에서만 열린다.
+"""화면을 공유하거나 영상을 넣어 해설을 시험하고, 무엇을 보고 들어 만들었는지 돌아보는 화면. 이 PC에서만 열린다.
 
 사용법: ..\\yolo-world\\.venv\\Scripts\\python server.py [--name 이름] [--vlm]   →  http://localhost:8830
 """
@@ -9,24 +9,29 @@ import os
 import queue
 import re
 import signal
-import subprocess
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote
 
-from custom import Customs
+import api
+import view
+from common import DATA, kill
+from custom import Customs, check
 from jobs import BIGGEST, Jobs, Refused
 from share import Share
+from shelf import Shelf
 from vlm import has_key, model, wanted
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+OUT, WEB = DATA / "out", HERE / "web"
 VIDEOS = {".mp4": "video/mp4", ".mov": "video/mp4", ".mkv": "video/x-matroska", ".webm": "video/webm"}
-KINDS = {".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".jpg": "image/jpeg"}
-LIVE = {"/live/frame": (b"J", 8 << 20), "/live/sound": (b"S", 4 << 20), "/live/alive": (b"P", 0)}  # 종류와 가장 큰 크기
+KINDS = {".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".jpg": "image/jpeg", ".wav": "audio/wav",
+         ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+LIVE = {"/live/frame": (b"J", 8 << 20), "/live/sound": (b"S", 4 << 20), "/live/alive": (b"P", 0), "/live/start": (None, 64 << 10)}  # 종류와 가장 큰 크기
 # out/<이름>/ 아래에서 내보내는 파일은 이 모양뿐이다
-FILES = re.compile(r"index\.json|\d{3,}/((bundle|answer)\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
+FILES = re.compile(r"(index|asked)\.json|voice/\d{3,}\.wav|\d{3,}/((bundle|answer)\.json|send\.txt|\d+(\.\d+)?\.jpg)", re.ASCII)
 
 
 def results():
@@ -40,16 +45,6 @@ def find(name, rest):
         return None
     file = (OUT / name / rest).resolve()  # 바로가기(링크)로 out/ 밖을 가리키는 것도 막는다
     return file if file.is_relative_to(OUT.resolve()) and file.is_file() else None
-
-
-def video_of(name):
-    """index.json에 적힌 원본 영상."""
-    index = find(name, "index.json")
-    try:
-        file = Path(json.loads(index.read_text(encoding="utf-8"))["video"])
-        return file if file.suffix.lower() in VIDEOS and file.is_file() else None
-    except (AttributeError, OSError, ValueError, KeyError, TypeError):
-        return None
 
 
 class Page(BaseHTTPRequestHandler):
@@ -67,7 +62,19 @@ class Page(BaseHTTPRequestHandler):
             return self.answer(403, {"error": "허용하지 않는 요청입니다."})
         path, _, query = self.path.partition("?")
         if path == "/":
-            return self.answer(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return self.answer(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if re.fullmatch(r"/web/[a-z]+\.(js|css)", path, re.ASCII) and (file := WEB / path[5:]).is_file():
+            return self.answer(200, file.read_bytes(), KINDS[file.suffix])
+        if path == "/tests.json":
+            return self.answer(200, {"tests": self.server.shelf.list()})
+        if path == "/api.json":
+            return self.answer(200, {"on": wanted(), "model": model(), "tts": api.default_tts(), "key": has_key(), "known": api.KNOWN, "windows": api.WINDOWS})
+        name = parse_qs(query).get("name", [""])[0]
+        if path.startswith("/test/"):
+            return self.test(name, path[6:].removesuffix(".json"))
+        if path == "/thumb":
+            file = self.server.shelf.folder(name) and self.server.shelf.thumb(name)
+            return self.answer(200, file.read_bytes(), KINDS[".jpg"]) if file else self.answer(404, {"error": "아직 그림이 없습니다."})
         if path == "/names.json":
             return self.answer(200, {"names": results(), "first": self.server.first, "vlm": model() if wanted() else ""})
         if path == "/jobs.json":
@@ -77,14 +84,29 @@ class Page(BaseHTTPRequestHandler):
         if path == "/live.json":
             return self.answer(200, self.server.share.view())
         if path == "/video":
-            file = video_of(parse_qs(query).get("name", [""])[0])
+            file = self.server.shelf.video(name)
             return self.part(file) if file else self.answer(404, {"error": "원본 영상이 없습니다."})
         if path.startswith("/out/"):
             name, _, rest = path[5:].partition("/")
             file = find(unquote(name), unquote(rest))
             if file:
-                return self.answer(200, file.read_bytes(), KINDS[file.suffix])
+                return self.answer(200, file.read_bytes(), KINDS[file.suffix], keep=query.startswith("v="))
         self.answer(404, {"error": "없는 주소입니다."})
+
+    def test(self, name, what):
+        """결과 화면의 탭 하나에 필요한 것."""
+        shelf = self.server.shelf
+        folder = shelf.folder(name)
+        index = shelf.index(name) if folder else None
+        if not index or not index["buffers"] or (what != "meta" and what not in view.TABS):
+            return self.answer(404, {"error": "결과가 없습니다. 지워졌거나 아직 만들어지지 않았습니다."})
+        try:
+            if what == "meta":
+                return self.answer(200, view.meta(name, folder, index, shelf.state(name), shelf.video(name)))
+            more = (shelf.parts / name,) if what == "ocr" else ()
+            return self.answer(200, view.TABS[what](folder, index, *more))
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as why:  # 아주 옛 결과이거나 파일이 깨졌다
+            return self.answer(500, {"error": f"저장된 결과를 읽지 못했습니다: {type(why).__name__}"})
 
     def do_POST(self):
         sizes = self.headers.get_all("Content-Length", [])
@@ -93,7 +115,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.safe() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.refuse(403, "이 화면에서 보낸 요청만 받습니다.")
         path, _, query = self.path.partition("?")
-        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete"):
+        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete", "/test/delete", "/models"):
             return self.refuse(404, "없는 주소입니다.")
         if not known:
             return self.refuse(411, "파일 크기를 알 수 없는 요청입니다.")
@@ -104,12 +126,16 @@ class Page(BaseHTTPRequestHandler):
             every = float("nan")  # 까닭은 Jobs와 Share가 말해 준다
         if path.startswith("/custom"):
             return self.edit(path, ask, int(sizes[0]))
+        if path == "/models":
+            return self.models(int(sizes[0]))
+        if path == "/test/delete":
+            return self.delete(ask.get("name", ""), int(sizes[0]))
         if path != "/upload":
             return self.live(path, ask, every, int(sizes[0]))
         self.connection.settimeout(60)  # 보내다 멈춘 연결을 붙들고 있지 않는다
         try:
-            custom = self.server.customs.find(ask.get("custom"))
-            name = self.server.jobs.save(ask.get("name", ""), self.rfile, int(sizes[0]), every, custom)
+            custom, which = self.chosen(unquote(self.headers.get("X-Setup", "")), ask)
+            name = self.server.jobs.save(ask.get("name", ""), self.rfile, int(sizes[0]), every, custom, which)
         except Refused as why:
             return self.refuse(why.status, str(why))
         except (ConnectionError, TimeoutError):
@@ -118,6 +144,40 @@ class Page(BaseHTTPRequestHandler):
         except OSError as why:
             return self.refuse(500, f"저장하지 못했습니다: {why.strerror}")
         self.connection.settimeout(None)
+        self.answer(200, {"name": name})
+
+    def chosen(self, text, ask):
+        """분석을 시작할 때 고른 것: (탐지 범위, API 설정). 저장하지 않은 탐지 범위도 화면에 그린 그대로 쓴다."""
+        if not text:
+            return self.server.customs.find(ask.get("custom")), api.usual()
+        try:
+            one = json.loads(text)
+            custom, which = one.get("custom"), one.get("api")
+        except (ValueError, RecursionError, AttributeError):
+            raise Refused(400, "설정을 읽을 수 없습니다.") from None
+        return check(custom) if custom is not None else None, api.ready(api.check(which))
+
+    def models(self, size):
+        """입력한 키로 쓸 수 있는 모델인지 알려 준다. 키는 답하지도 남기지도 않는다."""
+        if size > 4 << 10:
+            return self.refuse(413, "너무 큰 요청입니다.")
+        self.connection.settimeout(60)
+        try:
+            self.answer(200, api.look(json.loads(self.rfile.read(size))))
+        except Refused as why:
+            self.answer(why.status, {"error": str(why)})
+        except (ValueError, RecursionError):
+            self.answer(400, {"error": "설정을 읽을 수 없습니다."})
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+
+    def delete(self, name, size):
+        if size:
+            return self.refuse(413, "너무 큰 요청입니다.")
+        try:
+            self.server.shelf.delete(name)
+        except Refused as why:
+            return self.answer(why.status, {"error": str(why)})
         self.answer(200, {"name": name})
 
     def customs(self, act):
@@ -161,7 +221,8 @@ class Page(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return None
             if path == "/live/start":
-                name = share.start(every, self.server.customs.find(ask.get("custom")))
+                custom, which = self.chosen(body.decode("utf-8", "replace"), ask)
+                name = share.start(every, custom, which)
             elif path == "/live/custom":
                 share.change(name, self.server.customs.find(ask.get("custom")))
             elif path == "/live/stop":
@@ -187,12 +248,12 @@ class Page(BaseHTTPRequestHandler):
         except OSError:
             pass
 
-    def answer(self, code, body, kind=KINDS[".json"]):
+    def answer(self, code, body, kind=KINDS[".json"], keep=False):
         body = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, max-age=86400" if keep else "no-store")
         if self.close_connection:
             self.send_header("Connection", "close")
         try:
@@ -239,13 +300,18 @@ class Page(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    allow_reuse_address = False  # 윈도우에서는 켜 두면 같은 포트에 서버가 둘 떠도 오류가 안 난다
+    allow_reuse_address = os.name != "nt"  # 윈도우에서는 켜 두면 같은 포트에 서버가 둘 떠도 오류가 안 난다. 리눅스는 꺼 두면 끈 뒤 1분쯤 못 켠다
 
-    def __init__(self, address, page, jobs=None, first=None, share=None, customs=None):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # 브라우저가 영상을 받다 그만두는 것은 늘 있는 일이다
+            super().handle_error(request, client_address)
+
+    def __init__(self, address, page, jobs=None, first=None, share=None, customs=None, shelf=None):
         super().__init__(address, page)
         self.jobs, self.first = jobs or Jobs(), first  # 포트를 연 다음에 만든다
         self.share = share or Share(self.jobs.gpu)
         self.customs = customs or Customs()
+        self.shelf = shelf or Shelf(OUT, self.jobs.videos, self.jobs.parts, self.jobs, self.share)
 
 
 def stop(jobs, wait=10):
@@ -263,17 +329,37 @@ def stop(jobs, wait=10):
             return
         run = jobs.now
         if run and run.poll() is None:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.pid)], capture_output=True)
-            else:
-                run.kill()
+            kill(run)
         time.sleep(0.05)
+
+
+def together():
+    """서버가 갑자기 죽으면 켜 둔 분석 프로그램도 함께 끝나게 한다. 남아서 돌면 다음에 켠 서버가 쓰는 중인 파일을 마무리한다."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Limit(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("sizes", ctypes.c_size_t * 2), ("count", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD
+    kernel.AssignProcessToJobObject.argtypes = wintypes.HANDLE, wintypes.HANDLE
+    job, limit = kernel.CreateJobObjectW(None, None), Limit(flags=0x2000)  # KILL_ON_JOB_CLOSE
+    if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limit), ctypes.sizeof(limit)) \
+            or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
+        print(f"분석 프로그램을 서버와 묶지 못함: {ctypes.get_last_error()}", file=sys.stderr, flush=True)
+    return job  # 닫히면 모두 끝난다. 서버가 도는 동안 열려 있다
 
 
 def serve():
     ask = argparse.ArgumentParser()
     ask.add_argument("--name", help="처음에 열 결과 이름 (out/ 아래 폴더)")
     ask.add_argument("--port", type=int, default=8830)
+    ask.add_argument("--host", default="127.0.0.1", help="도커 안에서만 0.0.0.0으로 바꾼다")
     ask.add_argument("--vlm", action="store_true", help="묶음을 Gemini에 보내 해설을 받는다. 화면이 구글로 전송된다")
     ask = ask.parse_args()
     if ask.vlm:
@@ -285,9 +371,10 @@ def serve():
     if ask.name and ask.name not in results():
         raise SystemExit(f"결과가 없습니다: {ask.name}\n있는 것: {', '.join(results()) or '없음'}")
     try:
-        server = Server(("127.0.0.1", ask.port), Page, first=ask.name)
+        server = Server((ask.host, ask.port), Page, first=ask.name)
     except OSError as why:
         raise SystemExit(f"{ask.port} 포트를 열지 못했습니다. 이미 켜 둔 서버가 있는지 확인해 주세요. ({why})")
+    together()
     print(f"http://localhost:{ask.port}", flush=True)
     for name in ("SIGTERM", "SIGBREAK"):  # Ctrl+C가 아닌 방법으로 꺼도 아래 정리를 거친다
         if hasattr(signal, name):
@@ -297,6 +384,7 @@ def serve():
     except KeyboardInterrupt:
         pass
     finally:
+        server.shelf.stop()
         server.share.kill()
         stop(server.jobs)
 

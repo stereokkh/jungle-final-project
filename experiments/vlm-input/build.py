@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from bundle import Bundler
-from common import HERE, frames, measure
+from common import DATA, frames, measure, save
 from flow import DELAY, THINK
 from vlm import TIMEOUT, teller
 
@@ -27,7 +27,8 @@ def heard(audio):
             who = f"화자 {x['speaker']}" if x.get("speaker") else "화자 모름"
             speech.append({"start": x["start"], "end": x["end"], "who": who, "text": x["text"]})
         else:
-            sounds.append({"start": x["start"], "end": x["end"], "text": ", ".join([x["label"], *x.get("also", [])])})
+            sounds.append({"start": x["start"], "end": x["end"], "text": ", ".join([x["label"], *x.get("also", [])]),
+                           **{k: x[k] for k in ("group", "score") if k in x}})
     return speech, sounds, [{"start": x["start"], "end": x["end"]} for x in audio.get("speaker_turns", [])]
 
 
@@ -71,6 +72,13 @@ def build(video, out, objects, pixels, texts, audio, every=2.0, limit=8, start=0
         took[name].append((now - tick) * 1000)
         tick = now
 
+    def keep(**more):
+        """묶음이 끝날 때마다 적는다. 뒤에서 멈춰도 거기까지는 볼 수 있다."""
+        index = {"video": str(Path(video).resolve()), "duration": round(duration, 2), "every": every, "delay": DELAY, "think": think,
+                 "asked": sum(b["asked"] for b in bundler.buffers), **more, "custom": custom, "buffers": bundler.buffers}
+        save(out / "index.json", index)
+        return index
+
     def tell(b):
         state = f"요청, 글 {b['chars']:,}자" if b["asked"] else f"건너뜀({b['skip']})"
         print(f"{b['n']:03d}  {b['start']:.1f}~{b['end']:.1f}초  {b['cut']}  프레임 {b['frames']}장(더한 것 {b['extra']}, "
@@ -89,6 +97,7 @@ def build(video, out, objects, pixels, texts, audio, every=2.0, limit=8, start=0
         if done:
             tell(done)
             ask(done)
+            keep()
             tick = time.perf_counter()
     if not took["bundle"]:
         raise SystemExit("이 구간에서 프레임을 읽지 못했습니다.")
@@ -101,10 +110,7 @@ def build(video, out, objects, pixels, texts, audio, every=2.0, limit=8, start=0
     timing = {k: {"median": round(float(np.median(v)), 1), "p95": round(float(np.percentile(v, 95)), 1)}
               for k, v in took.items() if v}
     timing |= {"unit": "프레임당 ms", "looked": len(took["bundle"]), "seconds": round(time.perf_counter() - begun, 1)}
-    index = {"video": str(Path(video).resolve()), "duration": round(duration, 2), "every": every, "delay": DELAY, "think": think,
-             "asked": sum(b["asked"] for b in bundler.buffers), "timing": timing, "custom": custom, "buffers": bundler.buffers}
-    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
-    return index
+    return keep(timing=timing)
 
 
 def main():
@@ -139,7 +145,7 @@ def main():
     custom = ask.custom or {}
     objects = Objects()
     objects.area = custom.get("object")
-    index = build(ask.video, HERE / "out" / ask.name, objects, Pixels(custom.get("pixel", [])),
+    index = build(ask.video, DATA / "out" / ask.name, objects, Pixels(custom.get("pixel", [])),
                   json.loads(ask.texts.read_text(encoding="utf-8")),
                   json.loads(ask.audio.read_text(encoding="utf-8")),
                   ask.every, ask.limit, ask.start, ask.seconds, ask.think, ask.custom)

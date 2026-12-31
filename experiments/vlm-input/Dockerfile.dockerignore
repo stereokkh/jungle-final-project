@@ -1,0 +1,14 @@
+# 모델, 가상환경, 영상, 결과가 이미지에 들어가지 않게 필요한 것만 고른다
+*
+!infra/narration/models.txt
+!experiments/audio-timeline/*.py
+!experiments/live-caption/*.py
+!experiments/screen-text/*.py
+!experiments/vlm-input
+experiments/vlm-input/.venv
+experiments/vlm-input/out
+experiments/vlm-input/parts
+experiments/vlm-input/videos
+experiments/vlm-input/custom.json*
+**/__pycache__
+**/.env*

@@ -15,12 +15,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
 from pathlib import Path
 
-from common import kill
+from common import DATA, EXPERIMENTS, kill, python
 
 HERE = Path(__file__).resolve().parent
-EXPERIMENTS = HERE.parent
-LISTEN = EXPERIMENTS / "live-narration" / "small" / "claude" / ".venv" / "Scripts" / "python.exe"  # 글자와 말
-LOOK = EXPERIMENTS / "yolo-world" / ".venv" / "Scripts" / "python.exe"  # 물건과 픽셀 변화
+LISTEN = python("live-narration", "small", "claude")  # 글자와 말
+LOOK = python("yolo-world")  # 물건과 픽셀 변화
 RUNNING = []
 
 
@@ -106,7 +105,7 @@ def main():
     if not picture:
         raise SystemExit("화면을 읽을 수 없는 파일입니다. 깨졌거나 영상이 아닙니다.")
 
-    parts = HERE / "parts" / ask.name
+    parts = DATA / "parts" / ask.name
     parts.mkdir(parents=True, exist_ok=True)
     custom = ask.custom if ask.custom and ask.custom["ocr"] else None  # 글자 칸이 없으면 화면 전체를 읽는다
     mark = "-" + hashlib.sha256(json.dumps(custom["ocr"], sort_keys=True).encode()).hexdigest()[:12] if custom else ""

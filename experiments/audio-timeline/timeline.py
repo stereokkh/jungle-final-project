@@ -44,7 +44,7 @@ def korean_words(wav):
     """그래픽카드로 받아쓴다. 이 PC(MX450)에서 CPU보다 약 2.8배 빠르다. 쓸 수 없으면 CPU로 한다."""
     import ctranslate2
 
-    if (CUDA / "cublas64_12.dll").is_file() and ctranslate2.get_cuda_device_count():
+    if os.environ.get("DEVICE") != "cpu" and (os.name != "nt" or (CUDA / "cublas64_12.dll").is_file()) and ctranslate2.get_cuda_device_count():
         os.environ["PATH"] = f"{CUDA}{os.pathsep}{os.environ['PATH']}"
         try:
             return komix_words(wav, "cuda", "int8_float16")

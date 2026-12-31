@@ -22,7 +22,7 @@ from http.client import HTTPException
 from urllib.request import urlopen
 
 import voice
-from common import HERE
+from common import DATA, HERE
 from custom import Customs, check
 from jobs import Refused
 from onair import Onair, Store, prepare, read_script, settings
@@ -276,7 +276,7 @@ def main():
     except (Refused, voice.Failed) as why:
         raise SystemExit(str(why)) from None
     free = script and ask.voice == "windows"
-    out = HERE / "out"
+    out = DATA / "out"
     out.mkdir(exist_ok=True)
     budget = Budget(ask.hours, out / ("worker-free.json" if free else "worker.json"))
     if not ask.keep:

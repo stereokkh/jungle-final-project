@@ -18,10 +18,10 @@ import av
 
 import server
 import vlm
+from api import MODELS
 from server import HERE, KINDS, Page, find, results
 
 VERDICTS = ("", "good", "bad")
-MODELS = re.compile(r"gemini-[a-z0-9.-]{1,60}", re.ASCII)
 LONG = 20_000  # 지시문과 고친 글의 가장 긴 길이
 
 

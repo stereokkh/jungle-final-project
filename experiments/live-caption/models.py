@@ -31,7 +31,8 @@ def korean_listener():
     os.environ["PATH"] = f"{timeline.CUDA}{os.pathsep}{os.environ['PATH']}"
     from faster_whisper import WhisperModel
 
-    whisper = WhisperModel(str(timeline.KOREAN), device="cuda", compute_type="int8_float16")
+    device = os.environ.get("DEVICE", "cuda")  # 그래픽카드가 없는 컴퓨터는 vlm-input/start.py가 cpu로 바꿔 준다
+    whisper = WhisperModel(str(timeline.KOREAN), device=device, compute_type="int8" if device == "cpu" else "int8_float16")
 
     def listen(clip):
         found, _ = whisper.transcribe(clip, language="ko", beam_size=5, temperature=0, without_timestamps=True,

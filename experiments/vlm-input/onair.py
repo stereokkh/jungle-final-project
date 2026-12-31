@@ -27,7 +27,7 @@ import cv2
 import numpy as np
 
 import voice
-from common import HERE, kill
+from common import DATA, HERE, kill
 from custom import Customs
 from jobs import Refused
 from listen import HEAD, SR
@@ -381,7 +381,7 @@ def tell(store, lines):
 
 
 class Onair:
-    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=HERE / "out", command=None,
+    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=DATA / "out", command=None,
                  warm=None, spend=lambda seconds: "", keep=False):
         """keep: 방송 조각도 남긴다. warm: 미리 켜 둔 (폴더, Feed). spend(초): 해설을 만든 시간을 알리고, 그만둘 까닭을 듣는다. 비었으면 계속한다."""
         self.store, self.id, self.speak, self.delay = store, live_id, speak, delay

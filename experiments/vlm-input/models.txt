@@ -1,0 +1,5 @@
+220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079 audio-timeline/.cache/models/speaker_segmentation.onnx https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx
+b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828 audio-timeline/.cache/models/whisper-small/config.json https://huggingface.co/Systran/faster-whisper-small/resolve/main/config.json
+3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671 audio-timeline/.cache/models/whisper-small/model.bin https://huggingface.co/Systran/faster-whisper-small/resolve/main/model.bin
+fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab audio-timeline/.cache/models/whisper-small/tokenizer.json https://huggingface.co/Systran/faster-whisper-small/resolve/main/tokenizer.json
+34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913 audio-timeline/.cache/models/whisper-small/vocabulary.txt https://huggingface.co/Systran/faster-whisper-small/resolve/main/vocabulary.txt

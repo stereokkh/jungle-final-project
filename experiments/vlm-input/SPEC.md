@@ -36,6 +36,7 @@
 시청자는 15초(`delay`) 늦게 본다. 답이 오는 데 5초(`think`, 임시값)가 걸린다고 보고, 해설 자리는 `sent - delay + think`부터 `sent`까지에서 찾는다.
 
 ## 결과 모양  out/<이름>/
+화면을 위해 더 남기는 `state.json`, `video.mp4`, `ocr.json`, `narration.json`, `voice/`는 [DASHBOARD.md](DASHBOARD.md)에 있다.
 - `index.json`: `{"video": 절대경로, "duration", "every": 2.0, "delay": 15.0, "think": 5.0, "asked": 요청한 묶음 수, "timing": {...}, "buffers": [{"n","start","end","sent","cut","asked","skip","slots","frames","extra","carried","dropped","chars","chars_before"}]}`
   화면 공유는 `video`가 null이고 `live`(공유하는 중인가)와 묶음마다 `late`(15초가 찬 뒤 나오기까지 걸린 초)가 더 있다. 묶음이 끝날 때마다 새로 쓴다.
   (여기의 frames·extra·carried·dropped는 **개수**. frames에는 extra가 들어 있고 carried와 겹친 프레임은 들어 있지 않다. chars는 요청하지 않으면 0)

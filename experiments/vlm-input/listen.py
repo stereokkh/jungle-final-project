@@ -113,7 +113,7 @@ def hear():
             offset = first * sounds.HOP / SR
             found = sounds.find_sounds(np.array(scores), names, have - offset)
             say(sounds=[{"start": round(s["start"] + offset, 2), "end": round(s["end"] + offset, 2),
-                         "text": ", ".join([s["label"], *s["also"]])} for s in found])
+                         "text": ", ".join([s["label"], *s["also"]]), "group": s["group"], "score": s["score"]} for s in found])
         say(heard=round(have, 2), talking=listener.talking)
         if final:
             return

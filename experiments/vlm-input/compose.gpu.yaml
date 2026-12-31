@@ -1,0 +1,8 @@
+# NVIDIA 그래픽카드를 쓸 때 함께 준다: docker compose -f compose.yaml -f compose.gpu.yaml up --build
+services:
+  dashboard:
+    build:
+      args:
+        TORCH: ${TORCH:-cu126} # RTX 50번대는 TORCH=cu128로 만든다
+    image: narration-dashboard:gpu
+    gpus: all

@@ -1,6 +1,7 @@
 """물건을 찾아 새로 나타난 것만 알린다. 이름을 주지 않는 YOLOE가 찾고, 0.5초 넘게 보였는지는 Rule이 정한다."""
 
 import json
+import os
 import math
 import types
 from collections import defaultdict
@@ -13,6 +14,7 @@ from ultralytics import YOLOE
 
 from common import LOOK, MODELS, PUBG, cut as cut_out, event
 
+DEVICE = os.environ.get("DEVICE", "cuda")  # 그래픽카드가 없는 컴퓨터는 start.py가 cpu로 바꿔 준다
 LOW = 0.1  # 이보다 낮은 점수는 버린다
 
 
@@ -165,7 +167,7 @@ def only(model, words, low):
     이름 4585개를 모두 셈하면 한 장에 100ms 안팎이고, 차가 "우주왕복선" 같은 이름에 밀려 사라진다.
     이름을 새로 넣는 것이 아니라 원래 있던 이름 가운데 고르는 것이라 점수 자체는 그대로다.
     """
-    want = torch.tensor([k for k, v in model.names.items() if v in words], device="cuda")
+    want = torch.tensor([k for k, v in model.names.items() if v in words], device=DEVICE)
     low = math.log(low / (1 - low))
 
     def forward(self, look, place, _):
@@ -187,7 +189,7 @@ class Objects:
         self.group = {w: g for g, v in self.setting["groups"].items() for w in v["names"]}
         self.size, self.found, self.rule, self.cut = size, [], Rule(self.setting), Cut()
         self.model = YOLOE(MODELS / "yoloe-26n-seg-pf.pt")
-        self.model.to("cuda")
+        self.model.to(DEVICE)
         wrong = set(self.group) - set(self.model.names.values())
         if wrong:
             raise SystemExit(f"모델이 모르는 이름입니다: {sorted(wrong)}")

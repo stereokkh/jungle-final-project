@@ -88,7 +88,7 @@ def stream(client, text, until):
     with client.interactions.create(
             model=model(), stream=True, store=False,
             input=[{"type": "user_input", "content": [
-                {"type": "text", "text": text, "annotations": [{"type": "speech_metadata", "style": STYLE}]}]}],
+                {"type": "text", "text": text, **({"annotations": [{"type": "speech_metadata", "style": STYLE}]} if "3.1" not in model() else {})}]}],  # 말투는 3.8부터 따로 받는다
             response_format={"type": "audio"}, generation_config={"speech_config": [{"voice": NAME}]},
             timeout=TIMEOUT) as events:
         for e in events:
