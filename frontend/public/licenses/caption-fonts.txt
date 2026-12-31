@@ -1,0 +1,15 @@
+자막 글꼴의 출처 (자막 설정의 [글꼴]에서 고를 때만 내려받습니다)
+
+- 마루 부리 굵은 (MaruBuri Bold)
+  © NAVER Corp. © NAVER Cultural Foundation Corp.
+  이 사이트에는 네이버에서 제공한 글꼴이 적용되어 있습니다. https://noonnu.cc/font_page/487
+
+- 나눔스퀘어라운드 Bold (NanumSquareRound Bold)
+  Copyright ⓒ 2017 NAVER Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+  이 사이트에는 네이버에서 제공한 나눔글꼴이 적용되어 있습니다. https://noonnu.cc/font_page/38
+
+- 학교안심 둥근미소 B (Hakgyoansim Dunggeunmiso)
+  Copyright © KERIS. All rights reserved.
+  SIL Open Font License. https://noonnu.cc/font_page/1479
+
+세 글꼴의 사용 조건은 위 눈누 안내에서 2026-12-31에 확인했습니다. 글꼴 파일은 고치지 않았고, 파일만 따로 팔 수 없습니다.

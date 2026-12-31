@@ -1,0 +1,5 @@
+/* 자막 글꼴. 브라우저는 그 글꼴로 쓴 글자가 화면에 나올 때만 파일을 받는다. 출처와 사용 조건은 public/licenses/caption-fonts.txt에 있다.
+   이름은 docs/interfaces/sound-caption.md의 fontKey와 같다. */
+@font-face { font-family: 'maruburi'; font-weight: 700; font-display: swap; src: url('../fonts/MaruBuri-Bold.woff2') format('woff2'); }
+@font-face { font-family: 'nanum-square-round'; font-weight: 700; font-display: swap; src: url('../fonts/NanumSquareRoundB.woff2') format('woff2'); }
+@font-face { font-family: 'hakgyo-dunggeunmiso'; font-weight: 700; font-display: swap; src: url('../fonts/HakgyoansimDunggeunmisoTTF-B.woff2') format('woff2'); }

@@ -32,5 +32,5 @@ export default function FlyingWord({ cues, player, element }: { cues: Cue[]; pla
   if (!cue || !look || still) return null
   const { fly } = cue.words!.find((word) => word.effect && word.fly)!
   const { text } = fly!
-  return <span key={cue.id} ref={ref} aria-hidden="true" className={`flying-word ${lookClass(look)}`} style={{ color: look.tone, fontSize: `calc(var(--caption-size) * ${flyScaleOf(cue)})` }}>{[...text].map((letter, index) => <span key={index} className="moving-letter">{letter}</span>)}</span>
+  return <span key={cue.id} ref={ref} aria-hidden="true" className={`flying-word ${lookClass(look)}`} style={{ color: look.tone, fontSize: `calc(var(--caption-size) * var(--caption-shrink, 1) * ${flyScaleOf(cue)})` }}>{[...text].map((letter, index) => <span key={index} className="moving-letter">{letter}</span>)}</span>
 }

@@ -25,12 +25,14 @@
   "category": "요리",
   "started_at": "2026-12-31T05:00:00Z",
   "viewer_count": 12,
-  "playback_url": "https://{CDN}/hls/live/kimjang/index.m3u8"
+  "playback_url": "https://{CDN}/hls/live/kimjang/index.m3u8",
+  "thumbnail_url": "https://{CDN}/hls/live/kimjang/thumb-1798693200.jpg"
 }
 ```
 
 - 채널 이름은 겹칠 수 있다. 어느 채널인지는 `channel.id`로 가린다. 라이브 해설 프로그램이 허락한 채널만 맡을 때 쓴다(#129).
 - `viewer_count`는 지금 채팅에 연결된 창의 수다.
+- `thumbnail_url`은 방송 화면을 5분마다 찍은 사진(가로 640 JPEG)이다. 찍을 때마다 주소가 바뀐다. 아직 찍지 못했으면 `null`이다.
 - 방송은 OBS에서 송출을 시작하면 저절로 생기고, 끝내면 목록에서 사라진다. 끝난 방송에는 채팅을 쓸 수 없다. 자세한 것은 [live-studio.md](live-studio.md)에 있다.
 - 재생할 수 있게 된 방송만 목록에 나온다. 송출을 시작하고 30초쯤 걸린다.
 

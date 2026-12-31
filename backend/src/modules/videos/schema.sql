@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS videos (
     tags               text[] NOT NULL DEFAULT '{}',
     series_title       text CHECK (btrim(series_title) <> ''),
     episode            integer CHECK (episode >= 1),
-    status             text NOT NULL CHECK (status IN ('uploading', 'processing', 'review', 'published', 'failed')),
+    status             text NOT NULL CHECK (status IN ('uploading', 'processing', 'review', 'published', 'hidden', 'failed')),
     description_status text CHECK (description_status IN ('queued', 'processing', 'done', 'failed')),
     captions_status    text CHECK (captions_status IN ('queued', 'processing', 'done', 'failed')),
     view_count         bigint NOT NULL DEFAULT 0 CHECK (view_count >= 0),
@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS videos (
     CHECK (status <> 'published'
            OR num_nulls(published_at, duration_ms, has_audio, thumbnail_url, playback_url) = 0)
 );
+
+-- 먼저 만든 표에도 hidden(관리자가 공개를 멈춤)을 넣어요.
+ALTER TABLE videos DROP CONSTRAINT IF EXISTS videos_status_check;
+ALTER TABLE videos ADD CONSTRAINT videos_status_check
+    CHECK (status IN ('uploading', 'processing', 'review', 'published', 'hidden', 'failed'));
 
 CREATE INDEX IF NOT EXISTS videos_published ON videos (category, published_at DESC) WHERE status = 'published';
 CREATE INDEX IF NOT EXISTS videos_channel ON videos (channel_id);
