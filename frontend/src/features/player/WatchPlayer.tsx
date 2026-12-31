@@ -8,7 +8,7 @@ import { clock, hueOf, spokenTime } from '../../data/format'
 import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../../data/types'
+import { hasCaptions, hasDescription, pathOf, type Video } from '../../data/types'
 import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
 import CaptionBox, { type Spot } from '../sound/CaptionBox'
@@ -88,9 +88,18 @@ export default function WatchPlayer(props: Props) {
     announce(`챕터 ${to.title}`)
   }
 
+  // 우클릭 메뉴의 [연속 재생](유튜브와 같은 이름). 켜면 끝난 뒤 다음 영상으로 넘어가지 않고 이 영상을 처음부터 다시 재생한다.
+  // 이 영상을 보는 동안만 켜 둔다(저장하지 않는다). 취침 타이머를 [영상이 끝날 때]로 정했으면 그것이 먼저다.
+  const [loop, setLoop] = useState(false)
+  useEffect(() => player.on('ended', () => {
+    if (!loop || stopsAtEnd()) return
+    player.seekTo(0)
+    void player.play()
+  }), [player, loop])
+
   // 영상이 끝나면 다음 영상으로 넘어간다. 그 전에 취소할 수 있고, 시각 지원에서는 저절로 넘어가지 않는다.
   const [left, setLeft] = useState<number | null>(null)
-  const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined
+  const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined && !loop
   useEffect(() => player.on('ended', () => {
     if (!follow || stopsAtEnd()) return
     if (props.inList) return props.onMove.next?.()
@@ -188,6 +197,9 @@ export default function WatchPlayer(props: Props) {
       theater={props.theater}
       onToggleTheater={props.onToggleTheater}
       onMinimize={props.onMinimize}
+      path={pathOf(video)}
+      loop={loop}
+      onToggleLoop={() => setLoop(!loop)}
     />
   )
 }
