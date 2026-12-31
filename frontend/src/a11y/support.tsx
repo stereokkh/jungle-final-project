@@ -39,6 +39,7 @@ export type Support = {
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
   pauseAway: boolean // 다른 탭이나 창으로 가서 화면이 보이지 않으면 영상을 멈춘다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
+  previews: boolean // 카드에 마우스를 올리면 소리 없이 미리 재생한다
   barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
   giftAloud: boolean // 라이브에 후원이 오면 화면 낭독기로 읽어 준다
   whileWatching: 'gather' | 'now' | 'off' // 시각 지원: 영상을 보는 중에 온 알림을 모았다가, 바로, 또는 알리지 않는다
@@ -49,7 +50,7 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, contrastChosen: false, theme: 'auto', lessMotion: false,
   captions: false, captionKind: 'speech', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false, pauseAway: false,
-  autoplay: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
+  autoplay: true, previews: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
 

@@ -9,7 +9,8 @@ const LEAST = 0.5 // 고른 크기의 절반보다는 줄이지 않는다
 export function useFitCaptions() {
   const ref = useRef<HTMLDivElement>(null)
   function fit() {
-    const captions = ref.current!
+    const captions = ref.current
+    if (!captions) return // 다른 화면으로 가는 순간에 크기가 바뀌면 이미 사라진 뒤다
     const player = captions.closest<HTMLElement>('.player')!
     const moved = captions.querySelector<HTMLElement>('.caption-box.moved')
     const bottom = parseFloat(getComputedStyle(captions).paddingBottom)

@@ -10,6 +10,7 @@ export function createStore<T>(value: T) {
   }
   return {
     get,
+    subscribe,
     set(next: T) {
       value = next
       for (const listener of [...listeners]) listener()
@@ -41,6 +42,25 @@ export function createSavedStore<T>(key: string, first: T) {
         localStorage.setItem(key, JSON.stringify(next))
       } catch {
         // 위에서 설명한 대로 그대로 쓴다
+      }
+    },
+  }
+}
+
+// 이 탭에만 저장해서 새로 고쳐도 남는 상태. 탭을 닫으면 사라지고 다른 탭과 섞이지 않는다.
+export function createTabStore<T>(key: string, first: T) {
+  const store = createStore((() => {
+    try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as T ?? first } catch { return first }
+  })())
+  return {
+    ...store,
+    set(next: T) {
+      store.set(next)
+      try {
+        if (next === null) sessionStorage.removeItem(key)
+        else sessionStorage.setItem(key, JSON.stringify(next))
+      } catch {
+        // 저장이 막힌 브라우저에서는 새로 고칠 때까지만 남는다
       }
     },
   }

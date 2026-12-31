@@ -167,6 +167,23 @@
   .live-mark .icon { width: 1rem; height: 1rem; stroke-width: 2; }
   .watched { position: absolute; bottom: 0; left: 0; height: 0.25rem; background: #4d9bff; } /* 유튜브의 빨강 대신 재생바와 같은 색 */
   .watched::after { content: ''; position: absolute; inset: 0 -100vw 0 100%; background: rgb(255 255 255 / 0.5); }
+  /* 마우스를 올린 카드의 미리보기(Preview.tsx). 첫 장면이 나올 때까지는 그림을 그대로 둔다 */
+  .preview { position: absolute; inset: 0; color: #ffffff; }
+  .preview .video-screen { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; transition: opacity 0.2s; }
+  .preview.started .video-screen { opacity: 1; }
+  .preview .length { background: rgb(0 0 0 / 0.8); }
+  /* 카드 전체를 덮은 제목 링크보다 위에 있어야 누를 수 있다 */
+  .preview-buttons { position: absolute; z-index: 2; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; overflow: hidden; border-radius: 1.25rem; background: rgb(0 0 0 / 0.6); }
+  .preview-buttons button { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; cursor: pointer; }
+  .preview-buttons button:hover { background: rgb(255 255 255 / 0.2); }
+  .preview-buttons button:disabled { opacity: 1; cursor: default; }
+  .preview-buttons button:disabled .letters { opacity: 0.45; }
+  .preview-buttons .icon { width: 1.375rem; height: 1.375rem; }
+  .preview-buttons .letters { padding: 0 0.1875rem; border-width: 1.5px; font-size: 0.6875rem; }
+  .preview-buttons .letters.on { background: #ffffff; color: #0f0f0f; }
+  .preview-captions { position: absolute; right: 3rem; bottom: 1.75rem; left: 0.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; }
+  .preview-captions > span { padding: 0.0625rem 0.375rem; border-radius: 0.25rem; background: rgb(0 0 0 / 0.8); font-size: clamp(0.6875rem, 3.6cqw, 0.875rem); line-height: 1.35; }
+  .preview-bar { position: absolute; right: 0; bottom: 0; left: 0; height: 0.25rem; background: linear-gradient(to right, #4d9bff var(--played), rgb(255 255 255 / 0.5) var(--played)); }
   .card h3 { display: -webkit-box; overflow: hidden; font-weight: 500; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .card > :is(a, .card-main) { border-radius: 0.75rem; }
   /* 제목 링크를 카드 전체로 넓히고, 채널로 가는 링크만 그 위에 올린다 */
@@ -843,6 +860,8 @@
     .settings-page .listed .setting { grid-template-columns: auto minmax(0, 1fr); }
     .settings-page .listed .setting > span { display: block; grid-row: 1; grid-column: 2; }
     .settings-page .listed .setting > .switch { grid-column: 1; }
+    .settings-page .listed:has(.soon) .setting { grid-template-columns: 4rem minmax(0, 1fr); } /* 스위치와 [준비 중]이 섞여도 글이 한 줄로 맞게 */
+    .settings-page .listed .soon { padding: 0.125rem 0; text-align: center; }
     .settings-page :is(.hidden-list li, p.hidden-list) { padding-right: 0; padding-left: 0; }
     /* 고르는 버튼(Segments)이 있는 줄은 이름과 설명을 위에, 버튼을 아래에 둔다. 같은 칸에 두면 버튼이 이름과 설명을 덮었다(알림의 알리는 때) */
     .settings-page .listed .setting:has(> .segments) > span { grid-column: 1 / -1; }
@@ -1102,7 +1121,7 @@
     .player-bar { position: static; padding: 0; background: none; }
     .player:not(.idle)::after { content: ''; position: absolute; z-index: 0; inset: 0; background: rgb(0 0 0 / 0.35); pointer-events: none; }
     .player-pill, .timeline { z-index: 1; }
-    .play { position: absolute; top: 50%; left: 50%; gap: 1.5rem; border-radius: 0; background: none; backdrop-filter: none; translate: -50% -50%; }
+    .play { position: absolute; top: 50%; left: 50%; gap: 1.5rem; border-radius: 0; background: none; translate: -50% -50%; }
     .play .player-button { width: 3rem; height: 3rem; padding: 0.125rem; border-radius: 50%; background: var(--glass) content-box; }
     .play .player-button:nth-child(2) { width: 3.75rem; height: 3.75rem; }
     .play .player-button:nth-child(2) .icon { width: 2rem; height: 2rem; }

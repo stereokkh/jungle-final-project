@@ -6,6 +6,7 @@ import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
 import LoginNeeded from '../app/LoginNeeded'
+import { USE_SAMPLE } from '../data/api'
 import type { NoticeOption } from '../data/mine'
 import { useViewer } from '../data/ViewerProvider'
 import Icon from '../shared/Icon'
@@ -20,6 +21,11 @@ const OPTIONS: { name: NoticeOption; label: string; hint: string }[] = [
   { name: 'making', label: '요청한 해설과 자막', hint: '만들기를 누른 영상의 해설이나 자막이 준비되면 알려 줍니다.' },
   { name: 'news', label: '새 소식', hint: '오디비아의 새 기능과 행사 소식을 알려 줍니다.' },
 ]
+
+// 지금 서버와 이어져 실제로 오는 알림. 나머지는 알림을 보내 주는 서버 기능이 없어서, 눌러도 달라지지 않는 스위치 대신 [준비 중]이라고 적는다.
+// 알림 API가 생기면 여기에 더한다. 서버 없이 화면만 보는 모드는 예시 알림이 있어 모두 고를 수 있다.
+const works = (name: NoticeOption) => USE_SAMPLE || name === 'making'
+const Soon = () => <b className="soon">준비 중</b>
 
 const WHILE_WATCHING = [{ value: 'gather' as const, label: '모아서' }, { value: 'now' as const, label: '바로' }, { value: 'off' as const, label: '안 함' }]
 
@@ -51,7 +57,7 @@ function Options() {
     if (answer === 'granted') setDesktop(true)
     else toast('브라우저가 이 사이트의 알림을 막고 있습니다. 브라우저 설정에서 허용해 주세요.')
   }
-  const hint = <>{!split && '언제, 어떤 알림을 받을지 고릅니다. '}채널마다 다르게 받으려면 <Link to="/subscriptions/channels" className="text-link">구독한 채널</Link>의 종을 누르세요.</>
+  const hint = <>{!split && '언제, 어떤 알림을 받을지 고릅니다. '}{USE_SAMPLE ? <>채널마다 다르게 받으려면 <Link to="/subscriptions/channels" className="text-link">구독한 채널</Link>의 종을 누르세요.</> : '지금은 요청한 해설과 자막 알림을 받을 수 있습니다. 나머지 알림은 준비 중입니다.'}</>
   const sections = (
     <>
       {support.visual && (
@@ -66,12 +72,12 @@ function Options() {
       )}
       <section className="settings listed">
         <div className="settings-head"><h2>데스크톱 알림</h2></div>
-        <div className="setting"><span>이 브라우저에서 알림 받기<small>오디비아를 보고 있지 않아도 이 기기에서 알림을 받습니다.</small></span><Switch label="이 브라우저에서 알림 받기" checked={desktop} onChange={() => void changeDesktop()} /></div>
+        <div className="setting"><span>이 브라우저에서 알림 받기<small>오디비아를 보고 있지 않아도 이 기기에서 알림을 받습니다.</small></span>{USE_SAMPLE ? <Switch label="이 브라우저에서 알림 받기" checked={desktop} onChange={() => void changeDesktop()} /> : <Soon />}</div>
       </section>
       <section className="settings listed">
         <div className="settings-head"><h2>내 환경설정</h2></div>
         {OPTIONS.map(({ name, label, hint }) => (
-          <div key={name} className="setting"><span>{label}<small>{hint}</small></span><Switch label={label} checked={noticeOptions[name]} onChange={() => toggleNoticeOption(name)} /></div>
+          <div key={name} className="setting"><span>{label}<small>{hint}</small></span>{works(name) ? <Switch label={label} checked={noticeOptions[name]} onChange={() => toggleNoticeOption(name)} /> : <Soon />}</div>
         ))}
       </section>
     </>
