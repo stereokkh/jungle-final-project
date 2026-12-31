@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { announce } from '../a11y/announce'
+import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
@@ -243,10 +243,15 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   async function donateNow(amount: number, text: string) {
     setProblem('')
     setGiving(true)
+    // 창이 닫히며 초점이 [후원하기]로 돌아간 다음에 결과를 알린다. 먼저 알리면 화면 낭독기가 버튼만 읽고 건너뛴다(#193).
+    const focused = new Promise((done) => setTimeout(done, AFTER_FOCUS))
     try {
-      await sendGift(amount, text)
+      if (USE_SAMPLE) add({ name: '나', text, amount, at: Date.now() })
+      else await sendGift(amount, text)
+      await focused
       toastDonated(amount)
     } catch (error) {
+      await focused
       onFailure(error)
       // 답을 받지 못했거나 서버가 도중에 멈췄으면 이미 후원됐을 수도 있다
       const reason = error instanceof ApiError && error.status < 500 ? reasonOf(error) : '후원이 됐는지 확인하지 못했습니다. 다시 보내기 전에 채팅을 확인해 주세요.'
@@ -289,11 +294,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     <Donate
       channel={video.channel.name}
       onClose={() => setDonating(false)}
-      onDonate={(amount, text) => {
-        if (!USE_SAMPLE) return void donateNow(amount, text)
-        add({ name: '나', text, amount, at: Date.now() })
-        toastDonated(amount)
-      }}
+      onDonate={(amount, text) => void donateNow(amount, text)}
     />
   )
 
