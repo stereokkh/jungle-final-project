@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Page, type Route } from '@playwright/test'
 
 // 로그인한 시청자로 시작한다. 로그인하지 않으면 홈에 추천 영상이 없고 검색 안내만 나온다.
 // 예시 모드의 예시 계정(data/session.ts의 SAMPLE_SESSION)을 브라우저에 미리 넣어 둔다.
@@ -31,4 +31,15 @@ export async function expectPlaying(page: Page) {
   await expect(page.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
   const before = await playedSeconds(page)
   await expect.poll(() => playedSeconds(page), { timeout: 5_000 }).toBeGreaterThan(before)
+}
+
+// 서버 주소를 넣어 예시 모드를 끄고, API의 답을 answer가 만든다. 실제 서버에는 요청하지 않는다.
+export async function useServer(page: Page, answer: (route: Route) => Promise<void>) {
+  await page.route('**/src/data/api.ts*', async (route) => {
+    const response = await route.fetch()
+    const code = await response.text()
+    expect(code).toContain('import.meta.env.VITE_API_URL')
+    await route.fulfill({ response, body: code.replace('import.meta.env.VITE_API_URL', '""') }) // 화면과 같은 주소
+  })
+  await page.route('**/api/v1/**', answer)
 }

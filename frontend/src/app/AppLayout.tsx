@@ -9,9 +9,11 @@ import MiniPlayer from '../features/player/MiniPlayer'
 import LookDialog from '../features/sound/LookDialog'
 import MicDialog from '../features/voice/MicDialog'
 import { AppContext, type DialogName, type MenuOptions, type ToastAction, type VoiceCommand } from './AppContext'
+import CatchErrors from './CatchErrors'
 import { AccountDialog, BarClosedDialog, CreateDialog, LoginDialog, QuickSettingsDialog, SaveDialog, ExploreDialog, ShareDialog, ShortcutsDialog, StartDialog, VideoMenu } from './dialogs'
 import Guide, { GuideMini, GuideTabs } from './Guide'
 import Notices from './Notices'
+import OfflineBar from './OfflineBar'
 import SupportBar from './SupportBar'
 import TopBar from './TopBar'
 import { useIsMobile } from './useIsMobile'
@@ -152,7 +154,7 @@ export default function AppLayout() {
         <div className="body">
           {!mobile && !start && !playing && !settings && (beside && pinned ? <Guide /> : <GuideMini />)}
           <main id="main" tabIndex={-1} className={start ? 'main-start' : playing ? 'main-playing' : settings ? 'main-settings' : undefined}>
-            <Outlet />
+            <CatchErrors><Outlet /></CatchErrors>
           </main>
         </div>
 
@@ -161,6 +163,7 @@ export default function AppLayout() {
             {message?.text}
             {message?.action && <button type="button" onClick={() => { message.action!.run(); setMessage(null); setToastHeld(false) }}>{message.action.label}</button>}
           </div>
+          <OfflineBar />
           {mobile && !start && (visual || !playing) && <GuideTabs />}
         </div>
       </div>

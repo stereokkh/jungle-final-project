@@ -259,6 +259,9 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
 .id-login .divider { margin: 0 0 1rem; color: var(--text-sub); font-size: 0.9375rem; font-weight: 600; }
 .id-login > .button, .signup > .button { width: 100%; margin-bottom: 0.5rem; }
 .login-more { margin: 0.5rem 0 0; }
+/* 화면이 멈췄을 때의 안내. 틀까지 멈추면 이것만 보인다 */
+.stopped .row { margin-top: 1rem; }
+#root > .stopped { max-width: 40rem; margin: 3rem auto; }
 
 /* 대화 상자 */
 .modal {

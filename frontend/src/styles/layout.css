@@ -90,6 +90,10 @@ main.main-start { display: flex; padding: 0; }
   font-weight: 600;
 }
 
+/* 인터넷이 끊긴 동안 보이는 줄. 어떤 화면 색에서도 같은 색으로 보인다 */
+.offline { display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1rem; border-top: 1px solid #ffffff; background: #212121; color: #ffffff; font-size: 0.9375rem; font-weight: 600; }
+.offline .icon { flex: none; width: 1.25rem; height: 1.25rem; }
+
 /* 시각 지원 시작 화면 */
 .start { display: grid; flex: 1; grid-template: 1fr 2fr / 1fr 1fr; gap: 1.25rem; padding: 1.375rem; }
 .start a, .start button {
