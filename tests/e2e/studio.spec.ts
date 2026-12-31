@@ -107,13 +107,13 @@ test('다시보기를 지우기 전에 한 번 더 묻고, 취소하면 그대�
   await expect(dialog).toHaveAccessibleDescription(/함께 만드는 김장.*지운 영상은 되돌릴 수 없습니다\. 해설, 자막, 댓글도 함께 지워지며, 오늘 올릴 수 있는 횟수에는 그대로 포함됩니다\./)
   await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('dialog')).toHaveCount(0) // 닫힌 창이 문서에서도 사라진 뒤에 다음 키를 누른다
   await expect(button('함께 만드는 김장')).toBeFocused()
 
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('dialog')).toHaveCount(0)
   await expect(button('함께 만드는 김장')).toBeFocused()
 
   await page.keyboard.press('Enter')
