@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router'
 // 라이선스(OFL-1.1): public/licenses/Pretendard-OFL.txt
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import App from './App'
+import CatchErrors from './app/CatchErrors'
 import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
@@ -18,7 +19,7 @@ import './styles/broadcast.css'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
-      <App />
+      <CatchErrors><App /></CatchErrors>
     </HashRouter>
   </StrictMode>,
 )

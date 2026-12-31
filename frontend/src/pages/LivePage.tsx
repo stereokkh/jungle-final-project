@@ -46,13 +46,13 @@ export default function LivePage() {
 }
 
 function FindLive({ id }: { id: string }) {
-  const { data: video, status, retry } = useLive(id)
+  const { data: video, status, problem, retry } = useLive(id)
   const { support } = useSupport()
   const { state } = useLocation()
   // 진짜 방송은 소리가 나므로 시청 화면과 같은 규칙으로 저절로 재생한다(WatchPage의 FindVideo)
   const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (USE_SAMPLE || !support.visual || state?.play === true))
   if (status === 'loading') return <Loading title="라이브를 불러오고 있습니다" />
-  if (status === 'failed') return <Message title="라이브를 불러오지 못했습니다" onRetry={retry} />
+  if (status === 'failed') return <Message title="라이브를 불러오지 못했습니다" text={problem} onRetry={retry} />
   if (!video?.live) return <NotFoundPage title="라이브를 찾을 수 없습니다" text="방송이 끝났거나 주소가 바뀌었습니다." />
   return <Live video={video} autoplay={autoplay} />
 }

@@ -32,6 +32,11 @@ export async function createAccount(input: SignUpInput): Promise<Session> {
   return { account: `id:${account}`, name: input.name }
 }
 
+// 가입하지 않고 쓰는 체험 계정(docs/interfaces/search.md). demo1부터 demo5까지이고 비밀번호가 없다.
+export const TRIALS = [1, 2, 3, 4, 5]
+export const enterTrial = async (number: number): Promise<Session> =>
+  USE_SAMPLE ? { account: `demo${number}`, name: `체험 ${number}` } : sessionOf(await logIn(`demo${number}`))
+
 export async function enter(given: string, password: string): Promise<Session> {
   const account = idOf(given)
   if (!USE_SAMPLE) return sessionOf(await logIn(account, password))

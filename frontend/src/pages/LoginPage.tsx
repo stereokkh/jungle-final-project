@@ -123,6 +123,7 @@ function Choose({ result }: { result: string | null }) {
       <p id="keep-note" className="hint">함께 쓰는 기기라면 꺼 주세요.</p>
       <IdLogin from={from} keep={keep} />
       <p className="login-more">처음이신가요? <Link to="/signup" state={{ from }} className="login-skip">아이디로 회원가입</Link></p>
+      <Link to="/trial" state={{ from }} className="button outline login-trial">가입 없이 체험 계정으로 시작</Link>
       <Link to={from} replace className="login-skip">로그인하지 않고 계속 보기</Link>
       <p className="hint">시각 지원, 해설, 자막은 로그인하지 않아도 모두 쓸 수 있습니다.</p>
     </div>

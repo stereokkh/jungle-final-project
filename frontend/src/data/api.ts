@@ -14,9 +14,11 @@ export class ApiError extends Error {
   }
 }
 
-// 요청이 실패했을 때 보여 줄 말(I9)
-export const failureText = (error: unknown) =>
-  error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
+// 요청이 실패했을 때 보여 줄 말(docs/ux-messages.md 3.1). 무엇이 안 됐는지는 쓰는 화면이 앞에 붙인다.
+export function failureText(error: unknown) {
+  if (!(error instanceof ApiError)) return '인터넷 연결을 확인하고 다시 시도해 주세요.'
+  return error.status === 403 ? '이 작업을 할 권한이 없습니다.' : '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.'
+}
 
 type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE' }
 
@@ -79,7 +81,7 @@ export const openChat = (liveId: string) => new WebSocket(`${(API || location.or
 type LoggedIn = { token: string; expires_at: string; user: { account: string; name: string } }
 export type SignUpInput = { account: string; password: string; name: string; agreed: string[] }
 export const signUp = (input: SignUpInput) => request<LoggedIn>('/signup', { body: input })
-export const logIn = (account: string, password: string) => request<LoggedIn>('/login', { body: { account, password } })
+export const logIn = (account: string, password = '') => request<LoggedIn>('/login', { body: { account, password } })
 
 // 시청 기록(I6). 최근에 본 순서다.
 type ApiHistory = { video: { video_id: string }; position_ms: number; watched_at: string }
