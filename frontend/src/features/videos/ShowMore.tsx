@@ -7,9 +7,9 @@ const STEP = 24 // 한 줄에 1, 2, 3, 4개 가운데 어느 것이 놓여도 �
 
 // 영상이 많을 때 조금씩 보여 준다. 기본 화면은 아래로 내리면 저절로 이어진다.
 // 시각 지원에서는 목록이 어디서 끝나는지 알 수 있고 그 아래로 갈 수 있게 버튼을 둔다.
-export default function ShowMore({ videos, step = STEP, children }: { videos: Video[]; step?: number; children: (shown: Video[]) => ReactNode }) {
+export default function ShowMore({ videos, step = STEP, first = step, children }: { videos: Video[]; step?: number; first?: number; children: (shown: Video[]) => ReactNode }) {
   const { support } = useSupport()
-  const [count, setCount] = useState(step)
+  const [count, setCount] = useState(first) // first는 처음에 보여 줄 수. 뒤로 왔을 때 보던 만큼 다시 보여 준다
   const ref = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const left = videos.length - count

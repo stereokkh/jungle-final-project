@@ -14,9 +14,12 @@ export class ApiError extends Error {
   }
 }
 
-// 요청이 실패했을 때 보여 줄 말(I9)
-export const failureText = (error: unknown) =>
-  error instanceof ApiError ? '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' : '인터넷 연결을 확인하고 다시 시도해 주세요.'
+// 요청이 실패했을 때 보여 줄 말(docs/ux-messages.md 3.1). 무엇이 안 됐는지는 쓰는 화면이 앞에 붙인다.
+export function failureText(error: unknown) {
+  if (!(error instanceof ApiError)) return '인터넷 연결을 확인하고 다시 시도해 주세요.'
+  if (error.code === 'suspended') return '이용이 정지된 계정입니다. 운영자에게 문의해 주세요.' // 로그인할 때만 온다(docs/interfaces/admin.md)
+  return error.status === 403 ? '이 작업을 할 권한이 없습니다.' : '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.'
+}
 
 type Options = { token?: string; body?: object; keepalive?: boolean; method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE' }
 
@@ -36,7 +39,14 @@ type ApiVideo = Omit<Video, 'live' | 'like_count'> & { like_count?: number | nul
 const toVideo = (video: ApiVideo): Video => ({ ...video, like_count: video.like_count ?? null, live: null })
 type Page<T> = { items: T[]; next_page: number | null }
 
+// 내 채널(docs/interfaces/upload.md). 채널 이름은 겹칠 수 있어서 내가 올린 영상에서 찾는다. 올린 영상이 없으면 채널도 없다(null).
+export const fetchMyChannel = async (token: string) => (await request<Page<ApiVideo>>('/studio/videos?size=1', { token })).items.at(0)?.channel ?? null
+
 export const fetchVideo = async (id: string) => toVideo(await request<ApiVideo>(`/videos/${encodeURIComponent(id)}`))
+
+// 영상 신고(docs/interfaces/admin.md). 까닭은 서버가 받는 글과 같아야 한다. 라이브, 댓글, 채널을 신고하는 주소는 아직 없다.
+export const REPORT_REASONS = ['자막이 나오지 않음', '해설이 화면과 다름', '저작권 침해', '번쩍이는 장면', '부적절한 내용', '기타']
+export const reportVideo = (token: string, id: string, reason: string, detail: string) => request<void>(`/videos/${encodeURIComponent(id)}/reports`, { token, body: { reason, detail } })
 
 // polishing은 먼저 나온 자막을 보여 주면서 서버가 아직 다듬는 중이라는 뜻이다. 다듬은 자막이 오면 version이 오른다.
 export const fetchCaptions = (id: string) => request<{ cues: Cue[]; credit: string; version: number; polishing: boolean }>(`/videos/${encodeURIComponent(id)}/captions`)

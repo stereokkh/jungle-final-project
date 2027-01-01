@@ -21,10 +21,12 @@ const PATHS = {
   keyboard: 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
   help: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 9.500a2.5 2.5 0 1 1 3.5 2.300c-.7.4-1 .9-1 1.700M12 17h.01',
   signOut: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
+  offline: 'M2 9a15 15 0 0 1 5-3M11 5a15 15 0 0 1 11 4M5.500 13a10 10 0 0 1 4-2.300M15 11a10 10 0 0 1 3.500 2M9 16.500a5 5 0 0 1 6 0M12 20h.01M3 3l18 18',
   edit: 'M4 20l1-5L16 4l4 4L9 19z',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',
   loop: 'M5 11V8h13M15 5l3 3-3 3M19 13v3H6M9 19l-3-3 3-3',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   person: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',
   home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',
   subscriptions: 'M3 7h18v13H3zM7 3h10',
@@ -81,6 +83,8 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7',
   chat: 'M4 5h16v11H9l-5 4z',
   close: 'M5 5l14 14M19 5L5 19',
+  chart: 'M4 20V11M10 20V5M16 20v-8M3 20h18', // 분석
+  dashboard: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 }
 
 export type IconName = keyof typeof PATHS

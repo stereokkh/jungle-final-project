@@ -108,6 +108,7 @@ function WriteForm({ label, submit, initial = '', small = false, autoFocus = fal
   onSubmit: (text: string) => Promise<boolean> // 저장했는지. 못 했으면 쓴 글을 그대로 둔다
   onCancel?: () => void
 }) {
+  const { name } = useViewer()
   const [active, setActive] = useState(autoFocus)
   const [text, setText] = useState(initial)
   const sending = useRef(false) // 두 번 눌러도 한 번만 보낸다
@@ -128,7 +129,7 @@ function WriteForm({ label, submit, initial = '', small = false, autoFocus = fal
   }
   return (
     <form className={small ? 'write-comment small' : 'write-comment'} onSubmit={send}>
-      <Avatar name="나" />
+      <Avatar name={name} />
       <div>
         <textarea
           ref={inputRef}

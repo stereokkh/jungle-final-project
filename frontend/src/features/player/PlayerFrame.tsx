@@ -3,9 +3,11 @@ import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
-import type { Video } from '../../data/types'
+import { spokenTime } from '../../data/format'
+import { addressOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { CAPTION_COLORS, captionFontOf, captionSizeBy } from './captionStyle'
+import PlayerMenu, { type MenuItem } from './PlayerMenu'
 import PlayerSettings from './PlayerSettings'
 import type { Player } from './types'
 import { useFitCaptions } from './useFitCaptions'
@@ -44,6 +46,9 @@ type FrameProps = {
   theater?: boolean
   onToggleTheater?: () => void
   onMinimize?: () => void // 소형 플레이어로 줄인다
+  path?: string // 우클릭 메뉴의 [동영상 URL 복사]에 쓰는 이 영상의 주소(pathOf)
+  loop?: boolean // 우클릭 메뉴의 [연속 재생]. 켜면 끝난 뒤 처음부터 다시 재생한다(WatchPlayer)
+  onToggleLoop?: () => void
 }
 
 // 시청과 라이브가 함께 쓰는 플레이어의 모양, 버튼, 단축키
@@ -51,7 +56,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { player, live = false, move } = props
   const { support, change } = useSupport()
   const mobile = useIsMobile()
-  const { openDialog } = useApp()
+  const { openDialog, share } = useApp()
   const { paused, muted, volume } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
@@ -80,6 +85,7 @@ export default function PlayerFrame(props: FrameProps) {
     video.requestPictureInPicture().catch(() => announce('작은 창으로 볼 수 없습니다.'))
   }
   const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null) // 우클릭 메뉴를 연 자리
 
   useEffect(() => {
     const update = () => {
@@ -201,8 +207,50 @@ export default function PlayerFrame(props: FrameProps) {
     say(`자막 크기 ${captionSize}`)
   }
 
+  // 우클릭 메뉴(유튜브와 같은 항목 가운데 우리 서비스에 맞는 것). 브라우저의 메뉴는 열지 않는다(#238, 기본 컨트롤 겹침).
+  // 마우스는 누른 자리에, 키보드(Shift+F10, 메뉴 키)는 초점이 있는 버튼 아래에 연다. 손가락으로 길게 누른 것은 열지 않는다.
+  function openMenu(at: { x: number; y: number }) {
+    if (menuItems.length === 0) return
+    setSettings(false)
+    wake()
+    setMenuAt(at)
+  }
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault()
+    if (menuAt || touched.current) return
+    // 플레이어 밖에 초점이 있었으면 플레이어로 옮겨 둔다. 메뉴를 닫으면 여기로 돌아와 단축키를 바로 쓸 수 있다
+    if (!ref.current!.contains(document.activeElement)) ref.current!.focus({ preventScroll: true })
+    openMenu({ x: event.clientX, y: event.clientY })
+  }
+  function openMenuByKey(target: HTMLElement) {
+    const box = (target === ref.current ? target.querySelector('.screen')! : target).getBoundingClientRect()
+    openMenu(target === ref.current ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: box.left, y: box.bottom })
+  }
+  async function copyAddress(fromNow: boolean) {
+    const seconds = fromNow ? Math.floor(player.getCurrentMs() / 1000) : undefined
+    try {
+      await navigator.clipboard.writeText(addressOf(props.path!, seconds))
+      say(seconds === undefined ? '동영상 주소를 복사했습니다.' : `${spokenTime(seconds)}부터 재생하는 동영상 주소를 복사했습니다.`, '주소를 복사했습니다')
+    } catch {
+      share(props.path!, seconds) // 복사를 막아 둔 브라우저에서는 공유 창에서 주소를 골라 직접 복사한다
+    }
+  }
+  const menuItems: MenuItem[] = [
+    ...(props.onToggleLoop ? [{ name: '연속 재생', icon: 'loop' as const, checked: props.loop ?? false, run: () => {
+      props.onToggleLoop!()
+      say(props.loop ? '연속 재생 꺼짐' : '연속 재생 켜짐. 영상이 끝나면 처음부터 다시 재생합니다.', props.loop ? '연속 재생 꺼짐' : '연속 재생 켜짐')
+    } }] : []),
+    ...(!mobile && !support.visual && props.onMinimize ? [{ name: '소형 플레이어', icon: 'mini' as const, run: props.onMinimize }] : []),
+    ...(props.path ? [{ name: '동영상 URL 복사', icon: 'link' as const, run: () => void copyAddress(false) }] : []),
+    ...(props.path && !live ? [{ name: '현재 시간에 동영상 URL 복사', icon: 'link' as const, run: () => void copyAddress(true) }] : []),
+  ]
+
   // 단축키는 유튜브와 같다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault()
+      return openMenuByKey(event.target as HTMLElement)
+    }
     if (event.ctrlKey && props.onChapter && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault()
       wake()
@@ -267,80 +315,84 @@ export default function PlayerFrame(props: FrameProps) {
   const quiet = muted || volume === 0
 
   return (
-    <section
-      ref={ref}
-      tabIndex={-1}
-      className={`player${idle && hidable ? ' idle' : ''}${settings ? ' settings-open' : ''}${filled ? ' filled' : ''}`}
-      aria-label={props.label}
-      style={style}
-      onKeyDown={onKeyDown}
-      onBlur={(event) => { if (filled && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setFilled(false) }} // 가린 곳으로 초점이 가면 끝낸다
-      onPointerDown={(event) => { touched.current = event.pointerType === 'touch' }}
-      onPointerMove={(event) => { if (event.pointerType !== 'touch') wake() }}
-      onPointerLeave={(event) => { if (event.pointerType !== 'touch' && hidable) setIdle(true) }}
-    >
-      <div className="screen" onClick={press} onDoubleClick={() => { if (!touched.current) toggleFullscreen() }}>{props.screen}{props.status}</div>
-      {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
-      {props.overlay}
-      {hud && <div className="hud" aria-hidden="true">{hud}</div>}
-      <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
-      <div ref={captionsRef} className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
-      <div className="player-bar">
-        {props.timeline}
-        <div className="controls">
-          <div className="player-pill play">
-            {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut="Shift+P" disabled={!move.previous} onClick={() => move.previous?.()} />}
-            <PlayerButton icon={paused ? 'play' : 'pause'} solid label={paused ? '재생' : '일시정지'} shortcut="K" onClick={player.toggle} />
-            {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut="Shift+N" disabled={!move.next} onClick={() => move.next?.()} />}
-          </div>
-          {!mobile && (
-            <div className="player-pill volume">
-              <PlayerButton icon={quiet ? 'muted' : volume < 0.5 ? 'low' : 'sound'} label="음소거" shortcut="M" pressed={muted} onClick={() => player.setMuted(!muted)} />
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={muted ? 0 : Math.round(volume * 100)}
-                onChange={(event) => player.setVolume(Number(event.target.value) / 100)}
-                style={{ '--played': `${muted ? 0 : volume * 100}%` } as CSSProperties}
-                aria-label="음량"
-                aria-valuetext={`${muted ? 0 : Math.round(volume * 100)}%`}
-              />
+    <>
+      <section
+        ref={ref}
+        tabIndex={-1}
+        className={`player${idle && hidable ? ' idle' : ''}${settings ? ' settings-open' : ''}${filled ? ' filled' : ''}`}
+        aria-label={props.label}
+        style={style}
+        onKeyDown={onKeyDown}
+        onBlur={(event) => { if (filled && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setFilled(false) }} // 가린 곳으로 초점이 가면 끝낸다
+        onPointerDown={(event) => { touched.current = event.pointerType === 'touch' }}
+        onPointerMove={(event) => { if (event.pointerType !== 'touch') wake() }}
+        onPointerLeave={(event) => { if (event.pointerType !== 'touch' && hidable) setIdle(true) }}
+        onContextMenu={onContextMenu}
+      >
+        <div className="screen" onClick={press} onDoubleClick={() => { if (!touched.current) toggleFullscreen() }}>{props.screen}{props.status}</div>
+        {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
+        {props.overlay}
+        {hud && <div className="hud" aria-hidden="true">{hud}</div>}
+        <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
+        <div ref={captionsRef} className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
+        <div className="player-bar">
+          {props.timeline}
+          <div className="controls">
+            <div className="player-pill play">
+              {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut="Shift+P" disabled={!move.previous} onClick={() => move.previous?.()} />}
+              <PlayerButton icon={paused ? 'play' : 'pause'} solid label={paused ? '재생' : '일시정지'} shortcut="K" onClick={player.toggle} />
+              {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut="Shift+N" disabled={!move.next} onClick={() => move.next?.()} />}
             </div>
-          )}
-          <div className="player-pill player-time">{props.time}</div>
-          {props.chapter && <div className="player-pill chapter-pill">{props.chapter}</div>}
-          <div className="player-pill options">
-            {props.options}
-            <PlayerButton ref={settingsRef} icon="settings" label="자막과 재생 설정" expanded={settings} onClick={() => setSettings(!settings)} />
-          </div>
-          <div className="player-pill view">
-            {!mobile && !support.visual && props.onMinimize && <PlayerButton icon="mini" label="소형 플레이어" shortcut="I" onClick={props.onMinimize} />}
-            {!mobile && !fullscreen && props.onToggleTheater && (
-              <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut="T" onClick={props.onToggleTheater} />
+            {!mobile && (
+              <div className="player-pill volume">
+                <PlayerButton icon={quiet ? 'muted' : volume < 0.5 ? 'low' : 'sound'} label="음소거" shortcut="M" pressed={muted} onClick={() => player.setMuted(!muted)} />
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={muted ? 0 : Math.round(volume * 100)}
+                  onChange={(event) => player.setVolume(Number(event.target.value) / 100)}
+                  style={{ '--played': `${muted ? 0 : volume * 100}%` } as CSSProperties}
+                  aria-label="음량"
+                  aria-valuetext={`${muted ? 0 : Math.round(volume * 100)}%`}
+                />
+              </div>
             )}
-            {canPip && <PlayerButton icon="pip" label="작은 창으로 보기" pressed={pip} onClick={togglePip} />}
-            <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut="F" onClick={toggleFullscreen} />
+            <div className="player-pill player-time">{props.time}</div>
+            {props.chapter && <div className="player-pill chapter-pill">{props.chapter}</div>}
+            <div className="player-pill options">
+              {props.options}
+              <PlayerButton ref={settingsRef} icon="settings" label="자막과 재생 설정" expanded={settings} onClick={() => setSettings(!settings)} />
+            </div>
+            <div className="player-pill view">
+              {!mobile && !support.visual && props.onMinimize && <PlayerButton icon="mini" label="소형 플레이어" shortcut="I" onClick={props.onMinimize} />}
+              {!mobile && !fullscreen && props.onToggleTheater && (
+                <PlayerButton icon={props.theater ? 'theaterOff' : 'theater'} label={props.theater ? '기본 보기' : '영화관 모드'} shortcut="T" onClick={props.onToggleTheater} />
+              )}
+              {canPip && <PlayerButton icon="pip" label="작은 창으로 보기" pressed={pip} onClick={togglePip} />}
+              <PlayerButton icon={fullscreen ? 'fullscreenOff' : 'fullscreen'} label={fullscreen ? '전체 화면 종료' : '전체 화면'} shortcut="F" onClick={toggleFullscreen} />
+            </div>
           </div>
         </div>
-      </div>
-      {settings && (
-        <PlayerSettings
-          player={player}
-          live={live}
-          captionsOn={props.captionsOn}
-          hasCaptions={props.hasCaptions}
-          soundOnly={props.soundOnly}
-          tracks={props.tracks}
-          descriptionOn={props.descriptionOn}
-          onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
-          onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
-          onLook={live && !props.hasCaptions ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openWindow('look') }}
-          onClose={() => { setSettings(false); settingsRef.current?.focus() }}
-        />
-      )}
-    </section>
+        {settings && (
+          <PlayerSettings
+            player={player}
+            live={live}
+            captionsOn={props.captionsOn}
+            hasCaptions={props.hasCaptions}
+            soundOnly={props.soundOnly}
+            tracks={props.tracks}
+            descriptionOn={props.descriptionOn}
+            onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
+            onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다
+            onLook={live && !props.hasCaptions ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openWindow('look') }}
+            onClose={() => { setSettings(false); settingsRef.current?.focus() }}
+          />
+        )}
+      </section>
+      {menuAt && <PlayerMenu at={menuAt} items={menuItems} onClose={() => setMenuAt(null)} />}
+    </>
   )
 }
 

@@ -1,6 +1,7 @@
 import type { Video } from '../../data/types'
+import { session } from '../../data/session'
 import { savedSupport } from '../../a11y/support'
-import { createStore } from '../../shared/store'
+import { createStore, createTabStore } from '../../shared/store'
 import type { OwnedPlayer } from './createPlayer'
 import { createFor } from './usePlayer'
 
@@ -27,8 +28,14 @@ export function playInMini(video: Video) {
 }
 
 // 이어서 볼 영상 목록. 카드의 [현재 재생목록에 추가]로 하나씩 넣거나, 재생목록의 [모두 재생]으로 한꺼번에 넣는다.
+// 유튜브처럼 새로 고쳐도 남는다. 로그아웃하면 지운다.
 export type Queue = { name: string; videos: Video[]; loop: boolean }
-export const queue = createStore<Queue | null>(null)
+export const queue = createTabStore<Queue | null>('audivia.queue', null)
+let signedIn = session.get() !== null
+session.subscribe(() => {
+  if (signedIn && !session.get()) queue.set(null)
+  signedIn = session.get() !== null
+})
 export const CURRENT = '현재 재생목록'
 
 export function addToQueue(video: Video, playing: Video | undefined) {

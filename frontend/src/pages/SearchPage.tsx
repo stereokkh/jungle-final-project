@@ -172,7 +172,7 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
       )}
       <h2 className="sr-only">영상 목록</h2>
       <div ref={listRef}><NumberedList videos={shown} from={start + 1} rows /></div>
-      {ready && found.length === 0 && channels.length === 0 && <p>맞는 영상이 없습니다. {chosen.length > 0 ? '필터를 바꾸거나 지워 보세요.' : '다른 말로 찾아 보세요.'}</p>}
+      {ready && found.length === 0 && channels.length === 0 && <p>{chosen.length > 0 ? '필터에 맞는 영상이 없습니다. 필터를 바꾸거나 지워 보세요.' : '검색 결과가 없습니다. 다른 말로 찾아 주세요.'}</p>}
       {more && <button type="button" className="wide-button" onClick={() => show(page + 1)}>다음 {Math.min(FIVE, found.length - start - FIVE)}개 듣기 ({start + FIVE + 1}번부터)</button>}
       {page > 0 && <button type="button" className="wide-button" onClick={() => show(page - 1)}>앞의 {FIVE}개 듣기</button>}
       {choosing && <FilterDialog filters={filters} onChange={change} onClose={() => setChoosing(false)} />}

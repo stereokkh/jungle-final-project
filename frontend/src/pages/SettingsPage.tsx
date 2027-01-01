@@ -6,8 +6,10 @@ import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
+import { FootLinks } from '../app/Guide'
 import { useIsMobile } from '../app/useIsMobile'
 import { useViewer } from '../data/ViewerProvider'
+import HiddenList from '../features/library/HiddenList'
 import { CAPTION_COLORS, captionFontOf } from '../features/player/captionStyle'
 import CaptionSize from '../features/player/CaptionSize'
 import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_FONT_CHOICES } from '../features/player/PlayerSettings'
@@ -43,7 +45,7 @@ export default function SettingsPage() {
   return <SettingsFrame key={group} group={group as Group} hint={HINT}>{sections[group as keyof typeof sections]}</SettingsFrame>
 }
 
-function AllSettings({ sections: { view, visual, captions, others } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
+function AllSettings({ sections: { view, visual, captions, others, recommend } }: { sections: Record<Exclude<Group, 'notifications'>, ReactNode> }) {
   const titleRef = usePage('설정')
   // 큰 버튼 시작 화면에서 열면 시각 지원이 맨 앞에 온다
   const fromStart = useLocation().state?.from === '/start'
@@ -54,6 +56,8 @@ function AllSettings({ sections: { view, visual, captions, others } }: { section
       {fromStart ? <>{visual}{view}</> : <>{view}{visual}</>}
       {captions}
       {others}
+      {recommend}
+      <FootLinks />
     </>
   )
 }
@@ -132,11 +136,12 @@ function useSections() {
       <div className="settings-head"><h2>{GROUPS.others.name}</h2></div>
       <Row label="계정">{openButton('계정', () => (signedIn ? openDialog('account') : navigate('/login', { state: { from: '/settings' } })))}</Row>
       <Row label="자동재생" hint="영상이 끝나면 다음 영상을 이어서 재생합니다. 시각 지원 화면에서는 쓰지 않습니다.">{option('autoplay', '자동재생')}</Row>
+      <Row label="미리보기 재생" hint="영상 카드에 마우스를 올리면 소리 없이 재생합니다. 시각 지원 화면과 움직임 줄이기에서는 재생하지 않습니다.">{option('previews', '미리보기 재생')}</Row>
       <Row label="알림">{openButton('알림', () => navigate('/settings/notifications'))}</Row>
       <Row label="시청 기록">{openButton('시청 기록', () => navigate('/library/history'))}</Row>
       <Row label="키보드 단축키">{openButton('키보드 단축키', () => openDialog('shortcuts'))}</Row>
       <Row label="보기 지원 줄" hint="홈 맨 위의 시각 지원, 대사와 소리 자막 버튼입니다."><Switch label="보기 지원 줄" checked={!support.barClosed} onChange={() => toggle('barClosed')} /></Row>
     </section>
   )
-  return { view, visual, captions, others }
+  return { view, visual, captions, others, recommend: <HiddenList /> }
 }

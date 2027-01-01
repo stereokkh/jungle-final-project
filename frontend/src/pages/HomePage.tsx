@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { announce } from '../a11y/announce'
 import { useSupport } from '../a11y/support'
@@ -7,6 +7,7 @@ import { useApp, useVoiceCommands } from '../app/AppContext'
 import { useIsMobile } from '../app/useIsMobile'
 import { isNew } from '../data/format'
 import { feedOf, topicsOf } from '../data/recommend'
+import { session } from '../data/session'
 import type { Video } from '../data/types'
 import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
@@ -50,18 +51,29 @@ function Welcome() {
   )
 }
 
+// 홈을 떠날 때의 모습. 영상을 보고 뒤로 오면 유튜브처럼 같은 목록의 같은 자리로 돌아온다.
+type Left = { key: string; account?: string; basis?: Video[]; filter: string; count: number; y: number; link: string | null }
+let left: Left | undefined
+
 function Feed() {
   const titleRef = usePage('홈')
+  const { key } = useLocation()
+  const account = session.use()?.account
+  const [back] = useState(() => (left?.key === key && left.account === account ? left : undefined))
   const { support } = useSupport()
   const mobile = useIsMobile()
   const { openDialog } = useApp()
-  const { watched, hidden, blocked } = useViewer()
+  const { watched, hidden, blocked, historyReady } = useViewer()
   const [gone] = useState({ hidden, blocked }) // 이 화면에서 새로 뺀 영상은 그 자리에 [실행취소]를 보여 준다
-  const [filter, setFilter] = useState('전체')
+  const [filter, setFilter] = useState(back?.filter ?? '전체')
 
   const { videos: all, status } = useVideos()
-  const feed = useMemo(() => feedOf(all, watched).filter((video) => !(support.visual ? hidden : gone.hidden).includes(video.video_id) && !gone.blocked.includes(video.channel.name)), [all, watched, hidden, gone, support.visual])
-  const topics = topicsOf(watched)
+  // 추천에 쓰는 시청 기록은 홈을 새로 열 때 한 번만 정한다. 보는 동안 순서가 바뀌면 누른 영상을 다시 찾기 어렵다.
+  const [basis, setBasis] = useState(back?.basis)
+  if (!basis && historyReady && status === 'ready') setBasis(watched)
+  const seeds = basis ?? watched
+  const feed = useMemo(() => feedOf(all, seeds).filter((video) => !(support.visual ? hidden : gone.hidden).includes(video.video_id) && !gone.blocked.includes(video.channel.name)), [all, seeds, hidden, gone, support.visual])
+  const topics = topicsOf(seeds)
   // 분류는 정해 두지 않고, 많이 본 주제를 앞에 놓는다
   const choicesOf: [name: string, test: (video: Video) => boolean][] = [
     ['전체', () => true],
@@ -73,6 +85,19 @@ function Feed() {
   const filters = choicesOf.filter(([, test]) => feed.some(test))
   const pick = (name: string) => feed.filter(choicesOf.find((item) => item[0] === name)?.[1] ?? choicesOf[0][1])
   const videos = pick(filter)
+
+  const now = useRef({ key, account, basis, filter })
+  useLayoutEffect(() => { now.current = { key, account, basis, filter } })
+  useLayoutEffect(() => () => {
+    const page = titleRef.current?.parentElement
+    const link = document.activeElement?.closest('a')
+    left = { ...now.current, count: page?.querySelectorAll('li').length ?? 0, y: window.scrollY, link: link && page?.contains(link) ? link.getAttribute('href') : null }
+  }, [])
+  useEffect(() => {
+    if (!back) return
+    window.scrollTo(0, back.y)
+    if (back.link) titleRef.current!.parentElement!.querySelector<HTMLElement>(`a[href="${CSS.escape(back.link)}"]`)?.focus({ preventScroll: true })
+  }, [back])
 
   const plays = usePlayCommands(videos)
   const picks = filters.filter(([name]) => name !== filter).map(([name], index) => ({ phrase: name === '전체' ? '전체 보여 줘' : `${name}만`, quiet: index > 1, run: () => choose(name) }))
@@ -104,7 +129,7 @@ function Feed() {
       <h2 className="sr-only">{filter === '전체' ? '추천 영상' : `${filter} 영상`}</h2>
       <ListStatus />
       {status === 'ready' && videos.length === 0 && <p>아직 영상이 없습니다.</p>}
-      <ShowMore key={filter} videos={videos}>{(shown) => (support.visual ? <NumberedList videos={shown} more /> : <VideoGrid videos={shown} feed />)}</ShowMore>
+      <ShowMore key={filter} videos={videos} first={filter === back?.filter && back.count > 0 ? back.count : undefined}>{(shown) => (support.visual ? <NumberedList videos={shown} more /> : <VideoGrid videos={shown} feed />)}</ShowMore>
     </>
   )
 }

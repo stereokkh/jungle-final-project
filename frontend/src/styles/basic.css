@@ -105,7 +105,7 @@
   .search input[aria-invalid] { border-color: var(--danger); }
   .search-error { font-size: 0.875rem; font-weight: 500; }
   .avatar { width: 2.25rem; height: 2.25rem; font-size: 1rem; font-weight: 500; }
-  .avatar.me { width: 2rem; height: 2rem; background: #5b616b; font-size: 0.875rem; }
+  .top-actions .avatar { width: 2rem; height: 2rem; font-size: 0.875rem; }
   .dot { top: 0; right: 0; display: flex; align-items: center; justify-content: center; width: auto; min-width: 1.125rem; height: 1.125rem; border-width: 2px; border-radius: 0.75rem; background: var(--badge); color: #ffffff; font-size: 0.75rem; line-height: 1; }
 
   /* 왼쪽 메뉴 */
@@ -138,7 +138,9 @@
   .guide-login { padding: 1rem 2rem; font-size: 0.875rem; }
   .guide-login .button { margin-top: 0.75rem; }
   .guide-foot { display: flex; flex-wrap: wrap; gap: 0 0.5rem; padding: 1rem 1.5rem; }
-  .guide-foot button { min-height: 1.75rem; color: var(--text-sub); font-size: 0.8125rem; font-weight: 500; }
+  .guide-foot a { display: inline-flex; align-items: center; min-height: 1.75rem; color: var(--text-sub); font-size: 0.8125rem; font-weight: 500; }
+  main .guide-foot { padding: 0.5rem 0; }
+  main .guide-foot a { min-height: var(--target); }
   .guide-mini { position: sticky; top: var(--bar); flex: none; align-self: start; width: 4.5rem; padding: 0.25rem; }
   .guide-mini a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.375rem; height: 4.625rem; border-radius: 0.625rem; font-size: 0.75rem; }
   .guide-mini a:hover { background: var(--face); }
@@ -165,6 +167,23 @@
   .live-mark .icon { width: 1rem; height: 1rem; stroke-width: 2; }
   .watched { position: absolute; bottom: 0; left: 0; height: 0.25rem; background: #4d9bff; } /* 유튜브의 빨강 대신 재생바와 같은 색 */
   .watched::after { content: ''; position: absolute; inset: 0 -100vw 0 100%; background: rgb(255 255 255 / 0.5); }
+  /* 마우스를 올린 카드의 미리보기(Preview.tsx). 첫 장면이 나올 때까지는 그림을 그대로 둔다 */
+  .preview { position: absolute; inset: 0; color: #ffffff; }
+  .preview .video-screen { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; transition: opacity 0.2s; }
+  .preview.started .video-screen { opacity: 1; }
+  .preview .length { background: rgb(0 0 0 / 0.8); }
+  /* 카드 전체를 덮은 제목 링크보다 위에 있어야 누를 수 있다 */
+  .preview-buttons { position: absolute; z-index: 2; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; overflow: hidden; border-radius: 1.25rem; background: rgb(0 0 0 / 0.6); }
+  .preview-buttons button { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; cursor: pointer; }
+  .preview-buttons button:hover { background: rgb(255 255 255 / 0.2); }
+  .preview-buttons button:disabled { opacity: 1; cursor: default; }
+  .preview-buttons button:disabled .letters { opacity: 0.45; }
+  .preview-buttons .icon { width: 1.375rem; height: 1.375rem; }
+  .preview-buttons .letters { padding: 0 0.1875rem; border-width: 1.5px; font-size: 0.6875rem; }
+  .preview-buttons .letters.on { background: #ffffff; color: #0f0f0f; }
+  .preview-captions { position: absolute; right: 3rem; bottom: 1.75rem; left: 0.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; }
+  .preview-captions > span { padding: 0.0625rem 0.375rem; border-radius: 0.25rem; background: rgb(0 0 0 / 0.8); font-size: clamp(0.6875rem, 3.6cqw, 0.875rem); line-height: 1.35; }
+  .preview-bar { position: absolute; right: 0; bottom: 0; left: 0; height: 0.25rem; background: linear-gradient(to right, #4d9bff var(--played), rgb(255 255 255 / 0.5) var(--played)); }
   .card h3 { display: -webkit-box; overflow: hidden; font-weight: 500; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .card > :is(a, .card-main) { border-radius: 0.75rem; }
   /* 제목 링크를 카드 전체로 넓히고, 채널로 가는 링크만 그 위에 올린다 */
@@ -433,6 +452,10 @@
   .about p { white-space: pre-line; }
   .about li { padding: 0.25rem 0; }
   .about-close { position: absolute; top: 0.75rem; right: 0.75rem; }
+  .about-page { max-width: 51rem; line-height: 1.625rem; }
+  .about-page h2 { margin: 1.75rem 0 0.375rem; font-size: 1.125rem; }
+  .about-page p { margin: 0 0 0.5rem; }
+  .about-page .text-link { color: var(--accent); }
   .about-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
   .channel-tabs { gap: 1.5rem; margin: 1rem 0 0; }
   .channel-tabs button { min-height: 3rem; padding: 0; font-size: 1rem; font-weight: 500; }
@@ -446,6 +469,11 @@
   .settings-head h2 { font-size: 1.125rem; }
   .setting { min-height: 3.5rem; font-size: 0.9375rem; }
   .setting small { font-size: 0.8125rem; }
+  .hidden-list { min-width: 0; font-size: 0.9375rem; }
+  p.hidden-list { margin: 0; padding: 0.75rem 1rem; }
+  .hidden-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-height: 3.5rem; padding: 0.5rem 1rem; }
+  .hidden-list li > span:not(.avatar) { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
+  .hidden-list small { display: block; font-size: 0.8125rem; }
   .segments { border-width: 1px; border-radius: 0.5rem; font-size: 0.875rem; }
 
   /* 작은 메뉴와 창 */
@@ -459,7 +487,7 @@
   .popup .menu { margin: 0; }
   .popup .menu :is(a, button) { gap: 0.75rem; min-height: 2.5rem; padding: 0.25rem 1rem; border-radius: 0; font-size: 0.875rem; font-weight: 400; }
   .popup .menu :is(a, button):focus-visible { outline-offset: -3px; }
-  .popup > .button { position: absolute; clip-path: inset(50%); } /* 바깥을 누르거나 Esc로 닫는다. 스크린 리더를 위해 [닫기]도 둔다 */
+  .popup > .button { position: absolute; top: 0; left: 0; clip-path: inset(50%); } /* 바깥을 누르거나 Esc로 닫는다. 스크린 리더를 위해 [닫기]도 둔다. 맨 위에 겹쳐 두어야 메뉴 아래에 빈 자리와 스크롤바가 생기지 않는다 */
   .popup > .button:focus-visible { position: static; margin: 0.25rem 1rem; clip-path: none; }
   .drawer { position: fixed; inset: 0 auto 0 0; width: 15rem; max-width: 100vw; height: 100dvh; max-height: none; margin: 0; padding: 3.5rem 0 0; border-radius: 0; background: var(--bg); }
   .drawer > h2 { position: absolute; clip-path: inset(50%); }
@@ -502,7 +530,7 @@
   .notices-empty { padding: 4rem 2rem; font-size: 0.875rem; text-align: center; }
   .notices-empty > .icon { width: 5rem; height: 5rem; margin-bottom: 1rem; color: var(--text-sub); stroke-width: 0.8; }
   .notices-empty b { font-size: 1rem; font-weight: 500; }
-  .notices-close { position: absolute; clip-path: inset(50%); }
+  .notices-close { position: absolute; top: 0; left: 0; clip-path: inset(50%); }
   .notices-close:focus-visible { position: static; margin: 0.5rem 1rem; clip-path: none; }
 
   /* 구독 버튼, 계정 메뉴, 공유, 재생목록에 저장, 단축키 */
@@ -543,6 +571,7 @@
   /* 추천에서 뺀 영상 자리 */
   .card.removed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; aspect-ratio: 16 / 9; padding: 1rem; border-radius: 0.75rem; background: var(--face); font-size: 0.875rem; text-align: center; }
   .card.removed .button { background: var(--bg); color: var(--accent); }
+  .card.removed small { display: block; margin-top: 0.25rem; }
 
   /* 채널 줄 */
   .channel-card { display: flex; align-items: center; gap: 1rem; }
@@ -831,6 +860,9 @@
     .settings-page .listed .setting { grid-template-columns: auto minmax(0, 1fr); }
     .settings-page .listed .setting > span { display: block; grid-row: 1; grid-column: 2; }
     .settings-page .listed .setting > .switch { grid-column: 1; }
+    .settings-page .listed:has(.soon) .setting { grid-template-columns: 4rem minmax(0, 1fr); } /* 스위치와 [준비 중]이 섞여도 글이 한 줄로 맞게 */
+    .settings-page .listed .soon { padding: 0.125rem 0; text-align: center; }
+    .settings-page :is(.hidden-list li, p.hidden-list) { padding-right: 0; padding-left: 0; }
     /* 고르는 버튼(Segments)이 있는 줄은 이름과 설명을 위에, 버튼을 아래에 둔다. 같은 칸에 두면 버튼이 이름과 설명을 덮었다(알림의 알리는 때) */
     .settings-page .listed .setting:has(> .segments) > span { grid-column: 1 / -1; }
     .settings-page .listed .setting > .segments { grid-row: 2; grid-column: 1 / -1; }
@@ -1089,7 +1121,7 @@
     .player-bar { position: static; padding: 0; background: none; }
     .player:not(.idle)::after { content: ''; position: absolute; z-index: 0; inset: 0; background: rgb(0 0 0 / 0.35); pointer-events: none; }
     .player-pill, .timeline { z-index: 1; }
-    .play { position: absolute; top: 50%; left: 50%; gap: 1.5rem; border-radius: 0; background: none; backdrop-filter: none; translate: -50% -50%; }
+    .play { position: absolute; top: 50%; left: 50%; gap: 1.5rem; border-radius: 0; background: none; translate: -50% -50%; }
     .play .player-button { width: 3rem; height: 3rem; padding: 0.125rem; border-radius: 50%; background: var(--glass) content-box; }
     .play .player-button:nth-child(2) { width: 3.75rem; height: 3.75rem; }
     .play .player-button:nth-child(2) .icon { width: 2rem; height: 2rem; }
@@ -1138,6 +1170,9 @@
 /* 옆으로 눕힌 휴대폰이나 400%로 확대한 화면처럼 높이가 낮으면 머리글, 조건 칩, 영상을 위에 붙여 두지 않는다.
    붙여 두면 고정된 것만으로 화면이 차서 본문이 보이지 않는다(WCAG 1.4.10). 시각 지원 화면의 같은 규칙(visual.css)을 기본 화면에도 쓴다. */
 @media (height <= 30rem) { :root[data-visual] { .top-bar, .watch-player, .chips-top { position: static; } } }
+
+/* 위에 붙어 있는 줄은 언제나 보이므로 그 안에 초점이 있을 때는 위쪽 여유를 두지 않는다. 두면 검색창에 글자를 칠 때마다 본문이 위로 올라간다. */
+:root[data-visual]:has(:is(.top-bar, .guide, .guide-mini, .chips-top, .settings-nav) :focus) { scroll-padding-top: 0; }
 
 /* 재생하는 동안 가만히 있으면 버튼을 숨긴다. 키보드 초점이 안에 있으면 숨기지 않는다 */
 :root[data-visual] {
