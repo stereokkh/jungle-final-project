@@ -272,7 +272,7 @@ J.subprocess.run, before = cut, len(spent)
 with contextlib.redirect_stdout(io.StringIO()):
     J.polish(Path(folder.name, "x.mp4"), out)
 J.subprocess.run = run
-assert len(until) == 5 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
+assert len(until) == 7 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
 
 # 끝까지: 영상 하나를 처음 자막과 다듬은 자막까지 만든다. 다듬기는 다른 프로세스라 구글로 새는 곳이 있으면 키가 없어 드러난다
 if "--quick" not in sys.argv:
@@ -300,7 +300,7 @@ if "--quick" not in sys.argv:
     claude = [(model, usage["total_tokens"], ok) for model, usage, ok in spent if model == A.MODEL]  # 다듬기는 다른 프로세스에서 묻지만 비용은 빠짐없이 적는다
     assert claude == [(A.MODEL, 110, True)] * sum("invoke" in h for h, _ in hits) and claude and spent[0][0] == "amazon-transcribe", (spent, hits)
     ran = re.findall(r"^(\w+\.py)", note.getvalue(), re.M)
-    assert ran == ["sure_sfx.py", "music_bars.py", "clap_beats.py", "word_motion.py", "dialogue.py"] and "Traceback" not in note.getvalue(), note.getvalue()
+    assert ran == ["sure_sfx.py", "music_bars.py", "boil_sfx.py", "clap_beats.py", "word_motion.py", "dialogue.py", "speaker_spot.py"] and "Traceback" not in note.getvalue(), note.getvalue()
     said = [c["text"] for c in got["track"]["cues"] if c["cueType"] == "dialogue"]
     assert len(first) == 1 and any("안녕하세요" in t for t in said) and any("날씨가" in t for t in said) and not any("weather" in t for t in said), (got, first)
     assert not files

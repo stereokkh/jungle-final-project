@@ -7,6 +7,7 @@ python live_ear.py <소리.pcm>   소리 파일을 방송처럼 넣어 나오는
 왜 늦지 않나: 라이브 서버(infra/live)는 조각을 바로 올리고 시청자에게는 20초 늦게 보여 준다. 그사이에 소리의 앞뒤를 모두 듣고 정한다.
 10초씩 5초마다 듣고 가운데 5초의 점수만 쓰는 것도, 기준값도 올린 영상(sure_sfx.py)과 같다. 효과음은 소리가 난 뒤 보통 6초, 음악은 늦으면 16초에 정해진다.
 처음 보는 영상 두 묶음(31편, 36편)에서 중요한 소리를 74%와 89% 찾았고, 정답에 없는 줄은 9%와 14%다. 드라마만 보면 8개 중 3개, 4개 중 1개로 약하다(놓친 것은 대부분 문소리) (2026-12-30, 정답은 귀로 들은 것이 아님).
+웃음소리는 조각의 화면도 본다. 웃는 얼굴이 하나면 그 위에 "하하"를 띄운다(laugh_spot.py). 화면도 밖으로 보내지 않는다.
 파일의 모양은 docs/interfaces/sound-caption.md의 "라이브"에 있다.
 """
 
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+import laugh_spot as F
 import music_bars as B
 import quick_sfx as Q
 import sure_sfx as S
@@ -33,6 +35,7 @@ PER = SR * CELL // 1000  # 점수 한 칸의 소리 길이
 KEEP = 120_000  # 파일에 남기는 길이(ms). 화면은 약 30초 안을 보고, 잠깐 멈췄다 이어 보는 시간을 더했다
 PAST = 60_000 // CELL  # 줄을 정할 때 돌아보는 칸 수
 MOST = 3  # 함께 듣는 방송 수. 깃허브의 ARM 컴퓨터에서 10분 소리를 128초에 들어, 방송 하나가 CPU 한 개의 약 21%를 쓴다
+LOOKS, SEEN = 15_000, 16_000  # 웃음소리의 화면은 이만큼(ms)에 한 번만 보고, 조각의 내용은 이만큼 남긴다. 한 번 볼 때 CPU 한 개로 1초쯤 걸린다
 HOLE = 6  # 조각이 이만큼(초) 오지 않으면 다음 조각이 있는지 본다. live.py의 JOIN과 같다
 
 
@@ -163,8 +166,9 @@ class Ear:
     def _songs(self) -> None:
         """음악이 흐르는 동안들. 앞에서 낸 것과 이어지면 끝만 늘린다"""
         at = self.first * CELL
+        known = [(s["startMs"] - at, s["endMs"] - at) for s in self.songs]
         # 아직 못 들은 뒤는 조용하다고 본다. 그냥 두면 끝에 걸린 짧은 소리를 길게 늘려 음악으로 본다 (16편에서 헛 막대 18초 → 0초, 2026-12-30)
-        for a, b in B.tunes(np.append(self.score[:, S.GROUPS.index("music")], np.zeros(B.MEAN // CELL // 2, "float32"))):
+        for a, b in B.tunes(np.append(self.score[:, S.GROUPS.index("music")], np.zeros(B.MEAN // CELL // 2, "float32")), known):
             a, b = a + at, b + at
             same = next((s for s in self.songs if a < s["endMs"] + 4000 and s["startMs"] < b + 4000), None)
             if same:
@@ -177,6 +181,9 @@ class Ear:
         """화면에 줄 자막 줄. 모양은 올린 영상(I3)과 같다"""
         same = {"version": 1, "speaker": None, "style": "default"}
         out = [M.dress(same | {"layer": 0, "cueType": "sfx"} | {k: r[k] for k in ("id", "startMs", "endMs", "text", "important") if k in r}) for r in self.rows]
+        for c, r in zip(out, self.rows):
+            if r.get("fly"):
+                next(w for w in c["words"] if "effect" in w)["fly"] = r["fly"]
         for s in self.songs:
             a = max(s["startMs"], self.loud_at * B.STEP) // B.STEP
             loud = self.loud[a - self.loud_at : s["endMs"] // B.STEP - self.loud_at]
@@ -218,7 +225,8 @@ def sound_of(before: bytes, part: bytes, pts: int, duration: float) -> bytes:
 class Live:
     """방송 하나. S3의 조각을 차례로 받아 듣고 captions.json을 쓴다"""
 
-    def __init__(self, s3, bucket: str, live_id: str, ear: Ear, talk=None) -> None:
+    def __init__(self, s3, bucket: str, live_id: str, ear: Ear, talk=None, read=None) -> None:
+        self.read, self.bodies, self.looked = read, [], -LOOKS  # read는 laugh_spot.reader(). 없으면 화면을 보지 않는다. bodies는 최근 조각들의 (시작한 때, 첫 화면의 시각, 내용)
         self.talk = talk  # live_lines.Talk. 없으면 대사를 만들지 않는다
         self.s3, self.bucket, self.folder, self.ear = s3, bucket, f"hls/live/{live_id}/", ear
         self.next: int | None = None
@@ -255,6 +263,8 @@ class Live:
         long = float(meta["duration"])
         for k in range(skipped):  # 빠진 조각도 재생목록에는 같은 길이로 들어간다
             self._hear(self.next + k, long, bytes(round(long * SR) * 2))
+        if self.read:
+            self.bodies = [b for b in self.bodies if b[0] > self.at - SEEN] + [(self.at, int(meta["pts"]), body)]
         self._hear(self.next + skipped, long, sound_of(b"" if skipped else self.before, body, int(meta["pts"]), long))
         self.before, self.next, self.last = body, self.next + skipped + 1, time.monotonic()
         return True
@@ -265,9 +275,25 @@ class Live:
         if self.talk:
             self.talk.feed(pcm)
         new = self.ear.feed(pcm)
+        if new and self.read:
+            self._laughs()
         self.parts = {k: v for k, v in self.parts.items() if v > self.at - KEEP}
         if new or self.talk and self.talk.fresh:
             self._write()
+
+    def _laughs(self) -> None:
+        """새 웃음소리 줄마다 글자를 띄울 자리를 한 번 찾는다. 찾지 못하면 줄만 나온다"""
+        for r in self.ear.rows:
+            if r["text"] != "웃음소리" or "fly" in r or r["startMs"] + 1000 + M.SPAN > self.at:
+                continue
+            r["fly"] = None
+            if r["startMs"] - self.looked < LOOKS:
+                continue
+            self.looked = r["startMs"]
+            try:
+                r["fly"] = F.of_parts(self.bodies, r, self.read)
+            except Exception as e:  # noqa: BLE001  여기서 멈추면 같은 조각을 다시 들어 뒤의 자막이 모두 밀린다
+                print("화면을 보지 못함:", type(e).__name__, flush=True)
 
     def _write(self) -> None:
         said = self.talk.cues(self.at) if self.talk else []
@@ -303,7 +329,7 @@ def main() -> None:
     import boto3
     from botocore.config import Config
 
-    api, bucket, model = os.environ["API"], os.environ["MEDIA_BUCKET"], S.load()
+    api, bucket, model, read = os.environ["API"], os.environ["MEDIA_BUCKET"], S.load(), F.reader()
     s3 = boto3.client("s3", region_name="ap-northeast-2", config=Config(connect_timeout=2, read_timeout=5))
     speak = None
     # 라이브 대사 자막 켜는 법: 서버에서 captions.sh live talk (LIVE_TALK=on을 넣어 준다). 켜면 방송 소리가 AWS로 가고 돈이 드니 팀이 정한 뒤에 켠다
@@ -324,7 +350,7 @@ def main() -> None:
         for x in lives:
             if x["live_id"] in on or len(on) >= MOST or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", x["live_id"]):
                 continue
-            on[x["live_id"]] = threading.Thread(target=Live(s3, bucket, x["live_id"], Ear(x.get("category"), model), speak and speak.Talk().start()).run, daemon=True)
+            on[x["live_id"]] = threading.Thread(target=Live(s3, bucket, x["live_id"], Ear(x.get("category"), model), speak and speak.Talk().start(), read).run, daemon=True)
             on[x["live_id"]].start()
             print("듣기 시작:", x["live_id"], flush=True)
         time.sleep(5)

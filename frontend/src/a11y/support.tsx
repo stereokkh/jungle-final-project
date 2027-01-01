@@ -11,6 +11,7 @@ export const showsSpeech = (kind: CaptionKind) => kind !== 'sound'
 export const showsSounds = (kind: CaptionKind) => kind !== 'speech'
 export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'pink' | 'violet' | 'blue'
 export type CaptionFont = 'pretendard' | 'maruburi' | 'nanum-square-round' | 'hakgyo-dunggeunmiso'
+export type CaptionPlace = 'bottom' | 'speaker' // 아래, 말하는 사람 옆
 export type Theme = 'auto' | 'light' | 'dark'
 // 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
 export type Start = 'ask' | 'home' | 'buttons'
@@ -31,6 +32,7 @@ export type Support = {
   captionFont: CaptionFont
   captionBack: number // 자막 배경의 진하기(%)
   captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
+  captionPlace: CaptionPlace // 대사가 뜨는 자리
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
   previews: boolean // 카드에 마우스를 올리면 소리 없이 미리 재생한다
@@ -42,7 +44,7 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false,
+  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, captionPlace: 'bottom', letterByLetter: false,
   autoplay: true, previews: true, barClosed: false, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }

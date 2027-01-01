@@ -3,7 +3,7 @@
 python word_motion.py <영상> <자막.json>
 
 효과음 줄에 words를 붙이고, 고른 단어 하나에 "effect"를 붙인다. 화면은 붙은 단어만 그 모양으로 움직인다.
-소리 나는 것이 화면에 내내 보이면 "fly": {"text", "x", "y", "path"}도 붙인다. 화면은 그 자리에서 글자를 튀어나오게 하고 path를 따라 옮긴다. x와 y는 화면 전체를 1로 본 자리다.
+소리 나는 것이 화면에 내내 보이면(AI에게 묻는다. 웃음소리는 AWS를 쓸 때 laugh_spot.py가 묻지 않고 찾는다) "fly": {"text", "x", "y", "path"}도 붙인다. 화면은 그 자리에서 글자를 튀어나오게 하고 path를 따라 옮긴다. x와 y는 화면 전체를 1로 본 자리다.
 쾅, 쿵처럼 떨어지는 글자에는 "to": {"x", "y"}도 붙인다. 시작 자리(x, y)와 따로 정한 떨어질 자리다. 바닥이 화면에 없으면 y가 1(화면 맨 아래)이다.
 움직임의 이름과 뜻은 할 일 정리의 카드(임시 아이디어)를 참고했다. 자막의 폰트와 두께는 그대로 두고 움직임만 더한다. 색은 사이렌, 불, 물, 울음, 비명에만 화면이 입힌다.
 답이 없거나 실패한 줄은 가만히 둔다. 그래서 요청이 실패해도 말이 빠지지 않는다.
@@ -49,7 +49,7 @@ SURE = 0.6  # 이 이상이면 움직인다
 DROP = {"slam", "hit", "thud", "burst", "open", "shut"}  # 튀어나온 뒤 바닥으로 떨어지는 움직임. 시작 자리와 떨어질 자리를 따로 묻는다
 LAND = 0.12  # 떨어질 자리는 시작 자리보다 이만큼은 아래여야 한다. 못 미치면 화면 맨 아래로 떨어진다
 ASIDE = 0.12  # 떨어지면서 옆으로 날아가는 거리. 어디로 날아갈지 물어보면 다섯 칸에 고르게 답해서 묻지 않는다 (문 두 곳, 2026-12-26)
-FLY = {"slam", "hit", "thud", "burst", "open", "shut", "crowd", "ring", "phone", "alarm", "doorbell", "bell", "beep", "honk", "blow", "scream", "laugh", "clap", "cheer", "whistle", "sad"}  # 소리 나는 것이 화면에 보이면 거기서 튀어나오는 움직임
+FLY = {"slam", "hit", "thud", "burst", "open", "shut", "crowd", "ring", "phone", "alarm", "doorbell", "bell", "beep", "honk", "blow", "scream", "laugh", "clap", "cheer", "whistle", "sad", "flow"}  # 소리 나는 것이 화면에 보이면 거기서 튀어나오는 움직임
 VOICE = {"sad", "scream"}  # 말하는 목소리와 헷갈리는 소리. 대사와 겹치면 튀어나오지 않고 자막 줄 안에서만 움직인다
 SEEN = 0.75  # 화면마다 이 확률을 넘게 보인다고 해야 한다. 소리를 함께 들려준 답과 화면만 준 답의 평균이다. 화면에 없는 소리는 석 장 중 가장 낮은 값이 0.63까지 나왔다 (27곳, 2026-12-26)
 GATHERED = 0.75  # 가로 다섯 칸 가운데 이웃한 두 칸에 모인 확률. 두 사람으로 갈리면 평균 자리가 아무도 없는 가운데가 되므로 튀어나오지 않는다
@@ -77,6 +77,17 @@ SAY = {
     "으악!": "a low or startled scream",
 }
 
+# "물소리"에서 튀어나올 글자. 자막은 "물소리" 하나지만 장면마다 느낌이 달라서, 소리와 화면을 함께 주고 고르게 한다
+WET = {
+    "쪼르륵": "a thin stream of drink or water is poured into a cup, a glass or a bowl",
+    "보글보글": "water, soup or a drink is boiling or bubbling",
+    "지글지글": "food is frying, grilling or stir-frying in a pan, with little or no liquid",
+    "콸콸": "water gushes out hard from a tap, a hose or a pipe",
+    "첨벙!": "a person or a thing falls or jumps into water",
+    "쏴아": "a shower, a waterfall or a wave pours down widely",
+    "졸졸": "a small stream or a brook flows gently",
+    "none": "another water sound, or it is not clear which",
+}
 
 # 이름마다 튀어나올 글자. "비명"만으로는 누가 어떻게 질렀는지 모르므로 "꺄악!"처럼 지어내지 않는다
 WORD = {"비명": "아악!", "문이 쾅 하는 소리": "쾅!", "폭발음": "쾅!", "전화 소리": "따르릉", "띵동": "딩동", "알람 소리": "삐삐삐", "삐 소리": "삐-", "띵": "띵-", "경적 소리": "빵!", "사이렌 소리": "위이잉",
@@ -170,6 +181,18 @@ def say(sound: str, clip: dict | None = None) -> dict:
     return {"model": Q.SHARP, "input": [{"type": "text", "text": f'A caption that describes a sound in a Korean video: "{sound}"'}, *([clip] if clip else [])], "questions": {"word": {"type": "choice", "instructions": "Which Korean sound word fits this sound best?", "criteria": SAY}}}
 
 
+def wet(photo: bytes, clip: dict | None = None) -> dict:
+    """물소리에서 튀어나올 글자를 고르게 한다. 끓는 소리와 따르는 소리는 귀로만 가리기 어려워 화면도 준다."""
+    lead = {"type": "text", "text": "One frame of a Korean video. At this moment the sound of water is heard."}
+    return {"model": Q.SHARP, "input": [lead, {"type": "image", "data": base64.b64encode(photo).decode(), "mime_type": "image/png"}, *([clip] if clip else [])], "questions": {"word": {"type": "choice", "instructions": "What is the water doing?", "criteria": WET}}}
+
+
+def splash(answers: dict | None) -> str | None:
+    """고른 글자. 확률이 SURE에 못 미치거나 none이면 None이고, 글자 없이 자막만 남는다. 끓지 않는데 "보글보글"이 뜨면 듣지 못하는 사람은 틀린 줄 알 수 없다."""
+    word = top(answers)
+    return word if word and word != "none" and answers["word"]["probabilities"][word] >= SURE else None
+
+
 def top(answers: dict | None) -> str | None:
     p = (answers or {}).get("word", {}).get("probabilities")
     return max(p, key=p.get) if p else None
@@ -199,10 +222,16 @@ def dress(row: dict) -> dict:
     return row | {"words": words}
 
 
-def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: Callable | None = None, hear: Callable | None = None, low: Callable | None = None) -> int:
+def flying(text: str, start: int, left: int, looks: list[int], at: list[tuple[float, float]]) -> dict:
+    """튀어나올 글자 하나. at은 looks(start 뒤 ms)마다의 자리, left는 장면이 바뀔 때까지의 시간이다. path는 [startMs 뒤 ms, x, y], lastMs는 장면이 바뀌어 사라져야 하는 때다"""
+    return {"text": text, "x": at[0][0], "y": at[0][1], "path": [[t, x, y] for t, (x, y) in zip(looks, at)], "startMs": start} | ({"lastMs": start + left} if left < SPAN else {})
+
+
+def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: Callable | None = None, hear: Callable | None = None, low: Callable | None = None, laugh: Callable | None = None) -> int:
     """효과음 줄에서 움직일 단어에 effect를, 화면에서 튀어나올 줄에 fly를 붙이고 움직이는 줄 수를 돌려준다.
 
     정해 둔 이름(FIXED)은 묻지 않고 KNOWN대로 한다. ask는 요청 여러 개를 받아 답을 같은 순서로 돌려준다(실패하면 None). shot은 시각(ms)을 받아 그때의 화면을 PNG로, calm은 그때부터 장면이 바뀔 때까지의 시간(ms)을, hear는 그때의 소리를, low는 그때 그림의 맨 아래 자리(0~1)를 준다.
+    laugh는 (장면의 시작, 장면의 길이, 줄의 끝)을 받아 웃는 얼굴에 띄울 fly를 준다(laugh_spot.py). 이것이 있으면 웃음소리의 자리는 ask로 묻지 않는다.
     """
     cues = [c for c in track["cues"] if c["cueType"] == "sfx"]
     for c in cues:  # 효과음은 단어마다의 시각을 모른다. 줄의 시각을 그대로 쓴다
@@ -218,8 +247,12 @@ def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: C
             c["words"][int(at[1:])]["effect"] = e
             done.append((c, e, c["words"][int(at[1:])]))
     fall = {id(c) for c, e, _ in done if e in DROP}
-    fly = [(c, w, *when) for c, e, w in done if shot and e in FLY and not (e in VOICE and talking(c, track["cues"])) and (when := scene(c, calm))]
+    fly = [(c, w, *when) for c, e, w in done if shot and e in FLY and c["text"] != "빗소리" and not (e in VOICE and talking(c, track["cues"])) and (when := scene(c, calm))]
     fly = [(c, w, start, left, [t for t in LOOKS[: 2 if id(c) in fall else None] if t < left]) for c, w, start, left in fly]  # 떨어지는 글자는 0.5초 뒤에 그 자리를 떠난다
+    for c, w, start, left, _ in fly if laugh else []:
+        if c["text"] == "웃음소리" and (got := laugh(start, left, c["endMs"])):
+            w["fly"] = got
+    fly = [f for f in fly if not (laugh and f[0]["text"] == "웃음소리")]
     clips = lambda c: [hear(c["startMs"]), None] if hear else [None]  # noqa: E731  소리를 함께 들려주고 한 번, 화면만 주고 한 번 묻는다
     replies = iter(ask([spot(c["text"], photo, clip, id(c) in fall) for c, _, start, _, looks in fly for t in looks for photo in [shot(start + t)] for clip in clips(c)]))
     seen, floor = [], {}
@@ -230,11 +263,13 @@ def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: C
             if id(c) in fall:
                 floor[id(c)] = land(got, p[-1][1], p[-1][2], low(start) if low else 1.0)
     said = {id(c): WORD.get(c["text"]) for c, *_ in seen}
-    free = [c for c, *_ in seen if not said[id(c)]]
+    water = [(c, start) for c, _, start, *_ in seen if c["text"] == "물소리"]
+    said |= {id(c): splash(a) for (c, _), a in zip(water, ask([wet(shot(at + LOOKS[0]), hear(c["startMs"]) if hear else None) for c, at in water]))}
+    free = [c for c, *_ in seen if not said[id(c)] and c["text"] != "물소리"]
     said |= {id(c): top(a) for c, a in zip(free, ask([say(c["text"], hear(c["startMs"]) if hear else None) for c in free]))}
     for c, w, start, left, p in seen:
-        if text := said[id(c)]:  # path는 [startMs 뒤 ms, x, y], lastMs는 장면이 바뀌어 사라져야 하는 때다
-            w["fly"] = {"text": text, "x": p[0][1], "y": p[0][2], "path": p, "startMs": start} | ({"to": floor[id(c)]} if id(c) in floor else {}) | ({"lastMs": start + left} if left < SPAN else {})
+        if text := said[id(c)]:
+            w["fly"] = flying(text, start, left, [t for t, *_ in p], [tuple(at) for _, *at in p]) | ({"to": floor[id(c)]} if id(c) in floor else {})
     early(cues)
     return len(done)
 
@@ -386,6 +421,8 @@ def sender(key: str, got: dict) -> Callable:
 
 
 def main() -> None:
+    import laugh_spot as F  # 이 파일을 쓰는 모듈이라 여기서 부른다
+
     video, path = map(Path, sys.argv[1:3])
     if video.stem not in Q.G.MAY_SEND:
         raise SystemExit(f"{video.stem}은 외부로 보내지 않기로 한 영상입니다.")
@@ -401,7 +438,9 @@ def main() -> None:
 
     begin = time.perf_counter()
     with Q.G.sound_file(video) as sound:
-        moved = add_motion(track, ask, lambda ms: frame(video, ms), lambda ms: calm_ms(video, ms), lambda ms: Q._clip(sound, max(0, ms - 300), ms + 1700), lambda ms: bottom(video, ms))
+        # AWS를 쓸 때(CAPTION_AI=bedrock)는 웃음소리의 자리를 이 컴퓨터에서 찾는다. Claude는 소리를 듣지 못하고, 열려 있지 않아도 글자가 뜬다
+        read = Q.A.ON and any(c["text"] == "웃음소리" for c in track["cues"]) and F.reader()
+        moved = add_motion(track, ask, lambda ms: frame(video, ms), lambda ms: calm_ms(video, ms), lambda ms: Q._clip(sound, max(0, ms - 300), ms + 1700), lambda ms: bottom(video, ms), F.of_video(video, read) if read else None)
         add_force(track, Q.G.loudness(sound))
     temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")

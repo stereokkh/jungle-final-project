@@ -117,6 +117,14 @@ import numpy as np  # noqa: E402
 one, two = (np.zeros((18, 32), "int16") for _ in range(2))
 one[:, 8:24], two[:, 8:24] = np.arange(16) * 4 + 40, np.arange(16)[::-1] * 4 + 40
 assert M.changed(one, two) and not M.changed(one, one + 3) and M.changed(one, one * 3)
+# 물소리는 장면마다 다른 글자가 나온다. 모르겠다고 하거나 확률이 낮으면 글자 없이 자막만 움직이고, 비는 묻지 않는다
+for text, word, odds, out in (("물소리", "쪼르륵", 0.9, "쪼르륵"), ("물소리", "보글보글", 0.7, "보글보글"), ("물소리", "보글보글", 0.5, None), ("물소리", "none", 0.9, None), ("빗소리", "쏴아", 0.9, None)):
+    sent, base = [], fake({})
+    ask = lambda bodies, word=word, odds=odds, sent=sent, base=base: [sent.append(b) or {"word": {"probabilities": {k: odds if k == word else 0.0 for k in M.WET}}} if b["questions"].get("word", {}).get("criteria") == M.WET else base([b])[0] for b in bodies]  # noqa: E731
+    k = {"cues": [cue(1, 1000, 4000, text)]}
+    M.add_motion(k, ask, lambda ms: b"png")
+    w = k["cues"][0]["words"][0]
+    assert w["effect"] == "flow" and w.get("fly", {}).get("text") == out and len(sent) == (text == "물소리"), (text, word, odds, w)
 # 우는 소리와 비명은 말과 절반 넘게 겹치면 튀어나오지 않는다. 웃음은 말과 겹쳐도 된다
 for text, end, out in (("흐느끼는 소리", 3000, False), ("흐느끼는 소리", 2000, True), ("비명", 3000, False), ("웃음소리", 3000, True)):
     k = {"cues": [cue(1, 1000, 4000, text), cue(2, 1000, end, "말", "dialogue")]}
@@ -129,6 +137,14 @@ assert "effect" not in M.dress(row | {"text": "발소리"})["words"][0]
 got = []
 M.add_motion({"cues": [cue(1, 1000, 4000, "웃음소리")]}, lambda b: got.extend(b) or [None] * len(b), lambda ms: b"png", None, lambda ms: {"type": "audio", "at": ms})
 assert [b["input"][-1]["type"] for b in got] == ["audio", "image"] * 3 and got[0]["input"][-1]["at"] == 1000 and "input" in got[0] and len(M.spot("웃음소리", b"png")["input"]) == 2
+
+# 웃는 얼굴을 이 컴퓨터에서 찾으면(laugh) 웃음소리는 묻지 않는다. 못 찾으면 줄만 움직인다. 다른 소리는 그대로 묻는다
+got, asked = [], []
+for out in (flies("하하", 0.3, 0.4, 1000, lastMs=2100), None):
+    k = {"cues": [cue(1, 1000, 4000, "웃음소리"), cue(2, 6000, 8000, "전화 소리")]}
+    M.add_motion(k, lambda b: asked.extend(b) or [None] * len(b), lambda ms: b"png", lambda ms: 1100, laugh=lambda *when, out=out: got.append(when) or out)
+    assert k["cues"][0]["words"][0].get("fly") == out and k["cues"][0]["words"][0]["effect"] == "laugh" and "fly" not in k["cues"][1]["words"][0], k
+assert got == [(1000, 1100, 4000)] * 2 and all("웃음소리" not in b["input"][0]["text"] for b in asked) and asked, got
 
 # 붙인 단어는 줄 안에 있고, 글을 이으면 줄의 글과 같다 (I3)
 for c in t["cues"][1:]:

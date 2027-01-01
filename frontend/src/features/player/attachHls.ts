@@ -7,8 +7,10 @@ let measured = 0 // 앞에서 본 영상을 받으며 잰 인터넷 속도(bps)
 
 // preview면 가장 낮은 화질로 몇 초만 앞서 받는다. 카드 크기에서는 충분하고, 잠깐 보고 마는 영상의 전송량을 줄인다.
 // HLS 주소(.m3u8)를 <video>에 붙인다. Safari는 주소를 바로 읽고, 나머지 브라우저는 hls.js를 쓴다(I5).
-export const attachHls = (video: HTMLVideoElement, url: string, preview = false): Attach => async (signal, onError, onQualities) => {
-  if (navigator.vendor.startsWith('Apple')) {
+// live면 Safari도 hls.js를 쓴다. 바로 읽으면 지금 나오는 조각을 알 수 없어 라이브 자막이 뜨지 않았다. 아이폰은 iOS 17.1부터 되고, 그보다 낮거나 hls.js가 실패하면 바로 읽는다.
+export const attachHls = (video: HTMLVideoElement, url: string, preview = false, live = false): Attach => async (signal, onError, onQualities) => {
+  const apple = navigator.vendor.startsWith('Apple') // 아이폰의 크롬도 여기에 든다
+  function readDirectly() {
     video.addEventListener('error', onError)
     video.src = url
     signal.addEventListener('abort', () => {
@@ -16,8 +18,8 @@ export const attachHls = (video: HTMLVideoElement, url: string, preview = false)
       video.removeAttribute('src')
       video.load()
     })
-    return
   }
+  if (apple && !(live && ('ManagedMediaSource' in window || 'MediaSource' in window))) return readDirectly()
 
   // 영상을 볼 때만 받는다. 작은 판(hls.js/light)은 소리를 따로 담은 영상(해설용으로 줄인 소리)에서 소리가 나지 않는다.
   const { default: Hls } = await import('hls.js')
@@ -69,6 +71,10 @@ export const attachHls = (video: HTMLVideoElement, url: string, preview = false)
     if (type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
       recovered = true
       hls.recoverMediaError()
+    } else if (apple) {
+      hls.destroy()
+      readDirectly()
+      video.play().catch(() => {}) // 막히면 멈춘 채로 있고, 시청자가 다시 누르면 나온다
     } else {
       onError()
     }

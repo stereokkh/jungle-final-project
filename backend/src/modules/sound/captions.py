@@ -33,6 +33,17 @@ class Fly(Spot):
     lastMs: Ms | None = None  # 장면이 바뀌어 글자가 사라져야 하는 때
 
 
+class Near(BaseModel):
+    """말하는 사람의 얼굴 가운데(x, y)와, 줄이 떠 있는 동안 자막이 피할 얼굴들이에요.
+
+    누가 말하는지 모르면 x, y가 없어요.
+    """
+
+    x: Ratio | None = None
+    y: Ratio | None = None
+    faces: list[tuple[Ratio, Ratio, Ratio, Ratio]]  # 왼쪽, 위, 오른쪽, 아래
+
+
 class Word(Span):
     text: str
     fontKey: str | None = None
@@ -76,6 +87,7 @@ class Cue(Span):
     words: list[Word] | None = None
     turn: bool | None = None  # 앞줄과 다른 사람이 말해요. 화면이 앞에 "- "를 붙여요
     song: bool | None = None  # 노래 가사예요
+    near: Near | None = None  # 얼굴이 보이는 동안의 대사에만 있어요
     original: str | None = None  # 번역하기 전의 말
     language: str | None = None  # original의 언어. 예: 영어
     music: Music | None = None
