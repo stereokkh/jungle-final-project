@@ -6,9 +6,10 @@ import { keyOf, shownKey, spokenKey } from './shortcuts'
 const HELD = ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta']
 
 // 새 단축키를 받는 창. 누른 키를 바로 바꾸지 않고, 겹치지 않는지 알린 뒤 [저장]을 눌러야 바꾼다.
-export default function ShortcutDialog({ name, now, problem, onSave, onClose }: {
+export default function ShortcutDialog({ name, now, everywhere, problem, onSave, onClose }: {
   name: string
   now: string | null // 지금 쓰는 키. 꺼 두었으면 null
+  everywhere: boolean // 화면 어디서나 듣는 단축키인지. 글자 하나로는 바꿀 수 없다
   problem: (key: string | null) => string // 쓸 수 없는 까닭. 쓸 수 있으면 빈 글
   onSave: (key: string) => void
   onClose: () => void
@@ -51,10 +52,10 @@ export default function ShortcutDialog({ name, now, problem, onSave, onClose }: 
           <p id={`${id}-now`} className="hint">{now === null ? '지금은 꺼 두었습니다.' : <>지금 키는 <span aria-hidden="true">{shownKey(now)}</span><span className="sr-only">{spokenKey(now)}</span>입니다.</>}</p>
           {/* 화면 낭독기가 키를 가져가지 않고 넘겨주는 입력 칸으로 만든다. 읽기 전용이어도 NVDA는 포커스 모드로 바뀌고, 한글 조합이 끼어들지 않는다 */}
           <label>새 키를 누르세요
-            <input ref={ref} readOnly autoFocus autoComplete="off" value={held || (key === null ? '' : shownKey(key))} placeholder="예: Alt+K" aria-describedby={`${id}-help`} aria-invalid={note.wrong} onKeyDown={press} onKeyUp={(event) => { if (HELD.includes(event.key)) { event.preventDefault(); setHeld('') } }} onBlur={() => setHeld('')} />
+            <input ref={ref} readOnly autoFocus autoComplete="off" value={held || (key === null ? '' : shownKey(key))} placeholder={everywhere ? '예: Alt+K' : '예: S'} aria-describedby={`${id}-help`} aria-invalid={note.wrong} onKeyDown={press} onKeyUp={(event) => { if (HELD.includes(event.key)) { event.preventDefault(); setHeld('') } }} onBlur={() => setHeld('')} />
           </label>
           <p className={note.wrong ? 'field-error' : 'new-key-note'}>{note.text}</p>
-          <p id={`${id}-help`} className="hint">Alt나 Shift를 누른 채 다른 키를 함께 누릅니다. Ctrl은 브라우저가 쓰는 키가 많아 고를 수 있는 것이 적습니다. 눌러도 반응이 없으면 화면 낭독기의 읽기 모드를 끄고 다시 누르세요.</p>
+          <p id={`${id}-help`} className="hint">{everywhere ? '화면 어디서나 쓰는 단축키라서 글자 하나로는 바꿀 수 없습니다. Alt와 함께 누르거나, F2나 F8을 누르세요.' : '글자 하나만 눌러도 되고, Alt나 Shift와 함께 눌러도 됩니다.'} 눌러도 반응이 없으면 화면 낭독기의 읽기 모드를 끄고 다시 누르세요.</p>
           <div className="row">
             <button type="button" className="button plain" onClick={close}>취소</button>
             <button type="submit" className="button primary">저장</button>

@@ -43,8 +43,8 @@ test('쓸 수 없는 키는 까닭을 알리고 저장하지 않는다', async (
   await page.getByRole('button', { name: '마이크 단축키 바꾸기' }).click()
   const dialog = page.getByRole('dialog', { name: '마이크 단축키 바꾸기' })
   for (const [key, why] of [
-    ['k', '키 하나만 누르는 것은'], ['Shift+k', '화면 어디서나 듣는 키라서'], ['Control+Shift+k', '브라우저가 쓰는 키와'], ['Alt+d', '브라우저가 쓰는 키와'],
-    ['Control+Alt+k', '화면 낭독기가 쓰는 키와'], ['F2', '이 키는 단축키로'], ['Control+ArrowRight', '지금 [다음 챕터]에서'],
+    ['k', '글을 쓸 때도 눌립니다'], ['Shift+k', '글을 쓸 때도 눌립니다'], ['Control+Shift+k', '브라우저가 쓰는 키와'], ['Alt+d', '브라우저가 쓰는 키와'],
+    ['Control+Alt+k', '화면 낭독기가 쓰는 키와'], ['F4', '이 키는 단축키로'], ['Control+ArrowRight', '지금 [다음 챕터]에서'],
   ]) {
     await page.keyboard.press(key)
     await expect(dialog.locator('.field-error')).toContainText(why)
@@ -83,6 +83,55 @@ test('플레이어의 키를 바꾸고 끄면 버튼 이름표와 동작이 따�
   await page.keyboard.press('9')
   await expect(page.getByRole('button', { name: '영화관 모드' })).toBeAttached()
   expect(await playedSeconds(page) - before).toBeLessThan(10)
+})
+
+test('플레이어의 키는 글자 하나로도 바꾸고, 글을 쓰는 중에는 듣지 않는다', async ({ signedIn: page }) => {
+  await page.goto('/#/settings/shortcuts')
+  await page.getByRole('button', { name: '음소거 단축키 바꾸기' }).click()
+  const dialog = page.getByRole('dialog', { name: '음소거 단축키 바꾸기' })
+  for (const [key, why] of [['k', '지금 [재생, 일시정지]에서'], ['5', '지금 [영상의 0~90% 위치로]에서'], ['ArrowUp', '5초 이동과 음량에 쓰는 키'], ['Home', '이 키는 단축키로']]) {
+    await page.keyboard.press(key)
+    await expect(dialog.locator('.field-error')).toContainText(why)
+  }
+  // 한글을 쓰는 상태에서 눌러도 같은 자리의 글자로 받는다
+  await page.getByRole('textbox', { name: '새 키를 누르세요' }).dispatchEvent('keydown', { key: 'ㄴ', code: 'KeyS', bubbles: true })
+  await expect(dialog.locator('.field-error')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(nowKey(page, '음소거')).toHaveText(/^S/)
+
+  await page.goto('/#/watch/k1')
+  const player = page.getByRole('region', { name: /^영상 플레이어, / })
+  const mute = page.getByRole('button', { name: '음소거', exact: true })
+  await expect(mute.locator('.tip')).toHaveAttribute('data-key', 'S')
+  await page.getByRole('combobox', { name: /검색/ }).first().focus()
+  await page.keyboard.press('s')
+  await expect(mute).toHaveAttribute('aria-pressed', 'false')
+  await player.focus()
+  await page.keyboard.press('m')
+  await expect(mute).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('s')
+  await expect(mute).toHaveAttribute('aria-pressed', 'true')
+  const before = await playedSeconds(page)
+  await page.keyboard.press('9')
+  expect(await playedSeconds(page) - before).toBeGreaterThan(60)
+})
+
+test('숫자 키를 끄면 다른 기능에 줄 수 있고, 다시 켤 때 겹치면 알린다', async ({ page }) => {
+  await page.goto('/#/settings/shortcuts')
+  await page.getByRole('button', { name: '영상의 0~90% 위치로 단축키 끄기' }).click()
+  await change(page, '전체 화면', '5')
+  await expect(nowKey(page, '전체 화면')).toHaveText(/^5/)
+  await page.getByRole('button', { name: '영상의 0~90% 위치로 단축키 켜기' }).click()
+  await expect(page.locator('.toast')).toContainText('지금 [전체 화면]에서 쓰는 키입니다(5)')
+})
+
+test('마이크는 글자가 찍히지 않는 F2 하나로도 바꿀 수 있고, 검색창에 글을 쓰다가도 열린다', async ({ page }) => {
+  await page.goto('/#/settings/shortcuts')
+  await change(page, '마이크', 'F2')
+  await expect(nowKey(page, '마이크')).toContainText('F2')
+  await page.getByRole('combobox', { name: /검색/ }).first().focus()
+  await page.keyboard.press('F2')
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
 })
 
 test('챕터를 넘기는 키도 바꿀 수 있고, 소형 플레이어도 바꾼 키를 쓴다', async ({ signedIn: page }) => {

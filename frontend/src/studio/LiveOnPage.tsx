@@ -72,7 +72,7 @@ export default function LiveOnPage() {
     announce('시청자에게 “곧 답할게요”를 보여 줍니다.')
   }
   const top = chats.find((chat) => chat.name !== '방송인') // 맨 위 채팅. [활동 제한] 단축키가 적용된다
-  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에도 듣지만, 모두 Alt나 Ctrl과 함께 누르는 키라 글자가 찍히지 않는다.
+  // 단축키(설정에서 [단축키]를 켰을 때). 글자를 쓰는 중에도 듣지만, 모두 Alt나 Ctrl과 함께 누르거나 F2, F8이라 글자가 찍히지 않는다.
   studioKeys.use() // 다른 탭에서 바꾼 키도 버튼에 바로 나온다
   useEffect(() => {
     if (!help.keys) return

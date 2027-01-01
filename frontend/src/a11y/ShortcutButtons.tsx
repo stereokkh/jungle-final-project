@@ -14,7 +14,7 @@ export default function ShortcutButtons<Id extends string>({ keys, id, say, only
   // 껐거나 바꾼 동안 그 키를 다른 기능에 주었으면 되돌릴 수 없으므로, 어느 것을 먼저 바꿔야 하는지 알린다
   function taken(key: string) {
     const other = keys.userOf(key, id)
-    if (other) say(`지금 [${keys.nameOf(other)}]에서 쓰는 키입니다(${shownKey(key)}). 그 단축키를 먼저 바꾸거나 끄세요.`)
+    if (other) say(`지금 [${keys.nameOf(other)}]에서 쓰는 키입니다(${shownKey(keys.chosen(other))}). 그 단축키를 먼저 바꾸거나 끄세요.`)
     return other !== undefined
   }
   function flip() {
@@ -39,6 +39,7 @@ export default function ShortcutButtons<Id extends string>({ keys, id, say, only
         <ShortcutDialog
           name={name}
           now={keys.keyFor(id)}
+          everywhere={keys.isEverywhere(id)}
           problem={(key) => keys.problem(id, key)}
           onSave={(key) => {
             keys.save(id, { key })

@@ -96,7 +96,7 @@ export default function AppLayout() {
     if (ended > 0) toast('로그인이 필요합니다. 로그인한 지 오래되어 로그아웃했습니다.', { label: '로그인', run: () => navigate('/login', { state: { from: here.current } }) })
   }, [ended, toast, navigate])
 
-  // 마이크 단축키. 글자 하나로 된 키는 말로 입력하는 사람과 부딪치므로 두 키를 함께 누른다(KWCAG 6.1.4). 기본값은 Alt+M이고 설정에서 바꾸거나 끌 수 있다.
+  // 마이크 단축키. 화면 어디서나 듣기 때문에 글자 하나로 된 키는 받지 않는다(KWCAG 6.1.4). 기본값은 Alt+M이고 설정에서 바꾸거나 끌 수 있다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (shortcuts.userOf(keyOf(event)) !== 'mic' || document.querySelector('dialog[open]')) return

@@ -10,12 +10,16 @@ const SIGNS: Record<string, string> = {
 // 자판마다 자리가 다른 글자는 찍히는 글자로 알아본다. +는 Shift 없이 =만 눌러도 된다
 const PRINTED: Record<string, string> = { '?': 'Shift+/', '<': 'Shift+,', '>': 'Shift+.', '+': '+', '=': '+', '-': '-' }
 
+// 글자가 찍히지 않아 어디서든 하나만 눌러도 되는 키. F1~F12 가운데 크롬, 엣지, 파이어폭스의 도움말에 쓰임이 없는 것만 받는다(2027-01-01 확인)
+const ALONE = /^F[28]$/
+
 // 누른 키. 단축키로 쓸 수 없는 키(Tab, Enter, F1 등)는 null이다.
 // 한글을 쓰는 상태이거나 맥에서 Alt(Option)를 함께 누르면 다른 글자가 들어오므로, 그때는 자판의 자리(code)로 알아본다.
 export function keyOf({ key, code, ctrlKey, altKey, shiftKey, metaKey }: Press): string | null {
   if (metaKey) return null
   if (!ctrlKey && !altKey && Object.hasOwn(PRINTED, key)) return PRINTED[key]
   const place = /^(?:Key|Digit)(.)$/.exec(code)?.[1] ?? SIGNS[code]
+  if (ALONE.test(key)) return ctrlKey || altKey ? null : `${shiftKey ? 'Shift+' : ''}${key}`
   const base = /^[a-z\d]$/i.test(key) ? key.toUpperCase() : key.startsWith('Arrow') ? key : place ?? (Object.values(SIGNS).includes(key) ? key : null)
   return base && `${ctrlKey ? 'Ctrl+' : ''}${altKey ? 'Alt+' : ''}${shiftKey ? 'Shift+' : ''}${base}`
 }
@@ -43,9 +47,14 @@ const BROWSER = [/^Ctrl\+(Shift\+)?[A-Z\d+-]$/, /^Alt\+[DEF]$/, /^Alt\+Shift\+[A
 // 화면 낭독기가 쓰는 키. NVDA는 Ctrl+Alt+화살표로 표를 옮기고 Ctrl+Alt+N으로 켜며, 맥의 VoiceOver는 Ctrl+Option을 모든 명령에 쓴다.
 const READER = /^Ctrl\+Alt\+/
 
+// 숫자 열 개를 한꺼번에 쓰는 기능의 키. 숫자 하나를 다른 기능에 주면 겹친다
+const DIGITS = '0~9'
+const same = (a: string, b: string) => a === b || (a === DIGITS && /^\d$/.test(b)) || (b === DIGITS && /^\d$/.test(a))
+
 type Saved = { key?: string; off?: boolean } // 적지 않은 것은 기본값이다
 
-// everywhere는 화면 어디서나 듣는 단축키다. 글자가 찍히는 키를 주면 글을 쓰거나 말로 입력할 때 저절로 눌리므로 Alt나 Ctrl이 있어야 한다(KWCAG 6.1.4).
+// everywhere는 화면 어디서나 듣는 단축키다. 글자가 찍히는 키를 주면 글을 쓰거나 말로 입력할 때 저절로 눌리므로 Alt나 Ctrl이 있어야 한다.
+// 나머지는 초점이 그 안에 있을 때만 들으므로 글자 하나로도 바꿀 수 있다(KWCAG 6.1.4: 끌 수 있거나, 바꿀 수 있거나, 초점이 있을 때만 들으면 된다).
 export function createShortcuts<Id extends string>(saveAs: string, all: Record<Id, readonly [name: string, first: string]>, everywhere: readonly NoInfer<Id>[]) {
   // 지금 쓰는 브라우저에만 저장한다. 계정에 저장하려면 서버에 자리가 있어야 한다
   const store = createSavedStore<Partial<Record<Id, Saved>>>(saveAs, {})
@@ -55,20 +64,21 @@ export function createShortcuts<Id extends string>(saveAs: string, all: Record<I
   const chosen = (id: Id) => store.get()[id]?.key || firstOf(id)
   const isOff = (id: Id) => store.get()[id]?.off === true
   const keyFor = (id: Id) => (isOff(id) ? null : chosen(id)) // 껐으면 null
-  const userOf = (key: string | null, except?: Id) => ids.find((id) => id !== except && key !== null && keyFor(id) === key)
+  const userOf = (key: string | null, except?: Id) => ids.find((id) => id !== except && key !== null && !isOff(id) && same(chosen(id), key))
   return {
     ids, nameOf, firstOf, chosen, isOff, keyFor, userOf,
+    isEverywhere: (id: Id) => everywhere.includes(id),
     use: store.use,
     set: store.set,
     save: (id: Id, saved: Saved) => store.set({ ...store.get(), [id]: { ...(saved.key !== undefined && saved.key !== firstOf(id) && { key: saved.key }), ...(saved.off && { off: true }) } }),
     isChanged: (id: Id) => chosen(id) !== firstOf(id),
     // 이 키를 쓸 수 없는 까닭. 쓸 수 있으면 빈 글이다
     problem(id: Id, key: string | null): string {
-      if (key === null) return '이 키는 단축키로 쓸 수 없습니다. 글자, 숫자, 기호, 화살표 가운데 하나를 Alt나 Shift와 함께 누르세요.'
+      if (key === null) return `이 키는 단축키로 쓸 수 없습니다. ${everywhere.includes(id) ? 'Alt와 글자를 함께 누르거나, F2나 F8을 누르세요.' : '글자, 숫자, 기호 가운데 하나를 누르세요.'}`
       if (key !== firstOf(id)) {
-        const [held] = split(key)
-        if (!held) return '키 하나만 누르는 것은 고를 수 없습니다. Alt나 Shift와 함께 누르세요.'
-        if (held === 'Shift+' && everywhere.includes(id)) return '화면 어디서나 듣는 키라서, Shift만으로는 글을 쓸 때 눌릴 수 있습니다. Alt와 함께 누르세요.'
+        const [held, base] = split(key)
+        if (everywhere.includes(id) && (!held || held === 'Shift+') && !ALONE.test(base)) return '글자만으로는 글을 쓸 때도 눌립니다. Alt와 함께 누르세요.'
+        if (!held && base in ARROWS) return '플레이어에서 5초 이동과 음량에 쓰는 키입니다. 다른 키를 누르세요.'
         if (READER.test(key)) return '화면 낭독기가 쓰는 키와 겹칩니다. 다른 키를 누르세요.'
         if (BROWSER.some((used) => used.test(key))) return '브라우저가 쓰는 키와 겹칩니다. 다른 키를 누르세요.'
       }
@@ -93,7 +103,7 @@ export const shortcuts = createShortcuts('audivia.shortcuts', {
   faster: ['재생 속도 빠르게', 'Shift+.'],
   chapterBack: ['이전 챕터', 'Ctrl+ArrowLeft'],
   chapterForward: ['다음 챕터', 'Ctrl+ArrowRight'],
-  numbers: ['영상의 0~90% 위치로', '0~9'], // 숫자 열 개를 함께 쓰므로 바꾸지는 못하고 끌 수만 있다
+  numbers: ['영상의 0~90% 위치로', DIGITS], // 숫자 열 개를 함께 쓰므로 바꾸지는 못하고 끌 수만 있다
   mic: ['마이크', 'Alt+M'],
   list: ['단축키 목록 보기(플레이어 안에서)', 'Shift+/'],
   fullscreen: ['전체 화면', 'F'],

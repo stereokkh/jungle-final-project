@@ -374,7 +374,7 @@ export default function PlayerFrame(props: FrameProps) {
     }
     const jump = !live && !shortcuts.isOff('numbers') && /^\d$/.test(event.key) && (() => player.seekTo((player.getState().durationMs * Number(event.key)) / 10))
     const id = shortcuts.userOf(keyOf(event))
-    const run = id ? chosen[id] : !event.ctrlKey && !event.altKey && (fixed[event.key] || jump)
+    const run = id && id !== 'numbers' ? chosen[id] : !event.ctrlKey && !event.altKey && (fixed[event.key] || jump)
     if (!run) return
     event.preventDefault()
     wake()
