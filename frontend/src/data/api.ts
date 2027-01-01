@@ -9,7 +9,8 @@ const API: string | undefined = import.meta.env.VITE_API_URL
 export const USE_SAMPLE = API === undefined
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code?: string) { // code는 서버가 적어 준 까닭. 예) blocked_word
+  // code는 서버가 적어 준 까닭. 예) blocked_word. reason은 화면에 그대로 보여 주는 말(지금은 계정 정지 사유뿐)
+  constructor(readonly status: number, readonly code?: string, readonly reason?: string) {
     super(`API가 ${status}로 답했다`)
   }
 }
@@ -17,7 +18,7 @@ export class ApiError extends Error {
 // 요청이 실패했을 때 보여 줄 말(docs/ux-messages.md 3.1). 무엇이 안 됐는지는 쓰는 화면이 앞에 붙인다.
 export function failureText(error: unknown) {
   if (!(error instanceof ApiError)) return '인터넷 연결을 확인하고 다시 시도해 주세요.'
-  if (error.code === 'suspended') return '이용이 정지된 계정입니다. 운영자에게 문의해 주세요.' // 로그인할 때만 온다(docs/interfaces/admin.md)
+  if (error.code === 'suspended') return `이용이 정지된 계정입니다.\n${error.reason ? `정지 사유: ${error.reason}.\n` : ''}운영자에게 문의해 주세요.` // 로그인할 때만 온다(docs/interfaces/admin.md)
   return error.status === 403 ? '이 작업을 할 권한이 없습니다.' : '잠시 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.'
 }
 
@@ -30,7 +31,10 @@ export async function request<T>(path: string, { token, body, keepalive, method 
     headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body), keepalive }),
   })
-  if (!response.ok) throw new ApiError(response.status, (await response.json().catch(() => null))?.error?.code)
+  if (!response.ok) {
+    const error = (await response.json().catch(() => null))?.error
+    throw new ApiError(response.status, error?.code, error?.reason)
+  }
   return response.status === 204 ? undefined as T : response.json()
 }
 

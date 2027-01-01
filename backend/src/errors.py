@@ -23,15 +23,20 @@ DEFAULT_CODES = {
 
 
 class ApiError(HTTPException):
-    def __init__(self, status_code: int, code: str, message: str):
+    def __init__(
+        self, status_code: int, code: str, message: str, reason: str | None = None
+    ):
         super().__init__(status_code, message)
         self.code = code
+        self.reason = reason  # 화면이 그대로 보여 줘도 되는 까닭
 
 
-def error_reply(status, code, message, fields=None, headers=None):
+def error_reply(status, code, message, fields=None, headers=None, reason=None):
     error = {"code": code, "message": message}
     if fields:
         error["fields"] = fields
+    if reason:
+        error["reason"] = reason
     headers = {**(headers or {}), "Cache-Control": "no-store"}
     return JSONResponse({"error": error}, status, headers)
 
@@ -42,7 +47,10 @@ async def on_http_error(request: Request, error: StarletteHTTPException):
         return Response(status_code=status, headers=error.headers)
     default = "bad_request" if status < 500 else "server_error"
     code = getattr(error, "code", DEFAULT_CODES.get(status, default))
-    return error_reply(status, code, str(error.detail), headers=error.headers)
+    reason = getattr(error, "reason", None)
+    return error_reply(
+        status, code, str(error.detail), headers=error.headers, reason=reason
+    )
 
 
 async def on_invalid_request(request: Request, error: RequestValidationError):

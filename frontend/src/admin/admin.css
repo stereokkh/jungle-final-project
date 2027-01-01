@@ -136,6 +136,10 @@ dd { margin: 0; }
 .dialog h2:focus { outline: none; }
 .dialog > p { font-size: 0.9375rem; }
 .dialog :is(.actions, .failure:not(:empty)) { margin-top: 1rem; }
+.choices { display: grid; margin: 1rem 0 0.25rem; padding: 0; border: 0; }
+.choices legend { padding: 0; font-weight: 700; }
+.choices label { display: flex; align-items: center; gap: 0.625rem; min-height: 2.25rem; }
+.choices input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
 .caution { margin-top: 1rem; padding: 0.75rem 0.875rem; border-radius: 0.5rem; background: var(--warn-back); color: var(--warn-text); }
 .caution p { margin-top: 0.125rem; }
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 1rem; }

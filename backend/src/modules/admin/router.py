@@ -29,6 +29,14 @@ Reason = Literal[
     "부적절한 내용",
     "기타",
 ]
+# 정지된 사람이 로그인할 때 그대로 봐요. 화면의 목록(admin/Users.jsx)과 같아야 해요.
+SuspendReason = Literal[
+    "저작권 침해",
+    "부적절한 영상",
+    "다른 사람을 괴롭히는 글",
+    "스팸이나 광고",
+    "그 밖의 이용약관 위반",
+]
 # PostgreSQL은 글자 속의 \0을 받지 않아요.
 Text = StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^[^\x00]*$")
 Find = Annotated[str, Query(max_length=100, pattern=r"^[^\x00]*$")]
@@ -79,6 +87,7 @@ class AdminUser(BaseModel):
     videos: int
     created_at: datetime | None  # 이 칸이 생기기 전에 만든 계정은 null이에요
     suspended_at: datetime | None
+    suspended_reason: str | None  # 사유를 적기 전에 정지한 계정은 null이에요
 
 
 class AdminUserPage(BaseModel):
@@ -105,6 +114,10 @@ class ReportPage(BaseModel):
 class NewReport(BaseModel):
     reason: Reason
     detail: Annotated[str, Text] = ""
+
+
+class Suspend(BaseModel):
+    reason: SuspendReason
 
 
 class Retry(BaseModel):
@@ -147,7 +160,7 @@ FOUND = """(%(q)s = '' OR position(lower(%(q)s) IN lower({0})) > 0
             OR position(lower(%(q)s) IN lower({1})) > 0)"""
 # 수집한 유튜브 채널마다 만든 계정은 아무도 쓰지 않아서 빼요.
 PEOPLE = """
-SELECT u.id, u.name, u.created_at, u.suspended_at,
+SELECT u.id, u.name, u.created_at, u.suspended_at, u.suspended_reason,
        CASE WHEN u.is_admin THEN 'admin' WHEN u.account LIKE 'demo%%' THEN 'demo'
             ELSE 'member' END AS kind,
        coalesce('@' || c.handle, c.name) AS channel,
@@ -349,33 +362,35 @@ def list_users(
     return AdminUserPage(**cut(rows, page, size), counts=counts)
 
 
-def set_suspended(user_id: int, on: bool) -> AdminUser:
+def set_suspended(user_id: int, reason: str | None) -> AdminUser:
+    """reason이 있으면 정지하고, 없으면 다시 허용해요."""
     with connect() as conn:
         conn.execute(
-            """UPDATE users SET suspended_at =
-                   CASE WHEN %s THEN coalesce(suspended_at, now()) END
-               WHERE id = %s AND NOT is_admin""",
-            [on, user_id],
+            """UPDATE users SET suspended_reason = %(reason)s, suspended_at =
+                   CASE WHEN %(reason)s::text IS NOT NULL
+                        THEN coalesce(suspended_at, now()) END
+               WHERE id = %(id)s AND NOT is_admin""",
+            {"reason": reason, "id": user_id},
         )
         row = conn.execute(f"{PEOPLE} AND u.id = %s", [user_id]).fetchone()
         if row is None:
             raise ApiError(404, "user_not_found", "없는 사용자입니다.")
         if row["kind"] == "admin":
             raise ApiError(403, "forbidden", "관리자는 정지할 수 없습니다.")
-        if on:  # 다시 허용해도 예전 기기에 남은 로그인은 살아나지 않아요
+        if reason:  # 다시 허용해도 예전 기기에 남은 로그인은 살아나지 않아요
             conn.execute("DELETE FROM tokens WHERE user_id = %s", [user_id])
     return AdminUser(**row)
 
 
 @router.post("/users/{user_id}/suspend")
-def suspend(user_id: int) -> AdminUser:
+def suspend(user_id: int, body: Suspend) -> AdminUser:
     """바로 로그아웃되고 다시 로그인하지 못해요. 올린 영상은 그대로 보여요."""
-    return set_suspended(user_id, True)
+    return set_suspended(user_id, body.reason)
 
 
 @router.post("/users/{user_id}/restore")
 def restore(user_id: int) -> AdminUser:
-    return set_suspended(user_id, False)
+    return set_suspended(user_id, None)
 
 
 REPORT = f"""
