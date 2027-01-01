@@ -7,6 +7,7 @@ from pathlib import Path
 from common import HEARD, lines
 from finish import length_of, read, size_of, tidy
 from flow import THINK
+from host import vague
 from mix import AFTER, BEFORE, DUCK
 
 MIX = {"duck": DUCK, "before": BEFORE, "after": AFTER}
@@ -129,9 +130,16 @@ def narration(folder, index):
     sent = {b["n"]: b.get("sent", b["end"]) for b in index["buffers"]}
     for r in rows:  # 들어가지 못한 해설도 시간순으로 늘어놓을 자리가 있어야 한다
         r["at"] = r["start"] if r["start"] is not None else r["want"] if r.get("want") is not None and any(s["start"] <= r["want"] <= s["end"] for s in r["slots"]) else r["slots"][0]["start"] if r["slots"] else sent[r["n"]]
-    asked, used = read(folder / "asked.json", {}), (read(folder / "state.json", {}) or {}).get("api") or {}
+    asked = read(folder / "asked.json", {})
+    hosts = []
+    if asked.get("host"):  # 진행자 사진을 넣고 분석했다
+        for b in index["buffers"]:
+            a = read(folder / f"{b['n']:03d}" / "answer.json") or {}
+            if a.get("host"):
+                hosts.append({"n": b["n"], **a["host"], "called": any(x.get("host") for x in a.get("lines") or []), "vague": vague(a)})
+    used = (read(folder / "state.json", {}) or {}).get("api") or {}
     return {"rows": sorted(rows, key=lambda r: r["at"]), "slots": slots, "model": asked.get("model", ""), "guide": asked.get("guide", ""),
-            "mix": MIX, "think": THINK, "on": bool(asked),
+            "mix": MIX, "think": THINK, "on": bool(asked), "host": asked.get("host", ""), "hosts": hosts,
             "voice": (used.get("tts") or "윈도우 목소리") if used.get("on") and (used.get("tts") or used.get("voice") == "windows") else ""}
 
 

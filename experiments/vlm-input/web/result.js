@@ -64,7 +64,7 @@ function build(app, name, meta) {
   // 영상을 먼저 보여 주고, 다른 탭의 자료는 그 뒤에 받아 둔다
   const early = setTimeout(async () => { for (const key in TABS) { if (over) return; await load(key).catch(() => { }); } }, 800);
   load('frames').then(got => watch.pictures(got.batches.flatMap(b => b.frames).sort((a, b) => a.t - b.t))).catch(() => { });
-  load('voice').then(got => watch.narration(clips(got), got.mix)).catch(() => { });
+  load('voice').then(got => { for (const h of got.hosts ?? []) people.set(h.n, h); watch.narration(clips(got), got.mix); }).catch(() => { });
 
   // ---- 빠진 해설 넣어 보기 ----
   let voices = null;
@@ -227,7 +227,7 @@ function build(app, name, meta) {
     },
     voice: {
       items: got => spans(got.rows, r => spots.get(r)?.start ?? r.at, r => spots.get(r)?.end ?? r.end ?? r.at + 1).map(x => ({ ...x, go: x.start })).sort((a, b) => a.start - b.start),
-      count: (got, items) => got.on || items.length ? `해설 ${items.length}개 · 삽입 ${got.rows.filter(r => r.state === 'placed').length}개${spots.size ? ` · 넣어 봄 ${spots.size}개` : ''}${got.model ? ` · ${got.model}` : ''}${got.voice ? ` · ${got.voice}` : ''}` : 'LLM API를 쓰지 않은 테스트입니다.',
+      count: (got, items) => got.on || items.length ? `해설 ${items.length}개 · 삽입 ${got.rows.filter(r => r.state === 'placed').length}개${spots.size ? ` · 넣어 봄 ${spots.size}개` : ''}${got.model ? ` · ${got.model}` : ''}${got.voice ? ` · ${got.voice}` : ''}${spotted(got)}` : 'LLM API를 쓰지 않은 테스트입니다.',
       none: got => got.on ? '만들어진 해설이 없습니다.' : 'LLM API를 사용하지 않고 분석해서 나레이션이 없습니다. 프레임, 오디오, OCR 결과는 볼 수 있습니다.',
       row: r => line(spots.has(r) ? `${fineRange(spots.get(r).start, spots.get(r).end)} 넣어 봄` : r.start == null ? `${fine(r.at)} 삽입 안 함` : fineRange(r.start, r.end), r.text || r.why || PUT[r.state][0], sideOf(r)),
       lanes: got => [
@@ -237,12 +237,23 @@ function build(app, name, meta) {
       detail: r => [make('div', 'line heading', null, make('h2', '', r.start == null ? `${fine(r.at)} · 삽입하지 않음` : fineRange(r.start, r.end)), badge(...PUT[r.state]), r.file ? listen(r.file) : '', attempt(r)),
         make('p', 'big', r.text || '(해설 없음)'), r.why ? make('p', r.state === 'failed' ? 'bad' : 'muted', r.why) : '', told(r),
         facts([['음성 길이', r.file ? seconds(r.length) : '음성 없음'], ['VLM 응답', seconds(r.answer_took)], ['음성 생성', seconds(r.voice_took)],
-          [r.live ? `시청자 화면 (${r.live}초 늦춤)` : '라이브였다면', r.behind == null ? null : r.behind ? `${r.behind.toFixed(1)}초 늦음` : '제때 나감'], ['근거 묶음', batches([r.n])]]),
+          [r.live ? `시청자 화면 (${r.live}초 늦춤)` : '라이브였다면', r.behind == null ? null : r.behind ? `${r.behind.toFixed(1)}초 늦음` : '제때 나감'], ['근거 묶음', batches([r.n])], ['진행자', met(r.n)]]),
         make('div', 'folds', null, ...inputs(r.n))],
     },
   };
   const where = ([x0, y0, x1, y1]) => meta.size ? `왼쪽 위 (${Math.round(x0 * meta.size[0])}, ${Math.round(y0 * meta.size[1])}) · 크기 ${Math.round((x1 - x0) * meta.size[0])}×${Math.round((y1 - y0) * meta.size[1])}px`
     : `왼쪽 ${(x0 * 100).toFixed(1)}%, 위 ${(y0 * 100).toFixed(1)}%, 너비 ${((x1 - x0) * 100).toFixed(1)}%, 높이 ${((y1 - y0) * 100).toFixed(1)}%`;
+  /** 진행자 사진을 넣은 테스트에서, 물어본 묶음 가운데 몇 번 알아봤는지 */
+  function spotted(got) {
+    if (!got.host) return '';
+    const odd = got.hosts.filter(h => h.vague).length;
+    return ` · 진행자(${got.host}) 보인다고 답함 ${got.hosts.filter(h => h.seen === 'yes').length}/${got.hosts.length}묶음${odd ? ` · 호칭 확인 필요 ${odd}묶음` : ''}`;
+  }
+  const people = new Map();
+  function met(n) {
+    const h = people.get(n);
+    return h && [{ yes: '보임', no: '안 보임', unsure: '확실하지 않음' }[h.seen] + (h.where ? ` (${h.where})` : ''), h.called ? '이름으로 부름' : '', h.vague ? "'남자', '캐릭터' 같은 말을 씀. 진행자를 그렇게 부른 것인지 확인하세요" : ''].filter(Boolean).join(' · ');
+  }
   /** 묶음 번호를 누르면 프레임 탭의 그 묶음으로 간다. */
   function batches(list) {
     const box = make('span', 'line');

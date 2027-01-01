@@ -35,6 +35,7 @@ class Api:
     voice: str = "windows"
     key: str = field(default="", repr=False)
     tts: str = ""
+    host: object = field(default=None, repr=False)  # 진행자(host.Host). 키처럼 파일에 남기지 않는다
 
     def env(self):
         """분석 프로그램에 줄 환경변수. 끄면 서버를 --vlm으로 켰어도 부르지 않는다."""

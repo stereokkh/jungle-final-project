@@ -547,6 +547,18 @@ class PageTest(ServerBase):
         self.assertTrue(json.loads(body)["key"] is True)
         self.assertNotIn(KEY.encode(), body)
 
+    def test_host_photo_is_handed_to_one_analysis(self):
+        self.assertEqual(self.send("/host", b"GIF89a")[0], 400)
+        mark = self.send("/host", b"\xff\xd8\xff photo")[1]["id"]
+        seen = []
+        plan = json.dumps({"every": 2, "custom": None, "delay": 20, "host": {"id": mark, "name": "새봄"},
+                           "api": {"on": True, "key": KEY, "model": "gemini-3.5-flash-lite", "voice": "none"}}).encode()
+        with patch("api.models", return_value=None), patch("share.Share.start", lambda _, every, custom, which, delay: seen.append(which) or "공유"):
+            self.assertEqual(self.send("/live/start?every=2", plan)[0], 200)
+            self.assertEqual(self.send("/live/start?every=2", plan)[0], 400)  # 한 번 쓴 사진은 남아 있지 않다
+        self.assertEqual((seen[0].host.name, seen[0].host.picture), ("새봄", b"\xff\xd8\xff photo"))
+        self.assertNotIn("photo", repr(seen[0]))
+
     def test_models_page(self):
         with patch.object(api, "models", lambda key: {"gemini-3.5-flash-lite": ["generateContent"]}):
             code, told = self.send("/models", json.dumps({"key": KEY, "model": "gemini-x"}).encode())

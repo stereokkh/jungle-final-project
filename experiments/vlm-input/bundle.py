@@ -373,11 +373,11 @@ class Bundler:
             self.next = self.origin + (int((t - self.origin) / self.every + 1e-6) + 1) * self.every
         return done
 
-    def answer(self, n, say, memo, took=None, lines=None):
-        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다. took은 답이 오는 데 걸린 초, lines는 말할 시각을 나눈 해설들이다."""
+    def answer(self, n, say, memo, took=None, lines=None, host=None):
+        """VLM의 답이 왔을 때 부른다. 다음에 넘기는 묶음부터 들어간다. took은 답이 오는 데 걸린 초, lines는 말할 시각을 나눈 해설들, host는 진행자를 알아봤는지다."""
         self.history.save(n, say, memo)
         (self.out / f"{n:03d}" / "answer.json").write_text(
-            json.dumps({"say": say, **({"lines": lines} if lines is not None else {}), "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
+            json.dumps({"say": say, **({"lines": lines} if lines is not None else {}), **({"host": host} if host else {}), "memo": memo, "took": took}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def failed(self, n):
         """답을 받지 못했다. 앞 장면으로 다시 보여 줄 때 해설했다고 하지 않는다."""

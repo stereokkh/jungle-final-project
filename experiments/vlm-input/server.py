@@ -21,6 +21,7 @@ import pack
 import view
 from common import DATA, kill
 from custom import Customs, check
+from host import BIG, Hosts
 from jobs import BIGGEST, Jobs, Refused
 from share import Share
 from shelf import Shelf
@@ -119,7 +120,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.safe() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.refuse(403, "이 화면에서 보낸 요청만 받습니다.")
         path, _, query = self.path.partition("?")
-        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete", "/test/delete", "/test/import", "/models"):
+        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete", "/test/delete", "/test/import", "/models", "/host"):
             return self.refuse(404, "없는 주소입니다.")
         if not known:
             return self.refuse(411, "파일 크기를 알 수 없는 요청입니다.")
@@ -132,6 +133,8 @@ class Page(BaseHTTPRequestHandler):
             return self.edit(path, ask, int(sizes[0]))
         if path == "/models":
             return self.models(int(sizes[0]))
+        if path == "/host":
+            return self.host(int(sizes[0]))
         if path == "/test/delete":
             return self.delete(ask.get("name", ""), int(sizes[0]))
         if path == "/test/import":
@@ -161,7 +164,22 @@ class Page(BaseHTTPRequestHandler):
             custom, which = one.get("custom"), one.get("api")
         except (ValueError, RecursionError, AttributeError):
             raise Refused(400, "설정을 읽을 수 없습니다.") from None
-        return check(custom) if custom is not None else None, api.ready(api.check(which))
+        custom, which = check(custom) if custom is not None else None, api.ready(api.check(which))
+        if which.on:
+            which.host = self.server.hosts.take(one.get("host"))
+        return custom, which
+
+    def host(self, size):
+        """진행자 사진을 받아 둔다. 분석을 시작할 때 돌려준 id로 찾아 쓴다."""
+        if size > BIG:
+            return self.refuse(413, "진행자 사진이 너무 큽니다.")
+        self.connection.settimeout(60)
+        try:
+            self.answer(200, {"id": self.server.hosts.put(self.rfile.read(size))})
+        except Refused as why:
+            self.answer(why.status, {"error": str(why)})
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
 
     def models(self, size):
         """입력한 키로 쓸 수 있는 모델인지 알려 준다. 키는 답하지도 남기지도 않는다."""
@@ -367,7 +385,7 @@ class Server(ThreadingHTTPServer):
         super().__init__(address, page)
         self.jobs, self.first = jobs or Jobs(), first  # 포트를 연 다음에 만든다
         self.share = share or Share(self.jobs.gpu)
-        self.customs = customs or Customs()
+        self.customs, self.hosts = customs or Customs(), Hosts()
         self.shelf = shelf or Shelf(OUT, self.jobs.videos, self.jobs.parts, self.jobs, self.share)
 
 
