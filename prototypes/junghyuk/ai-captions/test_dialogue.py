@@ -101,6 +101,11 @@ three = lambda: [cue(0, 2000, "가사"), cue(2500, 4500, "빠른 가사"), cue(5
 talk = {"talk": [0.0] * 5 + [0.5] * 4 + [0.0] * 11}
 assert D.songs(three(), heard | talk, 500) == 3
 assert D.songs(three(), heard | talk | {"music": [0.6] * 5 + [0.0] * 4 + [0.6] * 11}, 500) == 2
+mixed = [cue(i * 4000, i * 4000 + 3000, "말") for i in range(6)]  # 배경음악이 깔린 말: 여섯 줄 중 두 줄만 노래로 들린다
+bed = {"music": [0.8] * 60, "sing": [0.05 if i // 8 in (1, 4) else 0.0 for i in range(60)], "talk": [0.01] * 60}
+assert D.songs(mixed, bed, 500) == 0 and not any("song" in c for c in mixed)
+tail = [cue(i * 4000, i * 4000 + 3000, "말") for i in range(9)]  # 노래 세 줄 뒤에 음악만 이어지고 말을 한다: 두 줄까지만 넓힌다
+assert D.songs(tail, {"music": [0.8] * 80, "sing": [0.3 if i < 24 else 0.0 for i in range(80)], "talk": [0.01] * 80}, 500) <= 5
 
 # 화면 밖 사람: 보이지 않을 때만, 이어지는 같은 이름표는 한 번만
 back = lambda see, voice, p=0.95: {"see": {"noul": see}, "voice": {"probabilities": {voice: p, "many": 1 - p}}}  # noqa: E731

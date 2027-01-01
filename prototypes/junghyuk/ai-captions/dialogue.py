@@ -208,27 +208,37 @@ def fold(cues: list[dict]) -> list[dict]:
 
 # 노래: 얌넷이 음악은 크게, 말은 거의 못 듣는데 받아쓴 글이 있으면 가사다
 MUSIC, ALONE = 0.3, 10_000  # 음악 점수의 가장 낮은 평균, 가사 줄이 이 안에 또 있어야 한다(ms). 외마디 한 줄은 노래로 보지 않는다
+FAINT, AROUND, EDGE = 0.006, 30_000, 3_000  # 가사로 볼 가장 낮은 노래 점수, 함께 볼 둘레와 첫 소절, 끝 소절을 찾을 거리(ms)
 
 
 def songs(cues: list[dict], heard: dict[str, list], hop: float) -> int:
-    """가사로 보이는 줄에 song을 붙이고 그 수를 준다. heard는 창마다의 점수, hop은 창 사이의 시간(ms)이다."""
-    sung, tune = [], []  # 가사로 들리는 줄, 음악이 흐르는 줄
-    for c in cues:
+    """가사로 보이는 줄에 song을 붙이고 그 수를 준다. heard는 창마다의 점수, hop은 창 사이의 시간(ms)이다.
+
+    배경음악이 깔리면 말소리 점수가 눌려서, 말하는 줄도 가사로 들린다. 그래서 둘레의 줄도 절반은 가사로 들려야 노래로 본다.
+    자막 27편 2,356줄에서 말인데 가사로 적은 줄이 28줄에서 0줄, 가사인데 빠진 줄이 8줄에서 3줄이 됐다 (2027-01-01, 규칙을 정할 때 본 영상이고 귀로 듣지 않았다). 안 본 14편 871줄은 그대로다
+    """
+    raw, tune = set(), set()  # 가사로 들리는 줄, 음악이 흐르는 줄의 번호
+    for i, c in enumerate(cues):
         a, b = int(max(0, c["startMs"] / hop - 0.5)), int(c["endMs"] / hop) + 1
         mean = lambda g: sum(x or 0 for x in heard[g][a:b]) / max(1, len(heard[g][a:b]))  # noqa: B023, E731
         if mean("music") >= MUSIC:
-            tune.append(c)
-            if mean("sing") > mean("talk"):
-                sung.append(c)
-    sung = [c for c in sung if any(d is not c and d["startMs"] - c["endMs"] < ALONE and c["startMs"] - d["endMs"] < ALONE for d in sung)]
-    for a, b in zip(sung, sung[1:]):  # 빠른 가사는 말로 들린다. 가까운 두 가사 줄 사이에 음악이 이어지면 그 사이도 가사다
-        between = [c for c in cues if a["startMs"] < c["startMs"] < b["startMs"]]
-        if b["startMs"] - a["endMs"] < ALONE and all(c in tune for c in between):
-            for c in between:
-                c["song"] = True
-    for c in sung:
-        c["song"] = True
-    return sum(c.get("song", False) for c in cues)
+            tune.add(i)
+            if mean("sing") >= FAINT and mean("sing") > mean("talk"):
+                raw.add(i)
+
+    def near(i: int, ms: int) -> list[int]:
+        return [j for j, d in enumerate(cues) if d["startMs"] - cues[i]["endMs"] < ms and cues[i]["startMs"] - d["endMs"] < ms]
+
+    sung = sorted(i for i in raw if len(raw & set(near(i, ALONE))) > 1 and 2 * len(raw & set(near(i, AROUND))) >= len(near(i, AROUND)))
+    found = set(sung)
+    for a, b in zip(sung, sung[1:]):  # 빠른 가사는 말로 들린다. 두 가사 줄 사이에 음악과 줄이 끊기지 않으면 그 사이도 가사다
+        if set(range(a + 1, b)) <= tune and all(cues[k + 1]["startMs"] - cues[k]["endMs"] < ALONE for k in range(a, b)):
+            found |= set(range(a, b))
+    for _ in range(2):  # 노래의 첫 소절과 끝 소절. 뒤에 음악만 이어지고 말을 할 수 있어서 두 줄까지만 넓힌다
+        found |= {j for i in found for j in (i - 1, i + 1) if j in tune and j in near(i, EDGE)}
+    for i in found:
+        cues[i]["song"] = True
+    return len(found)
 
 
 def listen(sound: Path) -> dict[str, list]:
