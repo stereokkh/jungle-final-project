@@ -97,3 +97,9 @@ figcaption { padding: 4px 8px 6px; display: grid; font-size: 12px; } figcaption 
 }
 @media (max-width: 560px) { .hero, .test { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* 분석 시작 화면의 오른쪽 탭과 진행자 등록 */
+.host { display: grid; gap: 10px; } .over .host { border-color: #ffd24d; }
+.right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .right .tabs { margin: 0; } .right .setup { max-height: calc(100vh - 130px); }
+.tabs button { flex: 1; background: none; border-color: transparent; color: var(--soft); } .tabs button:hover { background: #262a31; } .tabs button.on { background: #343a45; color: #fff; font-weight: 600; }
+.photo { display: block; max-width: 100%; max-height: 240px; border-radius: 6px; border: 1px solid var(--line); } .photo.none { display: grid; place-items: center; height: 120px; padding: 0 16px; text-align: center; border-style: dashed; color: var(--soft); }
+.warn { color: #ffd24d; } dialog.cut { width: min(960px, 94vw); max-width: none; } .still { position: relative; width: fit-content; max-width: 100%; margin: 10px auto; cursor: crosshair; touch-action: none; user-select: none; overflow: hidden; } .still canvas { display: block; max-width: 100%; max-height: 62vh; } .mark { position: absolute; border: 2px solid #ffd24d; box-shadow: 0 0 0 9999px rgb(0 0 0 / .45); }

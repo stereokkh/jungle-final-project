@@ -139,9 +139,18 @@ class Jobs:
         command = [*self.command, str(job["video"]), f"--name={job['name']}", "--every", str(job["every"])]
         if job["custom"]:
             command += ["--custom", json.dumps(job["custom"])]
+        import host  # host.py가 이 파일의 Refused를 쓴다
+
+        photo = host.hand(job["api"].host)
+        try:
+            return self.watch(job, command, job["api"].env() | ({host.ENV: str(photo)} if photo else {}))
+        finally:
+            host.drop(photo)  # 분석 프로그램이 읽기 전에 죽었으면 남아 있다
+
+    def watch(self, job, command, env):
         with tempfile.TemporaryFile() as errors:
             self.now = run = subprocess.Popen(
-                command, env=job["api"].env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=errors, encoding="utf-8", errors="replace",
                 # 서버 창의 Ctrl+C가 여기까지 오면 일부만 죽는다. 끄는 일은 server.py의 stop에 맡긴다
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))

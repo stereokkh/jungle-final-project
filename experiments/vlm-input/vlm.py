@@ -15,6 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, Queue
 
+import host as hosts
+
 MODEL = "gemini-3.5-flash-lite"  # 환경변수 VLM_MODEL로 바꾼다
 AGAIN = 6.0  # 이 안에 구글 쪽 오류로 실패하면 한 번만 다시 부른다. 더 늦으면 해설할 자리가 지나간다
 HEDGE = 7.0  # 라이브에서 이 안에 답이 없으면 하나를 더 부른다
@@ -143,8 +145,8 @@ def race(call, hedge, limit, again, late, going=lambda: False):
     raise fail
 
 
-def request(client, folder, which=None, guide=GUIDE, hedge=TIMEOUT, emit=None):
-    """(해설 목록, 메모). which는 모델 이름이고, 없으면 model()을 쓴다. hedge는 급할 때만 준다. 하나를 더 부르면 요금도 더 든다.
+def request(client, folder, which=None, guide=GUIDE, hedge=TIMEOUT, emit=None, host=None):
+    """(해설 목록, 메모). host(진행자 사진)를 주면 셋째로 알아봤는지도 준다. which는 모델 이름이고, 없으면 model()을 쓴다. hedge는 급할 때만 준다. 하나를 더 부르면 요금도 더 든다.
 
     emit을 주면 해설 하나가 나올 때마다 부른다. 둘을 불렀으면 먼저 말하기 시작한 쪽만 쓰고, 그것이 끊기면 다음 것에서 그 뒤의 해설만 잇는다.
     """
@@ -171,7 +173,7 @@ def request(client, folder, which=None, guide=GUIDE, hedge=TIMEOUT, emit=None):
                     emit(x)
 
         try:
-            got = once(client, folder, left, which or model(), guide, mine if emit else None)
+            got = once(client, folder, left, which or model(), guide, mine if emit else None, host)
         except Failed:
             with lock:
                 if lead and lead[0] is me:
@@ -182,16 +184,16 @@ def request(client, folder, which=None, guide=GUIDE, hedge=TIMEOUT, emit=None):
         return got
 
     try:
-        say, memo = race(call, hedge, TIMEOUT, lambda why, spent: getattr(why, "busy", False) and spent <= AGAIN,
+        say, memo, *more = race(call, hedge, TIMEOUT, lambda why, spent: getattr(why, "busy", False) and spent <= AGAIN,
                          f"{TIMEOUT:.0f}초 안에 답이 오지 않았습니다.", lambda: bool(lead))
     except Failed:
         if not told:
             raise
-        say, memo = told, ""  # 말하다가 끊겼다. 이미 내보낸 해설은 살린다
+        say, memo, more = told, "", []  # 말하다가 끊겼다. 이미 내보낸 해설은 살린다
     finally:
         with lock:
             lead[:] = [None]  # 늦게 온 것이 끝난 묶음에 끼어들지 않게 한다
-    return (told or say), memo
+    return (told or say), memo, *more
 
 
 class Pieces:
@@ -217,13 +219,14 @@ class Pieces:
         return got
 
 
-def once(client, folder, timeout, which, guide, emit=None):
+def once(client, folder, timeout, which, guide, emit=None, host=None):
     until, pieces = time.monotonic() + timeout, Pieces()
+    named = host.line if host else lambda x: x
     try:
         got = client.interactions.create(
-            model=which, system_instruction=guide, input=parts(folder),
+            model=which, system_instruction=guide, input=[*(host.parts() if host else ()), *parts(folder)],
             generation_config={"thinking_level": "minimal" if which in QUICK else "low"},
-            response_format={"type": "text", "mime_type": "application/json", "schema": SHAPE},
+            response_format={"type": "text", "mime_type": "application/json", "schema": host.shape(SHAPE) if host else SHAPE},
             store=False,  # 그냥 두면 보낸 화면이 구글 서버에 저장된다
             timeout=timeout, **({"stream": True} if emit else {}))
         if emit:
@@ -235,9 +238,9 @@ def once(client, folder, timeout, which, guide, emit=None):
                         raise Failed("구글 서버가 답을 하다가 멈췄습니다.", busy=True)
                     if e.event_type == "step.delta" and e.delta.type == "text":
                         for x in pieces.add(e.delta.text):
-                            emit(x)
+                            emit(named(x))
         said = json.loads(pieces.text if emit else got.output_text)
-        return tidy(said["say"]), said["memo"].strip()
+        return [named(x) for x in tidy(said["say"])], said["memo"].strip(), *([hosts.note(said.get("host"))] if host else [])
     except Failed:
         raise
     except (TypeError, ValueError, KeyError, AttributeError):
@@ -250,7 +253,7 @@ def tidy(say):
     """빈 것을 빼고 말할 차례로 놓는다."""
     if isinstance(say, str):
         say = [{"at": None, "text": say}]
-    got = [{"at": round(float(x["at"]), 2) if x.get("at") is not None else None, "text": x["text"].strip(), "heard": x.get("heard") is True} for x in say]
+    got = [{"at": round(float(x["at"]), 2) if x.get("at") is not None else None, "text": x["text"].strip(), "heard": x.get("heard") is True, **({"host": x["host"]} if "host" in x else {})} for x in say]
     got = sorted((x for x in got if x["text"]), key=lambda x: x["at"] if x["at"] is not None else 0.0)
     kept = [x for x in got if not x["heard"]][:MOST]
     return [x for x in got if x["heard"] or x in kept]
@@ -266,12 +269,12 @@ class Teller:
 
     """묶음을 뒤에서 보내고, 온 답을 모아 둔다. Bundler는 한 줄기에서만 만져야 하므로 답은 take를 부른 쪽이 넣는다."""
 
-    def __init__(self, out, call=None):
+    def __init__(self, out, call=None, host=None):
         self.out, self.box, self.waiting, self.answers, self.error, self.over, self.good, self.bad = out, Queue(), 0, 0, "", False, False, 0
         self.told = {}  # 묶음마다 먼저 나온 해설들
         if call is None:
             client = connect()
-            call = lambda folder, emit: request(client, folder, hedge=self.hedge(), emit=emit)  # noqa: E731
+            call = lambda folder, emit: request(client, folder, hedge=self.hedge(), emit=emit, host=host)  # noqa: E731
         self.call, self.pool, self.took = call, ThreadPoolExecutor(6), deque(maxlen=10)
 
     def hedge(self):
@@ -326,7 +329,7 @@ class Teller:
                 self.error, self.good = "", True
                 self.took.append(took)
                 said = told or tidy(got[0])
-                bundler.answer(n, whole(said), got[1], took, said)
+                bundler.answer(n, whole(said), got[1], took, said, *got[2:])
             done.append({"answer": n, "took": took, **({"error": str(got)} if isinstance(got, Failed) else {"text": whole(said), "lines": said, **({} if told else {"new": said})})})
         return done
 
@@ -338,5 +341,6 @@ def teller(out):
     """--vlm으로 켰으면 Teller, 아니면 None. 나중에 지시문을 고쳐도 알 수 있게, 쓴 모델과 지시문을 함께 남긴다."""
     if not wanted():
         return None
-    (out / "asked.json").write_text(json.dumps({"model": model(), "guide": GUIDE}, ensure_ascii=False), encoding="utf-8")
-    return Teller(out)
+    host = hosts.taken()
+    (out / "asked.json").write_text(json.dumps({"model": model(), "guide": GUIDE, **({"host": host.name} if host else {})}, ensure_ascii=False), encoding="utf-8")
+    return Teller(out, host=host)

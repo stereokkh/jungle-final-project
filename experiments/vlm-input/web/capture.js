@@ -1,5 +1,6 @@
 // 화면 공유와 탐지 범위 설정, 분석 시작과 종료
 import areas from '/web/areas.js';
+import person from '/web/host.js';
 import viewer, { able, delays, LATE } from '/web/viewer.js';
 import { ask, button, clock, enc, get, make, post, set, toast } from '/web/common.js';
 
@@ -107,7 +108,7 @@ export default function capture(app) {
   inner.disabled = true;
   inner.append(make('label', 'field', null, make('span', '', 'API Key'), key), keyNote, ...model.parts, ...voice.parts, make('label', 'field', null, make('span', '', '시청자 화면'), late),
     make('p', 'muted', '사용하면 묶음에 든 프레임과 글이 구글(Gemini API)로 전송되고 요금이 들 수 있습니다.'));
-  off[0].onchange = on[0].onchange = () => { inner.disabled = !on[0].checked; if (on[0].checked) { key.focus(); inspect(); } };
+  off[0].onchange = on[0].onchange = () => { inner.disabled = !on[0].checked; host.api(on[0].checked); named(); if (on[0].checked) { key.focus(); inspect(); } };
   key.onchange = () => inspect();
   let asked = 0, wrong = null;  // wrong은 고쳐야 할 칸. 잠긴 동안에는 커서를 옮길 수 없어 적어 둔다
   /** 키와 모델이 맞는지 구글의 모델 목록으로 확인한다(요금 없음). 써도 되면 true. strict면 확인하지 못한 까닭도 알린다. */
@@ -138,25 +139,34 @@ export default function capture(app) {
   setup.append(make('section', '', null, make('h2', '', '탐지 범위 (ROI)'), panel),
     make('section', '', null, make('h2', '', '프레임 간격'), make('div', 'line', null, two[1], three[1])),
     make('section', '', null, make('h2', '', 'LLM API'), make('div', 'line', null, off[1], on[1]), inner));
+  const who = make('fieldset', 'setup'), chosen = make('span', 'muted'), side = make('div', 'right'), tabs = {};
+  const turn = key => { for (const [k, [tab, box]] of Object.entries(tabs)) { box.hidden = k !== key; tab.classList.toggle('on', k === key); tab.setAttribute('aria-selected', k === key); tab.tabIndex = k === key ? 0 : -1; } };
+  for (const [key, label, box] of [['setup', '분석 설정', setup], ['host', '진행자', who]]) { const tab = button(label, () => turn(key)); tab.setAttribute('role', 'tab'); tab.id = `tab-${key}`; tabs[key] = [tab, box]; box.setAttribute('role', 'tabpanel'); box.setAttribute('aria-labelledby', tab.id); }
+  const row = make('div', 'tabs', null, ...Object.values(tabs).map(([tab]) => tab)); row.setAttribute('role', 'tablist');
+  row.onkeydown = e => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const next = tabs.setup[1].hidden ? 'setup' : 'host'; turn(next); tabs[next][0].focus(); };
+  side.append(row, setup, who); turn('setup');
+  let host = null; host = person(who, video, () => named(), () => turn('host'));  // 만드는 동안에도 named가 불린다
+  /** 시작 단추 옆에 누구를 등록했는지 보여 준다. 탭을 열지 않아도 빠뜨린 것을 알 수 있다. */
+  function named() { if (host) set(chosen, host.on ? `진행자: ${host.label}${on[0].checked ? '' : ' (LLM API를 켜야 알아봄)'}` : '진행자: 등록 안 함'); }
   let known = false;
   get('/api.json').then(got => {
     model.fill(got.known.model, got.model); if (!got.windows) voice.free = '없음: 글만 남김';
     voice.fill(got.known.tts, ''); known = got.key;
     set(keyNote, secret ? '이 탭에서 입력한 키를 계속 씁니다. 바꾸려면 새로 입력하세요.' : known ? '비워 두면 이 PC의 환경변수에 있는 키를 씁니다.' : '키는 이번 분석에만 쓰고 저장하지 않습니다.');
-    if (got.on) { on[0].checked = true; inner.disabled = false; inspect(); }
+    if (got.on) { on[0].checked = true; inner.disabled = false; host.api(true); named(); inspect(); }
   }).catch(why => say(why.message));
 
   const back = make('a', 'back', '← 목록'); back.href = '#';
   app.append(make('header', 'bar', null, back, make('h1', '', '화면 공유 및 ROI 설정')),
-    make('div', 'work', null, make('div', 'left', null, screen, make('div', 'line', null, change, fromFile, upload, source), note, status, make('div', 'line acts', null, start, stop)), setup));
+    make('div', 'work', null, make('div', 'left', null, screen, make('div', 'line', null, change, fromFile, upload, source), note, status, make('div', 'line acts', null, start, stop, chosen)), side));
   const say = words => { set(note, words); note.hidden = !words; };
-  say(''); draw();
+  host.api(on[0].checked); named(); say(''); draw();
 
   function draw() {
     const ready = !!(stream || file), run = !!session;
     if (run) back.removeAttribute('href'); else back.href = '#';
     cover.hidden = ready || run; cover.disabled = run || picking; stage.hidden = !ready || !video.videoWidth || !!session?.view;
-    change.hidden = !ready; change.disabled = fromFile.disabled = setup.disabled = run || picking || checking;
+    change.hidden = !ready; change.disabled = fromFile.disabled = setup.disabled = who.disabled = run || picking || checking;
     start.disabled = !ready || run || picking || checking; stop.disabled = !run || !!session.stopping;
     back.classList.toggle('off', run); back.setAttribute('aria-disabled', run);
     video.controls = !!file && !run;
@@ -231,6 +241,8 @@ export default function capture(app) {
     const mine = session = { stopping: false, sending: false };
     draw(); status.hidden = false; status.replaceChildren(make('strong', '', '분석을 시작하는 중입니다.'));
     try {
+      if (use) plan.host = await host.give();
+      if (mine.stopping || over) return;
       if (file) return await send(mine, plan);
       const got = await post('/live/start?every=' + plan.every, JSON.stringify(plan));
       Object.assign(mine, { name: got.name, mix: got.mix, delay: use && able() ? plan.delay : 0 });
@@ -256,7 +268,7 @@ export default function capture(app) {
         session = null; key.value = ''; toast('영상을 넣었습니다. 분석은 뒤에서 이어집니다.'); location.hash = ''; done();
       };
       line.open('POST', `/upload?name=${enc(file.name)}&every=${plan.every}`);
-      line.setRequestHeader('X-Setup', enc(JSON.stringify({ custom: plan.custom, api: plan.api })));
+      line.setRequestHeader('X-Setup', enc(JSON.stringify({ custom: plan.custom, api: plan.api, host: plan.host })));
       line.send(file);
     });
   }
@@ -370,7 +382,7 @@ export default function capture(app) {
     },
     close() {
       over = true; if (session) quiet(session);
-      session = null; removeEventListener('beforeunload', guard); watcher.disconnect(); release();
+      session = null; removeEventListener('beforeunload', guard); watcher.disconnect(); release(); host.close();
     },
   };
 }

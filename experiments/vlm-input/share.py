@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+import host
 from api import usual
 from common import DATA, kill, python
 from jobs import Refused
@@ -39,6 +40,7 @@ class Share:
                 raise Refused(409, "이미 화면을 공유하고 있습니다. 먼저 멈춰 주세요.")
             if not self.gpu.acquire(blocking=False):
                 raise Refused(409, "영상 파일을 처리하는 중입니다. 끝난 뒤에 공유해 주세요.")
+            photo = None
             try:
                 base = name = time.strftime("화면 공유 %Y-%m-%d %H.%M.%S")
                 n = 2
@@ -47,23 +49,24 @@ class Share:
                 api = api or usual()
                 if self.shelf:
                     self.shelf.begin(name, api)
-                errors = tempfile.TemporaryFile()
+                errors, photo = tempfile.TemporaryFile(), host.hand(api.host)
                 self.run = subprocess.Popen([*self.command, f"--name={name}", "--every", str(every),
                                              *(["--voice", api.voice, "--delay", str(delay)] if api.on else [])], cwd=HERE,
-                                            env=api.env(), stdin=subprocess.PIPE,
+                                            env=api.env() | ({host.ENV: str(photo)} if photo else {}), stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=errors)
             except BaseException as why:
                 self.gpu.release()
+                host.drop(photo)
                 if self.shelf:
                     self.shelf.ended(name, f"분석 프로그램을 켜지 못했습니다: {type(why).__name__}")
                 raise
             self.name, self.status, self.voices = name, {"state": "loading"}, []
             if custom:
                 self.change(name, custom)
-            threading.Thread(target=self.follow, args=(self.run, errors, name, api), daemon=True).start()
+            threading.Thread(target=self.follow, args=(self.run, errors, name, api, photo), daemon=True).start()
             return name
 
-    def follow(self, run, errors, name, api):
+    def follow(self, run, errors, name, api, photo=None):
         end = {}
         try:
             for line in run.stdout:
@@ -87,6 +90,7 @@ class Share:
                 end = {"state": "done"}
         finally:
             errors.close()
+            host.drop(photo)  # 분석 프로그램이 읽기 전에 죽었으면 남아 있다
             with self.lock:  # 끝났다고 알린 것을 보고 바로 다시 시작해도 거절되지 않게 함께 바꾼다
                 self.status = {**self.status, **end}
                 self.gpu.release()
