@@ -13,15 +13,11 @@ const middle = async (page: Page) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-test('우클릭 메뉴에 유튜브와 같은 여덟 가지가 있고, 소스 코드와 전문 통계가 된다', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('우클릭 메뉴에 유튜브와 같은 일곱 가지가 있고, 전문 통계가 된다', async ({ page }) => {
   await watch(page)
   const { x, y } = await middle(page)
   await page.mouse.click(x, y, { button: 'right' })
-  await expect(page.locator('.player-menu [role^=menuitem]')).toHaveText(['연속 재생', '소형 플레이어', '동영상 URL 복사', '현재 시간에 동영상 URL 복사', '소스 코드 복사', '디버그 정보 복사', '재생 문제해결', '전문 통계'])
-  await page.getByRole('menuitem', { name: '소스 코드 복사' }).click()
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('/#/embed/k1"')
-  await page.mouse.click(x, y, { button: 'right' })
+  await expect(page.locator('.player-menu [role^=menuitem]')).toHaveText(['연속 재생', '소형 플레이어', '동영상 URL 복사', '현재 시간에 동영상 URL 복사', '디버그 정보 복사', '재생 문제해결', '전문 통계'])
   await page.getByRole('menuitem', { name: '전문 통계' }).click()
   await expect(page.getByRole('region', { name: '전문 통계' })).toContainText('영상 번호')
   await page.getByRole('button', { name: '전문 통계 닫기' }).click()
@@ -33,6 +29,36 @@ test('붙여 넣은 화면(/embed)에는 플레이어만 나온다', async ({ pa
   await expect(player(page)).toBeVisible()
   await expect(page.locator('header, nav')).toHaveCount(0)
   await expect(page.getByRole('link', { name: /Audivia에서 보기/ })).toHaveAttribute('href', /#\/watch\/k1$/)
+})
+
+test('붙여 넣은 화면이 좁아도 다음 영상으로 전체 사이트를 열지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 315 })
+  await page.goto('/#/embed/k1')
+  await expect(player(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(이전|다음) 영상/ })).toHaveCount(0)
+  await player(page).focus()
+  await page.keyboard.press('Shift+N')
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL(/#\/embed\/k1$/)
+})
+
+test('카테고리를 골랐다가 바로 앞의 것으로 돌아가면 목록도 돌아온다', async ({ signedIn: page }) => {
+  await page.goto('/')
+  const cards = page.locator('main a[href*="/watch/"]')
+  const chip = (name: string) => page.getByRole('group', { name: '골라 보기' }).getByRole('button', { name, exact: true })
+  await expect(cards.first()).toBeVisible()
+  const all = await cards.count()
+  await chip('요리').click()
+  await expect.poll(() => cards.count()).toBeLessThan(all)
+  await chip('전체').click()
+  await expect.poll(() => cards.count()).toBe(all)
+  await expect(page.locator('.swap-out')).toHaveCount(0)
+  // 바뀌는 도중에 돌아가도 같다
+  await chip('요리').evaluate((button: HTMLElement) => button.click())
+  await chip('전체').evaluate((button: HTMLElement) => button.click())
+  await page.waitForTimeout(400)
+  expect(await cards.count()).toBe(all)
+  await expect(page.locator('.swap-out')).toHaveCount(0)
 })
 
 test('영상을 길게 누르는 동안 2배로 나오고, 떼면 원래 속도로 이어서 재생한다', async ({ page }) => {
@@ -53,6 +79,19 @@ test('시간을 누르면 남은 시간으로 바뀐다', async ({ page }) => {
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.player-time')).toContainText('-')
+})
+
+test('다음 영상을 기다리는 동안 재생 위치를 앞으로 옮기면 넘어가지 않는다', async ({ page }) => {
+  await watch(page)
+  const slider = page.getByRole('slider', { name: '재생 위치' })
+  await slider.fill(String(Number(await slider.getAttribute('max')) - 1))
+  await page.getByRole('button', { name: '재생', exact: true }).press('Enter')
+  const waiting = player(page).getByRole('group', { name: '다음 영상' })
+  await expect(waiting).toBeVisible()
+  await slider.fill('60')
+  await expect(waiting).toHaveCount(0)
+  await page.waitForTimeout(8500) // 기다리는 시간은 8초다
+  await expect(page).toHaveURL(/#\/watch\/k1$/)
 })
 
 test('자동재생을 끄고 끝까지 보면 다시보기와 볼 만한 영상이 나온다', async ({ page }) => {

@@ -129,6 +129,7 @@ export default function WatchPlayer(props: Props) {
   const { toast } = useApp()
   useSleep(player, () => toast('취침 타이머가 끝나 영상을 멈췄습니다.'))
   useEffect(() => player.on('play', () => setLeft(null)), [player])
+  useEffect(() => player.on('seek', () => { if (!atEnd(player)) setLeft(null) }), [player]) // 다시 보려고 앞으로 옮겼다
   useEffect(() => {
     if (left === null) return
     if (left === 0) return props.onMove.next?.()
@@ -196,7 +197,7 @@ export default function WatchPlayer(props: Props) {
       chapter={chapter && <button type="button" className="player-text chapter" aria-label={`챕터: ${chapter.title}. 모두 보기`} onClick={props.onOpenChapters}><span>{chapter.title}</span><Icon name="right" /></button>}
       onChapter={chapters.length > 0 ? toChapter : undefined}
       inList={props.inList}
-      move={props.onMove}
+      move={props.embed ? undefined : props.onMove} // 붙여 넣은 화면은 그 영상 하나만 보여 준다
       options={
         <>
           {!support.visual && !props.embed && (
@@ -234,9 +235,13 @@ const inTheMiddle = () => document.querySelector('dialog[open]') !== null
   || document.activeElement?.matches('input:not([type=range], [type=checkbox], [type=radio])') === true
   || [...document.querySelectorAll<HTMLInputElement>('main .write input')].some((box) => box.value.trim() !== '')
 
+// 재생 위치를 맨 끝으로 옮긴 것은 다시 보려는 것이 아니다
+const atEnd = (player: Player) => player.getCurrentMs() >= player.getState().durationMs - 500
+
 // 시각 지원의 다음 영상 자동재생(#363). 켠 사람에게만 한다. 영상이 끝나면 알리고, 20초 뒤에 넘어간다.
 // 안내는 한 번만 들리게 한 길로만 보낸다. 플레이어 둘레에 초점이 있으면 [취소]로 옮겨 그 설명으로 읽히게 하고,
 // 댓글처럼 다른 곳에 있으면 초점은 그대로 두고 알림으로 보낸다. 어디에 있든 Esc로 취소한다.
+// 전체 화면의 첫 Esc는 브라우저가 전체 화면을 끝내는 데 쓰고 알려 주지 않으므로, 전체 화면이 끝난 것도 취소로 본다. 재생 위치를 앞으로 옮겨도 취소한다.
 function useVisualNext(player: Player, next: Video | undefined, onFollow: () => void) {
   const [left, setLeft] = useState<number | null>(null)
   const [ended, setEnded] = useState(false)
@@ -253,6 +258,7 @@ function useVisualNext(player: Player, next: Video | undefined, onFollow: () => 
   }
   useEffect(() => player.on('ended', () => { if (next && !stopsAtEnd()) setEnded(true) }), [player, next])
   useEffect(() => player.on('play', () => { setEnded(false); setLeft(null) }), [player])
+  useEffect(() => player.on('seek', () => { if (!atEnd(player)) setEnded(false) }), [player])
   useEffect(() => { if (!next) { setEnded(false); setLeft(null) } }, [next])
   useEffect(() => {
     if (!ended || talking) return
@@ -270,11 +276,23 @@ function useVisualNext(player: Player, next: Video | undefined, onFollow: () => 
     } else announce(text)
     const onKeyDown = (event: KeyboardEvent) => {
       // 열린 창과 설정은 Esc로 먼저 닫힌다
-      if (event.key === 'Escape' && !document.querySelector('dialog[open], .player-settings')) stop(CANCELLED)
+      if (event.key === 'Escape' && !document.querySelector('dialog[open], .player-settings')) cancel()
     }
+    const onFullscreen = () => { if (!document.fullscreenElement) cancel() }
     document.addEventListener('keydown', onKeyDown, true)
-    return () => {
+    document.addEventListener('fullscreenchange', onFullscreen)
+    const offSeek = player.on('seek', () => { if (!atEnd(player)) cancel() })
+    function off() {
       document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('fullscreenchange', onFullscreen)
+      offSeek()
+    }
+    function cancel() {
+      off() // 한 번만 알린다
+      stop(CANCELLED)
+    }
+    return () => {
+      off()
       nextWaiting.set(false)
       // 누른 버튼이 사라졌으면 전에 있던 곳으로 돌아간다
       setTimeout(() => { if (document.activeElement === document.body) (from.current ?? document.querySelector<HTMLElement>('h1'))?.focus() })

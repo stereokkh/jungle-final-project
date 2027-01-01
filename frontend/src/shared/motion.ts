@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 // 움직임을 만드는 도구. 시간과 빠르기는 유튜브를 실제로 재서 맞췄다(2026-12-31).
 // CSS로 적은 움직임은 [움직임 줄이기]에서 base.css가 모두 없애므로, 코드로 움직이는 것만 여기서 직접 확인한다.
@@ -56,14 +56,12 @@ const DIM = 150 // 흐려 두는 시간(ms)
 export function useSwap<T>(chosen: T, instant: boolean): { shown: T; className: string | undefined } {
   const [shown, setShown] = useState(chosen)
   const [moved, setMoved] = useState(false)
-  const now = useRef(chosen)
   useEffect(() => {
-    if (now.current === chosen) return
-    now.current = chosen
+    if (shown === chosen) return
     if (instant) return setShown(chosen)
     setMoved(true)
     const timer = setTimeout(() => setShown(chosen), DIM)
-    return () => { clearTimeout(timer); now.current = shown }
+    return () => clearTimeout(timer)
   }, [chosen, instant])
   if (instant) return { shown: chosen, className: undefined }
   return { shown, className: shown !== chosen ? 'swap-out' : moved ? 'swap-in' : undefined }

@@ -20,6 +20,8 @@ const SEEK = 5
 const JUMP = 10
 const FRAME = 1000 / 30 // 한 장면(ms)
 const HOLD = 500 // 영상을 이만큼 누르고 있으면(ms) 떼기 전까지 2배로 보여 준다
+// 우리 서버가 다른 사이트에 붙이는 것을 막아 두어(X-Frame-Options) [소스 코드 복사]를 숨긴다. /embed만 열어 주는 배포 설정이 생기면 켠다.
+const CAN_EMBED: boolean = false
 
 type Move = (() => void) | undefined
 type FrameProps = {
@@ -309,7 +311,7 @@ export default function PlayerFrame(props: FrameProps) {
     ...(props.path && !live ? [{ name: '현재 시간에 동영상 URL 복사', icon: 'link' as const, run: () => void copyAddress(true) }] : []),
     // 시각 지원의 메뉴는 짧게 둔다. 아래 네 가지는 그림을 보며 쓰는 것이거나 만드는 사람에게 필요한 것이다
     ...(support.visual ? [] : [
-      ...(props.path && !live ? [{ name: '소스 코드 복사', icon: 'code' as const, run: () => void copyCode() }] : []),
+      ...(CAN_EMBED && props.path && !live ? [{ name: '소스 코드 복사', icon: 'code' as const, run: () => void copyCode() }] : []),
       { name: '디버그 정보 복사', icon: 'bug' as const, run: () => void copy(debugText({ player, element: video, path: props.path }), '디버그 정보를 복사했습니다.', '디버그 정보를 복사했습니다') },
       { name: '재생 문제해결', icon: 'help' as const, run: openHelp },
       { name: '전문 통계', icon: 'info' as const, run: () => { setStats(!stats); announce(stats ? '전문 통계를 닫았습니다.' : '전문 통계를 플레이어 왼쪽 위에 열었습니다.') } },
