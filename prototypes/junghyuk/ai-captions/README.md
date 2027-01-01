@@ -68,6 +68,7 @@
 ## 만드는 방법
 
 ```text
+(구글을 쓸 때. 서버가 쓰는 AWS는 맨 아래에 있다)
 다시보기   영상 → 소리만 꺼냄 → 대사: Gemini Transcribe 1에 6개로 나눠 보냄
                              → 효과음: 느린 모델이 세 번 듣고, 빠른 모델이 하나씩 다시 확인
                              → 둘을 합쳐 I3 형식으로 저장
@@ -98,6 +99,7 @@
    - `gemini.env`: `GEMINI_API_KEY=` 뒤에 자기 키를 붙여 넣는다. **키를 커밋하지 않는다.**
    - `yamnet_wave15600.onnx`: [YAMNet ONNX](https://huggingface.co/bragigmbh/yamnet-onnx) (16MB, Apache-2.0, 2026-12-19 확인)
    - `atst_w8.onnx`, `atst_mel.npz`(87MB, 없어도 된다): `python sure_sfx.py --get`으로 받는다. [ATST-Frame](https://github.com/Audio-WestlakeU/audiossl)(모델 CC BY 4.0)을 [PretrainedSED](https://github.com/fschmid56/PretrainedSED)(MIT)가 더 가르친 것을 줄였다. git에는 넣지 않고 이 저장소의 [릴리스](https://github.com/stereokkh/jungle-final-project/releases/tag/captions-model-1)에 두었다 (2026-12-30 확인)
+   - `atst_light.onnx`(0.5MB, git에 있다): 위 모델의 큰 곱셈을 정수로 하게 바꾼 것. 숫자는 `atst_w8.onnx`에서 읽는다. CPU를 3분의 1만 쓴다. 지우면 전처럼 돈다. 만든 방법은 `make_light.py`
 3. 시험은 구글에 보내지 않는다. `python test_live_sfx.py`처럼 하나씩 돌린다.
 
 | 할 일 | 명령 |
@@ -110,7 +112,7 @@
 
 `vod_captions.py`와 `demo_captions.py`는 서버가 켜 두고 한 줄씩 일을 넣어 주는 방식이다. `{"id": 영상번호, "video": "영상 위치", "out": "저장할 위치"}`를 넣으면 `@@ok`나 `@@이유`로 답한다. 이 둘을 부르는 시청 화면 데모는 아직 이 브랜치에 없다.
 
-**영상의 소리가 구글로 간다.** 무료 등급에서 보낸 내용은 구글이 제품 개선에 쓴다([약관](https://ai.google.dev/gemini-api/docs/terms), 2026-12-22 확인). 지금 코드는 어떤 영상이든 막지 않으므로, 밖에 나가면 안 되는 영상은 넣지 않는다.
+**`CAPTION_AI`를 정하지 않으면 영상의 소리가 구글로 간다.** 무료 등급에서 보낸 내용은 구글이 제품 개선에 쓴다([약관](https://ai.google.dev/gemini-api/docs/terms), 2026-12-22 확인). 지금 코드는 어떤 영상이든 막지 않으므로, 밖에 나가면 안 되는 영상은 넣지 않는다.
 
 ## 해 보고 쓰지 않는 것
 
@@ -132,11 +134,11 @@
 - [ ] 단어 움직임을 더 많은 줄에서 고르게 하기 (목소리도 함께 보내는 방법이 후보다)
 - [ ] 자막 형식(I3)과 팀 화면에 `onScreen` 넣기
 
-**팀이 정할 것:** 라이브에서는 방송하는 사람의 말소리도 구글로 간다. 방송하는 사람에게 알리고 동의를 받을지 정해야 한다.
+**팀이 정할 것:** 라이브 대사를 켜면 방송하는 사람의 말소리도 바깥 AI로 간다(서버에서는 AWS). 방송하는 사람에게 알리고 동의를 받을지 정해야 한다.
 
-## 구글 대신 AWS로 만들기 (시험 전)
+## 구글 대신 AWS로 만들기 (서버는 이것만 씀)
 
-환경 변수 `CAPTION_AI=bedrock`이면 구글에 보내지 않습니다. 없으면 지금까지와 같습니다.
+환경 변수 `CAPTION_AI=bedrock`이면 구글에 보내지 않습니다. 없으면 지금까지와 같습니다. 서버에서 켜는 `captions.sh`는 늘 `bedrock`으로 켭니다. 이 글의 위쪽은 구글을 쓸 때 잰 것입니다.
 
 | 하는 일 | 구글 | AWS로 켰을 때 |
 |---|---|---|
@@ -146,8 +148,9 @@
 | 긴 대사 끊기 | gemini-decision-2 | 낱말 규칙 |
 | 사투리 다시 받아쓰기(`dialect.py`), 약하게 들린 소리 되묻기(`maybe_sfx.py`) | gemini-4-hydrogen, decision-2 | 하지 않음. 한국어 소리를 듣는다고 적힌 Bedrock 모델을 찾지 못했음 (2026-12-31) |
 
-- 아직 진짜 AWS에 보내 보지 않았습니다. 흉내 서버로 요청의 모양과 끝까지 만들어지는지만 봤습니다(`test_bedrock.py`).
+- 진짜 AWS(시드니)에서 5분 영상 한 편을 끝까지 만들어 봤습니다. 처음 자막은 44초, 다듬은 자막은 90초 만에 나왔습니다 (2027-01-01, PC에서 잼). 서울 리전과 팀 서버에서는 아직 돌려 보지 않았습니다.
+- Claude는 사용 권한이 없어 아직 진짜 답을 받아 보지 못했습니다. 막혀 있어도 대사와 효과음은 나오고, 이름표, 번역, 화면에서 튀어나오는 글자만 빠집니다. 요청과 답의 모양은 흉내 서버로 봤습니다(`test_bedrock.py`).
 - Claude는 소리를 듣지 못해 목소리가 남자인지 여자인지 가르지 못합니다. 화면 밖 사람은 `[목소리]`로만 나옵니다.
-- 라이브 대사는 Amazon Transcribe의 실시간 받아쓰기로 받습니다(`live_aws.py`). 줄을 정하고 끊긴 연결을 잇는 일은 `live_talk.py`가 그대로 합니다. 흉내 서버로만 시험했습니다(`test_live_aws.py`).
+- 라이브 대사는 Amazon Transcribe의 실시간 받아쓰기로 받습니다(`live_aws.py`). 줄을 정하고 끊긴 연결을 잇는 일은 `live_talk.py`가 그대로 합니다. 진짜 AWS(시드니)에 소리 세 편을 흘려 보내 끊기지 않고 받았지만, 방송 화면에서는 아직 보지 않았습니다.
 - 받아쓸 소리는 S3의 `captions-tmp/`에 잠깐 올렸다가 지웁니다.
-- 켜는 법: `infra/captions/captions.sh allow-bedrock` 한 번, 그다음 `captions.sh on bedrock`. 쓴 만큼 돈이 듭니다.
+- 켜는 법: `infra/captions/captions.sh allow-bedrock` 한 번, 그다음 `captions.sh on`. `on`은 권한이 있는지 먼저 보고, 대사에 쓰는 권한이 없으면 돌던 것을 그대로 두고 멈춥니다. 쓴 만큼 돈이 듭니다.

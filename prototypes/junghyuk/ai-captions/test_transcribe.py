@@ -244,6 +244,10 @@ with tempfile.TemporaryDirectory() as folder:
 
     with G.sound_file(pcm) as out:  # 이미 꺼낸 소리는 그대로 쓰고 지우지 않는다
         assert out == pcm
+    os.environ["CAPTION_SOUND"] = str(pcm)  # 다듬는 단계는 영상을 받아도 caption_job.py가 넘긴 소리를 쓴다
+    with G.sound_file(Path("영상.mp4")) as out:
+        assert out == pcm
+    del os.environ["CAPTION_SOUND"]
     assert pcm.exists()
     pcm.write_bytes(b"")
     try:

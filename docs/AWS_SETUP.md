@@ -124,7 +124,7 @@ aws iam put-role-policy --role-name audivia-server --policy-name usage-read --po
 ## 라이브 해설 워커 켜기 (GPU 라이브 서버)
 방송을 보고 AI 해설을 만드는 프로그램이에요. 디스코드 버튼으로 켠 라이브 서버(g4dn.xlarge) 안에서 방송을 받는 프로그램과 함께 돌아요. AWS CloudShell(서울)에서 저장소를 받은 뒤 실행해요.
 
-1. 처음 한 번 `bash infra/narration/narration.sh key`로 구글 키를 넣어요. 방송 화면과 말이 구글로 가니 결제를 연결한 키를 써요. 키는 SSM `/audivia/live-gemini-key`에만 있어요. AI 자막이 쓰는 `/audivia/gemini-key`와는 다른 키예요.
+1. 처음 한 번 `bash infra/narration/narration.sh key`로 구글 키를 넣어요. 방송 화면과 말이 구글로 가니 결제를 연결한 키를 써요. 키는 SSM `/audivia/live-gemini-key`에만 있어요. AI 자막이 구글을 쓸 때의 `/audivia/gemini-key`와는 다른 키예요. 자막은 이제 AWS만 써요.
 2. 디스코드에서 라이브 서버를 켜고 준비됐다는 DM을 기다려요.
 3. `bash infra/narration/narration.sh on 채널번호`로 켜요. 적은 채널의 방송에만 해설이 들어가요. 처음에는 모델까지 받느라 오래 걸리고, 다음부터는 바뀐 코드만 받아요.
 4. `status`로 램과 그래픽카드, 최근 기록을 보고 `off`로 꺼요. 워커가 꺼져도 방송은 그대로 나가고 해설만 없어요.

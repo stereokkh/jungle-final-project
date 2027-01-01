@@ -1,17 +1,20 @@
 """bedrock.py와 own_sfx.py 시험. AWS 대신 이 PC에 띄운 흉내 서버에 보낸다. boto3가 요청을 진짜와 똑같이 만들어 모양이 틀리면 여기서 걸린다."""
 
+import io
 import json
 import os
 import re
 import sys
 import tempfile
 import threading
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
-how, hits, files = {"deny": False, "fail": False, "stop": "end_turn", "drop": False}, [], {}
+how, hits, files = {"deny": False, "fail": False, "stop": "end_turn", "drop": False, "s3": False, "gone": 0, "twice": False, "said": None}, [], {}
 
 
 class Aws(BaseHTTPRequestHandler):
@@ -34,14 +37,20 @@ class Aws(BaseHTTPRequestHandler):
         return self.rfile.read(int(self.headers.get("Content-Length", 0)))
 
     def do_PUT(self):
-        files[self.path.split("?")[0]] = self.body()
+        sound = self.body()
+        if how["s3"]:
+            return self.reply(403, b"<Error><Code>AccessDenied</Code><Message>arn:aws:iam::123456789012:role/x</Message></Error>")
+        files[self.path.split("?")[0]] = sound
         self.reply(200, ETag='"x"')
 
     def do_DELETE(self):
-        files.pop(self.path.split("?")[0])
+        files.pop(self.path.split("?")[0], None)
         self.reply(204)
 
     def do_GET(self):
+        if how["gone"]:
+            how["gone"] -= 1
+            return self.reply(503)
         at = lambda a, b, text, who: {"type": "pronunciation", "start_time": str(a), "end_time": str(b), "speaker_label": who, "alternatives": [{"content": text, "confidence": "0.9"}]}  # noqa: E731
         dot = {"type": "punctuation", "alternatives": [{"content": ".", "confidence": "0.0"}]}
         items = [at(0.5, 0.9, "안녕하세요", "spk_0"), dot, at(2.0, 2.4, "니가", "spk_1"), at(2.4, 2.8, "이겼노", "spk_1"), dot, at(3.5, 3.9, "Nice", "spk_0"), at(3.9, 4.3, "weather", "spk_0"), at(4.3, 4.8, "today", "spk_0"), dot]
@@ -50,8 +59,11 @@ class Aws(BaseHTTPRequestHandler):
     def do_POST(self):
         body, job = json.loads(self.body()), self.headers.get("X-Amz-Target", "").split(".")[-1]
         hits.append((job or self.path, body))
-        if how["deny"]:
+        if how["deny"] is True or how["deny"] == "claude" and not job:
             return self.reply(400 if job else 403, json.dumps({"__type": "AccessDeniedException", "message": "arn:aws:iam::123456789012:role/x"}).encode(), x_amzn_ErrorType="AccessDeniedException")
+        if job == "StartTranscriptionJob" and how["twice"]:  # 첫 답이 사라져 boto3가 다시 보냈는데, 앞의 것은 이미 들어가 있다
+            first, how["twice"] = how["twice"] == "first", "again"
+            return self.reply(500) if first else self.reply(400, json.dumps({"__type": "ConflictException", "message": "x"}).encode())
         if job:
             state = "FAILED" if how["fail"] else "COMPLETED"
             return self.reply(200, json.dumps({"TranscriptionJob": {"TranscriptionJobStatus": state, "Transcript": {"TranscriptFileUri": f"http://127.0.0.1:{port}/words"}}}).encode())
@@ -64,7 +76,7 @@ class Aws(BaseHTTPRequestHandler):
             got = {"answers": rows[1:] if how["drop"] else rows}
         else:
             got = {"sentences": [{"from": 1, "to": len(re.findall(r"^\d+ \(", said, re.M)), "language": "영어", "korean": "오늘 날씨가 좋네요."}]}
-        out = {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": json.dumps(got, ensure_ascii=False)}], "stop_reason": how["stop"], "usage": {"input_tokens": 100, "output_tokens": 10}}
+        out = {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": how["said"] or json.dumps(got, ensure_ascii=False)}], "stop_reason": how["stop"], "usage": {"input_tokens": 100, "output_tokens": 10}}
         self.reply(200, json.dumps(out, ensure_ascii=False).encode())
 
     def log_message(self, *a):
@@ -80,7 +92,9 @@ for name in ("AWS_PROFILE", "AWS_SESSION_TOKEN", "GEMINI_API_KEY", "HTTP_PROXY",
 os.environ |= {"CAPTION_AI": "bedrock", "AWS_ENDPOINT_URL": f"http://127.0.0.1:{port}", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_REGION": "ap-northeast-2",
                "AWS_CONFIG_FILE": os.devnull, "AWS_SHARED_CREDENTIALS_FILE": os.devnull, "MEDIA_BUCKET": "bucket", "CAPTION_DATA": folder.name}  # fmt: skip
 
+import boto3  # noqa: E402
 import numpy as np  # noqa: E402
+from botocore.exceptions import ClientError  # noqa: E402
 
 import bedrock as A  # noqa: E402
 import caption_job as J  # noqa: E402
@@ -114,6 +128,24 @@ for key, code, again in (("fail", "ai_unavailable", True), ("deny", "server_setu
     except G.Stop as e:
         assert (e.code, e.again) == (code, again) and "1234" not in str(e) and not files, (key, e.code, str(e))
     how[key] = False
+assert spent[1:] == [("amazon-transcribe", {"audio_ms": None}, False)] and hits[-2][0] == "DeleteTranscriptionJob", (spent, hits)  # 실패한 받아쓰기도 적고 AWS에서 지운다
+
+# 소리를 올리는 권한만 없을 때. boto3가 오류를 감싸서 이름이 다르게 온다. 영상 탓으로 보고 세 번 해 본 뒤 실패로 남기면 안 된다
+how["s3"] = True
+try:
+    A.words(sound)
+    raise SystemExit("멈췄어야 한다")
+except G.Stop as e:
+    assert (e.code, e.again) == ("server_setup", False) and "1234" not in str(e), str(e)
+how["s3"] = False
+# 받아쓴 글을 받다가 잠깐 끊기거나, 시작하라는 말이 두 번 가도 돈을 내고 처음부터 다시 하지 않는다
+rest, A.time.sleep = A.time.sleep, lambda _: None
+for key, value in (("gone", 2), ("twice", "first")):
+    hits.clear()
+    how[key] = value
+    assert A.words(sound) == words and not files and [h for h, _ in hits].count("GetTranscriptionJob") == 1, (key, hits)
+    how[key] = False
+A.time.sleep = rest
 
 real = A.client
 
@@ -147,6 +179,71 @@ for key, value in (("drop", True), ("stop", "refusal"), ("stop", "max_tokens"), 
     before, how[key] = how[key], value
     assert "error" in Q.send(ask, "", 0), key
     how[key] = before
+# Claude가 붐빌 때: 잠깐이면 그사이의 몇 줄만 잃고, 길면 단계가 꺼지기 전에 그만 묻는다. 권한은 열리자마자 다시 쓴다. 시간은 흉내 시계로 센다
+clock, real = [0.0], A.client
+tick = lambda sec: clock.__setitem__(0, clock[0] + sec)  # noqa: E731
+
+
+class Claude:  # until초까지 막힌다. 한 번 막힐 때마다 cost초를 쓴다
+    def __init__(self, code, until, cost):
+        self.code, self.until, self.cost, self.asked = code, until, cost, 0
+
+    def invoke_model(self, **_):
+        self.asked += 1
+        if clock[0] < self.until:
+            tick(self.cost)
+            raise ClientError({"Error": {"Code": self.code}}, "InvokeModel")
+        tick(2)
+        return {"body": io.BytesIO(json.dumps({"stop_reason": "end_turn", "content": [{"type": "text", "text": '{"answers": [{"question": "see", "option": "true", "percent": 90}]}'}]}).encode())}
+
+
+def lines(claude, count=80):
+    """말하는 사람이 80번 바뀌는 영상 한 편 → (답을 받은 줄 수, 걸린 시간(초))"""
+    clock[0], A.client = 0.0, lambda _: claude
+    return sum("reply" in Q.send(ask | {"questions": {"see": ask["questions"]["see"]}}, "", 0) for _ in range(count)), clock[0]
+
+
+A.time = SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0], perf_counter=lambda: clock[0], sleep=tick)
+os.environ["CAPTION_UNTIL"] = str(J.PATIENCE - J.SPARE)  # caption_job.py가 단계마다 넘기는 값
+assert lines(Claude("ThrottlingException", 20, 7.5)) == (77, 22.5 + 77 * 2)  # 20초만 붐비면 3줄만 잃는다
+assert lines(Claude("ThrottlingException", 300, 7.5)) == (40, 300 + 40 * 2)  # 5분을 붐벼도 풀린 뒤의 40줄은 받는다
+got, took = lines(Claude("ThrottlingException", 1e9, 7.5))
+assert got == 0 and took < J.PATIENCE - J.SPARE + 10, took  # 내내 붐비면 10분이 되기 전에 끝나서 노래 표시가 남는다
+got, took = lines(Claude("", 0, 0), 400)
+assert got > 250 and took < J.PATIENCE - J.SPARE + 10, (got, took)  # 줄이 아주 많아도 받은 것까지는 남는다
+late = Claude("AccessDeniedException", 1, 0.5)  # 1초 뒤에 권한이 열린다
+assert lines(late) == (78, 1 + 78 * 2) and late.asked == 80
+del os.environ["CAPTION_UNTIL"]
+assert lines(Claude("", 0, 0), 400)[0] == 400  # 단계 밖에서는 시간을 재지 않는다
+A.time, A.client = time, real
+for said, right in (('{"answers": [{"question": "[see]", "option": "- true", "percent": 70}]}', True), ("[]", False), ('{"answers": [{"question": "see"}]}', False), ('{"answers": [{"question": "see", "option": "true", "percent": "70"}]}', False)):
+    how["said"] = said  # 이름을 꾸며 적은 것은 읽고, 모양이 틀린 답은 그 줄만 건너뛴다
+    got = Q.send(ask | {"questions": {"see": ask["questions"]["see"]}}, "", 0)
+    assert (got.get("reply", {}).get("answers") == {"see": {"noul": 0.7}}) == right and ("error" in got) != right, (said, got)
+how["said"] = None
+
+# 켜기 전에 보기: 대사에 쓰는 권한이 없으면 멈추고, Claude만 막혔으면 알리고 이어 간다
+import contextlib  # noqa: E402
+
+
+def check() -> str:
+    note = io.StringIO()
+    with contextlib.redirect_stdout(note):
+        A.ready()
+    return note.getvalue()
+
+
+assert check().count("돼요") == 2 and not files
+how["s3"] = True
+try:
+    check()
+    raise SystemExit("멈췄어야 한다")
+except SystemExit as e:
+    assert "AccessDenied captions.sh allow-bedrock" in str(e) and "1234" not in str(e), e
+how["s3"] = False
+how["deny"] = "claude"
+assert "이름표와 번역(Claude): 안 돼요(AWS: AccessDeniedException)" in check()
+how["deny"] = False
 assert Q.rest() == 0 and G.read_key() == ""
 
 # 효과음: 구글 없이도 벨과 비를 내고, 끊겨 울린 벨은 한 줄이다
@@ -160,6 +257,22 @@ p[:] = 0
 for i in range(5):
     p[100 + 75 * i : 105 + 75 * i, S.GROUPS.index("alarm")] = 0.2
 assert [(r["text"], r["startMs"], r["endMs"]) for r in O.sounds(p)] == [("삐 소리", 4000, 8000)]
+
+# 다듬는 단계마다 그만 물을 때를 넘기고, 단계가 꺼져 반쪽만 적힌 비용 줄이 있어도 자막을 버리지 않는다
+until, run, out = [], J.subprocess.run, Path(folder.name, "cut.json")
+
+
+def cut(_, env, timeout, **__):
+    until.append(float(env["CAPTION_UNTIL"]) - time.time() - timeout)
+    Path(env["CAPTION_SPENT"]).write_text('["claude", null, false]\n["cla', encoding="utf-8")
+    raise J.subprocess.TimeoutExpired("x", timeout)
+
+
+J.subprocess.run, before = cut, len(spent)
+with contextlib.redirect_stdout(io.StringIO()):
+    J.polish(Path(folder.name, "x.mp4"), out)
+J.subprocess.run = run
+assert len(until) == 5 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
 
 # 끝까지: 영상 하나를 처음 자막과 다듬은 자막까지 만든다. 다듬기는 다른 프로세스라 구글로 새는 곳이 있으면 키가 없어 드러난다
 if "--quick" not in sys.argv:
@@ -176,15 +289,16 @@ if "--quick" not in sys.argv:
         box.mux(a.encode(f))
         box.mux(v.encode())
         box.mux(a.encode())
-    import contextlib
-    import io
-
     import dialect
 
     assert dialect.is_local(words)  # 사투리 영상이다. 그래도 소리를 들어야 하는 단계는 부르지 않는다
     first, note = [], io.StringIO()
+    hits.clear()
+    spent.clear()
     with contextlib.redirect_stdout(note):
-        got = J.run(video, "v_1", None, first=first.append)
+        got = J.run(video, "v_1", None, first=first.append, log=lambda *row: spent.append(row))
+    claude = [(model, usage["total_tokens"], ok) for model, usage, ok in spent if model == A.MODEL]  # 다듬기는 다른 프로세스에서 묻지만 비용은 빠짐없이 적는다
+    assert claude == [(A.MODEL, 110, True)] * sum("invoke" in h for h, _ in hits) and claude and spent[0][0] == "amazon-transcribe", (spent, hits)
     ran = re.findall(r"^(\w+\.py)", note.getvalue(), re.M)
     assert ran == ["sure_sfx.py", "music_bars.py", "clap_beats.py", "word_motion.py", "dialogue.py"] and "Traceback" not in note.getvalue(), note.getvalue()
     said = [c["text"] for c in got["track"]["cues"] if c["cueType"] == "dialogue"]

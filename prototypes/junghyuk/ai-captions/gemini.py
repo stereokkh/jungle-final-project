@@ -63,8 +63,13 @@ log: Callable | None = None  # 구글에 보낼 때마다 부른다: log(모델,
 
 
 def spent(model: str, reply: dict | None) -> None:
+    """AI를 부른 것 하나를 적는다. 다듬기는 다른 프로세스라 log가 없다. 그래서 CAPTION_SPENT 파일에 적어 두면 caption_job.py가 읽어 log로 넘긴다"""
+    row = model, (reply or {}).get("usage"), reply is not None
     if log:
-        log(model, (reply or {}).get("usage"), reply is not None)
+        log(*row)
+    elif os.environ.get("CAPTION_SPENT"):
+        with open(os.environ["CAPTION_SPENT"], "a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
 
 
 def stop_for(text: str, errors: list[str]) -> Stop:
@@ -98,7 +103,11 @@ def read_key() -> str:
 
 @contextmanager
 def sound_file(source: Path):
-    """보낼 소리 파일. .pcm이면 그대로 쓴다. 영상이면 꺼내서 쓰고 지운다. 이때는 꺼내는 도구가 램에 남아 15MB를 더 쓴다."""
+    """보낼 소리 파일. .pcm이면 그대로 쓴다. 영상이면 꺼내서 쓰고 지운다. 이때는 꺼내는 도구가 램에 남아 15MB를 더 쓴다.
+
+    환경 변수 CAPTION_SOUND가 있으면 영상에서 꺼내지 않고 그 파일을 쓴다. caption_job.py가 이미 꺼낸 소리를 다듬는 단계들에 이렇게 넘긴다.
+    """
+    source = Path(os.environ.get("CAPTION_SOUND") or source)
     if source.suffix == ".pcm":
         if source.stat().st_size < 2:
             raise ValueError("소리 파일이 비어 있습니다.")

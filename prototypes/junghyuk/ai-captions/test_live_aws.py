@@ -141,4 +141,28 @@ try:
     raise SystemExit("권한이 없는 것을 모름")
 except T.Closed as e:
     assert "403" in str(e) and "123456789012" not in str(e) and "Signature" not in str(e), e
+how["deny"] = False
+
+# 권한을 찾지 못하면 대사만 끄고 까닭을 적는다. 켜진 채로 두면 방송이 끝날 때까지 소리가 램에 쌓인다
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+import boto3  # noqa: E402
+
+import live_lines  # noqa: E402
+
+boto3.Session.get_credentials, note = (lambda _: None), io.StringIO()
+with contextlib.redirect_stdout(note):
+    talk = live_lines.Talk()
+    talk._run()
+talk.feed(b"\0" * 3200)
+assert not talk.on and talk.box.empty() and "대사를 멈춤: Closed AWS 권한을 찾지 못함" in note.getvalue(), note.getvalue()
+def stop(*_):
+    raise L.A.G.Stop("키가 없음", "server_setup", again=False)
+
+
+T.run, talk = stop, live_lines.Talk()  # SystemExit으로 멈춘 것도 안다
+with contextlib.redirect_stdout(note):
+    talk._run()
+assert not talk.on
 print("통과")

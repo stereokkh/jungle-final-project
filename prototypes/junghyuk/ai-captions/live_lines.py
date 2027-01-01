@@ -1,11 +1,12 @@
-"""라이브 대사 줄. 방송 소리를 live_talk.py(구글의 실시간 받아쓰기)에 넣고, 받은 글을 말한 때에 놓는다. live_ear.py가 쓴다.
+"""라이브 대사 줄. 방송 소리를 live_talk.py(실시간 받아쓰기)에 넣고, 받은 글을 말한 때에 놓는다. live_ear.py가 쓴다.
 
-방송 소리가 구글로 간다. 그래서 환경 변수 LIVE_TALK=on일 때만 켠다. 팀이 정하기 전에는 켜지 않는다.
+방송 소리가 바깥 AI로 간다. 서버에서는 Amazon Transcribe이고, 쓴 시간만큼 돈이 든다. 그래서 환경 변수 LIVE_TALK=on일 때만 켠다. 팀이 정하기 전에는 켜지 않는다.
 
 글이 도착한 때가 아니라 말한 때로 놓는다. 화면은 20초 늦게 나가므로 그사이에 도착한 글은 제때 뜬다.
-효과음과 같은 소리를 처음부터 똑같이 받으므로 때를 세는 자도 같다. 구글이 막히거나 끊겨도 효과음은 멈추지 않게 따로 돈다.
+효과음과 같은 소리를 처음부터 똑같이 받으므로 때를 세는 자도 같다. 받아쓰기가 막히거나 끊겨도 효과음은 멈추지 않게 따로 돈다.
 """
 
+import os
 import queue
 import threading
 import time
@@ -39,7 +40,7 @@ def spread(text: str, start: float, end: float) -> list[dict]:
 class Talk:
     def __init__(self) -> None:
         self.box: queue.Queue[bytes | None] = queue.Queue()
-        self.given = 0  # 구글에 보낸 소리의 바이트 수
+        self.given = 0  # 받아쓰기에 보낸 소리의 바이트 수
         self.lock = threading.Lock()
         self.rows: list[dict] = []
         self.count, self.fresh, self.on = FIRST, False, True
@@ -81,8 +82,9 @@ class Talk:
     def _run(self) -> None:
         try:
             live_talk.run(self._blocks(), self.show, self.hear)
-        except Exception as e:  # noqa: BLE001  대사가 멈춰도 효과음은 이어진다. 글에 키가 나올 수 있어 종류만 적는다
-            print("대사를 멈춤:", type(e).__name__, flush=True)
+        except (Exception, SystemExit) as e:  # noqa: BLE001  대사가 멈춰도 효과음은 이어진다. G.Stop은 SystemExit이라 따로 적지 않으면 on이 켜진 채 소리만 쌓인다
+            # 구글의 글에는 키가 나올 수 있어 종류만 적는다. live_aws.py의 글에는 키도 계정 번호도 없다
+            print("대사를 멈춤:", type(e).__name__, e if os.environ.get("CAPTION_AI") == "bedrock" and isinstance(e, live_talk.Closed) else "", flush=True)
         self.on = False
 
     def hear(self, _: float, base: float, message: dict) -> None:

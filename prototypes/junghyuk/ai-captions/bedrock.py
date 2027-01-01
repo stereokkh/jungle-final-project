@@ -1,7 +1,8 @@
 """구글 대신 AWS에 묻는다. 환경 변수 CAPTION_AI가 bedrock일 때만 쓴다. 키는 없고 서버의 AWS 권한으로 보낸다.
 
 대사 받아쓰기는 Amazon Transcribe, 글과 사진을 보는 일은 Bedrock의 Claude Haiku 5.5다. 효과음은 묻지 않고 own_sfx.py가 이 컴퓨터에서 듣는다.
-문서 (2026-12-30 확인, 진짜 AWS에는 아직 보내지 않았다):
+진짜 AWS(시드니)에서 5분 영상 한 편을 끝까지 만들어 봤다 (2027-01-01). Claude는 사용 권한이 없어 아직 진짜 답을 받아 보지 못했고, 서울 리전과 팀 서버에서도 아직 돌려 보지 않았다.
+문서 (2026-12-30 확인):
 https://docs.aws.amazon.com/transcribe/latest/dg/how-input.html
 https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html
@@ -22,7 +23,8 @@ MODEL = "global.anthropic.claude-haiku-5-5"  # 서울에서는 global로만 부�
 FOLDER = "captions-tmp/"  # 받아쓸 소리를 잠깐 두는 S3 폴더. 끝나면 지운다
 PEOPLE = 10  # 가를 사람 수의 위쪽 끝. Transcribe는 2~30을 받는다
 POLL, WAIT = 3, 900  # 받아쓰기가 끝났는지 보는 사이와 기다리는 가장 긴 시간(초)
-SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "InvalidAccessKeyId", "NoCredentialsError"}
+# 영상을 바꿔도 똑같이 실패하는 까닭들. 권한을 주거나 계정을 고쳐야 한다. 같은 뜻이라도 서비스마다 이름이 다르다
+SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "ExpiredToken", "InvalidAccessKeyId", "NoCredentialsError", "SubscriptionRequiredException"}
 # 답의 틀. 새 틀마다 처음 한 번 90초까지 걸려서, 질문이 달라도 이 틀 하나만 쓴다
 ROW = {"type": "object", "properties": {"question": {"type": "string"}, "option": {"type": "string"}, "percent": {"type": "integer"}}, "required": ["question", "option", "percent"], "additionalProperties": False}
 SHAPE = {"type": "object", "properties": {"answers": {"type": "array", "items": ROW}}, "required": ["answers"], "additionalProperties": False}
@@ -38,6 +40,8 @@ def client(name: str):
 
 def why(e: Exception) -> str:
     """오류 이름만. 주소나 계정 번호가 들어 있는 글은 넘기지 않는다"""
+    if type(e).__name__ == "S3UploadFailedError":  # boto3가 올리기 오류를 감싼다. 진짜 까닭은 그 안에 있다
+        e = e.__context__ or e
     return getattr(e, "response", {}).get("Error", {}).get("Code") or type(e).__name__
 
 
@@ -84,10 +88,25 @@ def read_words(answer: dict) -> list[dict]:
 
 
 def fetch(url: str) -> dict:
+    """받아쓴 글. Transcribe가 준 15분짜리 주소다. 잠깐 끊긴 것 때문에 다 받아쓴 것을 돈을 내고 다시 하지 않게 두 번 더 해 본다"""
     from urllib.request import urlopen
 
-    with urlopen(url, timeout=60) as reply:  # Transcribe가 준 15분짜리 주소다
-        return json.loads(reply.read())
+    for wait in (1, 4, None):
+        try:
+            with urlopen(url, timeout=60) as reply:
+                return json.loads(reply.read())
+        except Exception:  # noqa: BLE001
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def tidy(what: str, clear) -> None:
+    """AWS에 남은 것을 지운다. 지우지 못했다고 다 받은 글까지 버리지 않는다"""
+    try:
+        clear()
+    except Exception as e:  # noqa: BLE001
+        print(f"{what} AWS에서 지우지 못함:", why(e), flush=True)
 
 
 def words(sound: Path) -> list[dict]:
@@ -95,48 +114,77 @@ def words(sound: Path) -> list[dict]:
     bucket, name = os.environ.get("MEDIA_BUCKET"), f"captions-{uuid.uuid4().hex}"
     if not bucket:
         raise G.Stop("MEDIA_BUCKET이 없습니다.", "server_setup", again=False)
-    key, long = f"{FOLDER}{name}.wav", sound.stat().st_size // 2 * 1000 // G.SR
+    key, long, state = f"{FOLDER}{name}.wav", sound.stat().st_size // 2 * 1000 // G.SR, None
     try:
         s3, ear = client("s3"), client("transcribe")
-        with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
-            save_wav(sound, Path(folder, "sound.wav"))
-            s3.upload_file(str(Path(folder, "sound.wav")), bucket, key)
         try:
-            ear.start_transcription_job(
-                TranscriptionJobName=name, LanguageCode="ko-KR", MediaFormat="wav", Media={"MediaFileUri": f"s3://{bucket}/{key}"},
-                Settings={"ShowSpeakerLabels": True, "MaxSpeakerLabels": PEOPLE},
-            )  # fmt: skip
-            until = time.monotonic() + WAIT
+            with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
+                save_wav(sound, Path(folder, "sound.wav"))
+                s3.upload_file(str(Path(folder, "sound.wav")), bucket, key)
+            try:
+                ear.start_transcription_job(
+                    TranscriptionJobName=name, LanguageCode="ko-KR", MediaFormat="wav", Media={"MediaFileUri": f"s3://{bucket}/{key}"},
+                    Settings={"ShowSpeakerLabels": True, "MaxSpeakerLabels": PEOPLE},
+                )  # fmt: skip
+            except ear.exceptions.ConflictException:
+                pass  # 답을 못 받아 boto3가 다시 보냈는데 앞의 것이 이미 들어가 있다. 이름은 한 번만 쓰므로 우리 것이다
+            until, state = time.monotonic() + WAIT, "IN_PROGRESS"
             while True:
                 job = ear.get_transcription_job(TranscriptionJobName=name)["TranscriptionJob"]
-                if job["TranscriptionJobStatus"] in ("COMPLETED", "FAILED"):
+                state = job["TranscriptionJobStatus"]
+                if state in ("COMPLETED", "FAILED"):
                     break
                 if time.monotonic() > until:
                     raise G.Stop("받아쓰기가 끝나지 않았습니다.", "ai_unavailable", again=True)
                 time.sleep(POLL)
-            if job["TranscriptionJobStatus"] == "FAILED":
-                raise G.Stop("받아쓰기에 실패했습니다.", "ai_unavailable", again=True)
-            out = read_words(fetch(job["Transcript"]["TranscriptFileUri"]))
+            if state == "FAILED":
+                raise G.Stop(f"받아쓰기에 실패했습니다: {job.get('FailureReason')}", "ai_unavailable", again=True)
+            return read_words(fetch(job["Transcript"]["TranscriptFileUri"]))
         finally:
-            try:
-                s3.delete_object(Bucket=bucket, Key=key)
-            except Exception as e:  # noqa: BLE001  지우지 못했다고 다 받은 글까지 버리지 않는다
-                print("받아쓸 때 올린 소리를 S3에서 지우지 못함:", why(e), flush=True)
-        if G.log:
-            G.log("amazon-transcribe", {"audio_ms": long}, True)
-        try:
-            ear.delete_transcription_job(TranscriptionJobName=name)  # 받아쓴 글이 AWS에 90일 남지 않게 한다
-        except Exception as e:  # noqa: BLE001  글은 이미 받았다
-            print("받아쓴 글을 AWS에서 지우지 못함:", why(e), flush=True)
-        return out
+            tidy("받아쓸 때 올린 소리를", lambda: s3.delete_object(Bucket=bucket, Key=key))
+            if state in ("COMPLETED", "FAILED"):  # 받아쓴 글이 AWS에 90일 남지 않게 한다. 아직 하는 중인 것은 AWS가 지워 주지 않는다
+                tidy("받아쓴 글을", lambda: ear.delete_transcription_job(TranscriptionJobName=name))
+            if state and G.log:  # 글을 못 받았어도 받아썼으면 돈이 든다
+                G.log("amazon-transcribe", {"audio_ms": long if state == "COMPLETED" else None}, state == "COMPLETED")
     except G.Stop:
         raise
     except Exception as e:  # noqa: BLE001
         raise stop(e) from None
 
 
+def ready() -> None:
+    """켜기 전에 AWS가 되는지 본다(worker.py check). 대사에 쓰는 것이 막혔으면 멈추고, Claude가 막힌 것은 알리기만 한다. 받아쓰기는 시키지 않고 Claude에게만 한 번 짧게 묻는다"""
+    at = {"Bucket": os.environ.get("MEDIA_BUCKET"), "Key": f"{FOLDER}check-{uuid.uuid4().hex}"}
+    try:
+        s3, ear = client("s3"), client("transcribe")
+        s3.put_object(**at, Body=b"check")
+        s3.get_object(**at)
+        s3.delete_object(**at)
+        try:
+            ear.get_transcription_job(TranscriptionJobName="captions-check")
+        except (ear.exceptions.BadRequestException, ear.exceptions.NotFoundException):
+            pass  # 그런 일이 없다고 답하면 권한은 있는 것이다
+    except Exception as e:  # noqa: BLE001
+        raise SystemExit(f"{stop(e)}" + " captions.sh allow-bedrock을 먼저 해요" * (why(e) in SETUP)) from None
+    print("대사 받아쓰기(S3, Transcribe): 돼요", flush=True)
+    got = judge({"input": [{"type": "text", "text": "1 + 1 = 2"}], "questions": {"see": {"type": "noul", "instructions": "This is correct."}}})
+    print("이름표와 번역(Claude):", "돼요" if "reply" in got else f"안 돼요({got['error']}). 대사와 효과음은 그래도 나와요", flush=True)
+
+
 # 글과 사진: Claude
+def late() -> bool:
+    """다듬기 한 단계에 쓸 시간을 다 썼는지. caption_job.py는 10분이 지난 단계를 꺼 버리고, 그러면 그 단계에서 만든 노래 표시까지 사라진다.
+
+    Claude가 붐비면 한 번 막힐 때마다 boto3가 7초쯤 다시 해 봐서, 말하는 사람이 80번 바뀌는 영상은 10분을 다 쓴다. 그래서 끄기 조금 전부터는 묻지 않고 그때까지 만든 것을 적는다.
+    막힌 횟수로 정하지 않는다. 잠깐 붐비거나 권한이 늦게 열려도 풀리는 대로 다음 줄부터 답을 받는다.
+    """
+    until = os.environ.get("CAPTION_UNTIL")
+    return bool(ON and until) and time.time() > float(until)
+
+
 def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
+    if late():
+        raise G.GeminiError("시간이 다 되어 Claude에게 묻지 않음")
     body = {
         "anthropic_version": "bedrock-2023-05-31", "max_tokens": 16000, "messages": [{"role": "user", "content": content}],
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": shape}},
@@ -181,14 +229,14 @@ def judge(body: dict) -> dict:
     lead = "Answer every question below. For each option, give the percent chance (0-100) that it is right. Percents of one question with several options add up to 100. Use the exact names in brackets and before the colons."
     note = " No sound is attached. Where a question mentions a sound, judge from the text and the frames." if deaf else ""
     usage = {"total_input_tokens": 0, "total_output_tokens": 0, "total_tokens": 0}
-    rows: list[dict] = []
+    rows: list[tuple[str, str, float]] = []
     if asks:
         try:
             text, usage = _claude([*content, {"type": "text", "text": f"{lead}{note}\n\n" + "\n\n".join(lines)}], SHAPE)
-            rows = json.loads(text)["answers"]
-        except (G.GeminiError, ValueError, KeyError) as e:
+            rows = [(r["question"].strip("[] "), r["option"].strip("-: "), min(100, max(0, r["percent"])) / 100) for r in json.loads(text)["answers"]]  # 이름을 "[see]"처럼 꾸며 적어도 읽는다
+        except (G.GeminiError, ValueError, KeyError, TypeError, AttributeError) as e:
             return {"error": str(e) or type(e).__name__, "again": 0}
-    got = {(r["question"], r["option"]): min(100, max(0, r["percent"])) / 100 for r in rows}
+    got = {(question, option): percent for question, option, percent in rows}
     answers = {}
     for k, q in body["questions"].items():
         if k not in asks:

@@ -1,5 +1,5 @@
-"""영상의 대사를 Gemini Transcribe 1에 보내 자막을 만든다. 단어마다 시작과 끝, 말한 사람이 붙는다.
-빨리 받으려고 소리를 최대 6개로 나눠 같이 보내고 답을 합친다.
+"""영상의 대사를 받아써 자막을 만든다. 단어마다 시작과 끝, 말한 사람이 붙는다.
+CAPTION_AI가 bedrock이면 Amazon Transcribe에 통째로 보낸다(bedrock.py). 아니면 Gemini Transcribe 1에 보내는데, 빨리 받으려고 소리를 최대 6개로 나눠 같이 보내고 답을 합친다.
 
 python transcribe.py <영상 또는 영상이름.pcm>
 

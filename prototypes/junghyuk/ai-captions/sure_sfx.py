@@ -9,6 +9,7 @@ python sure_sfx.py --get    모델 파일을 받는다. 처음 한 번만 한다
 자막에 넣기에는 약하게 들은 곳은 자막 옆에 후보 파일로 남긴다. maybe_sfx.py가 이어서 AI에게 묻는다. 음악 점수도 파일로 남겨 music_bars.py가 쓴다.
 출처(지우지 말 것): ATST-Frame, Audio-WestlakeU/audiossl, 모델 CC BY 4.0 / PretrainedSED, Florian Schmid, MIT. 숫자를 1바이트로 줄이고 28가지 소리만 내게 바꿨다.
 https://github.com/Audio-WestlakeU/audiossl https://github.com/fschmid56/PretrainedSED (확인 2026-12-28)
+옆의 atst_light.onnx는 같은 모델의 큰 곱셈 50곳을 정수로 하게 바꾼 것이다(make_light.py). 숫자는 담지 않고 atst_w8.onnx에서 읽는다. 지우면 전처럼 atst_w8.onnx를 그대로 쓴다.
 """
 
 import json
@@ -24,6 +25,7 @@ import quick_sfx as Q  # noqa: E402
 G = Q.G
 FOLDER = Path(os.environ.get("CAPTION_MODEL") or Path(__file__).parent / ".cache/yamnet")
 MODEL, MEL = FOLDER / "atst_w8.onnx", FOLDER / "atst_mel.npz"
+LIGHT = Path(__file__).with_name("atst_light.onnx")  # CPU를 66~79% 덜 쓴다(1분 소리에 ARM 12.7초 → 4.3초). 진짜 영상 30편의 효과음 44줄 중 43줄이 그대로였다 (2027-01-01)
 RELEASE = "https://github.com/stereokkh/jungle-final-project/releases/download/captions-model-1/"
 SHA256 = {MODEL: "209f455c7125f9c35c82f4fc00d6651bba1367706f291365b522fee556650c31", MEL: "d87a30bae13270c0afd20bcaa4210ef6202a583e63aa6dbea4eb6ae9232565de"}
 GROUPS = ("laugh", "scream", "clap", "cry", "body", "door", "siren", "cheer", "knock", "break", "horn", "dog", "cat", "toll", "rain", "wave", "fire", "flow", "thunder", "cracker", "boom", "phone", "alarm", "cough", "sneeze", "music", "ding", "wet")  # ding(띵, 띵동, 차임)과 wet(변기, 수도꼭지, 개울, 폭포, 첨벙)은 maybe_sfx.py의 후보에만 쓴다 (2026-12-29). 모델이 내는 점수의 차례. clap은 박수와 환호 가운데 큰 값, cheer는 환호만이다. knock과 그 뒤는 옛 모델 파일에는 없다. thunder부터는 maybe_sfx.py가 AI에게 물을 후보를 모으는 데만 쓰고, music은 음악 막대에 쓴다
@@ -70,6 +72,9 @@ def load():
     o = ort.SessionOptions()
     o.enable_cpu_mem_arena = o.enable_mem_pattern = False
     o.intra_op_num_threads = 1
+    if LIGHT.exists():
+        o.add_session_config_entry("session.model_external_initializers_file_folder_path", str(MODEL.resolve().parent))
+        return ort.InferenceSession(LIGHT.read_bytes(), o, providers=["CPUExecutionProvider"])
     o.add_session_config_entry("session.disable_prepacking", "1")
     # ConstantFolding을 켜 두면 1바이트로 줄여 둔 숫자를 여는 순간 4바이트로 되돌려 램이 다시 는다
     return ort.InferenceSession(str(MODEL), o, providers=["CPUExecutionProvider"], disabled_optimizers=["ConstantFolding"])

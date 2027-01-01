@@ -636,13 +636,13 @@ def main() -> None:
         named = name_voices(groups, replies, persons(groups, heard))
 
     def write(body: dict, check: Callable, i: int) -> dict:
-        if i:
+        if i and not Q.A.late():
             time.sleep(PACE)
         return G.ask(body, key, check, limit=60, again=1)["reply"]
 
     count = len(cues)
     cues, turned, bad = translate(cues, write, ask)
-    if bad:  # 서버가 붐벼 원래 글로 남은 묶음만 한 번 더 묻는다. 자막은 이미 나온 뒤라 더 기다려도 된다
+    if bad and not Q.A.late():  # 서버가 붐벼 원래 글로 남은 묶음만 한 번 더 묻는다. 자막은 이미 나온 뒤라 더 기다려도 된다
         time.sleep(CROWDED)
         cues, more, bad = translate(cues, write, ask)
         turned += more

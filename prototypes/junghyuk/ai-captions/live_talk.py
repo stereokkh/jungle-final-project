@@ -1,4 +1,5 @@
-"""라이브용 대사 자막. 방송 소리를 구글의 실시간 받아쓰기에 계속 흘려 보내고, 글이 오는 대로 내놓는다.
+"""라이브용 대사 자막. 방송 소리를 실시간 받아쓰기에 계속 흘려 보내고, 글이 오는 대로 내놓는다.
+CAPTION_AI가 bedrock이면 Amazon Transcribe(live_aws.py), 아니면 구글이다. 서버는 AWS만 쓴다(captions.sh). 아래의 "구글"은 구글을 쓸 때 잰 것이다.
 
 이 모델은 웹소켓으로만 이어진다. 패키지를 받으면 램이 늘어서, 필요한 만큼만 직접 적었다(RFC 6455).
 보내기와 받기를 한 줄기에서 한다. 암호화한 연결 하나를 두 스레드가 함께 쓰면 엉킬 수 있다.
@@ -38,7 +39,7 @@ LAST = 8  # 방송이 끝난 뒤 마지막 글을 기다리는 가장 긴 시간
 
 
 class Closed(G.GeminiError):
-    """구글이 연결을 닫았다."""
+    """받아쓰는 쪽이 연결을 닫았다."""
 
 
 def dial(host: str, port: int) -> ssl.SSLSocket:
@@ -115,7 +116,7 @@ class Line:
                 break
             data, self.got, kind = self.got[at : at + n], self.got[at + n :], first & 15
             if kind == 8:
-                raise Closed(f"구글이 닫음 {int.from_bytes(data[:2], 'big')} {data[2:].decode('utf-8', 'replace')[:300]}")
+                raise Closed(f"받아쓰는 쪽이 닫음 {int.from_bytes(data[:2], 'big')} {data[2:].decode('utf-8', 'replace')[:300]}")
             if kind == 9:
                 self._frame(10, data)
             elif kind < 3:  # 글(1), 바이트(2), 앞에서 이어지는 조각(0). 셋 다 JSON이 들어 있다

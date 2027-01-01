@@ -3,7 +3,7 @@
 python demo/server.py demo-drama.mp4 --title "제목" --maker 이_파일의_위치
 
 받는 줄: {"id": 영상번호, "video": 영상, "out": 결과.json, "category": 분류(없어도 됨)} / 답하는 줄: "@@ok" 또는 "@@이유"
-영상의 소리가 구글로 간다. gemini.py의 MAY_SEND에 없는 영상은 보내지 않고 이유를 답한다.
+영상의 소리가 구글로 간다(CAPTION_AI가 bedrock이면 AWS로 간다). gemini.py의 MAY_SEND에 없는 영상은 보내지 않고 이유를 답한다.
 """
 
 import json
@@ -92,8 +92,8 @@ def make(job: dict) -> None:
     if video.stem not in W.G.MAY_SEND:
         raise SystemExit(f"{video.stem}은 외부로 보내지 않기로 한 영상입니다.")
     with tempfile.TemporaryDirectory(dir=W.G.DATA) as folder:
-        # 소리는 한 번만 꺼내 같이 쓴다. 다른 프로세스에서 꺼내야 끝난 뒤 램이 비워진다
-        sound = Path(folder, video.stem + ".pcm")
+        # 소리는 한 번만 꺼내 같이 쓴다. 다른 프로세스에서 꺼내야 끝난 뒤 램이 비워진다. job에 sound가 있으면 거기에 남겨서 다듬을 때도 쓴다
+        sound = Path(job.get("sound") or Path(folder, video.stem + ".pcm"))
         out = subprocess.run([sys.executable, "-B", Path(__file__).with_name("sound.py"), video, sound], capture_output=True, encoding="utf-8", errors="replace")
         if out.returncode:
             code = {NO_SOUND: "no_audio", BAD_VIDEO: "bad_video"}.get(out.returncode)

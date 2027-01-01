@@ -279,7 +279,7 @@ WEBVTT
 
 - 상태: **초안** (2026-12-30, #130). 효과음과 음악은 늘 만들고, 대사는 켰을 때만 만든다.
 - 주소: 재생목록과 같은 폴더의 `hls/live/{live_id}/captions.json`. 자막을 만들지 않는 방송에는 없다.
-- 만드는 프로그램: `prototypes/junghyuk/ai-captions/live_ear.py`. 효과음과 음악만 만들 때는 소리를 바깥 회사에 보내지 않는다. 대사(`live_lines.py`)를 켜면 방송 소리가 구글로 간다. 보내도 되는지 팀이 정하기 전에는 켜지 않는다.
+- 만드는 프로그램: `prototypes/junghyuk/ai-captions/live_ear.py`. 효과음과 음악만 만들 때는 소리를 바깥 회사에 보내지 않는다. 대사(`live_lines.py`)를 켜면 방송 소리가 AWS(Amazon Transcribe)로 간다. 보내도 되는지 팀이 정하기 전에는 켜지 않는다.
 
 ```json
 { "talk": false, "parts": { "41": 82000, "42": 84000 }, "cues": [] }

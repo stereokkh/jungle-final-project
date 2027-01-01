@@ -1,7 +1,7 @@
-"""라이브 효과음과 음악 자막. 방송 조각을 받아 소리 전용 모델(ATST-F)로 듣고, 조각 옆에 자막 파일을 쓴다. 효과음과 음악은 구글에 보내지 않는다.
+"""라이브 효과음과 음악 자막. 방송 조각을 받아 소리 전용 모델(ATST-F)로 듣고, 조각 옆에 자막 파일을 쓴다. 효과음과 음악은 밖으로 보내지 않는다.
 
 python live_ear.py             API의 방송 목록을 보며 방송마다 자막을 만든다 (환경 변수 API, MEDIA_BUCKET)
-                               LIVE_TALK=on이면 대사도 만든다(live_lines.py). 이때는 방송 소리가 구글로 간다
+                               LIVE_TALK=on이면 대사도 만든다(live_lines.py). 이때는 방송 소리가 바깥 AI로 간다(서버에서는 Amazon Transcribe)
 python live_ear.py <소리.pcm>   소리 파일을 방송처럼 넣어 나오는 줄을 본다
 
 왜 늦지 않나: 라이브 서버(infra/live)는 조각을 바로 올리고 시청자에게는 20초 늦게 보여 준다. 그사이에 소리의 앞뒤를 모두 듣고 정한다.
@@ -306,11 +306,11 @@ def main() -> None:
     api, bucket, model = os.environ["API"], os.environ["MEDIA_BUCKET"], S.load()
     s3 = boto3.client("s3", region_name="ap-northeast-2", config=Config(connect_timeout=2, read_timeout=5))
     speak = None
-    # 라이브 대사 자막 켜는 법: 서버에서 captions.sh live talk (LIVE_TALK=on을 넣어 준다). 켜면 방송 소리가 구글로 가므로 팀이 정한 뒤에 켠다
+    # 라이브 대사 자막 켜는 법: 서버에서 captions.sh live talk (LIVE_TALK=on을 넣어 준다). 켜면 방송 소리가 AWS로 가고 돈이 드니 팀이 정한 뒤에 켠다
     if os.environ.get("LIVE_TALK") == "on":
         import live_lines as speak
 
-        Q.G.read_key()  # 키가 없으면 켜지 않고 여기서 멈춘다
+        Q.G.read_key()  # 구글을 쓸 때 키가 없으면 켜지 않고 여기서 멈춘다
     on: dict[str, threading.Thread] = {}
     print("준비됨", flush=True)
     while True:

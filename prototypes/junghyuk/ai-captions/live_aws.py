@@ -4,7 +4,8 @@ boto3에는 실시간 받아쓰기가 없다. 그래서 live_talk.py의 웹소�
 받은 말은 구글이 보내는 모양으로 바꾼다. 줄을 정하고 끊긴 연결을 잇는 일은 live_talk.py가 똑같이 한다.
 서버 역할에 transcribe:StartStreamTranscriptionWebSocket 권한이 있어야 하고, 8443번으로 나갈 수 있어야 한다.
 
-문서 (2027-01-01 확인, 진짜 AWS에는 아직 보내지 않았다): https://docs.aws.amazon.com/transcribe/latest/dg/streaming-setting-up.html
+진짜 AWS(시드니)에 소리 세 편을 흘려 보내 끊기지 않고 받았다 (2027-01-01). 서울 리전과 팀 서버, 방송 화면에서는 아직 해 보지 않았다.
+문서 (2027-01-01 확인): https://docs.aws.amazon.com/transcribe/latest/dg/streaming-setting-up.html
 """
 
 import json
@@ -35,7 +36,7 @@ def address(host: str) -> str:
 
     who = boto3.Session().get_credentials()
     if who is None:
-        raise A.G.Stop("AWS 권한이 없습니다: NoCredentialsError", "server_setup", again=False)
+        raise Closed("AWS 권한을 찾지 못함")  # 서버가 잠깐 답하지 않은 것일 수도 있어서, 다시 잇는 중이면 live_talk.py가 몇 번 더 해 본다
     ask = AWSRequest("GET", f"https://{host}/stream-transcription-websocket", params={"language-code": "ko-KR", "media-encoding": "pcm", "sample-rate": str(A.G.SR)})
     SigV4QueryAuth(who.get_frozen_credentials(), "transcribe", A.REGION, expires=300).add_auth(ask)
     url = urlsplit(ask.url)

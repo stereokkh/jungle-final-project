@@ -2,7 +2,7 @@
 
 python -m src.modules.sound.worker             작업을 기다리며 계속 돌아요
 python -m src.modules.sound.worker add <영상 id>  그 영상의 작업을 줄 세워요
-python -m src.modules.sound.worker check       DB, 키, 자막 코드가 준비됐는지만 봐요
+python -m src.modules.sound.worker check       DB, AWS 권한, 자막 코드가 됐는지만 봐요
 
 API와 다른 컨테이너에서 돌아요(infra/captions). 자막 코드는 CAPTION_CODE 폴더에 있어요.
 """
@@ -30,8 +30,10 @@ from src.modules.upload.convert import aws
 
 IDLE = 5  # 할 일이 없을 때 쉬는 시간(초)
 LIMIT = "ai_daily_limit"  # 구글의 하루 한도를 다 썼다는 오류 이름
-SETUP = "server_setup"  # 구글 키가 없거나 막혔다는 오류 이름
-FIXING = 3600  # 키를 고칠 때까지 쉬는 시간(초). 안 쉬면 남은 작업이 모두 실패해요
+SETUP = "server_setup"  # AWS 권한(구글이면 키)이 없거나 막혔다는 오류 이름
+# 고칠 때까지 쉬는 시간(초). 안 쉬면 남은 작업이 모두 실패해요.
+# 고친 뒤 captions.sh on을 다시 하면 기다리지 않고 바로 이어서 해요.
+FIXING = 3600
 GOOGLE = ZoneInfo("America/Los_Angeles")  # 하루 한도는 이곳의 자정에 다시 차요
 FAILED = {"code": "failed", "message": "자막을 만들지 못했습니다."}
 
@@ -185,7 +187,10 @@ def main(words: list[str]) -> None:
         print("줄 세웠어요" if job else "이미 있거나 소리가 없어요")
         return
     code = program()
-    code.G.read_key()  # 키가 없으면 작업을 맡기 전에 멈춰요
+    code.G.read_key()  # 구글 키가 없으면 작업을 맡기 전에 멈춰요
+    if words == ["check"] and os.environ.get("CAPTION_AI") == "bedrock":
+        # 권한이 없으면 여기서 멈춰서, 돌던 자막 프로그램이 그대로 남아요.
+        code.V.Q.A.ready()
     with connect() as conn:
         conn.execute("SELECT 1 FROM caption_tracks, ai_jobs LIMIT 1")
     print("준비됐어요", flush=True)

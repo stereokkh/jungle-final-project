@@ -101,6 +101,10 @@ with tempfile.TemporaryDirectory() as d:
         quiet = run("")
         assert quiet.returncode == 0 and json.loads(out.read_text(encoding="utf-8"))["cues"] == [], quiet.stderr[-500:]
         assert S.listen(Path(d) / "a.pcm").shape == (176, len(S.GROUPS))
+        noise = np.random.default_rng(0).standard_normal(S.G.SR * 7) * (np.arange(S.G.SR * 7) % 6000 < 500) * 9000  # 0.4초마다 나는 짧은 소리
+        (Path(d) / "a.pcm").write_bytes(noise.clip(-32768, 32767).astype("<i2").tobytes())
+        light, S.LIGHT = S.listen(Path(d) / "a.pcm"), Path(d, "없음")
+        assert 0 < np.abs(light - S.listen(Path(d) / "a.pcm")).max() < 0.05 and light.max() > 0.1  # 가볍게 바꾼 모델도 거의 같은 점수를 낸다
 
 
 # 노크는 문소리와 두 번 내지 않고, 구글이 문소리로 적은 노크는 이름을 고친다. 노크 칸이 없는 옛 모델 파일도 된다
