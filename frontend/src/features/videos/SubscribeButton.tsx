@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { announce } from '../../a11y/announce'
 import Modal from '../../a11y/Modal'
 import { useAttempt } from '../../app/useAttempt'
 import { useMember } from '../../app/useMember'
 import { withObjectParticle } from '../../data/format'
 import type { Bell } from '../../data/mine'
+import { useMyChannel } from '../../data/myChannel'
 import { useVideos } from '../../data/videos'
 import { useViewer } from '../../data/ViewerProvider'
 import Icon, { type IconName } from '../../shared/Icon'
@@ -23,12 +25,16 @@ export default function SubscribeButton({ channel, id }: { channel: string; id?:
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [asking, setAsking] = useState(false)
   const [left, setLeft] = useState(false) // 방금 취소했으면 새로 나온 [구독]으로 초점을 옮긴다
+  const mine = useMyChannel()
   const on = subscribed.includes(channel)
+  // 채널 화면은 이름만 알아서, 번호를 그 채널의 영상에서 찾는다
+  const channelId = channelIds[channel] ?? id ?? videos.find((video) => video.channel.name === channel)?.channel.id
   const change = () => {
-    // 채널 화면은 이름만 알아서, 번호를 그 채널의 영상에서 찾는다
-    const channelId = channelIds[channel] ?? id ?? videos.find((video) => video.channel.name === channel)?.channel.id
     void attempt(subscribe(channel, !on, channelId), on ? '구독을 취소했습니다.' : `${withObjectParticle(channel)} 구독했습니다.`)
   }
+  // 내 채널은 구독할 수 없다. 유튜브처럼 그 자리에 관리하는 화면으로 가는 버튼을 둔다.
+  // 막기 전에 이미 자신을 구독한 사람은 [구독 중]에서 취소할 수 있게 그대로 둔다.
+  if (!on && (channel === '나' || (mine && (channelId === undefined ? mine.name === channel : mine.id === channelId)))) return <Link to="/studio/content/videos" className="button dark">동영상 관리</Link>
   if (!on) {
     return <button type="button" autoFocus={left} className="button dark" onClick={() => member('구독하려면', change)}>구독</button>
   }

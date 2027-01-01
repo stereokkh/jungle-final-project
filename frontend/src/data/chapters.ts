@@ -10,7 +10,8 @@ export function chaptersOf(video: Video): Chapter[] {
   for (const line of video.description.split(/\r?\n/)) {
     const time = line.match(TIME)
     if (!time) continue
-    const title = line.replace(time[0], '').replace(/^[\s\-–—~:|.)\](]+|[\s\-–—~:|(\[]+$/g, '')
+    // 시간만 감쌌던 따옴표와 괄호도 함께 뺀다. 예) "00:00" 오프닝, 오프닝 (0:00)
+    const title = line.replace(time[0], '').replace(/""|“”|‘’|''|\(\)|\[\]/, '').replace(/^[\s\-–—~:|.)\](]+|[\s\-–—~:|(\[]+$/g, '')
     const at = secondsOf(time[0])
     if (title && (found.length > 0 || at === 0)) found.push({ at, title })
   }

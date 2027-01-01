@@ -4,11 +4,12 @@ import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { usePage } from '../a11y/usePage'
 import LoginNeeded from '../app/LoginNeeded'
-import { ApiError } from '../data/api'
+import { ApiError, failureText } from '../data/api'
 import { CATEGORIES, changeBroadcast, fetchBroadcast, makeNewKey, saveFailure, type Broadcast } from '../data/broadcast'
 import { session } from '../data/session'
 import { onFailure } from '../data/ViewerProvider'
 import DetectionEditor from '../features/broadcast/DetectionEditor'
+import { Box, Page } from '../studio/ui'
 import { Loading, Message } from './WatchPage'
 
 const EVERY = 5000 // 방송이 시작됐는지 묻는 간격(docs/interfaces/live-studio.md)
@@ -18,7 +19,7 @@ const STATES = {
   on: { name: '방송 중', text: '시청자에게 보이고 있습니다. 끝내려면 OBS에서 [방송 중단]을 누르세요.' },
 }
 
-// 스트리머가 방송을 준비하는 화면. 방송은 OBS에서 시작하고 끝낸다(#170).
+// 스트리머가 방송을 준비하는 화면. 스튜디오 틀 안에 나온다(studio/LivePrepPage.tsx). 방송은 OBS에서 시작하고 끝낸다(#170).
 export default function BroadcastPage() {
   const token = session.use()?.token
   if (!token) return <LoginNeeded name="방송하기" icon="live" title="로그인하고 방송을 시작하세요" text="로그인하면 OBS에 넣을 송출 키를 받을 수 있습니다." />
@@ -27,17 +28,17 @@ export default function BroadcastPage() {
 
 function Load({ token }: { token: string }) {
   const [data, setData] = useState<Broadcast | null>(null)
-  const [failed, setFailed] = useState<'' | 'failed' | 'forbidden'>('')
+  const [failed, setFailed] = useState('') // 'forbidden'이거나, 받지 못했을 때 보여 줄 말
   const load = useCallback(() => {
     setFailed('')
     fetchBroadcast(token).then(setData, (error) => {
       onFailure(error)
-      setFailed(error instanceof ApiError && error.status === 403 ? 'forbidden' : 'failed')
+      setFailed(error instanceof ApiError && error.status === 403 ? 'forbidden' : failureText(error))
     })
   }, [token])
   useEffect(load, [load])
   if (failed === 'forbidden') return <Forbidden />
-  if (failed) return <Message title="방송 설정을 불러오지 못했습니다" onRetry={load} />
+  if (failed) return <Message title="방송 설정을 불러오지 못했습니다" text={failed} onRetry={load} />
   if (!data) return <Loading title="방송 설정을 불러오고 있습니다" />
   return <Studio token={token} data={data} onData={setData} />
 }
@@ -99,21 +100,22 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
   }
 
   return (
-    <div className="broadcast">
-      <h1 ref={titleRef} tabIndex={-1} className="list-title">방송하기</h1>
-      <div className={`broadcast-state ${state}`}>
-        <p><b>{name}</b>{live && state === 'on' && ` · 시청자 ${live.viewer_count.toLocaleString()}명`}</p>
-        <p>{text}</p>
-        {live && state === 'on' && <Link to={`/live/${live.live_id}`} target="_blank" className="button outline">시청 화면 새 창으로 열기</Link>}
+    <Page title="방송하기" titleRef={titleRef} real>
+      <div className="broadcast">
+        <div className={`broadcast-state ${state}`}>
+          <p><b>{name}</b>{live && state === 'on' && ` · 시청자 ${live.viewer_count.toLocaleString()}명`}</p>
+          <p>{text}</p>
+          {live && state === 'on' && <Link to={`/live/${live.live_id}`} target="_blank" className="button st-outline">시청 화면 새 창으로 열기</Link>}
+        </div>
+        <div className="st-live">
+          <Connection data={data} onNewKey={() => change(() => makeNewKey(token), ['stream_key', 'state', 'live'])} />
+          <Info data={data} onSave={(info) => change(() => changeBroadcast(token, info), ['title', 'description', 'category', 'save_replay', 'live'])} />
+        </div>
+        <Box title="3. 탐지 영역" sub="AI가 장면 해설을 만들 때 특히 살필 자리를 방송 전에 정해 둡니다. 저장하면 다음 방송에도 그대로 쓰고, 방송 중에도 고칠 수 있습니다. 정하지 않아도 해설은 만들어집니다.">
+          <DetectionEditor saved={data.detection} liveUrl={state === 'on' ? live?.playback_url ?? null : null} onSave={(detection) => change(() => changeBroadcast(token, { detection }), ['detection'])} />
+        </Box>
       </div>
-      <Connection data={data} onNewKey={() => change(() => makeNewKey(token), ['stream_key', 'state', 'live'])} />
-      <Info data={data} onSave={(info) => change(() => changeBroadcast(token, info), ['title', 'description', 'category', 'save_replay', 'live'])} />
-      <section aria-labelledby="detection-title">
-        <h2 id="detection-title">3. 탐지 영역</h2>
-        <p>AI가 장면 해설을 만들 때 특히 살필 자리를 방송 전에 정해 둡니다. 저장하면 다음 방송에도 그대로 쓰고, 방송 중에도 고칠 수 있습니다. 정하지 않아도 해설은 만들어집니다.</p>
-        <DetectionEditor saved={data.detection} liveUrl={state === 'on' ? live?.playback_url ?? null : null} onSave={(detection) => change(() => changeBroadcast(token, { detection }), ['detection'])} />
-      </section>
-    </div>
+    </Page>
   )
 }
 
@@ -139,14 +141,13 @@ function Connection({ data, onNewKey }: { data: Broadcast; onNewKey: () => Promi
     tell(problem || '송출 키를 새로 만들었습니다. OBS에 새 키를 넣어 주세요.')
   }
   return (
-    <section aria-labelledby="connection-title">
-      <h2 id="connection-title">1. OBS 연결</h2>
+    <Box title="1. OBS 연결">
       <dl className="broadcast-keys">
-        <div><dt>서버</dt><dd>{data.server_url}</dd><button type="button" className="button" onClick={() => void copy(data.server_url, '서버 주소를')}>서버 주소 복사</button></div>
-        <div><dt>스트림 키</dt><dd>보이지 않게 숨겼습니다</dd><button type="button" className="button" onClick={() => void copy(data.stream_key, '스트림 키를')}>스트림 키 복사</button></div>
+        <div><dt>서버</dt><dd>{data.server_url}</dd><button type="button" className="button st-outline" onClick={() => void copy(data.server_url, '서버 주소를')}>서버 주소 복사</button></div>
+        <div><dt>스트림 키</dt><dd>보이지 않게 숨겼습니다</dd><button type="button" className="button st-outline" onClick={() => void copy(data.stream_key, '스트림 키를')}>스트림 키 복사</button></div>
       </dl>
       <p className="hint">스트림 키를 아는 사람은 내 채널로 방송할 수 있습니다. 다른 사람에게 보여 주지 마세요.</p>
-      <div className="row"><button type="button" className="button" onClick={() => setAsking(true)}>스트림 키 새로 만들기</button><span className="hint">{note}</span></div>
+      <div className="row"><button type="button" className="button st-outline" onClick={() => setAsking(true)}>스트림 키 새로 만들기</button><span className="hint">{note}</span></div>
       <details>
         <summary>OBS 설정 방법</summary>
         <ol>
@@ -170,7 +171,7 @@ function Connection({ data, onNewKey }: { data: Broadcast; onNewKey: () => Promi
           )}
         </Modal>
       )}
-    </section>
+    </Box>
   )
 }
 
@@ -195,8 +196,7 @@ function Info({ data, onSave }: { data: Broadcast; onSave: (changes: Pick<Broadc
     announce(text)
   }
   return (
-    <section aria-labelledby="info-title">
-      <h2 id="info-title">2. 방송 정보</h2>
+    <Box title="2. 방송 정보">
       <form noValidate onSubmit={(event) => void submit(event)} onChange={() => setNote({ text: '' })}>
         <div className="field"><label htmlFor="live-title">제목</label><input id="live-title" name="title" defaultValue={data.title} maxLength={100} required /></div>
         <div className="field"><label htmlFor="live-description">설명</label><textarea id="live-description" name="description" defaultValue={data.description} maxLength={5000} rows={3} /></div>
@@ -204,6 +204,6 @@ function Info({ data, onSave }: { data: Broadcast; onSave: (changes: Pick<Broadc
         <label className="check"><input type="checkbox" name="save_replay" defaultChecked={data.save_replay} /><span>방송이 끝나면 다시보기로 남기기</span></label>
         <div className="row broadcast-save"><button type="submit" className="button primary" aria-disabled={busy || undefined}>{busy ? '저장하는 중' : '방송 정보 저장'}</button><span className={note.bad ? 'field-error' : 'hint'}>{note.text}</span></div>
       </form>
-    </section>
+    </Box>
   )
 }

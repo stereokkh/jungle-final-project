@@ -17,6 +17,7 @@ export type AppValue = {
   openVideoMenu: (video: Video, anchor?: HTMLElement, options?: MenuOptions) => void
   share: (path: string, seconds?: number) => void // 주소를 복사하는 창. seconds는 보고 있던 시각이다
   saveTo: (video: Video) => void // 재생목록을 고르는 창
+  report: (video: Video) => void // 영상을 신고하는 창
   toast: (text: string, action?: ToastAction) => void
   soon: (name: string) => void // 아직 만들지 않은 기능을 눌렀을 때
   setCommands: (owner: string, commands: VoiceCommand[]) => void

@@ -4,20 +4,23 @@ import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useApp } from '../app/AppContext'
+import LoginNeeded from '../app/LoginNeeded'
 import { useMember } from '../app/useMember'
 import { USE_SAMPLE } from '../data/api'
 import { useSubscriberText } from '../data/community'
 import { countOf } from '../data/format'
+import { useMyChannel } from '../data/myChannel'
 import { aboutOf, isCommenter, profileOf } from '../data/sample'
 import { channelPath, pathOf, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
+import { useViewer } from '../data/ViewerProvider'
 import { VideoCard, VideoGrid } from '../features/videos/cards'
 import ListStatus from '../features/videos/ListStatus'
 import Shelf, { SHELF } from '../features/videos/Shelf'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
-import VisualChannel from '../features/videos/VisualChannel'
-import ChannelAvatar from '../features/videos/ChannelAvatar'
+import VisualChannel, { type ChannelProps } from '../features/videos/VisualChannel'
+import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import NotFoundPage from './NotFoundPage'
 
@@ -34,24 +37,28 @@ export default function ChannelPage() {
   const { name = '' } = useParams()
   const { videos, status } = useVideos()
   const { support } = useSupport()
+  const { signedIn, name: myName } = useViewer()
+  const mine = name === '나' // 내 채널의 주소. 화면에는 계정 이름을 보여 준다
+  const myChannel = useMyChannel()
+  if (mine && !signedIn) return <LoginNeeded name="내 채널" icon="person" title="내 채널을 확인하세요" text="로그인하면 내 채널과 올린 영상을 볼 수 있습니다." />
   if (status === 'ready' && !videos.some((video) => video.channel.name === name) && !isCommenter(name)) return <NotFoundPage title="채널을 찾을 수 없습니다" />
-  if (support.visual) return <VisualChannel key={name} name={name} videos={videos.filter((video) => video.channel.name === name)} ready={status === 'ready'} />
-  return <Channel key={name} name={name} />
+  const own = videos.filter((video) => (mine ? myChannel && video.channel.id === myChannel.id : video.channel.name === name))
+  const props = { name, title: mine ? myName : name, videos: own, channel: mine ? myChannel : own[0]?.channel }
+  return support.visual ? <VisualChannel key={name} {...props} ready={status === 'ready'} /> : <Channel key={name} {...props} />
 }
 
-function Channel({ name }: { name: string }) {
-  const titleRef = usePage(name)
+function Channel({ name, title, videos: channel, channel: info }: ChannelProps) {
+  const titleRef = usePage(title)
   const [tab, setTab] = useState(TABS[0])
   const tabsRef = useRef<HTMLDivElement>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const { videos: all, status } = useVideos()
+  const { status } = useVideos()
   const [sort, setSort] = useState<keyof typeof SORTS>('최신순')
-  const channel = all.filter((video) => video.channel.name === name)
   const own = channel.filter((video) => !video.live)
   const listed = channel.filter((video) => tab !== '재생목록' && (tab === '라이브') === (video.live !== null))
   const videos = listed.toSorted(SORTS[sort])
   const about = aboutOf(name)
-  const counted = useSubscriberText(name, channel[0]?.channel)
+  const counted = useSubscriberText(name, info)
   const subscribers = USE_SAMPLE && own.length === 0 && isCommenter(name) ? `구독자 ${profileOf(name).subscribers}명` : counted
 
   // [모두 보기]를 누르면 그 메뉴로 옮기고, 누른 버튼이 사라지므로 초점도 메뉴로 옮긴다
@@ -73,16 +80,16 @@ function Channel({ name }: { name: string }) {
       <div className="channel-banner" />
       <div className="channel-head">
         {/* 방송 중이면 아이콘을 눌러 바로 라이브로 간다 */}
-        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><ChannelAvatar name={name} /><small aria-hidden="true">라이브</small></Link> : <ChannelAvatar name={name} />}
+        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><Avatar name={title} picture={info?.picture_url} /><small aria-hidden="true">라이브</small></Link> : <Avatar name={title} picture={info?.picture_url} />}
         <div>
-          <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
+          <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
           <p className="sub">{subscribers && `${subscribers} · `}영상 {own.length}개</p>
           {about && (
             <button type="button" className="channel-about" aria-haspopup="dialog" onClick={() => setAboutOpen(true)}>
               <span>{about.split('\n')[0]}</span><b>...더보기</b>
             </button>
           )}
-          {name !== '나' && <SubscribeButton channel={name} />}
+          <SubscribeButton channel={name} id={info?.id} />
         </div>
       </div>
       <div ref={tabsRef} className="channel-tabs" role="group" aria-label="채널 메뉴">
@@ -112,7 +119,8 @@ function Channel({ name }: { name: string }) {
       )}
       {aboutOpen && about && (
         <About
-          name={name}
+          name={title}
+          path={channelPath(name)}
           about={about}
           facts={[...(subscribers ? [subscribers] : []), `영상 ${own.length}개`, `조회수 ${countOf(own.reduce((sum, video) => sum + video.view_count, 0))}회`]}
           onClose={() => setAboutOpen(false)}
@@ -123,7 +131,7 @@ function Channel({ name }: { name: string }) {
 }
 
 // 채널 설명 전체와 숫자, 공유와 신고
-function About({ name, about, facts, onClose }: { name: string; about: string; facts: string[]; onClose: () => void }) {
+function About({ name, path, about, facts, onClose }: { name: string; path: string; about: string; facts: string[]; onClose: () => void }) {
   const { share, soon } = useApp()
   const member = useMember()
   return (
@@ -136,7 +144,7 @@ function About({ name, about, facts, onClose }: { name: string; about: string; f
           <h3>추가 정보</h3>
           <ul role="list">{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
           <div className="about-buttons">
-            <button type="button" className="button" onClick={() => { close(); share(channelPath(name)) }}><Icon name="share" />채널 공유</button>
+            <button type="button" className="button" onClick={() => { close(); share(path) }}><Icon name="share" />채널 공유</button>
             <button type="button" className="button" onClick={() => { close(); member('신고하려면', () => soon('신고')) }}><Icon name="flag" />채널 신고</button>
           </div>
         </div>

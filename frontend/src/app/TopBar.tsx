@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { startsWithButtons, usedStart, useSupport } from '../a11y/support'
 import { badgeOf, useNotices } from '../data/notices'
 import { useViewer } from '../data/ViewerProvider'
+import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 import { useApp } from './AppContext'
 import SearchForm from './SearchForm'
@@ -15,7 +16,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
   onToggleMenu: () => void
 }) {
   const { openDialog } = useApp()
-  const { signedIn } = useViewer()
+  const { signedIn, name } = useViewer()
   const { support } = useSupport()
   const { unread } = useNotices()
   const { pathname, state } = useLocation()
@@ -61,7 +62,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
             : <button type="button" className="icon-button" aria-label="검색" onClick={() => setSearching(true)}><Icon name="search" /></button>}
           {!support.visual && pathname.startsWith('/library') && <Link to="/settings" className="icon-button" aria-label="설정"><Icon name="settings" /></Link>}
           {signedIn
-            ? <button type="button" className="icon-button" aria-label="나, 내 계정" onClick={(event) => openDialog('account', event.currentTarget)}><span className="avatar me" aria-hidden="true">나</span></button>
+            ? <button type="button" className="icon-button" aria-label={`${name}, 내 계정`} onClick={(event) => openDialog('account', event.currentTarget)}><Avatar name={name} /></button>
             : canLogIn && <Link to="/login" state={{ from: pathname }} className="icon-button" aria-label="로그인"><Icon name="person" /></Link>}
         </div>
       </header>
@@ -81,7 +82,7 @@ export default function TopBar({ mobile, supportBar, menuOpen, onToggleMenu }: {
           <>
             <button type="button" className="button" onClick={(event) => openDialog('create', event.currentTarget)}><Icon name="plus" />만들기</button>
             {notices}
-            <button type="button" className="icon-button" aria-label="나, 내 계정" onClick={(event) => openDialog('account', event.currentTarget)}><span className="avatar me" aria-hidden="true">나</span></button>
+            <button type="button" className="icon-button" aria-label={`${name}, 내 계정`} onClick={(event) => openDialog('account', event.currentTarget)}><Avatar name={name} /></button>
           </>
         ) : canLogIn && <Link to="/login" state={{ from: pathname }} className="button outline"><Icon name="person" />로그인</Link>}
       </div>
