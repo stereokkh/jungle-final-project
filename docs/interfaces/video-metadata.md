@@ -53,6 +53,7 @@
 | `processing` | 영상을 변환하는 중 | 아니요 |
 | `review` | 변환이 끝남. 올린 사람이 편집 창에서 확인하고 [공개]를 누르기를 기다림 | 아니요 |
 | `published` | 공개됨 | **예** |
+| `hidden` | 관리자가 공개를 멈춤. 관리자만 다시 공개할 수 있다([admin.md](admin.md)) | 아니요 |
 | `failed` | 올리기나 변환에 실패함 | 아니요 |
 
 올린 영상은 항상 `uploading → processing → review → published` 순서로 바뀐다. (2026-12-28에 바꿈: 검수를 건너뛰는 설정은 두지 않는다)

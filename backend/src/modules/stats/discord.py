@@ -15,7 +15,7 @@ from src.modules.stats.read import FREE_BYTES, collect
 
 GREEN, RED, GRAY = 0x2E9E4F, 0xD93636, 0x8A8F98
 NOT_YET = "새 버전을 배포한 뒤부터 셉니다."
-PAGE = "https://audivia.cloud/admin.html"
+PAGE = "https://audivia.cloud/admin.html#/status"
 SAVE = """INSERT INTO discord_message (message_id) VALUES (%s)
 ON CONFLICT (id) DO UPDATE SET message_id = EXCLUDED.message_id"""
 # 웹 화면의 이름(frontend/src/admin/format.js)과 같게 써요.
