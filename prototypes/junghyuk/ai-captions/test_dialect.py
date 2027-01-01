@@ -17,7 +17,7 @@ def say(text: str, at: int = 0, step: int = 500, who: str = "1-spk:0") -> list[d
 
 
 # 사투리 가려내기: 서로 다른 말이 둘 이상이고, 단어 수에 견줘 드물지 않아야 한다
-assert T.local(say("니가 이겼노? 피아노 부산이고? 의사이고 노")) == ["니가", "이겼노", "부산이고"]
+assert T.local(say("니가 이겼노? 피아노 국밥이고? 의사이고 노")) == ["니가", "이겼노", "국밥이고"]
 assert T.is_local(say("니가 이겼노? 그래")) and not T.is_local(say("니가 니가 그래")) and not T.is_local(say("오늘 날씨가 좋습니다"))
 assert not T.is_local(say("니가 이겼노? " + "그래 " * 400)) and not T.is_local([])
 
@@ -59,7 +59,23 @@ with tempfile.TemporaryDirectory() as folder:
     assert "니는 왜 이겼노? 니가 봐라 내한테 그래" == " ".join(c["text"] for c in talk).rstrip(".") == " ".join(w["text"] for w in kept).rstrip(".") and all("stopMs" in w for w in kept), track
     assert track["cues"][0]["text"] == "[문소리]" and [c["id"] for c in track["cues"]] == list(range(1, len(track["cues"]) + 1)) and all(c["words"] for c in talk) and len(asked) == 1
 
-    assert T.read({"steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps({"lines": [{"at": 1, "text": "밥은 묵었나"}, {"at": 2, "text": "아직 안 묵었다?"}, {"at": 3, "text": "..."}]})}]}]}) == ["밥은", "묵었나.", "아직", "안", "묵었다?"]
+    assert T.read({"steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps({"lines": [{"at": 1, "text": "열쇠 찾았다"}, {"at": 2, "text": "벌써 자나?"}, {"at": 3, "text": "..."}]})}]}]}) == ["열쇠", "찾았다.", "벌써", "자나?"]
+    tilde = T.read({"steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps({"lines": [{"at": 1, "text": "우산 챙겼제~"}, {"at": 2, "text": "창문 닫았나…"}, {"at": 3, "text": "아까 닫았다"}]})}]}]})
+    assert [t for *_, t in T.W.to_lines([w | {"stopMs": w["endMs"]} for w in say(" ".join(tilde), 1000, 300)])] == ["우산 챙겼제~.", "창문 닫았나….", "아까 닫았다."]
+
+    long_pcm = Path(folder, "long.pcm")
+    long_pcm.write_bytes(bytes(G.SR * 2 * 155))
+    two_runs = say("니가 이겼노? 맞제 단디 " + "그래 " * 293, 0, 500) + say("창문 닫았나 아까 닫았다", 149_700, 500)
+    pieces_expected = T.split(two_runs)
+    assert len(pieces_expected) == 2 and pieces_expected[1][0]["startMs"] == 149_700
+    clips_seen = []
+    said.write_text(json.dumps(two_runs), encoding="utf-8")
+    path.write_text(json.dumps(T.D.talk("v_2", two_runs)), encoding="utf-8")
+    sys.argv = ["dialect.py", str(long_pcm), str(path), str(said)]
+    G.ask = lambda body, key, read, **_: clips_seen.append(body["input"][1]["data"]) or {"reply": reply("전혀 다른 이야기를 지어냈다")}
+    T.main()
+    assert len(clips_seen) == 2 and clips_seen[0].end <= pieces_expected[1][0]["startMs"] * G.SR // 1000 < clips_seen[1].end, [(c.start, c.end) for c in clips_seen]
+    sys.argv = ["dialect.py", str(video), str(path), str(said)]
     before = {"cues": [sfx]}
     track, kept = run(words, lambda: reply("전혀 다른 이야기를 지어냈다"))  # 지어낸 글이면 그대로 둔다
     assert track["cues"] == before["cues"] and kept == words and len(asked) == 2

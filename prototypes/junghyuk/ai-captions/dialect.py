@@ -51,10 +51,10 @@ def is_local(words: list[dict]) -> bool:
 
 
 def read(reply: dict) -> list[str]:
-    """줄이 문장 부호 없이 끝나면 마침표를 붙인다. 없으면 다음 사람의 말과 한 줄로 붙는다. 예: "잡았다", "근데 왜?" → "잡았다.", "근데 왜?"가 된다."""
+    """줄이 마침표·물음표·느낌표 없이 끝나면 마침표를 붙인다. 없으면 다음 사람의 말과 한 줄로 붙는다. 예: "잡았다", "근데 왜?" → "잡았다.", "근데 왜?"가 된다."""
     try:
         lines = [[t for t in line["text"].split() if bare(t)] for line in json.loads(_text(reply))["lines"]]
-        return [t if t is not line[-1] or re.search(r"\W$", t) else t + "." for line in lines for t in line]
+        return [t if i < len(line) - 1 or t.endswith((".", "?", "!")) else t.rstrip(",") + "." for line in lines for i, t in enumerate(line)]
     except (KeyError, TypeError, ValueError, AttributeError):
         raise G.GeminiError("다시 받아쓴 답을 읽을 수 없음") from None
 
@@ -123,15 +123,19 @@ def main() -> None:
     key, track = G.read_key(), json.loads(path.read_text(encoding="utf-8"))
     with G.sound_file(video) as sound:
         last = sound.stat().st_size // 2
+        stops = [*(r[0]["startMs"] * G.SR // 1000 for r in runs[1:]), last]
 
-        def one(run: list[dict]) -> list[dict] | None | str:
-            clip = G.Clip(sound, max(0, run[0]["startMs"] - 500) * G.SR // 1000, min(last, (max(run[-1]["startMs"] + 3000, min(run[-1]["endMs"], run[-1]["startMs"] + 5000))) * G.SR // 1000))
+        def one(pair: tuple[list[dict], int]) -> list[dict] | None | str:
+            run, stop = pair
+            start = max(0, run[0]["startMs"] - 500) * G.SR // 1000
+            end = min(stop, max(run[-1]["startMs"] + 3000, min(run[-1]["endMs"], run[-1]["startMs"] + 5000)) * G.SR // 1000)
+            clip = G.Clip(sound, start, max(start + 1, min(last, end)))
             try:
                 return place(run, read(G.ask(body(clip), key, read, limit=PATIENCE, again=1)["reply"]))
             except G.GeminiError as e:
                 return str(e)
 
-        got = G.together(one, runs)
+        got = G.together(one, list(zip(runs, stops)))
         loud = G.loudness(sound, B.RATE)
     if bad := [g for g in got if isinstance(g, str)]:
         return print(f"답을 받지 못해 그대로 둠: {bad[0]}")

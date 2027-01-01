@@ -118,7 +118,10 @@ def words(sound: Path) -> list[dict]:
                 raise G.Stop("받아쓰기에 실패했습니다.", "ai_unavailable", again=True)
             out = read_words(fetch(job["Transcript"]["TranscriptFileUri"]))
         finally:
-            s3.delete_object(Bucket=bucket, Key=key)
+            try:
+                s3.delete_object(Bucket=bucket, Key=key)
+            except Exception as e:  # noqa: BLE001  지우지 못했다고 다 받은 글까지 버리지 않는다
+                print("받아쓸 때 올린 소리를 S3에서 지우지 못함:", why(e), flush=True)
         if G.log:
             G.log("amazon-transcribe", {"audio_ms": long}, True)
         try:

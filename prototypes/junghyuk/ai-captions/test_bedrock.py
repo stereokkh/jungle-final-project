@@ -115,6 +115,25 @@ for key, code, again in (("fail", "ai_unavailable", True), ("deny", "server_setu
         assert (e.code, e.again) == (code, again) and "1234" not in str(e) and not files, (key, e.code, str(e))
     how[key] = False
 
+real = A.client
+
+
+class Stuck:  # 올린 소리를 지우지 못하는 S3
+    def __init__(self, s3):
+        self.s3 = s3
+
+    def __getattr__(self, name):
+        return getattr(self.s3, name)
+
+    def delete_object(self, **_):
+        raise OSError("지우지 못함")
+
+
+A.client = lambda name: Stuck(real(name)) if name == "s3" else real(name)
+assert A.words(sound) == words  # 받은 글은 그대로 쓴다
+A.client = real
+files.clear()
+
 # 확률 묻기: 구글과 같은 모양으로 돌려주고, 소리는 보내지 않고, 들어야 아는 질문은 고르게 둔다. 틀은 질문이 달라도 같다
 hits.clear()
 ask = {"model": Q.SHARP, "input": [{"type": "text", "text": "x"}, {"type": "image", "data": "AAAA", "mime_type": "image/png"}, Q._clip(sound, 0, 1000)],
