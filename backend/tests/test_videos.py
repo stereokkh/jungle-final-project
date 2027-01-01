@@ -96,6 +96,7 @@ def test_one_video_has_every_field_of_the_document(videos):
         "license": "CC BY",
         "license_url": load_collected.LICENSE_URL,
         "credit": "김밥 만들기 / 집밥 / CC BY / https://y/a",
+        "can_make_captions": True,
     }
 
 

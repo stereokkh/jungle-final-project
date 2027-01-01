@@ -5,7 +5,7 @@ import Modal from '../a11y/Modal'
 import { useSupport, type Theme } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock } from '../data/format'
-import { channelPath, pathOf, type Video } from '../data/types'
+import { addressOf, channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
 import { ApiError, failureText, leaveService, logOut } from '../data/api'
 import { endSession, session } from '../data/session'
@@ -80,7 +80,12 @@ export function BarClosedDialog({ onClose }: Props) {
   )
 }
 
-const CREATE: { name: string; icon: IconName; to?: string }[] = [{ name: '영상 올리기', icon: 'upload' }, { name: '방송하기', icon: 'live', to: '/studio/live' }]
+// to가 있는 항목은 그 화면으로 간다. 둘 다 크리에이터 스튜디오(#170)로 간다. to가 없으면 「준비 중」을 알린다.
+// 이름 아래 한 줄 설명은 Figma v0.7 「만들기 메뉴 — 스튜디오」를 따른다
+const CREATE: { name: string; icon: IconName; to?: string; about: string }[] = [
+  { name: '영상 올리기', icon: 'upload', to: '/studio/upload', about: 'AI가 해설⁠·⁠자막을 자동으로 만듭니다' },
+  { name: '방송하기', icon: 'live', to: '/studio/live', about: '방송 제목을 정하고 OBS로 방송합니다' },
+]
 
 export function CreateDialog({ anchor, onClose }: Menu) {
   const { soon } = useApp()
@@ -90,7 +95,11 @@ export function CreateDialog({ anchor, onClose }: Menu) {
       {(close) => (
         <>
           <div className="menu">
-            {CREATE.map(({ name, icon, to }) => <button key={name} type="button" onClick={() => { close(); if (to) navigate(to); else soon(name) }}><Icon name={icon} />{name}</button>)}
+            {CREATE.map(({ name, icon, to, about }) => (
+              <button key={name} type="button" onClick={() => { close(); if (to) navigate(to); else soon(name) }}>
+                <Icon name={icon} /><span className="create-item"><span>{name}</span><span className="create-about">{about}</span></span>
+              </button>
+            ))}
           </div>
           <button type="button" className="button" onClick={close}>닫기</button>
         </>
@@ -185,13 +194,13 @@ export function AccountDialog({ anchor, onClose }: Menu) {
           ) : (
             <div className="menu account-menu">
               <div className="account-head">
-                <Avatar name="나" />
+                <Avatar name={name} />
                 <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
               {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
-              <button type="button" onClick={() => { close(); soon('크리에이터 스튜디오') }}><Icon name="live" />크리에이터 스튜디오</button>
+              <Link to="/studio" onClick={close}><Icon name="dashboard" />크리에이터 스튜디오</Link>
               <hr />
               <button ref={themeRef} type="button" onClick={() => setChoosing(true)}><Icon name="moon" />화면 색: {THEMES.find(({ value }) => value === support.theme)!.label}<Icon name="right" /></button>
               <button type="button" onClick={() => { close(); openDialog('shortcuts') }}><Icon name="keyboard" />키보드 단축키</button>
@@ -254,7 +263,7 @@ function LeaveDialog({ token, onClose }: { token: string } & Props) {
 
 export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Video; options?: MenuOptions } & Menu) {
   const { saved, hidden, blocked, toggle } = useViewer()
-  const { share, saveTo, soon, toast } = useApp()
+  const { share, saveTo, report, soon, toast } = useApp()
   const { support } = useSupport()
   const { pathname } = useLocation()
   const member = useMember()
@@ -267,11 +276,11 @@ export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Vid
   }
   const hide = () => {
     toggle('hidden', video.video_id)
-    if (support.visual || pathname !== '/') toast(isHidden ? '다시 추천합니다.' : '이 영상을 추천하지 않습니다.', support.visual ? undefined : { label: '실행취소', run: () => toggle('hidden', video.video_id) })
+    if (support.visual || pathname !== '/') toast(isHidden ? '다시 추천합니다.' : '이 영상을 추천하지 않습니다. 설정의 추천 관리에서 되돌릴 수 있습니다.', support.visual ? undefined : { label: '실행취소', run: () => toggle('hidden', video.video_id) })
   }
   const block = () => {
     toggle('blocked', video.channel.name)
-    if (pathname !== '/') toast(`${video.channel.name} 채널을 추천하지 않습니다.`, { label: '실행취소', run: () => toggle('blocked', video.channel.name) })
+    if (pathname !== '/') toast(blocked.includes(video.channel.name) ? `${video.channel.name} 채널을 다시 추천합니다.` : `${video.channel.name} 채널을 추천하지 않습니다. 설정의 추천 관리에서 되돌릴 수 있습니다.`, { label: '실행취소', run: () => toggle('blocked', video.channel.name) })
   }
   function enqueue() {
     const playing = mini.get()?.video ?? watching.get()
@@ -284,7 +293,7 @@ export function VideoMenu({ video, anchor, options = {}, onClose }: { video: Vid
   const shareItem: Item = { name: '공유', icon: 'share', run: () => share(pathOf(video)) }
   const hideItem: Item = { name: isHidden ? '다시 추천받기' : pathname === '/subscriptions' ? '숨기기' : '관심 없음', icon: 'hide', run: () => member('추천을 바꾸려면', hide) }
   const wrongItem: Item = { name: '틀린 해설·자막 알리기', icon: 'text', run: () => soon('틀린 해설·자막 알리기') }
-  const flagItem: Item = { name: '신고', icon: 'flag', run: () => member('신고하려면', () => soon('신고')) }
+  const flagItem: Item = { name: '신고', icon: 'flag', run: () => member('신고하려면', () => (video.live ? soon('라이브 신고') : report(video))) }
   const listItem: Item = { name: '재생목록에 저장', icon: 'playlist', run: () => member('재생목록에 저장하려면', () => saveTo(video)) }
   const queueItem: Item = { name: '현재 재생목록에 추가', icon: 'queue', run: enqueue }
 
@@ -329,7 +338,7 @@ export function ShareDialog({ path, seconds, onClose }: { path: string; seconds?
   const ref = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState('')
   const [fromNow, setFromNow] = useState(false)
-  const address = `${window.location.href.split('#')[0]}#${path}${fromNow ? `?t=${seconds}` : ''}`
+  const address = addressOf(path, fromNow ? seconds : undefined)
   async function copy(close: () => void) {
     try {
       await navigator.clipboard.writeText(address)
@@ -426,7 +435,7 @@ const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
     ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
     ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
   ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키']] },
+  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키'], ['영상 메뉴(플레이어 안에서)', 'Shift+F10 또는 메뉴 키']] },
   { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
   { name: '자막', keys: [['자막 켜기, 끄기', 'C'], ['자막 크게', '+'], ['자막 작게', '−']] },
 ]

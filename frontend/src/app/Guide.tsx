@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useSupport } from '../a11y/support'
+import { ABOUT_PAGES } from '../data/about'
 import { channelsOf } from '../data/channels'
 import { TOPICS, topicPath } from '../data/topics'
 import { channelPath } from '../data/types'
@@ -11,7 +12,6 @@ import { useApp } from './AppContext'
 
 // also는 이 메뉴에 딸린 화면, more는 스크린 리더로만 덧붙여 읽는 설명이다
 type Item = { to: string; label: string; icon: IconName; also?: string; more?: string }
-const FOOT = ['이용약관', '개인정보처리방침', '접근성 안내']
 const START: Item = { to: '/start', label: '시작 화면', icon: 'start', more: ', 큰 버튼 네 개' }
 const HOME: Item = { to: '/', label: '홈', icon: 'home' }
 const LIVE: Item = { to: '/live', label: '라이브', icon: 'live' }
@@ -73,10 +73,19 @@ export function Explore({ onMove }: { onMove?: () => void }) {
   )
 }
 
+// 약관과 안내. 휴대폰에는 왼쪽 메뉴가 없어서 설정 맨 아래에 둔다.
+export function FootLinks({ onMove }: { onMove?: () => void }) {
+  const { pathname } = useLocation()
+  return (
+    <div className="guide-foot">
+      {Object.entries(ABOUT_PAGES).map(([id, { name }]) => <Link key={id} to={`/about/${id}`} aria-current={pathname === `/about/${id}` ? 'page' : undefined} onClick={onMove}>{name}</Link>)}
+    </div>
+  )
+}
+
 // 왼쪽 메뉴. 본문 위로 열 때는 onMove로 닫는다.
 export default function Guide({ onMove }: { onMove?: () => void }) {
   const { pathname } = useLocation()
-  const { soon } = useApp()
   const { signedIn, subscribed } = useViewer()
   const { support } = useSupport()
   const [all, setAll] = useState(false)
@@ -114,9 +123,7 @@ export default function Guide({ onMove }: { onMove?: () => void }) {
       )}
       <Part item={{ label: '더보기', icon: 'moreAcross', more: ', 라이브와 주제별 영상' }}><Explore onMove={onMove} /></Part>
       <ul role="list"><Entry item={SETTINGS} onMove={onMove} /></ul>
-      <div className="guide-foot">
-        {FOOT.map((name) => <button key={name} type="button" onClick={() => soon(name)}>{name}</button>)}
-      </div>
+      <FootLinks onMove={onMove} />
     </nav>
   )
 }

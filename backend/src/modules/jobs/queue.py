@@ -52,8 +52,7 @@ SET status = 'processing', attempts = attempts + 1, worker_id = %(worker_id)s,
 WHERE job_key = (
     SELECT job_key FROM ai_jobs
     WHERE status = 'queued' AND type = %(type)s
-      AND (%(origin)s::text IS NULL OR video_id IN
-           (SELECT video_id FROM videos WHERE origin = %(origin)s))
+      AND video_id IN (SELECT v.video_id FROM videos v WHERE {only})
       AND (attempts = 0 OR updated_at <= now() - interval '1 minute')
     ORDER BY updated_at, job_key
     LIMIT 1 FOR UPDATE SKIP LOCKED)
@@ -98,17 +97,17 @@ def claim(
     conn: psycopg.Connection,
     type: JobType,
     worker_id: str,
-    origin: Literal["upload", "collected"] | None = None,
+    only: str = "true",
 ) -> dict | None:
     """가장 오래 기다린 작업을 하나 맡아요. 할 일이 없으면 None이에요.
 
-    origin을 넘기면 그 영상(올린 것 또는 수집한 것)의 작업만 맡아요."""
+    only는 videos v에 거는 SQL 조건이에요. 코드에 적은 글만 넣어요."""
     error = {"code": "worker_lost", "message": "처리하던 서버가 멈췄습니다."}
     _change(
         conn, f"{RELEASE} {LOST} RETURNING *", {"retry": True, "error": Jsonb(error)}
     )
-    values = {"type": type, "worker_id": worker_id, "origin": origin}
-    return _change(conn, CLAIM, values)
+    values = {"type": type, "worker_id": worker_id}
+    return _change(conn, CLAIM.replace("{only}", only), values)
 
 
 def heartbeat(conn: psycopg.Connection, job_key: str, worker_id: str) -> bool:

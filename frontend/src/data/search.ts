@@ -5,10 +5,10 @@ import type { Video } from './types'
 
 export const LONGEST_QUERY = 200 // 검색 API가 받는 글자 수(I6)
 
-// 예시 영상에서는 제목, 채널, 분류에서 낱말을 찾는다. 모든 낱말이 맞는 영상이 없으면 첫 낱말로 찾는다.
+// 예시 영상에서는 제목, 채널, 분류, 태그에서 낱말을 찾는다. 모든 낱말이 맞는 영상이 없으면 첫 낱말로 찾는다.
 function searchSample(query: string): Video[] {
   const words = query.toLowerCase().split(/\s+/)
-  const has = (video: Video, word: string) => `${video.title} ${video.channel.name} ${video.category}`.toLowerCase().includes(word)
+  const has = (video: Video, word: string) => `${video.title} ${video.channel.name} ${video.category} ${video.tags?.join(' ') ?? ''}`.toLowerCase().includes(word)
   const exact = VIDEOS.filter((video) => words.every((word) => has(video, word)))
   return exact.length > 0 ? exact : VIDEOS.filter((video) => has(video, words[0]))
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from 'react'
 import { announce } from '../../a11y/announce'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
 import { ApiError, failureText } from '../../data/api'
@@ -8,10 +8,10 @@ import { clock, hueOf, spokenTime } from '../../data/format'
 import { canMake, isMaking, makeTrack, waitOf, type TrackName } from '../../data/making'
 import { arrive } from '../../data/notices'
 import { SCRIPT } from '../../data/sample'
-import { hasCaptions, hasDescription, type Video } from '../../data/types'
+import { hasCaptions, hasDescription, pathOf, type Video } from '../../data/types'
 import { Picture } from '../videos/cards'
 import Icon from '../../shared/Icon'
-import CaptionBox, { type Spot } from '../sound/CaptionBox'
+import CaptionBox, { ResetSpot, type Spot } from '../sound/CaptionBox'
 import CaptionLine from '../sound/CaptionLine'
 import { useShownCues } from '../sound/useShownCues'
 import FlyingWord from '../sound/FlyingWord'
@@ -71,12 +71,6 @@ export default function WatchPlayer(props: Props) {
   const scene = descriptionOn && !answering ? scenes[0] : undefined
   const languages = useMemo(() => languageTags(props.cues), [props.cues])
   const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
-  function resetSpot(event: MouseEvent) {
-    // 누른 버튼이 사라지므로 초점을 자막으로 옮긴다
-    event.currentTarget.closest('.player')!.querySelector<HTMLElement>('.caption-box')!.focus()
-    setSpot(null)
-    announce('자막을 원래 자리로 옮겼습니다.')
-  }
 
   const duration = Math.round((durationMs || video.duration_ms) / 1000)
   const { chapters } = props
@@ -88,9 +82,18 @@ export default function WatchPlayer(props: Props) {
     announce(`챕터 ${to.title}`)
   }
 
+  // 우클릭 메뉴의 [연속 재생](유튜브와 같은 이름). 켜면 끝난 뒤 다음 영상으로 넘어가지 않고 이 영상을 처음부터 다시 재생한다.
+  // 이 영상을 보는 동안만 켜 둔다(저장하지 않는다). 취침 타이머를 [영상이 끝날 때]로 정했으면 그것이 먼저다.
+  const [loop, setLoop] = useState(false)
+  useEffect(() => player.on('ended', () => {
+    if (!loop || stopsAtEnd()) return
+    player.seekTo(0)
+    void player.play()
+  }), [player, loop])
+
   // 영상이 끝나면 다음 영상으로 넘어간다. 그 전에 취소할 수 있고, 시각 지원에서는 저절로 넘어가지 않는다.
   const [left, setLeft] = useState<number | null>(null)
-  const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined
+  const follow = (support.autoplay || props.inList) && !support.visual && props.nextVideo !== undefined && !loop
   useEffect(() => player.on('ended', () => {
     if (!follow || stopsAtEnd()) return
     if (props.inList) return props.onMove.next?.()
@@ -124,7 +127,7 @@ export default function WatchPlayer(props: Props) {
 
   return (
     <PlayerFrame
-      label="영상 플레이어"
+      label={support.visual ? '영상 플레이어' : `영상 플레이어, ${video.title}`} // 기본 화면은 영상을 열면 초점이 여기로 오므로 제목을 함께 읽는다(WatchPage). 시각 지원은 위의 제목이 읽힌다
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
       video={element}
@@ -133,8 +136,7 @@ export default function WatchPlayer(props: Props) {
         <>
           {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
           {element && <MusicBars cues={withSounds ? shown : NONE} player={player} element={element} busy={{ left: scene !== undefined, right: spot !== null }} />}
-          {/* 재생바에 두면 전체 화면 버튼이 밖으로 밀려나서 영상 위쪽에 둔다 */}
-          {spot && captionsOn && <button type="button" className="player-text caption-reset" onClick={resetSpot}>자막 자리 되돌리기</button>}
+          {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {scene && <div className="player-cards"><div className="player-card"><b>해설</b>{scene.text}</div></div>}
           {left !== null && (
             <div className="up-next" role="group" aria-label="다음 영상">
@@ -188,6 +190,9 @@ export default function WatchPlayer(props: Props) {
       theater={props.theater}
       onToggleTheater={props.onToggleTheater}
       onMinimize={props.onMinimize}
+      path={pathOf(video)}
+      loop={loop}
+      onToggleLoop={() => setLoop(!loop)}
     />
   )
 }

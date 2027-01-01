@@ -1,9 +1,13 @@
 import type { Attach } from './types'
 
+// 지금 나오는 조각. number는 파일 이름의 번호, startMs는 플레이어의 시각이다. 라이브 자막이 때를 맞추는 데 쓴다
+export type Piece = { number: number; startMs: number }
+
 let measured = 0 // 앞에서 본 영상을 받으며 잰 인터넷 속도(bps)
 
+// preview면 가장 낮은 화질로 몇 초만 앞서 받는다. 카드 크기에서는 충분하고, 잠깐 보고 마는 영상의 전송량을 줄인다.
 // HLS 주소(.m3u8)를 <video>에 붙인다. Safari는 주소를 바로 읽고, 나머지 브라우저는 hls.js를 쓴다(I5).
-export const attachHls = (video: HTMLVideoElement, url: string): Attach => async (signal, onError, onQualities) => {
+export const attachHls = (video: HTMLVideoElement, url: string, preview = false): Attach => async (signal, onError, onQualities) => {
   if (navigator.vendor.startsWith('Apple')) {
     video.addEventListener('error', onError)
     video.src = url
@@ -25,7 +29,9 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
   // 절반만 믿는다. 5Mbps에서 다 믿으면 1080p를 고르다가 첫 화면이 4~5초 늦어졌다
   // liveDurationInfinity: Safari처럼 방송 중에는 길이를 무한으로 둔다. 끝난 방송인지 길이로 안다.
   // 미리 받는 길이를 60초로 막는다. 그냥 두면 낮은 화질을 100초 넘게 받아 두어 오래 흐리다.
-  const hls = new Hls({ maxMaxBufferLength: 60, liveDurationInfinity: true, ...(speed && { abrEwmaDefaultEstimate: speed / 2 }) })
+  const hls = new Hls(preview
+    ? { maxBufferLength: 4, maxMaxBufferLength: 4, startLevel: 0 }
+    : { maxMaxBufferLength: 60, liveDurationInfinity: true, ...(speed && { abrEwmaDefaultEstimate: speed / 2 }) })
   const heightOf = (level: number) => {
     const { width = 0, height = 0 } = hls.levels[level] ?? {} // 오류가 난 화질은 hls.js가 목록에서 뺀다
     return Math.min(width, height) // 세로 영상은 폭이 화질이다
@@ -52,6 +58,11 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
     }
     kept.push({ start, height })
   })
+  // 라이브 조각의 이름은 000123.ts이고, 해설을 섞은 것은 000123-ad.ts다. 번호는 같다(docs/interfaces/streaming.md)
+  hls.on(Hls.Events.FRAG_CHANGED, (_, { frag }) => {
+    const name = /(\d+)(?:-ad)?\.ts$/.exec(frag.relurl ?? '')
+    if (name) video.dispatchEvent(new CustomEvent<Piece>('piece', { detail: { number: Number(name[1]), startMs: Math.round(frag.start * 1000) } }))
+  })
   let recovered = false
   hls.on(Hls.Events.ERROR, (_, { fatal, type }) => {
     if (!fatal) return // 작은 오류는 hls.js가 다시 시도한다
@@ -63,6 +74,7 @@ export const attachHls = (video: HTMLVideoElement, url: string): Attach => async
     }
   })
   hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    if (preview) hls.autoLevelCapping = 0
     const heights = hls.levels.map((_, level) => heightOf(level))
     const choices = [...new Set(heights)].sort((a, b) => b - a) // 1080p가 3Mbps와 8Mbps로 두 개인 영상이 있다. 메뉴에는 하나만 보인다
     if (choices.length < 2 || choices.includes(0)) return
