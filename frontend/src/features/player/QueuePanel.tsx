@@ -1,8 +1,7 @@
-import { Link } from 'react-router'
 import type { Video } from '../../data/types'
-import { pathOf } from '../../data/types'
 import Icon from '../../shared/Icon'
 import { Thumbnail } from '../videos/cards'
+import VideoLink from '../videos/VideoLink'
 import { aroundInQueue, queue, removeFromQueue, shuffled, type Queue } from './mini'
 
 // 시청 화면 옆에 보이는 재생목록. 끝나면 순서대로 이어서 재생한다.
@@ -28,11 +27,11 @@ export default function QueuePanel({ list, current }: { list: Queue; current: Vi
       <ol role="list">
         {list.videos.map((video, index) => (
           <li key={video.video_id} className={index === at ? 'now' : undefined}>
-            <Link to={pathOf(video)} aria-current={index === at || undefined}>
+            <VideoLink video={video} aria-current={index === at || undefined}>
               <span className="queue-number" aria-hidden="true">{index === at ? '▶' : index + 1}</span>
               <Thumbnail video={video} />
               <span className="queue-text"><b>{video.title}</b><small>{video.channel.name}</small></span>
-            </Link>
+            </VideoLink>
             <button
               type="button"
               className="icon-button"

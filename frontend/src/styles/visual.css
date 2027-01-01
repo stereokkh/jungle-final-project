@@ -45,6 +45,10 @@
   .numbered .card-main { display: block; }
   .numbered.rows .card-main { display: flex; }
   .card-title { display: -webkit-box; margin-bottom: 0.25rem; overflow: hidden; font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  /* 제목 링크를 카드 전체로 넓힌다. 초점 테두리도 카드에 그린다 */
+  .card-title a::after { content: ''; position: absolute; inset: 0; border-radius: 0.75rem; }
+  .card-title a:focus-visible { outline: none; }
+  .card-title a:focus-visible::after { outline: 3px solid var(--focus); outline-offset: 2px; }
   .numbered .card-text { gap: 0.75rem; padding-right: 2rem; }
   .numbered .card-text > span:last-child { display: block; flex: 1; } /* 휴대폰에서도 제목, 채널, 조회수를 한 줄씩 놓는다 */
   .numbered .card-text .avatar { flex: none; }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import Modal from '../a11y/Modal'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
@@ -11,7 +11,7 @@ import { useSubscriberText } from '../data/community'
 import { countOf } from '../data/format'
 import { useMyChannel } from '../data/myChannel'
 import { aboutOf, isCommenter, profileOf } from '../data/sample'
-import { channelPath, pathOf, type Video } from '../data/types'
+import { channelPath, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
 import { VideoCard, VideoGrid } from '../features/videos/cards'
@@ -19,6 +19,7 @@ import ListStatus from '../features/videos/ListStatus'
 import Shelf, { SHELF } from '../features/videos/Shelf'
 import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
+import VideoLink from '../features/videos/VideoLink'
 import VisualChannel, { type ChannelProps } from '../features/videos/VisualChannel'
 import Avatar from '../shared/Avatar'
 import ChipRow from '../shared/ChipRow'
@@ -94,7 +95,7 @@ function Channel({ name, title, videos: channel, channel: info }: ChannelProps) 
       <div className="channel-banner" />
       <div className="channel-head">
         {/* 방송 중이면 아이콘을 눌러 바로 라이브로 간다 */}
-        {onAir ? <Link to={pathOf(onAir)} className="on-air" aria-label="지금 라이브 보기"><Avatar name={title} picture={info?.picture_url} /><small aria-hidden="true">라이브</small></Link> : <Avatar name={title} picture={info?.picture_url} />}
+        {onAir ? <VideoLink video={onAir} className="on-air" aria-label="지금 라이브 보기"><Avatar name={title} picture={info?.picture_url} /><small aria-hidden="true">라이브</small></VideoLink> : <Avatar name={title} picture={info?.picture_url} />}
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
           <p className="sub">{subscribers && `${subscribers} · `}영상 {own.length}개</p>

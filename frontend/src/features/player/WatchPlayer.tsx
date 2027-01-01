@@ -148,7 +148,8 @@ export default function WatchPlayer(props: Props) {
     }
     if (left !== null) return null
     if (answering) return <span><Icon name="pause" /> 답하는 동안 멈춤</span>
-    if (waiting) return <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>
+    // 멈춘 채로 열고 보던 곳으로 옮겨 둔 영상은 재생을 눌러야 마저 받는 브라우저가 있다. 그때 끝없이 불러오는 것처럼 보이지 않게 한다
+    if (waiting && !paused) return <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>
     return null
   }
 

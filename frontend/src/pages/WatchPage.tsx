@@ -57,7 +57,8 @@ function FindVideo({ id, embed }: { id: string; embed: boolean }) {
   // 주소를 직접 열었을 때는 저절로 재생하지 않는다. 영상 정보를 기다리는 동안 키를 눌러도 마찬가지다.
   // 시각 지원에서는 카드를 눌러 들어와도 저절로 재생하지 않는다. 화면 낭독기가 제목을 읽는 동안 영상 소리와 해설이 겹치기 때문이다
   // (KWCAG 5.4.2, 팀 접근성 기준 6장). "1번 재생"처럼 말로 재생을 요청했을 때만 바로 재생한다(state.play).
-  const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (!support.visual || state?.play === true))
+  // 기본 화면에서도 키보드나 화면 낭독기로 카드를 열었으면 같은 까닭으로 기다린다(state.wait, VideoLink).
+  const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (support.visual ? state?.play === true : !state?.wait))
   if (status === 'loading') return <Loading />
   if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" text={problem} onRetry={retry} />
   if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />

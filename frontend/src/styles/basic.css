@@ -230,7 +230,7 @@
   .result .card-more { top: -0.375rem; right: -0.5rem; }
 
   .next-list { display: grid; gap: 0.5rem; }
-  .compact > a { display: flex; gap: 0.5rem; }
+  .compact > .card-main { display: flex; gap: 0.5rem; }
   .compact .thumbnail { flex: none; width: 10.5rem; height: fit-content; border-radius: 0.5rem; }
   .compact-text { flex: 1; min-width: 0; padding-right: 1.75rem; }
   .compact-text > span { display: block; overflow: hidden; color: var(--text-sub); font-size: 0.75rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -942,7 +942,7 @@
   @container next (width >= 36rem) {
     :root[data-visual='off'] {
       .next-list { gap: 1rem; }
-      .compact > a { gap: 0.75rem; }
+      .compact > .card-main { gap: 0.75rem; }
       .compact .thumbnail { width: 62.5%; border-radius: 0.75rem; }
       .compact h3 { font-size: 1.125rem; line-height: 1.625rem; }
       .compact h3 { -webkit-line-clamp: 3; }

@@ -3,9 +3,9 @@ import { Link } from 'react-router'
 import Modal from '../a11y/Modal'
 import { useNotices } from '../data/notices'
 import type { Notice } from '../data/sample'
-import { pathOf } from '../data/types'
 import { useViewer } from '../data/ViewerProvider'
 import { Thumbnail } from '../features/videos/cards'
+import VideoLink from '../features/videos/VideoLink'
 import Avatar from '../shared/Avatar'
 import Icon from '../shared/Icon'
 
@@ -43,21 +43,25 @@ export default function Notices({ anchor, onClose }: { anchor: HTMLElement; onCl
     ]
   }
 
+  function opened(notice: Notice, close: () => void) {
+    close()
+    if (!openedNotices.includes(notice.id)) toggle('openedNotices', notice.id)
+  }
+  const faceOf = (notice: Notice) => (
+    <>
+      {!openedNotices.includes(notice.id) && <span className="sr-only">새 알림, </span>}
+      <Avatar name={notice.channel} />
+      <span className="notice-text">{notice.text}<small>{notice.when}</small></span>
+      {notice.video && <span aria-hidden="true"><Thumbnail video={notice.video} /></span>}
+    </>
+  )
   const row = (notice: Notice, close: () => void) => (
     <li key={notice.id} className={openedNotices.includes(notice.id) ? 'notice' : 'notice new'}>
       {done[notice.id] ? (
         <p className="notice-done">{done[notice.id].text}<button ref={undoRef} type="button" className="button plain" onClick={done[notice.id].undo}>실행취소</button></p>
       ) : (
         <>
-          <Link
-            to={notice.video ? pathOf(notice.video) : '/'}
-            onClick={() => { close(); if (!openedNotices.includes(notice.id)) toggle('openedNotices', notice.id) }}
-          >
-            {!openedNotices.includes(notice.id) && <span className="sr-only">새 알림, </span>}
-            <Avatar name={notice.channel} />
-            <span className="notice-text">{notice.text}<small>{notice.when}</small></span>
-            {notice.video && <span aria-hidden="true"><Thumbnail video={notice.video} /></span>}
-          </Link>
+          {notice.video ? <VideoLink video={notice.video} onClick={() => opened(notice, close)}>{faceOf(notice)}</VideoLink> : <Link to="/" onClick={() => opened(notice, close)}>{faceOf(notice)}</Link>}
           <button type="button" className="icon-button" aria-label={`${notice.text} 더보기`} aria-haspopup="dialog" onClick={(event) => setMenu({ notice, anchor: event.currentTarget })}><Icon name="more" /></button>
         </>
       )}

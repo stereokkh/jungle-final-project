@@ -177,6 +177,7 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
 
 /* 채널 */
 .avatar { position: relative; overflow: hidden; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: #ffffff; font-weight: 700; }
+.avatar::before { content: attr(data-letter); }
 .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .channels { display: flex; gap: 1.125rem; margin: 0.75rem 0; padding: 0.25rem; overflow-x: auto; }
 .channels a { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; width: 5.75rem; font-size: 0.9375rem; font-weight: 600; text-align: center; }
