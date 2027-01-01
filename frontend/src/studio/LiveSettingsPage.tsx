@@ -124,7 +124,7 @@ export default function LiveSettingsPage() {
       <Box title="단축키" actions={<button type="button" className="button st-outline" onClick={() => { studioKeys.set({}); announce('단축키를 모두 기본값으로 되돌렸습니다.') }}>모두 기본값으로</button>}>
         <div className="st-shortcuts">
           {studioKeys.ids.map((id) => (
-            <div key={id}><span>{studioKeys.nameOf(id)}</span><b><ShortcutKey value={studioKeys.keyFor(id)} /></b><ShortcutButtons keys={studioKeys} id={id} say={announce} /></div>
+            <div key={id}><span>{studioKeys.nameOf(id)}</span><b><ShortcutKey value={studioKeys.keyFor(id)} empty={studioKeys.isEmpty(id)} /></b><ShortcutButtons keys={studioKeys} id={id} say={(text) => announce(text)} /></div>
           ))}
         </div>
         <p className="st-hint" style={{ marginTop: '0.75rem' }}>단축키는 [보조 기능 켜기]에서 [단축키]를 켠 뒤 방송 중 화면에서 쓸 수 있어요. 마이크 끄기와 방송 끝내기는 OBS에서 합니다. 바꾼 키는 이 브라우저에만 저장돼요.</p>

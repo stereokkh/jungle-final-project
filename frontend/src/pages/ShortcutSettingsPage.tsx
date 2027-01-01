@@ -10,10 +10,12 @@ export default function ShortcutSettingsPage() {
   const saved = shortcuts.use()
   const { toast } = useApp()
   const { support } = useSupport()
+  // 시각 지원에서는 알림이 사라지기 전에 [실행취소]까지 가기 어려우므로 두지 않는다
+  const say = (text: string, undo?: () => void) => toast(text, undo && !support.visual ? { label: '실행취소', run: undo } : undefined)
   function resetAll() {
     if (!shortcuts.ids.some((id) => shortcuts.isChanged(id) || shortcuts.isOff(id))) return toast('바꾸거나 끈 단축키가 없습니다.')
     shortcuts.set({})
-    toast('단축키를 모두 기본값으로 되돌렸습니다.', support.visual ? undefined : { label: '실행취소', run: () => shortcuts.set(saved) })
+    say('단축키를 모두 기본값으로 되돌렸습니다.', () => shortcuts.set(saved))
   }
   return (
     <SettingsSubPage group="shortcuts" hint="바꾼 키는 지금 쓰는 브라우저에만 저장됩니다. 다른 기기나 다른 브라우저에서는 기본값으로 나옵니다.">
@@ -24,8 +26,8 @@ export default function ShortcutSettingsPage() {
           {items.map((id) => typeof id === 'string' && (
             <div key={id} className="setting">
               <span>{shortcuts.nameOf(id)}{shortcuts.isChanged(id) && <small>기본값: {shownKey(shortcuts.firstOf(id))}</small>}</span>
-              <span className="shortcut-now"><ShortcutKey value={shortcuts.keyFor(id)} /></span>
-              <ShortcutButtons keys={shortcuts} id={id} say={toast} onlyOff={id === 'numbers'} />
+              <span className="shortcut-now"><ShortcutKey value={shortcuts.keyFor(id)} empty={shortcuts.isEmpty(id)} /></span>
+              <ShortcutButtons keys={shortcuts} id={id} say={say} onlyOff={id === 'numbers'} />
             </div>
           ))}
         </section>

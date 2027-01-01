@@ -44,12 +44,12 @@ test('쓸 수 없는 키는 까닭을 알리고 저장하지 않는다', async (
   const dialog = page.getByRole('dialog', { name: '마이크 단축키 바꾸기' })
   for (const [key, why] of [
     ['k', '글을 쓸 때도 눌립니다'], ['Shift+k', '글을 쓸 때도 눌립니다'], ['Control+Shift+k', '브라우저가 쓰는 키와'], ['Alt+d', '브라우저가 쓰는 키와'],
-    ['Control+Alt+k', '화면 낭독기가 쓰는 키와'], ['F4', '이 키는 단축키로'], ['Control+ArrowRight', '지금 [다음 챕터]에서'],
+    ['Control+Alt+k', '화면 낭독기가 쓰는 키와'], ['F4', '이 키는 단축키로'],
   ]) {
     await page.keyboard.press(key)
     await expect(dialog.locator('.field-error')).toContainText(why)
   }
-  await expectAnnounced(page, '다른 기능과 겹칩니다')
+  await expectAnnounced(page, '이 키는 단축키로 쓸 수 없습니다')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
   // 기본값을 다시 누르는 것은 된다
@@ -89,7 +89,7 @@ test('플레이어의 키는 글자 하나로도 바꾸고, 글을 쓰는 중에
   await page.goto('/#/settings/shortcuts')
   await page.getByRole('button', { name: '음소거 단축키 바꾸기' }).click()
   const dialog = page.getByRole('dialog', { name: '음소거 단축키 바꾸기' })
-  for (const [key, why] of [['k', '지금 [재생, 일시정지]에서'], ['5', '지금 [영상의 0~90% 위치로]에서'], ['ArrowUp', '5초 이동과 음량에 쓰는 키'], ['Home', '이 키는 단축키로']]) {
+  for (const [key, why] of [['ArrowUp', '5초 이동과 음량에 쓰는 키'], ['Home', '이 키는 단축키로']]) {
     await page.keyboard.press(key)
     await expect(dialog.locator('.field-error')).toContainText(why)
   }
@@ -114,6 +114,54 @@ test('플레이어의 키는 글자 하나로도 바꾸고, 글을 쓰는 중에
   const before = await playedSeconds(page)
   await page.keyboard.press('9')
   expect(await playedSeconds(page) - before).toBeGreaterThan(60)
+})
+
+test('다른 기능이 쓰는 키를 누르면 바꿀지 묻고, 바꾸면 그 기능의 단축키는 비운다', async ({ signedIn: page }) => {
+  await page.goto('/#/settings/shortcuts')
+  await page.getByRole('button', { name: '10초 뒤로 단축키 바꾸기' }).click()
+  const dialog = page.getByRole('dialog', { name: '10초 뒤로 단축키 바꾸기' })
+  await page.keyboard.press('l')
+  await expect(dialog.locator('.new-key-note')).toHaveText('지금 [10초 앞으로]에서 쓰는 키입니다. 바꾸면 [10초 앞으로]의 단축키는 비워집니다. 바꿀까요?')
+  await expectAnnounced(page, 'L. 지금 [10초 앞으로]에서 쓰는 키입니다.')
+  // 겹치지 않는 키를 누르면 묻지 않는다
+  await page.keyboard.press('s')
+  await expect(dialog.getByRole('button', { name: '저장' })).toBeVisible()
+  await page.keyboard.press('l')
+  await dialog.getByRole('button', { name: '취소' }).click()
+  await expect(nowKey(page, '10초 뒤로')).toHaveText(/^J/)
+
+  await page.getByRole('button', { name: '10초 뒤로 단축키 바꾸기' }).click()
+  await page.keyboard.press('l')
+  await dialog.getByRole('button', { name: '바꾸기' }).click()
+  await expect(nowKey(page, '10초 뒤로')).toHaveText(/^L/)
+  await expect(nowKey(page, '10초 앞으로')).toHaveText('없음')
+  await expect(page.getByRole('button', { name: /^10초 앞으로 단축키 (끄기|켜기)$/ })).toHaveCount(0)
+  await expect(page.locator('.toast')).toContainText('[10초 앞으로]의 단축키는 비웠습니다.')
+  await page.getByRole('button', { name: '실행취소' }).click()
+  await expect(nowKey(page, '10초 뒤로')).toHaveText(/^J/)
+  await expect(nowKey(page, '10초 앞으로')).toHaveText(/^L/)
+
+  // 다시 바꾸고 새로 고쳐도 남는다. 플레이어에서는 새 키만 듣는다
+  await change(page, '10초 뒤로', 'l')
+  await page.reload()
+  await expect(nowKey(page, '10초 앞으로')).toHaveText('없음')
+  await page.goto('/#/watch/k1')
+  await page.getByRole('region', { name: /^영상 플레이어, / }).focus()
+  await page.keyboard.press('5')
+  const before = await playedSeconds(page)
+  await page.keyboard.press('j')
+  expect(await playedSeconds(page) - before).toBeGreaterThan(-2)
+  await page.keyboard.press('l')
+  expect(await playedSeconds(page) - before).toBeLessThan(-4)
+
+  // 숫자는 열 개를 함께 쓰므로 모두 꺼진다
+  await page.goto('/#/settings/shortcuts')
+  await page.getByRole('button', { name: '음소거 단축키 바꾸기' }).click()
+  await page.keyboard.press('5')
+  await expect(page.locator('.new-key-note')).toContainText('[영상의 0~90% 위치로]에 쓰는 숫자 키가 모두 꺼집니다')
+  await page.keyboard.press('Enter')
+  await expect(nowKey(page, '음소거')).toHaveText(/^5/)
+  await expect(page.locator('.setting', { hasText: '영상의 0~90% 위치로' }).locator('.shortcut-now')).toHaveText('꺼 둠')
 })
 
 test('숫자 키를 끄면 다른 기능에 줄 수 있고, 다시 켤 때 겹치면 알린다', async ({ page }) => {
@@ -171,14 +219,29 @@ test('바꾸거나 끈 단축키를 되돌리고, 그 사이 다른 기능에 �
   await change(page, '이전 영상', 'Shift+n')
   await expect(nowKey(page, '이전 영상')).toContainText('Shift+N')
 
+  // 묻는 창에서 취소하면 그대로다
   await page.getByRole('button', { name: '다음 영상 단축키 기본값으로' }).click()
-  await expect(page.locator('.toast')).toContainText('지금 [이전 영상]에서 쓰는 키입니다(Shift+N)')
+  const dialog = page.getByRole('dialog', { name: '다음 영상 단축키 바꾸기' })
+  await expect(dialog).toHaveAccessibleDescription(/지금 \[이전 영상\]에서 쓰는 키입니다.*바꿀까요\?/)
+  await dialog.getByRole('button', { name: '취소' }).click()
   await expect(nowKey(page, '다음 영상')).toContainText('Alt+N')
+  await expect(page.getByRole('button', { name: '다음 영상 단축키 바꾸기' })).toBeFocused()
 
-  await page.getByRole('button', { name: '이전 영상 단축키 기본값으로' }).click()
-  await expect(page.getByRole('button', { name: '이전 영상 단축키 바꾸기' })).toBeFocused()
   await page.getByRole('button', { name: '다음 영상 단축키 기본값으로' }).click()
+  await dialog.getByRole('button', { name: '바꾸기' }).click()
   await expect(nowKey(page, '다음 영상')).toContainText('Shift+N')
+  await expect(nowKey(page, '이전 영상')).toHaveText('없음')
+  await page.getByRole('button', { name: '이전 영상 단축키 기본값으로' }).click()
+  await expect(nowKey(page, '이전 영상')).toContainText('Shift+P')
+  await expect(page.getByRole('button', { name: '이전 영상 단축키 바꾸기' })).toBeFocused()
+
+  // 꺼 둔 사이 그 키를 다른 기능에 주었으면 켤 때도 묻는다
+  await page.getByRole('button', { name: '전체 화면 단축키 끄기' }).click()
+  await change(page, '자막 켜기, 끄기', 'f')
+  await page.getByRole('button', { name: '전체 화면 단축키 켜기' }).click()
+  await page.getByRole('dialog', { name: '전체 화면 단축키 바꾸기' }).getByRole('button', { name: '바꾸기' }).click()
+  await expect(nowKey(page, '전체 화면')).toHaveText(/^F/)
+  await expect(nowKey(page, '자막 켜기, 끄기')).toHaveText('없음')
 
   await page.getByRole('button', { name: '마이크 단축키 끄기' }).click()
   await page.keyboard.press('Alt+m')

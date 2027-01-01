@@ -51,7 +51,7 @@ const READER = /^Ctrl\+Alt\+/
 const DIGITS = '0~9'
 const same = (a: string, b: string) => a === b || (a === DIGITS && /^\d$/.test(b)) || (b === DIGITS && /^\d$/.test(a))
 
-type Saved = { key?: string; off?: boolean } // 적지 않은 것은 기본값이다
+type Saved = { key?: string; off?: boolean } // 적지 않은 것은 기본값이다. key가 빈 글이면 그 키를 다른 기능에 주어 비어 있는 것이다
 
 // everywhere는 화면 어디서나 듣는 단축키다. 글자가 찍히는 키를 주면 글을 쓰거나 말로 입력할 때 저절로 눌리므로 Alt나 Ctrl이 있어야 한다.
 // 나머지는 초점이 그 안에 있을 때만 들으므로 글자 하나로도 바꿀 수 있다(KWCAG 6.1.4: 끌 수 있거나, 바꿀 수 있거나, 초점이 있을 때만 들으면 된다).
@@ -61,18 +61,26 @@ export function createShortcuts<Id extends string>(saveAs: string, all: Record<I
   const ids = Object.keys(all) as Id[]
   const nameOf = (id: Id) => all[id][0]
   const firstOf = (id: Id) => all[id][1]
-  const chosen = (id: Id) => store.get()[id]?.key || firstOf(id)
+  const chosen = (id: Id) => store.get()[id]?.key ?? firstOf(id)
   const isOff = (id: Id) => store.get()[id]?.off === true
-  const keyFor = (id: Id) => (isOff(id) ? null : chosen(id)) // 껐으면 null
+  const isEmpty = (id: Id) => chosen(id) === ''
+  const keyFor = (id: Id) => (isOff(id) ? null : chosen(id) || null) // 껐거나 비었으면 null
   const userOf = (key: string | null, except?: Id) => ids.find((id) => id !== except && key !== null && !isOff(id) && same(chosen(id), key))
+  const trim = (id: Id, { key, off }: Saved): Saved => ({ ...(key !== undefined && key !== firstOf(id) && { key }), ...(off && { off }) })
   return {
-    ids, nameOf, firstOf, chosen, isOff, keyFor, userOf,
+    ids, nameOf, firstOf, chosen, isOff, isEmpty, keyFor, userOf,
+    all: store.get,
     isEverywhere: (id: Id) => everywhere.includes(id),
     use: store.use,
     set: store.set,
-    save: (id: Id, saved: Saved) => store.set({ ...store.get(), [id]: { ...(saved.key !== undefined && saved.key !== firstOf(id) && { key: saved.key }), ...(saved.off && { off: true }) } }),
+    save: (id: Id, saved: Saved) => store.set({ ...store.get(), [id]: trim(id, saved) }),
+    // 키를 주고, 그 키를 쓰던 기능은 비운다. 숫자 열 개를 쓰는 기능은 바꿀 수 없으므로 끈다
+    give(id: Id, key: string) {
+      const other = userOf(key, id)
+      store.set({ ...store.get(), ...(other !== undefined && { [other]: firstOf(other) === DIGITS ? { off: true } : { key: '' } }), [id]: trim(id, { key }) })
+    },
     isChanged: (id: Id) => chosen(id) !== firstOf(id),
-    // 이 키를 쓸 수 없는 까닭. 쓸 수 있으면 빈 글이다
+    // 이 키를 쓸 수 없는 까닭. 쓸 수 있으면 빈 글이다. 다른 기능이 쓰는 키는 물어본 뒤 옮길 수 있으므로 여기서 막지 않는다
     problem(id: Id, key: string | null): string {
       if (key === null) return `이 키는 단축키로 쓸 수 없습니다. ${everywhere.includes(id) ? 'Alt와 글자를 함께 누르거나, F2나 F8을 누르세요.' : '글자, 숫자, 기호 가운데 하나를 누르세요.'}`
       if (key !== firstOf(id)) {
@@ -82,8 +90,13 @@ export function createShortcuts<Id extends string>(saveAs: string, all: Record<I
         if (READER.test(key)) return '화면 낭독기가 쓰는 키와 겹칩니다. 다른 키를 누르세요.'
         if (BROWSER.some((used) => used.test(key))) return '브라우저가 쓰는 키와 겹칩니다. 다른 키를 누르세요.'
       }
+      return ''
+    },
+    // 이 키를 이미 쓰는 기능이 있으면 바꿀지 묻는 글. 없으면 빈 글이다
+    question(id: Id, key: string): string {
       const other = userOf(key, id)
-      return other === undefined ? '' : `다른 기능과 겹칩니다. 지금 [${nameOf(other)}]에서 쓰는 키입니다.`
+      if (other === undefined) return ''
+      return `지금 [${nameOf(other)}]에서 쓰는 키입니다. 바꾸면 [${nameOf(other)}]${firstOf(other) === DIGITS ? '에 쓰는 숫자 키가 모두 꺼집니다' : '의 단축키는 비워집니다'}. 바꿀까요?`
     },
   }
 }
@@ -128,7 +141,8 @@ export const SHORTCUT_GROUPS: { name: string; items: (ShortcutId | [what: string
 ]
 
 export const OFF = '꺼 둠'
+export const EMPTY = '없음' // 그 키를 다른 기능에 주어 비어 있다
 // 버튼 이름표에 적는 키. 껐으면 적지 않는다
 export const tipOf = (id: ShortcutId) => { const key = shortcuts.keyFor(id); return key === null ? undefined : shownKey(key) }
 // 안내 글의 {mic} 같은 자리를 지금 쓰는 키로 바꾼다
-export const fillKeys = (text: string) => text.replace(/\{(\w+)\}/g, (_, id: ShortcutId) => tipOf(id) ?? OFF)
+export const fillKeys = (text: string) => text.replace(/\{(\w+)\}/g, (_, id: ShortcutId) => tipOf(id) ?? (shortcuts.isOff(id) ? OFF : EMPTY))

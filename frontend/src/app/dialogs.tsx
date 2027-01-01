@@ -472,7 +472,7 @@ export function ShortcutsDialog({ onClose }: Props) {
                 <h3>{name}</h3>
                 <dl>
                   {items.map((item) => typeof item === 'string'
-                    ? <div key={item}><dt>{shortcuts.nameOf(item)}</dt><dd><ShortcutKey value={shortcuts.keyFor(item)} /></dd></div>
+                    ? <div key={item}><dt>{shortcuts.nameOf(item)}</dt><dd><ShortcutKey value={shortcuts.keyFor(item)} empty={shortcuts.isEmpty(item)} /></dd></div>
                     : <div key={item[0]}><dt>{item[0]}</dt><dd>{typeof item[1] === 'string' ? item[1] : item[1].map((key) => <Fragment key={key}><ShortcutKey value={key} /> </Fragment>)}</dd></div>)}
                 </dl>
               </section>
