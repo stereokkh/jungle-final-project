@@ -1,8 +1,8 @@
 #!/bin/bash
 # 메인 서버(ARM)에서 자막 만들기를 임시로 켜고 꺼요. AWS CloudShell(서울)에서 저장소를 받은 뒤 실행해요.
 #   bash infra/captions/captions.sh allow        처음 한 번: 서버가 수집한 영상의 원본을 읽을 수 있게 해요
-#   bash infra/captions/captions.sh key          처음 한 번: 구글 키를 넣어요. 화면에 보이지 않아요
-#   bash infra/captions/captions.sh on           깃허브에 올린 지금 커밋으로 만들어서 켜요
+#   bash infra/captions/captions.sh allow-bedrock  처음 한 번: 구글 대신 AWS의 AI를 쓸 수 있게 해요. 쓴 만큼 돈이 들어요
+#   bash infra/captions/captions.sh on           AWS의 AI로 켜요. 구글은 쓰지 않아요
 #   bash infra/captions/captions.sh add 영상id    그 영상의 자막을 만들게 해요. 수집한 영상만 돼요
 #   bash infra/captions/captions.sh status       램, CPU, 최근 기록을 봐요
 #   bash infra/captions/captions.sh off          끄고 이미지까지 지워요. 만든 자막은 DB에 남아요
@@ -31,11 +31,13 @@ allow)
 {\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/raw/youtube/*\"}]}"
   echo "수집한 영상을 읽을 수 있어요."
   ;;
-key)
-  read -rsp "결제를 연결하지 않은 구글 키를 붙여 넣고 Enter: " KEY && echo
-  [[ $KEY =~ ^[A-Za-z0-9._-]{20,}$ ]] || { echo "구글 키 모양이 아니에요."; exit 1; }
-  aws ssm put-parameter --name /audivia/gemini-key --type SecureString --overwrite --value "$KEY" >/dev/null
-  echo "넣었어요."
+allow-bedrock)
+  BUCKET=$(aws ssm get-parameter --name /audivia/media-bucket --query Parameter.Value --output text)
+  aws iam put-role-policy --role-name audivia-server --policy-name captions-bedrock --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
+{\"Effect\":\"Allow\",\"Action\":[\"transcribe:StartTranscriptionJob\",\"transcribe:GetTranscriptionJob\",\"transcribe:DeleteTranscriptionJob\",\"transcribe:StartStreamTranscriptionWebSocket\"],\"Resource\":\"*\"},
+{\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\",\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/captions-tmp/*\"},
+{\"Effect\":\"Allow\",\"Action\":\"bedrock:InvokeModel\",\"Resource\":[\"arn:aws:bedrock:*:*:inference-profile/global.anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5\"]}]}"
+  echo "AWS의 AI를 쓸 수 있어요."
   ;;
 on)
   SHA=$(git rev-parse HEAD)
@@ -45,9 +47,9 @@ D=$(mktemp -d); trap "rm -rf $D" EXIT
 curl -fsSL "https://github.com/stereokkh/jungle-final-project/archive/$SHA.tar.gz" | tar xz -C "$D" --strip-components=1
 docker build -q -t "audivia-captions:$SHA" -f "$D/infra/captions/Dockerfile" "$D" >/dev/null
 secret() { aws ssm get-parameter --region ap-northeast-2 --name "/audivia/$1" --with-decryption --query Parameter.Value --output text; }
-export DATABASE_URL GEMINI_API_KEY MEDIA_BUCKET
-DATABASE_URL=$(secret database-url); GEMINI_API_KEY=$(secret gemini-key); MEDIA_BUCKET=$(secret media-bucket)
-LIMITS="--memory 900m --memory-swap 900m --cpus 1 -e DATABASE_URL -e GEMINI_API_KEY -e MEDIA_BUCKET"
+export DATABASE_URL MEDIA_BUCKET CAPTION_AI=bedrock
+DATABASE_URL=$(secret database-url); MEDIA_BUCKET=$(secret media-bucket)
+LIMITS="--memory 900m --memory-swap 900m --cpus 1 -e DATABASE_URL -e MEDIA_BUCKET -e CAPTION_AI"
 docker run --rm $LIMITS "audivia-captions:$SHA" python -m src.modules.sound.worker check
 docker rm -f captions >/dev/null 2>&1 || true
 docker run -d --name captions --restart unless-stopped $LIMITS --log-opt max-size=10m --log-opt max-file=3 "audivia-captions:$SHA" >/dev/null
@@ -59,5 +61,5 @@ add)
   ;;
 status) on_server 'docker stats --no-stream --format "{{.Name}} 램 {{.MemUsage}} CPU {{.CPUPerc}}"; docker logs --tail 30 captions 2>&1' ;;
 off) on_server 'docker rm -f captions >/dev/null; docker images -q audivia-captions | xargs -r docker rmi -f >/dev/null; echo 껐어요' ;;
-*) sed -n 3,8p "$0"; exit 1 ;;
+*) sed -n 3,10p "$0"; exit 1 ;;
 esac

@@ -125,6 +125,8 @@ def swift(sound: Path, key: str, category: str | None = None) -> dict:
     if not Q.rule_of(category).sounds:
         print(f"{category} 영상이라 대사만 냅니다", flush=True)
         return {"rows": [], "errors": [], "spent": 0}
+    if Q.A.ON:  # 구글에 묻지 않는다. 효과음은 다듬을 때 sure_sfx.py가 더하고, 여기서는 먹방인지만 본다
+        return {"rows": [], "errors": [], "spent": 0, "meal": Q.meal(N.listen(sound) or {})}
     slots, rows, errors, yam, got, meal = Q.cut(G.loudness(sound)), [], [], None, {}, False
     while slots:
         long = LIVE_PART if Q.on_air() else PART - slots[0][0] % PART
@@ -152,7 +154,8 @@ def finish(path: Path, sounds: dict) -> None:
     """대사와 효과음이 다 된 뒤에 부른다. 효과음을 못 만들었으면 멈추고, 만들었으면 남은 1분 한도로 끊을 자리를 묻는다."""
     if "rows" not in sounds:
         raise sounds.get("stop") or SystemExit(sounds["errors"][0])
-    better_lines(path, N.read_key(), sounds["spent"] + SPARE)
+    if not Q.A.ON:  # Bedrock 버전은 낱말 규칙으로 끊는다
+        better_lines(path, N.read_key(), sounds["spent"] + SPARE)
 
 
 def make(sound: Path) -> dict:

@@ -78,7 +78,12 @@ assert left(line(0, 3000), line(3000, 4000)) == [(0, 3000, False), (3000, 5000, 
 assert left(line(0, 1000), line(1000, 2000), line(1500, 2500)) == [(0, 1500, False), (1000, 3000, False), (1500, 3500, False)]  # 세 번째 줄이 나오면 첫 줄은 사라진다
 assert left(line(0, 1000, "가" * 20), line(1000, 2000)) == [(0, 1000, False), (1000, 3000, False)]  # 합쳐서 두 줄을 넘으면 함께 두지 않는다
 assert left(line(0, 1000), line(1000, 2000, turn=True)) == [(0, 2000, True), (1000, 3000, True)]  # 다른 사람의 말과 함께 보이면 둘 다 "- "
-assert left(line(0, 1000), line(1000, 2000), line(2500, 3500, turn=True)) == [(0, 1000, False), (1000, 3000, True), (2500, 4500, True)]  # 같은 사람의 앞줄은 "- " 줄과 함께 두지 않는다
+assert left(line(0, 1000), line(1000, 2000), line(2500, 3500, turn=True)) == [(0, 2000, False), (1000, 3000, False), (2500, 4500, True)]  # 같은 사람이 이어 말한 줄에는 "- "를 붙이지 않는다. 딴 사람의 말로 읽힌다
+assert [x[2] for x in left(line(0, 1000), line(1500, 2500), line(3000, 4000, turn=True))] == [False, False, True]  # 0.5초 쉬고 이어 말해도 앞줄이 2초까지 남아 붙어 보인다
+assert left(line(0, 1000), line(6000, 7000), line(7500, 8500, turn=True)) == [(0, 2000, False), (6000, 8000, True), (7500, 9500, True)]  # 앞줄이 사라진 뒤에 나온 줄에는 붙인다
+going = [cue(0, 1000, "가"), cue(1000, 2300, "나"), cue(2000, 3000, "다", turn=True)]
+D.spread(going)
+assert [c.get("turn", False) for c in going] == [False, False, True], going
 assert left() == []
 # 빠른 말은 읽을 만큼 더 두되, 말이 그치고 1초를 넘기지 않는다
 fast = [cue(0, 1000, "가" * 28)]

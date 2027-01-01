@@ -51,6 +51,20 @@ def download(raw_key: str, to: Path) -> None:
 
 def spent(video_id: str, job_key: str, model: str, usage: dict | None, ok: bool):
     usage = usage or {}
+    if not model.startswith("gemini"):  # captions.sh on bedrock. 돈이 들어요
+        audio = "audio_ms" in usage
+        log_ai_call(
+            part="sound",
+            provider="aws",
+            model=model,
+            unit="audio_ms" if audio else "token",
+            input_amount=usage.get("audio_ms" if audio else "total_input_tokens"),
+            output_amount=usage.get("total_output_tokens"),
+            video_id=video_id,
+            job_key=job_key,
+            ok=ok,
+        )
+        return
     log_ai_call(
         part="sound",
         provider="google",

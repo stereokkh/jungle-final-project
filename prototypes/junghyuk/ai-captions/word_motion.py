@@ -369,7 +369,7 @@ def sender(key: str, got: dict) -> Callable:
         if bodies:
             Q.note(Q.SHARP, len(bodies))  # 보내기 전에 적는다. 중간에 꺼져도 오늘 쓴 횟수가 장부에 남는다
         for body in bodies:
-            while sum(n for at, n in used if at > time.monotonic() - 60) > Q.BUDGET - ONE:
+            while not Q.A.ON and sum(n for at, n in used if at > time.monotonic() - 60) > Q.BUDGET - ONE:
                 time.sleep(0.5)
             at = time.monotonic()
             d = Q.send(body, key, time.perf_counter() + 2 * Q.WAIT)

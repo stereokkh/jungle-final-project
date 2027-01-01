@@ -16,6 +16,7 @@ from difflib import SequenceMatcher
 from itertools import groupby, pairwise
 from pathlib import Path
 
+import bedrock as A
 import gemini as G
 import line_breaks as B
 
@@ -60,13 +61,16 @@ def _ms(offset) -> int:
     return round(float(str(offset).rstrip("s")) * 1000)
 
 
+STRAY = re.compile("(?<=[가-힣])[a-z](?=[가-힣])|[ㅏ-ㅣ](?=[가-힣])")  # 한글 낱말 가운데에 낀 로마자 한 글자. "친구들a아."를 "친구들아."로 적는다. 135,912낱말에서 두 낱말이 이랬다. "ㅓ어"처럼 글자 앞에 낀 홀소리도 뺀다 (2026-12-31)
+
+
 def read_words(reply: dict) -> list[dict]:
     try:
         assert reply["status"] == "completed"
         if "steps" not in reply:  # 말이 없는 소리에는 이렇게 답한다
             return []
         notes = [a for s in reply["steps"] for c in s.get("content") or [] for a in c.get("annotations") or [] if a.get("type") == "word_info"]
-        words = [{"text": a["text"].strip(), "startMs": _ms(a["start_offset"]), "endMs": _ms(a["end_offset"]), "speaker": a.get("speaker")} for a in notes]
+        words = [{"text": STRAY.sub("", a["text"].strip()), "startMs": _ms(a["start_offset"]), "endMs": _ms(a["end_offset"]), "speaker": a.get("speaker")} for a in notes]
         assert words and all(w["text"] and w["startMs"] <= w["endMs"] for w in words)
         return words
     except (AttributeError, KeyError, TypeError, ValueError, AssertionError):
@@ -88,6 +92,19 @@ def is_ghost(words: list[dict], i: int) -> bool:
     if a == b:
         return long <= GHOST_MS
     return long < LETTER_MS * sum(c.isalnum() for w in words[a : b + 1] for c in w["text"])
+
+
+def smooth(words: list[dict]) -> list[dict]:
+    """한 사람이 이어 말하는 도중에 낀 "어", "음"을 뺀다. 대답이나 놀람일 수 있는 것은 남긴다: 혼자 나온 "어", "어?"나 "어."처럼 끝난 말, 묻는 말 바로 뒤, 그 사람이 앞뒤로 쉰 말.
+
+    예: ["오늘", "어", "이겨서"] → ["오늘", "이겨서"]. 인터뷰 한 편은 화면 자막과 맞는 글자가 84.4%에서 89.6%로 올랐고, 대본이 있는 말은 거의 그대로다 (2026-12-30)
+    """
+
+    def between(i: int) -> bool:
+        a, w, b = words[i - 1 : i + 2]
+        return a.get("speaker") == w.get("speaker") == b.get("speaker") and not a["text"].endswith("?") and w["startMs"] - a["startMs"] < 3000 and b["startMs"] - w["startMs"] < 1500
+
+    return [w for i, w in enumerate(words) if not (0 < i < len(words) - 1 and w["text"].rstrip(",…") in ("어", "음") and between(i))]
 
 
 # 한국어 말 사이에 튀어나온 외국어 낱말("어서 ocean"). 구글이 한국어로 받아쓰라고 해도 가끔 이렇게 적는다. 30편 10,790낱말에 9개였다 (2026-12-30)
@@ -318,6 +335,7 @@ def main(video: Path) -> None:
     key = G.read_key()
     begin = time.perf_counter()
     with G.sound_file(video) as sound:
+        mended: list = []
 
         def one(part: tuple[int, int]) -> dict:
             try:
@@ -325,17 +343,18 @@ def main(video: Path) -> None:
             except G.GeminiError as e:
                 return {"error": str(e)}
 
-        parts = cut(sound)
-        answers = []
+        parts, answers = [] if A.ON else cut(sound), []
         for i in range(0, len(parts), AT_ONCE):
             if i:
                 time.sleep(61)
             answers += G.together(one, parts[i : i + AT_ONCE])
         loud = G.loudness(sound, B.RATE)  # 소리 파일은 이 안에서만 있다
         bad = [a["error"] for a in answers if "error" in a]
-        words = [] if bad else gather(parts, answers)
+        words = A.words(sound) if A.ON else [] if bad else gather(parts, answers)
         ghosts = [w for i, w in enumerate(words) if is_ghost(words, i)]
-        words, mended = mend([w for w in words if w not in ghosts], lambda a, b: read_words(G.ask(build(G.Clip(sound, a * G.SR // 1000, min(b * G.SR // 1000, sound.stat().st_size // 2))), key, read_words)["reply"]))
+        words = [w for w in words if w not in ghosts]
+        if not A.ON:
+            words, mended = mend(words, lambda a, b: read_words(G.ask(build(G.Clip(sound, a * G.SR // 1000, min(b * G.SR // 1000, sound.stat().st_size // 2))), key, read_words)["reply"]))
     if bad:  # 대사가 군데군데 빠진 자막은 만들지 않는다
         raise G.stop_for(f"조각 {len(parts)}개 중 {len(bad)}개 실패, 자막을 만들지 않음. 다시 실행하면 실패한 조각만 다시 보냄 - {bad[0]}", bad)
     words = B.find_stops(loud, words)

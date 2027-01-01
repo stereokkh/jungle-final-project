@@ -20,7 +20,7 @@ from transcribe import SIR  # noqa: E402
 
 GAP = re.compile(rf"(?<=[가-힣]) (?={SIR.pattern}(?![가-힣]))")  # "하늘 님"의 빈칸. 올린 영상의 대사와 똑같이 붙인다
 
-HOST = "generativelanguage.googleapis.com"
+HOST = "google.invalid" if os.environ.get("CAPTION_AI") == "bedrock" else "generativelanguage.googleapis.com"  # AWS를 켜면 연결될 수 없는 주소라 구글로 아무것도 가지 않는다
 PATH = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 MODEL = "gemini-transcribe-live-1"
 SETUP = {"setup": {
@@ -41,13 +41,19 @@ class Closed(G.GeminiError):
     """구글이 연결을 닫았다."""
 
 
+def dial(host: str, port: int) -> ssl.SSLSocket:
+    raw = socket.create_connection((host, port), timeout=WAIT)
+    raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+
+
 class Line:
     """웹소켓 연결 하나. 키는 주소가 아니라 머리말에 넣는다. 주소는 오류 글이나 기록에 남기 쉽다."""
 
+    life = LIFE
+
     def __init__(self, key: str):
-        raw = socket.create_connection((HOST, 443), timeout=WAIT)
-        raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        self.sock, self.got, self.part = ssl.create_default_context().wrap_socket(raw, server_hostname=HOST), b"", b""
+        self.sock, self.got, self.part = dial(HOST, 443), b"", b""
         hello = (f"GET {PATH} HTTP/1.1", f"Host: {HOST}", "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13",
                  f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}", f"x-goog-api-key: {key}", "", "")  # fmt: skip
         self.sock.sendall("\r\n".join(hello).encode())
@@ -79,6 +85,13 @@ class Line:
     def sound(self, pcm: bytes) -> None:
         self.send({"realtimeInput": {"audio": {"data": base64.b64encode(pcm).decode(), "mimeType": f"audio/pcm;rate={G.SR}"}}})
 
+    def finish(self) -> None:
+        """소리가 끝났다고 알린다"""
+        self.send({"realtimeInput": {"audioStreamEnd": True}})
+
+    def open(self, data: bytes) -> list[dict]:
+        return [json.loads(data)]
+
     def poll(self) -> list[dict]:
         """지금까지 도착한 말만 꺼낸다. 기다리지 않는다."""
         self.sock.settimeout(0)
@@ -108,7 +121,7 @@ class Line:
             elif kind < 3:  # 글(1), 바이트(2), 앞에서 이어지는 조각(0). 셋 다 JSON이 들어 있다
                 self.part += data
                 if first & 128:
-                    out.append(json.loads(self.part))
+                    out += self.open(self.part)
                     self.part = b""
         return out
 
@@ -227,7 +240,16 @@ class Reader:
         return [left] if left else []
 
 
-def run(blocks: Iterable[bytes], show: Callable[[dict], None], hear: Callable[[float, float, dict], None] = lambda *_: None, life: float = LIFE) -> dict:
+def connect(key: str) -> Line:
+    """받아쓰기와 이은 연결. CAPTION_AI가 bedrock이면 구글 대신 AWS와 잇는다"""
+    if os.environ.get("CAPTION_AI") != "bedrock":
+        return Line(key)
+    from live_aws import AwsLine  # 서로 부르므로 여기서 연다
+
+    return AwsLine()
+
+
+def run(blocks: Iterable[bytes], show: Callable[[dict], None], hear: Callable[[float, float, dict], None] = lambda *_: None, life: float | None = None) -> dict:
     """소리를 받아 흘려 보낸다. 글이 정해질 때마다 show({"at": 정해진 때, "text": 글, "final": 확정인지})를 부른다. 때는 방송이 시작한 뒤의 초다.
     hear(도착한 때, 이 연결이 시작한 때, 받은 말)는 구글의 말을 그대로 적어 둘 때 쓴다.
 
@@ -239,22 +261,23 @@ def run(blocks: Iterable[bytes], show: Callable[[dict], None], hear: Callable[[f
     tail, base, reader = b"", 0, Reader()  # 마지막 말이 끝난 뒤에 보낸 소리, 이 연결의 첫 소리가 몇 번째 바이트인지
     spare: list[Line] = []  # 미리 열어 둔 연결
     opener, count = None, {"moved": [], "broken": [], "late": 0.0}
-    line = Line(key)
+    line = connect(key)
+    life = life or line.life
     now = lambda: time.monotonic() - begin  # noqa: E731
 
     def ready() -> None:
         try:
-            spare.append(Line(key))
+            spare.append(connect(key))
         except (G.GeminiError, OSError):
             pass  # 다음 소리가 올 때 다시 연다
 
     def again() -> Line:
         for wait in (1, 2, 5, 10):
             try:
-                return Line(key)
+                return connect(key)
             except (G.GeminiError, OSError):
                 time.sleep(wait)
-        return Line(key)
+        return connect(key)
 
     def tell(texts: list[str], final: bool = True) -> None:
         for text in texts:
@@ -325,7 +348,7 @@ def run(blocks: Iterable[bytes], show: Callable[[dict], None], hear: Callable[[f
                 if not done:
                     if pcm:
                         line.sound(pcm)
-                    line.send({"realtimeInput": {"audioStreamEnd": True}})
+                    line.finish()
                     pcm, done = b"", True
                 listen()
             except (Closed, OSError) as e:

@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useMedia } from '../app/useMedia'
+import { captionSizeBy } from '../features/player/captionStyle'
 import { FIRST_LOOK, readLook, type CaptionLook } from '../features/sound/look'
 import { createStore } from '../shared/store'
 import { announce } from './announce'
@@ -59,6 +60,8 @@ function load(): Support {
     }
     // 작게·보통·크게(1~3)로 저장한 값은 그때의 크기(px)로 바꾼다
     saved.captionSize = { 1: 18, 2: 22, 3: 28 }[saved.captionSize as number] ?? saved.captionSize
+    // 고를 수 있는 크기(18~40)를 벗어난 값은 가장 가까운 크기로 맞춘다
+    if (typeof saved.captionSize === 'number') saved.captionSize = captionSizeBy(saved.captionSize, 0)
     // 종류가 다른 값은 버린다. 예전에 저장한 값이 화면을 깨뜨리지 않게 하려는 것이다.
     const valid = Object.entries(DEFAULTS).filter(([name, value]) => typeof saved[name] === typeof value)
     return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])), captionLook: readLook(saved.captionLook) }

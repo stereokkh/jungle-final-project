@@ -80,6 +80,7 @@
 | `vod_captions.py` | 다시보기 자막 (대사와 효과음). 덜 틀리는 쪽 |
 | `demo_captions.py` | 다시보기 자막을 몇 초 만에 만듦. 중요한 소리를 더 놓친다 |
 | `transcribe.py` | 대사 받아쓰기 |
+| `dialect.py` | 처음 자막이 나온 뒤, 사투리로 말하는 영상의 대사만 사투리 그대로 다시 받아쓴다. 사투리가 아니거나 10분이 넘으면 건너뛴다 |
 | `quick_sfx.py`, `name_sfx.py` | 빠른 모델과 느린 모델에 효과음 묻기 |
 | `screen_text.py` | 화면 자막에 말이 이미 다 있는 줄에 표시 |
 | `word_motion.py` | 단어마다 시각을 붙이고, 움직일 단어와 움직임을 고름 |
@@ -132,3 +133,21 @@
 - [ ] 자막 형식(I3)과 팀 화면에 `onScreen` 넣기
 
 **팀이 정할 것:** 라이브에서는 방송하는 사람의 말소리도 구글로 간다. 방송하는 사람에게 알리고 동의를 받을지 정해야 한다.
+
+## 구글 대신 AWS로 만들기 (시험 전)
+
+환경 변수 `CAPTION_AI=bedrock`이면 구글에 보내지 않습니다. 없으면 지금까지와 같습니다.
+
+| 하는 일 | 구글 | AWS로 켰을 때 |
+|---|---|---|
+| 대사 받아쓰기, 말한 사람 | gemini-transcribe-1 | Amazon Transcribe |
+| 번역, 글자의 자리와 움직임, 화면 밖 사람 | gemini-decision-2, 3.5-flash-lite | Bedrock의 Claude Haiku 5.5 |
+| 효과음 | gemini-decision-1, 2 + ATST-F | ATST-F만 (`own_sfx.py`) |
+| 긴 대사 끊기 | gemini-decision-2 | 낱말 규칙 |
+| 사투리 다시 받아쓰기(`dialect.py`), 약하게 들린 소리 되묻기(`maybe_sfx.py`) | gemini-4-hydrogen, decision-2 | 하지 않음. 한국어 소리를 듣는다고 적힌 Bedrock 모델을 찾지 못했음 (2026-12-31) |
+
+- 아직 진짜 AWS에 보내 보지 않았습니다. 흉내 서버로 요청의 모양과 끝까지 만들어지는지만 봤습니다(`test_bedrock.py`).
+- Claude는 소리를 듣지 못해 목소리가 남자인지 여자인지 가르지 못합니다. 화면 밖 사람은 `[목소리]`로만 나옵니다.
+- 라이브 대사는 Amazon Transcribe의 실시간 받아쓰기로 받습니다(`live_aws.py`). 줄을 정하고 끊긴 연결을 잇는 일은 `live_talk.py`가 그대로 합니다. 흉내 서버로만 시험했습니다(`test_live_aws.py`).
+- 받아쓸 소리는 S3의 `captions-tmp/`에 잠깐 올렸다가 지웁니다.
+- 켜는 법: `infra/captions/captions.sh allow-bedrock` 한 번, 그다음 `captions.sh on bedrock`. 쓴 만큼 돈이 듭니다.

@@ -30,6 +30,7 @@ FAST = 14  # 1초에 읽을 수 있는 너비. 넷플릭스 한국어 청각장�
 LEAST, STAY = 1000, 1000  # 줄을 보여 주는 가장 짧은 시간과, 말이 그친 뒤 남겨 두는 가장 긴 시간(ms)
 WAIT = 500  # 앞 자막을 마저 읽도록 다음 자막을 늦추는 가장 긴 시간(ms)
 AIM, EASY, LATE = 2000, 7, 1500  # 뒤에 자리가 있으면 줄을 남겨 두는 시간(ms), 1초에 편하게 읽는 너비, 말이 그친 뒤 가장 늦게까지 남기는 시간(ms). LEAST와 FAST는 넘으면 안 되는 한계라, 그것만 지키면 절반이 1.5초도 안 보였다 (2026-12-28)
+CLOSE = 300  # 앞줄이 사라지고 이 안에 나온 줄은 앞줄에서 이어진 말로 읽힌다(ms)
 NEAR = 500  # 앞사람의 말이 그치고 이 안에 다음 사람이 말하면 주고받는 말로 보고 두 줄을 함께 보여 준다(ms)
 
 # 하나씩 끄고 켜며 재려고 나눠 둔 고침들. 재는 프로그램만 바꾼다
@@ -122,10 +123,20 @@ def widths(cues: list[dict]) -> list[float]:
     return out
 
 
+def goes_on(before: dict, c: dict) -> bool:
+    """앞줄 before가 사라지자마자 나온 줄인지. c가 "- " 없는 줄일 때만 부른다. 그러면 같은 사람이 이어 한 말이라, 뒤 사람 때문에 "- "를 붙이면 딴 사람의 말로 읽힌다.
+
+    예: "이제 가야 돼." 바로 뒤의 "약속을 지켜야지."는 "- " 없이 두고, 다음 사람의 줄에만 붙인다. 13편 983줄에서 31줄이 이랬다 (2026-12-31)
+    """
+    said = before["words"][-1]["endMs"] if before.get("words") else before["endMs"]
+    stays = min(before["startMs"] + max(AIM, round(wide(before["text"]) / EASY * 1000)), said + LATE)  # linger가 앞줄을 이때까지 남긴다
+    return c["startMs"] - max(before["endMs"], stays) < CLOSE
+
+
 def spread(cues: list[dict]) -> None:
     """한 화면의 대사를 두 줄(한 줄은 너비 WIDEST의 절반) 안에 둔다. 넘치면 앞 자막을 일찍 끝내고, 그래도 1초가 안 되면 다음 자막을 조금 늦게 낸다.
 
-    함께 보이는 두 사람의 말에는 두 자막 모두 "- "를 붙인다. both는 뒤 자막 때문에 붙인 것이라는 표시이고, 떨어지면 다시 뗀다.
+    함께 보이는 두 사람의 말에는 두 자막 모두 "- "를 붙인다. 앞줄에서 이어지는 말(goes_on)에는 붙이지 않는다. both는 뒤 자막 때문에 붙인 것이라는 표시이고, 떨어지면 다시 뗀다.
     """
     rows = [math.ceil(w / (WIDEST / 2)) for w in widths(cues)]
     for i, c in enumerate(cues):
@@ -139,10 +150,10 @@ def spread(cues: list[dict]) -> None:
         c["endMs"] = max(c["endMs"], c["startMs"] + LEAST)
         if i + 2 < len(cues):
             c["endMs"] = min(c["endMs"], max(cues[i + 2]["startMs"], c["startMs"] + LEAST))
-    for c, after in zip(cues, cues[1:]):
+    for i, (c, after) in enumerate(zip(cues, cues[1:])):
         if c.pop("both", False):
             del c["turn"]
-        if after.get("turn") and not after.get("both") and not c.get("turn") and c["endMs"] > after["startMs"]:
+        if after.get("turn") and not after.get("both") and not c.get("turn") and c["endMs"] > after["startMs"] and not (i and goes_on(cues[i - 1], c)):
             c["turn"] = c["both"] = True
 
 
@@ -151,7 +162,7 @@ def linger(cues: list[dict]) -> None:
 
     나오는 때는 바꾸지 않고, 이미 정한 끝보다 일찍 끝내지도 않는다. 이름표와 번역이 줄의 너비를 바꾸므로 내보내기 바로 전에 한 번만 부른다.
     """
-    size, ends = widths(cues), [c["endMs"] for c in cues]
+    size = widths(cues)
     rows = [math.ceil(w / (WIDEST / 2)) for w in size]
     starts = [c["startMs"] for c in cues] + [math.inf] * 2
     for i, c in enumerate(cues):
@@ -159,10 +170,8 @@ def linger(cues: list[dict]) -> None:
         said = c["words"][-1]["endMs"] if c.get("words") else c["endMs"]
         c["endMs"] = max(c["endMs"], min(c["startMs"] + max(AIM, round(size[i] / EASY * 1000)), said + LATE, room))
     for i, (c, after) in enumerate(zip(cues, cues[1:])):
-        if after.get("turn") and not c.get("turn") and c["endMs"] > after["startMs"]:
+        if after.get("turn") and not c.get("turn") and c["endMs"] > after["startMs"] and not (i and goes_on(cues[i - 1], c)):
             c["turn"] = True  # 함께 보이는 두 사람의 말에는 둘 다 "- "를 붙인다
-            if i:  # 같은 사람이 이어 말한 앞줄까지 함께 보이면 "- "가 다른 사람처럼 읽힌다. 앞줄은 늘리지 않는다
-                cues[i - 1]["endMs"] = max(ends[i - 1], min(cues[i - 1]["endMs"], c["startMs"]))
 
 
 def within(cues: list[dict]) -> None:
@@ -594,7 +603,7 @@ def main() -> None:
     video, path, said = map(Path, sys.argv[1:4])
     if video.stem not in G.MAY_SEND:
         raise SystemExit(f"{video.stem}은 외부로 보내지 않기로 한 영상입니다.")
-    track, words, key = json.loads(path.read_text(encoding="utf-8")), json.loads(said.read_text(encoding="utf-8")), G.read_key()
+    track, words, key = json.loads(path.read_text(encoding="utf-8")), W.smooth(json.loads(said.read_text(encoding="utf-8"))), G.read_key()
     cues, begin, got = [c for c in track["cues"] if c["cueType"] == "dialogue"], time.perf_counter(), {"asked": 0, "tokens": 0, "errors": []}
     with G.sound_file(video) as sound:
         try:
@@ -604,7 +613,7 @@ def main() -> None:
             got["errors"].append(f"얌넷이 멈춤: {type(e).__name__}")
         borrowed(runs(cues, words))
         try:
-            heard = whole(sound, key) if "person" in ON else []
+            heard = whole(sound, key) if "person" in ON and not Q.A.ON else []  # Transcribe는 소리를 나누지 않아 사람 번호가 이미 이어진다
         except G.GeminiError as e:  # 조각 안의 번호만 쓴다
             heard = []
             got["errors"].append(f"말한 사람을 잇지 못함: {e}")

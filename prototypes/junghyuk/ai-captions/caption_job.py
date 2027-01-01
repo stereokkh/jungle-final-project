@@ -4,7 +4,7 @@
 
     got = run(영상 파일, "v_8f3k2m", "게임", beat=신호_보내기, log=비용_적기)
     first를 주면 자막이 처음 나왔을 때(약 10초) first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다. 저장하는 쪽은 두 번 저장한다.
-    다듬기는 구글이 놓친 소리 더하기(sure_sfx.py, maybe_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
+    다듬기는 사투리 영상의 대사 다시 받아쓰기(dialect.py), 구글이 놓친 소리 더하기(sure_sfx.py, maybe_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
     got["track"]이 있으면 저장하고, 없으면 got["error"]와 got["again"]을 보고 다시 하거나 failed로 바꾼다.
 
 환경 변수: GEMINI_API_KEY(구글 키), CAPTION_DATA(잠깐 쓰는 폴더), CAPTION_MODEL(얌넷과 ATST-F 모델 폴더). 한 프로그램에서 한 번에 한 편만 만든다.
@@ -23,6 +23,7 @@ from dialogue import linger, within
 
 G, D = V.G, V.D
 PATIENCE = 600  # 다듬는 단계 하나를 기다리는 가장 긴 시간(초). 보통 1~3분이다
+NEED_EAR = {"dialect.py", "maybe_sfx.py"}  # 소리를 듣고 답하는 AI가 있어야 하는 단계. Bedrock의 Claude는 소리를 듣지 못해 건너뛴다
 BEAT = 30  # 신호를 보내는 사이(초). I4의 값이다
 # 관리자에게 보일 글. 키, 주소, 파일 위치 같은 서버 안쪽 정보는 넣지 않는다
 SAY = {
@@ -38,7 +39,9 @@ SAY = {
 def polish(video: Path, out: Path, category: str | None = None) -> None:
     """만든 자막 파일을 그 자리에서 다듬는다. 다른 프로세스에서 돌려야 끝난 뒤 램이 비워진다. 한쪽이 실패하면 그 단계만 빠진다."""
     said = G.DATA / f"{video.stem}.transcribe.json"
-    for step in (["sure_sfx.py", video, out, category or ""], ["music_bars.py", video, out, category or ""], ["maybe_sfx.py", video, out, category or ""], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said]):
+    for step in (["dialect.py", video, out, said], ["sure_sfx.py", video, out, category or ""], ["music_bars.py", video, out, category or ""], ["maybe_sfx.py", video, out, category or ""], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said]):
+        if V.Q.A.ON and step[0] in NEED_EAR:
+            continue
         try:
             done = subprocess.run([sys.executable, "-X", "utf8", "-B", Path(__file__).with_name(step[0]), *step[1:]], capture_output=True, encoding="utf-8", errors="replace", timeout=PATIENCE)
             print(f"{step[0]}: {(done.stdout if not done.returncode else done.stderr).strip()[-300:]}", flush=True)
