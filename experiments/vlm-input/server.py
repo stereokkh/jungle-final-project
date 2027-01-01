@@ -8,14 +8,16 @@ import json
 import os
 import queue
 import re
+import shutil
 import signal
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, quote, unquote
 
 import api
+import pack
 import view
 from common import DATA, kill
 from custom import Customs, check
@@ -70,6 +72,8 @@ class Page(BaseHTTPRequestHandler):
         if path == "/api.json":
             return self.answer(200, {"on": wanted(), "model": model(), "tts": api.default_tts(), "key": has_key(), "known": api.KNOWN, "windows": api.WINDOWS})
         name = parse_qs(query).get("name", [""])[0]
+        if path == "/test/export":
+            return self.export(name)
         if path.startswith("/test/"):
             return self.test(name, path[6:].removesuffix(".json"))
         if path == "/thumb":
@@ -115,7 +119,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.safe() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.refuse(403, "이 화면에서 보낸 요청만 받습니다.")
         path, _, query = self.path.partition("?")
-        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete", "/test/delete", "/models"):
+        if path not in LIVE and path not in ("/upload", "/live/start", "/live/stop", "/live/custom", "/custom", "/custom/delete", "/test/delete", "/test/import", "/models"):
             return self.refuse(404, "없는 주소입니다.")
         if not known:
             return self.refuse(411, "파일 크기를 알 수 없는 요청입니다.")
@@ -130,6 +134,8 @@ class Page(BaseHTTPRequestHandler):
             return self.models(int(sizes[0]))
         if path == "/test/delete":
             return self.delete(ask.get("name", ""), int(sizes[0]))
+        if path == "/test/import":
+            return self.bring(int(sizes[0]))
         if path != "/upload":
             return self.live(path, ask, every, int(sizes[0]))
         self.connection.settimeout(60)  # 보내다 멈춘 연결을 붙들고 있지 않는다
@@ -179,6 +185,55 @@ class Page(BaseHTTPRequestHandler):
         except Refused as why:
             return self.answer(why.status, {"error": str(why)})
         self.answer(200, {"name": name})
+
+    def export(self, name):
+        """테스트 하나를 파일 하나로 묶어 보낸다."""
+        file = None
+        try:
+            file = pack.export(self.server.shelf, name)
+            size = file.stat().st_size
+            with file.open("rb") as box:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(name + '.zip', safe='')}")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(box, self.wfile, 1 << 20)
+                except ConnectionError:  # 받다가 그만뒀다
+                    self.close_connection = True
+        except Refused as why:
+            self.answer(why.status, {"error": str(why)})
+        except OSError as why:
+            self.answer(500, {"error": f"내보내지 못했습니다: {why.strerror}"})
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as why:
+            self.answer(500, {"error": f"저장된 결과를 읽지 못했습니다: {type(why).__name__}"})
+        finally:
+            if file:
+                file.unlink(missing_ok=True)
+
+    def bring(self, size):
+        """다른 컴퓨터에서 내보낸 파일을 목록에 넣는다."""
+        self.connection.settimeout(60)
+        try:
+            file = pack.receive(self.server.shelf, self.rfile, size)
+        except Refused as why:
+            return self.refuse(why.status, str(why))
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+            return None
+        except OSError as why:
+            return self.refuse(500, f"저장하지 못했습니다: {why.strerror}")
+        self.connection.settimeout(None)
+        try:
+            self.answer(200, {"name": pack.load(self.server.shelf, file)})
+        except Refused as why:
+            self.answer(why.status, {"error": str(why)})
+        except OSError as why:
+            self.answer(500, {"error": f"저장하지 못했습니다: {why.strerror}"})
+        finally:
+            file.unlink(missing_ok=True)
 
     def customs(self, act):
         """탐지 범위 설정에 할 일을 하고, 저장된 설정 전부를 답한다."""

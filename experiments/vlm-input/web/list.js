@@ -1,5 +1,5 @@
 // 메인: 나레이션 시작과 지금까지 한 테스트
-import { ask, button, clock, enc, get, make, post, set, toast } from '/web/common.js';
+import { ask, badge, button, clock, enc, get, GONE, make, post, set, toast } from '/web/common.js';
 
 const STATES = { wait: '분석 대기 중', run: '분석 진행 중', finish: '결과 생성 중', done: '분석 완료', fail: '분석 실패' };
 const day = t => new Date(t * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -7,7 +7,11 @@ const day = t => new Date(t * 1000).toLocaleString('ko-KR', { month: 'long', day
 export default function list(app) {
   const rows = new Map(), box = make('ul', 'tests'), note = make('p', 'muted', '목록을 불러오는 중입니다.'), count = make('span', 'muted');
   const start = button('나레이션 시작', () => { location.hash = 'capture'; }, 'main big');
-  app.append(make('header', 'hero', null, make('div', '', null, make('h1', '', '해설 테스트'), make('p', 'muted', '화면을 공유해 해설을 만들고, 무엇을 보고 들어 만들었는지 돌아봅니다.')), start),
+  const upload = make('input'), bring = button('가져오기', () => upload.click(), 'big');
+  upload.type = 'file'; upload.accept = '.zip,application/zip'; upload.hidden = true;
+  upload.onchange = () => { const [file] = upload.files; upload.value = ''; if (file) take(file); };
+  bring.title = '다른 사람이 내보낸 테스트 파일(.zip)을 목록에 넣습니다.';
+  app.append(make('header', 'hero', null, make('div', '', null, make('h1', '', '해설 테스트'), make('p', 'muted', '화면을 공유해 해설을 만들고, 무엇을 보고 들어 만들었는지 돌아봅니다.')), make('div', 'line', null, bring, start, upload)),
     make('div', 'line heading', null, make('h2', '', '테스트한 영상'), count), note, box);
   let timer = 0, over = false;
 
@@ -43,12 +47,14 @@ export default function list(app) {
 
   function build(t) {
     const one = { thumb: make('div', 'thumb'), length: make('span', 'length'), title: make('a', 'title', t.name), made: make('span', 'muted'),
-      badge: make('span', 'badge'), step: make('span', 'step'), bar: make('progress'), error: make('p', 'bad') };
+      badge: make('span', 'badge'), step: make('span', 'step'), came: badge('가져옴', GONE), bar: make('progress'), error: make('p', 'bad') };
     one.bar.setAttribute('aria-label', `${t.name} 진행률`);
     one.thumb.append(one.length);
     one.drop = button('삭제', () => remove(t.name, one), 'quiet');
     one.drop.setAttribute('aria-label', `${t.name} 삭제`);
-    one.row = make('li', 'test', null, one.thumb, make('div', 'about', null, one.title, make('div', 'line', null, one.badge, one.step, one.made), one.bar, one.error), one.drop);
+    one.send = button('내보내기', () => send(t.name), 'quiet');
+    one.send.setAttribute('aria-label', `${t.name} 내보내기`);
+    one.row = make('li', 'test', null, one.thumb, make('div', 'about', null, one.title, make('div', 'line', null, one.badge, one.came, one.step, one.made), one.bar, one.error), one.send, one.drop);
     // 줄 어디를 눌러도 열리되, 삭제 단추와 글을 끌어 고르는 것은 방해하지 않는다
     one.row.onclick = e => { if (one.open && !e.target.closest('button, a') && !getSelection().toString()) one.title.click(); };
     return one;
@@ -75,7 +81,26 @@ export default function list(app) {
     one.bar.hidden = !busy || t.state === 'wait';
     if (t.part == null) one.bar.removeAttribute('value'); else one.bar.value = t.part;
     one.error.hidden = !t.error; set(one.error, t.error ? t.error + (t.open ? ' 끝나기 전까지의 결과는 볼 수 있습니다.' : '') : '');
+    one.came.hidden = !t.got;
+    one.send.disabled = !t.open; one.send.title = t.open ? '다른 컴퓨터에서 볼 수 있게 파일 하나로 저장합니다.' : busy ? '처리가 끝난 뒤에 내보낼 수 있습니다.' : '내보낼 결과가 없습니다.';
     one.drop.disabled = busy; one.drop.title = busy ? '처리가 끝난 뒤에 지울 수 있습니다.' : '';
+  }
+
+  function send(name) {
+    const link = make('a');
+    link.href = '/test/export?name=' + enc(name); link.download = name + '.zip';
+    document.body.append(link); link.click(); link.remove();
+    toast('파일로 묶어 내려받습니다. 녹화한 화면과 말소리, 채팅이 그대로 들어 있으니 보여 줘도 되는 사람에게만 보내세요.');
+  }
+
+  async function take(file) {
+    bring.disabled = true; set(bring, '가져오는 중…');
+    try {
+      const { name } = await post('/test/import', file);
+      toast(`‘${name}’을(를) 목록에 넣었습니다.`);
+    } catch (why) { toast(why.message, true); }
+    bring.disabled = false; set(bring, '가져오기');
+    if (!over) poll();
   }
 
   async function remove(name, one) {

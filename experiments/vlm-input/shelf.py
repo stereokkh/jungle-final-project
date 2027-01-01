@@ -133,7 +133,7 @@ class Shelf:
         live = self.share.view() if self.share else {}
         jobs = {j["name"]: j for j in self.jobs.view()} if self.jobs else {}
         rows = [self.row(name, live if live.get("name") == name else {}, jobs.get(name, {})) for name in self.names()]
-        return sorted((r for r in rows if r), key=lambda r: -r["made"])
+        return sorted((r for r in rows if r), key=lambda r: -(r["got"] or r["made"]))  # 가져온 것은 가져온 때로 세워 위에 보이게 한다
 
     def row(self, name, live, job):
         try:
@@ -141,7 +141,7 @@ class Shelf:
         except OSError:  # 마침 지워졌다
             return None
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):  # 깨진 결과 하나 때문에 목록이 안 열리면 안 된다
-            return {"name": name, "made": 0, "state": "fail", "error": "저장된 결과가 깨져 읽지 못합니다.", "duration": None, "step": "", "part": None,
+            return {"name": name, "made": 0, "got": 0, "state": "fail", "error": "저장된 결과가 깨져 읽지 못합니다.", "duration": None, "step": "", "part": None,
                     "left": None, "seconds": None, "open": False, "thumb": False}
 
     def told(self, name, live, job):
@@ -161,7 +161,7 @@ class Shelf:
                 step |= {"step": step["step"][:found.start()], "part": int(found[1]) / 100}
         elif now == "finish":
             step |= self.steps.get(name) or {"step": "앞의 마무리를 기다리는 중"}
-        return {"name": name, "made": state.get("made", 0), "state": now, "error": state.get("error", ""), "duration": duration, **step,
+        return {"name": name, "made": state.get("made", 0), "got": state["got"] if isinstance(state.get("got"), (int, float)) else 0, "state": now, "error": state.get("error", ""), "duration": duration, **step,
                 "seconds": job.get("seconds") if now == "run" and not live else None,
                 "open": now in ("done", "fail") and bool(index and index["buffers"]), "thumb": self.thumb(name) is not None}
 
