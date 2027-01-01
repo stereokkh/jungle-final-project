@@ -50,7 +50,7 @@ def download(raw_key: str, to: Path) -> None:
 
 def spent(video_id: str, job_key: str, model: str, usage: dict | None, ok: bool):
     usage = usage or {}
-    if not model.startswith("gemini"):  # captions.sh on bedrock. 돈이 들어요
+    if os.environ.get("CAPTION_AI") == "bedrock":  # captions.sh on. 돈이 들어요
         audio = "audio_ms" in usage
         log_ai_call(
             part="sound",

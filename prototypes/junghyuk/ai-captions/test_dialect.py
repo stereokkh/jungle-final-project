@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
         f.setparams((1, 2, G.SR, 0, "NONE", ""))
         f.writeframes(bytes(G.SR * 2 * 8))
     G.read_key = lambda: "키"
+    G.DATA.mkdir(parents=True, exist_ok=True)  # CI에는 아직 없다
     words = say("너는 왜 이겼노? 니가 봐라 나한테 그래", 1000)
     sfx = {"id": 1, "startMs": 500, "endMs": 1500, "cueType": "sfx", "text": "[문소리]"}
     asked, sys.argv = [], ["dialect.py", str(video), str(path), str(said)]
