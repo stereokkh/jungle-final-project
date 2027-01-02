@@ -199,7 +199,7 @@ class Claude:  # until초까지 막힌다. 한 번 막힐 때마다 cost초를 �
 
 def lines(claude, count=80):
     """말하는 사람이 80번 바뀌는 영상 한 편 → (답을 받은 줄 수, 걸린 시간(초))"""
-    clock[0], A.client = 0.0, lambda _: claude
+    clock[0], A.client = 0.0, lambda *_: claude
     return sum("reply" in Q.send(ask | {"questions": {"see": ask["questions"]["see"]}}, "", 0) for _ in range(count)), clock[0]
 
 
@@ -211,11 +211,39 @@ got, took = lines(Claude("ThrottlingException", 1e9, 7.5))
 assert got == 0 and took < J.PATIENCE - J.SPARE + 10, took  # 내내 붐비면 10분이 되기 전에 끝나서 노래 표시가 남는다
 got, took = lines(Claude("", 0, 0), 400)
 assert got > 250 and took < J.PATIENCE - J.SPARE + 10, (got, took)  # 줄이 아주 많아도 받은 것까지는 남는다
+for clock[0] in range(0, J.PATIENCE - J.SPARE + 1, 10):  # 답이 안 와서 끝까지 기다려도(다시 묻기 전에 쉬는 시간은 모두 15초까지) 단계가 꺼지기 전에 돌아와 적을 시간이 남는다
+    assert A.patience() >= 12 and clock[0] + A.TRIES * A.patience() + 15 <= J.PATIENCE - 15, clock
+clock[0] = 0
+assert A.patience() > 90  # 새 틀로 처음 물으면 90초까지 걸린다
 late = Claude("AccessDeniedException", 1, 0.5)  # 1초 뒤에 권한이 열린다
 assert lines(late) == (78, 1 + 78 * 2) and late.asked == 80
 del os.environ["CAPTION_UNTIL"]
-assert lines(Claude("", 0, 0), 400)[0] == 400  # 단계 밖에서는 시간을 재지 않는다
+assert lines(Claude("", 0, 0), 400)[0] == 400 and A.patience() == 120  # 단계 밖에서는 시간을 재지 않는다
 A.time, A.client = time, real
+
+
+class Silent:  # 답이 안 오거나 연결이 닫히는 AWS
+    def __init__(self, e):
+        self.e = e
+
+    def __getattr__(self, _):
+        def ask(**_):
+            raise self.e
+
+        return ask
+
+
+from botocore.exceptions import ConnectionClosedError, ReadTimeoutError  # noqa: E402
+
+from dialogue import translate  # noqa: E402
+
+for e in (ReadTimeoutError(endpoint_url="x"), ConnectionClosedError(endpoint_url="x")):  # 이 오류들은 response가 있지만 None이다
+    A.client = lambda *_, e=e: Silent(e)
+    new, done, bad = translate([{"startMs": 0, "endMs": 2000, "cueType": "dialogue", "text": "I saw a cat"}], lambda body, check, i: A.write(body, check)["reply"])
+    assert (new[0]["text"], done, bad) == ("I saw a cat", 0, [f"AWS: {type(e).__name__}"]), (new, bad)  # 그 묶음만 원래 말로 남고, 단계는 죽지 않는다
+    A.tidy("받아쓸 때 올린 소리를", lambda e=e: Silent(e).delete_object())  # 지우지 못했다고 다 받은 글을 버리지 않는다
+    assert A.stop(e).again
+A.client = real
 for said, right in (('{"answers": [{"question": "[see]", "option": "- true", "percent": 70}]}', True), ("[]", False), ('{"answers": [{"question": "see"}]}', False), ('{"answers": [{"question": "see", "option": "true", "percent": "70"}]}', False)):
     how["said"] = said  # 이름을 꾸며 적은 것은 읽고, 모양이 틀린 답은 그 줄만 건너뛴다
     got = Q.send(ask | {"questions": {"see": ask["questions"]["see"]}}, "", 0)

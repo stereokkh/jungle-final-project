@@ -22,6 +22,7 @@ REGION = os.environ.get("AWS_REGION") or "ap-northeast-2"
 MODEL = "global.anthropic.claude-haiku-5-5"  # 서울에서는 global로만 부를 수 있다. 글과 사진이 서울 밖에서 처리될 수 있다
 FOLDER = "captions-tmp/"  # 받아쓸 소리를 잠깐 두는 S3 폴더. 끝나면 지운다
 PEOPLE = 10  # 가를 사람 수의 위쪽 끝. Transcribe는 2~30을 받는다
+TRIES = 5  # 답이 안 오거나 붐빌 때 boto3가 묻는 횟수. 처음 것까지 센다
 POLL, WAIT = 3, 900  # 받아쓰기가 끝났는지 보는 사이와 기다리는 가장 긴 시간(초)
 # 영상을 바꿔도 똑같이 실패하는 까닭들. 권한을 주거나 계정을 고쳐야 한다. 같은 뜻이라도 서비스마다 이름이 다르다
 SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "ExpiredToken", "InvalidAccessKeyId", "NoCredentialsError", "SubscriptionRequiredException"}
@@ -31,18 +32,19 @@ SHAPE = {"type": "object", "properties": {"answers": {"type": "array", "items": 
 NEED_EAR = {"voice"}  # 들어야만 답할 수 있는 질문. Claude는 소리를 듣지 못해 묻지 않고 "모름"으로 둔다
 
 
-def client(name: str):
+def client(name: str, wait: float = 120):
+    """wait는 한 번 묻고 답을 기다리는 시간(초)"""
     import boto3
     from botocore.config import Config
 
-    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=120, retries={"mode": "standard", "max_attempts": 4}))
+    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=wait, retries={"mode": "standard", "total_max_attempts": TRIES}))
 
 
 def why(e: Exception) -> str:
     """오류 이름만. 주소나 계정 번호가 들어 있는 글은 넘기지 않는다"""
     if type(e).__name__ == "S3UploadFailedError":  # boto3가 올리기 오류를 감싼다. 진짜 까닭은 그 안에 있다
         e = e.__context__ or e
-    return getattr(e, "response", {}).get("Error", {}).get("Code") or type(e).__name__
+    return (getattr(e, "response", None) or {}).get("Error", {}).get("Code") or type(e).__name__  # 답이 안 오거나 연결이 닫힌 오류는 response가 None이다
 
 
 def stop(e: Exception) -> G.Stop:
@@ -182,6 +184,15 @@ def late() -> bool:
     return bool(ON and until) and time.time() > float(until)
 
 
+def patience() -> float:
+    """Claude의 답을 한 번에 기다리는 시간(초). 답이 안 와서 TRIES번을 다 물어도 caption_job.py가 단계를 끄기 전에 돌아와, 그때까지 만든 것을 적게 한다.
+
+    예: 단계를 막 시작했으면 114초, 그만 물을 때(CAPTION_UNTIL)까지 200초 남았으면 52초, 바로 앞이면 12초
+    """
+    until = os.environ.get("CAPTION_UNTIL")
+    return min(120, 12 + max(0, float(until) - time.time()) / TRIES) if until else 120
+
+
 def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
     if late():
         raise G.GeminiError("시간이 다 되어 Claude에게 묻지 않음")
@@ -190,7 +201,7 @@ def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": shape}},
     }  # fmt: skip
     try:
-        reply = json.loads(client("bedrock-runtime").invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read())
+        reply = json.loads(client("bedrock-runtime", patience()).invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read())
     except Exception as e:  # noqa: BLE001
         G.spent(MODEL, None)
         raise G.GeminiError(f"AWS: {why(e)}") from None
