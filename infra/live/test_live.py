@@ -4,6 +4,7 @@ import io
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from threading import Event
 from types import SimpleNamespace
@@ -187,6 +188,24 @@ def test_piece_nobody_could_save_is_a_gap(world):
         world.send(k, "live")
         world.run(live.DELAY, "live")
     assert world.text().count("#EXT-X-GAP") == 1 and names(world.text())[1] == "000001"
+
+
+@pytest.mark.parametrize("delay", [0, 3, 20])
+@pytest.mark.parametrize("servers", [["live"], ["live", "main"]])
+def test_short_buffer_keeps_every_piece(world, monkeypatch, delay, servers):
+    monkeypatch.setattr(live, "DELAY", float(delay))
+    for k in range(20):
+        world.s3.down = 5 <= k < 10  # S3가 10초 동안 저장하지 못해요.
+        world.send(k, *servers)
+        for _ in range(4):
+            with suppress(OSError):  # 재생목록을 못 쓰면 run()이 받아서 다시 해요.
+                world.run(0.5, *servers)
+        assert "GAP" not in world.text()
+    # 돌아온 뒤에는 밀린 것까지 올려서 원래 지연으로 돌아와요.
+    assert int(names(world.text())[-1]) >= 18 - delay / 2
+    world.run(60, *servers)
+    assert names(world.text()) == [f"{n:06}" for n in range(20)]
+    assert len(set(world.pictures())) == 20
 
 
 def test_server_without_input_does_not_end_the_broadcast(world):
