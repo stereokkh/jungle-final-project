@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { announce } from '../a11y/announce'
 import { usePage } from '../a11y/usePage'
+import DeleteReplay from './DeleteReplay'
 import { Box, Chips, Find, Listen, Page, Pager, Stats, SwitchRow, Thumb, useToggles } from './ui'
 
 // 콘텐츠 관리 묶음(Figma S18 라이브 스트리밍, S6 동영상, S19 내가 만든 클립, S20 내 채널의 클립, S21 동영상 재생목록). 이름·숫자는 모두 예시다
@@ -28,6 +29,7 @@ export function LivesPage() {
   const [show, setShow] = useState<(typeof LIVE_SHOW)[number][0]>('all')
   const [find, setFind] = useState('')
   const [rows, setRows] = useState(PAST_LIVES)
+  const [deleting, setDeleting] = useState<{ title: string; opener: HTMLElement } | null>(null)
   const [after, flip] = useToggles({ save: true, open: false })
   const list = rows.filter(([title, , open, desc]) => title.includes(find.trim()) && (show === 'all' || (show === 'open' && open === '공개 중') || (show === 'me' && open === '나만 보기') || (show === 'nodesc' && desc === '자막만 있음')))
   const setOpen = (title: string) => setRows(rows.map((row) => (row[0] === title ? [row[0], row[1], row[2] === '공개 중' ? '나만 보기' : '공개 중', row[3]] : row)))
@@ -51,7 +53,7 @@ export function LivesPage() {
                     <button type="button" className="button" onClick={() => announce('고치기 화면은 아직 준비 중입니다.')}>고치기<span className="sr-only">: {title}</span></button>
                     {desc === '자막만 있음' && <button type="button" className="button st-blue-line" onClick={() => announce(`“${title}”의 음성 해설을 만들기 시작했습니다.`)}>해설 만들기<span className="sr-only">: {title}</span></button>}
                     <Link to="/studio/content/my-clips" className="button st-outline">클립 만들기<span className="sr-only">: {title}</span></Link>
-                    <button type="button" className="button st-danger" onClick={() => askDelete(title, () => setRows(rows.filter((row) => row[0] !== title)))}>지우기<span className="sr-only">: {title}</span></button>
+                    <button type="button" className="button st-danger" onClick={(event) => setDeleting({ title, opener: event.currentTarget })}>지우기<span className="sr-only">: {title}</span></button>
                   </div></td>
                 </tr>
               ))}
@@ -66,6 +68,7 @@ export function LivesPage() {
           <SwitchRow title="저장한 방송을 바로 공개하기" hint="끄면 나만 볼 수 있게 저장해요" checked={after.open} onChange={() => flip('open')} />
         </div>
       </Box>
+      {deleting && <DeleteReplay {...deleting} onDelete={() => setRows(rows.filter((row) => row[0] !== deleting.title))} onClose={() => setDeleting(null)} />}
     </Page>
   )
 }

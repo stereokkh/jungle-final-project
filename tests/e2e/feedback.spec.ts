@@ -169,12 +169,16 @@ test.describe('서버에 연결했을 때', () => {
 })
 
 test('이용이 정지된 계정으로 로그인하면 까닭을 알려 준다', async ({ page }) => {
+  let reason: string | undefined = '저작권 침해'
   await useServer(page, (route) => route.request().method() === 'POST'
-    ? route.fulfill({ status: 403, json: { error: { code: 'suspended', message: '' } } })
+    ? route.fulfill({ status: 403, json: { error: { code: 'suspended', message: '', reason } } })
     : route.fulfill({ json: { items: [], next_page: null } }))
   await page.goto('/#/login')
   await page.getByLabel('아이디', { exact: true }).fill('cook')
   await page.getByLabel('비밀번호', { exact: true }).fill('test-only-value')
   await page.getByRole('button', { name: '아이디로 로그인' }).click()
-  await expect(page.getByText('이용이 정지된 계정입니다. 운영자에게 문의해 주세요.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('이용이 정지된 계정입니다. 정지 사유: 저작권 침해. 운영자에게 문의해 주세요.')
+  reason = undefined // 사유를 적기 전에 정지한 계정
+  await page.getByRole('button', { name: '아이디로 로그인' }).click()
+  await expect(page.getByRole('alert')).toHaveText('이용이 정지된 계정입니다. 운영자에게 문의해 주세요.')
 })

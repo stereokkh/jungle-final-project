@@ -3,9 +3,10 @@ import { useLocation, useNavigate } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { useApp } from '../../app/AppContext'
 import { showsSounds, showsSpeech } from '../../a11y/support'
-import { spokenTime } from '../../data/format'
+import { clock, spokenTime } from '../../data/format'
 import { pathOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
+import { leaveBehind } from '../../shared/motion'
 import { isSound } from '../sound/types'
 import { useCaptions } from '../sound/useCaptions'
 import { useShownCues } from '../sound/useShownCues'
@@ -49,6 +50,7 @@ function Player({ video, player, element }: Held) {
 
   const move = (to: Video) => playInMini(to)
   function close() {
+    leaveBehind(ref.current!, 366)
     closeMini()
     queue.set(null)
     document.querySelector('h1')?.focus()
@@ -76,6 +78,7 @@ function Player({ video, player, element }: Held) {
   )
   const seconds = Math.floor(currentMs / 1000)
   const total = Math.round((durationMs || video.duration_ms) / 1000)
+  const over = paused && seconds >= total
 
   return (
     <section ref={ref} className="mini-player" aria-label="소형 플레이어" data-at={pathname} onKeyDown={onKeyDown}>
@@ -87,9 +90,10 @@ function Player({ video, player, element }: Held) {
           {button('close', '소형 플레이어 닫기', close, 'mini-close')}
           <div className="mini-middle">
             {list && button('previous', '이전 영상', previous && (() => move(previous)), 'solid')}
-            {button(paused ? 'play' : 'pause', paused ? '재생' : '일시정지', player.toggle, 'solid mini-play')}
+            {button(!paused ? 'pause' : over ? 'replay' : 'play', !paused ? '일시정지' : over ? '다시보기' : '재생', player.toggle, over ? 'mini-play' : 'solid mini-play')}
             {list && button('next', '다음 영상', next && (() => move(next)), 'solid')}
           </div>
+          <span className="mini-time" aria-hidden="true">{clock(Math.min(seconds, total))} / {clock(total)}</span>
         </div>
         <input
           type="range"

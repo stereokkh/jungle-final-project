@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { announce } from '../../a11y/announce'
 import { usePage } from '../../a11y/usePage'
 import { TERMS, type Term } from '../../data/terms'
+import { TermPage } from '../account/fields'
 
 const REQUIRED = TERMS.filter((term) => term.required)
 const OPTIONAL = TERMS.filter((term) => !term.required)
@@ -51,6 +52,7 @@ export default function AgreeForm({ from, problem, note, onAgree }: Props) {
           <details>
             <summary>{term.name} 자세히 보기</summary>
             <dl>{term.details.map(({ name, text }) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+            {term.page && <TermPage page={term.page} />}
           </details>
         )}
       </li>

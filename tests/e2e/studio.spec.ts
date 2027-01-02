@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures'
+import { expect, expectAnnounced, test } from './fixtures'
 
 // #170 스튜디오. 누른 버튼이 사라져도 키보드 초점이 화면 맨 위(<body>)로 떨어지지 않아야 한다.
 test('추천 태그를 넣으면 초점이 다음 추천 태그로, 다 넣으면 입력칸으로 간다', async ({ signedIn: page }) => {
@@ -88,4 +88,46 @@ test('활동 제한 결과 창이 풀리는 시각을 기간에 맞게 알려 �
     await page.getByRole('button', { name: '되돌리기' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
+})
+
+test('버튼을 누른 결과가 화면 낭독기뿐 아니라 눈에도 보인다', async ({ page }) => {
+  await page.goto('/#/studio/content/lives')
+  const result = page.getByRole('status').filter({ hasText: '준비 중입니다.' })
+  await page.getByRole('button', { name: /^고치기/ }).first().click()
+  await expect(result.getByText('고치기 화면은 아직 준비 중입니다.')).toBeInViewport({ ratio: 1 })
+  expect((await result.boundingBox())!.width).toBeGreaterThan(100) // 눈에 보이지 않는 1px 영역이 아니다
+})
+
+// #348. 되돌릴 수 없는 일이라 [취소]에서 시작하고, 지운 뒤에는 다음 줄로 간다
+test('다시보기를 지우기 전에 한 번 더 묻고, 취소하면 그대로 남는다', async ({ page }) => {
+  await page.goto('/#/studio/content/lives')
+  const button = (title: string) => page.getByRole('button', { name: new RegExp(`^지우기\\s*: ${title}`) })
+  const dialog = page.getByRole('dialog', { name: '이 영상을 지울까요?' })
+  await button('함께 만드는 김장').press('Enter')
+  await expect(dialog).toHaveAccessibleDescription(/함께 만드는 김장.*지운 영상은 되돌릴 수 없습니다\. 해설, 자막, 댓글도 함께 지워지며, 오늘 올릴 수 있는 횟수에는 그대로 포함됩니다\./)
+  await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('dialog')).toHaveCount(0) // 닫힌 창이 문서에서도 사라진 뒤에 다음 키를 누른다
+  await expect(button('함께 만드는 김장')).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect(button('함께 만드는 김장')).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: '지우기' }).press('Enter')
+  await expect(button('함께 만드는 김장')).toHaveCount(0)
+  await expect(button('퇴근길 질문')).toBeFocused()
+  await expectAnnounced(page, '“함께 만드는 김장” 영상을 지웠습니다.')
+  await expect(button('퇴근길 질문')).toBeFocused()
+
+  // 남은 줄을 모두 지워도 초점이 화면 맨 위로 떨어지지 않는다
+  for (const title of ['퇴근길 질문', '반찬 라이브', '두부 요리 모음', '첫눈 오는 날 찌개', '겨울 국 끓이기']) {
+    await button(title).press('Enter')
+    await dialog.getByRole('button', { name: '지우기' }).press('Enter')
+    await expect(button(title)).toHaveCount(0)
+  }
+  await expect(page.getByRole('heading', { level: 1, name: '라이브 스트리밍' })).toBeFocused()
 })

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { announce } from '../a11y/announce'
+import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { speak } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
 import { useVoiceCommands } from '../app/AppContext'
 import { useSearch } from '../data/search'
+import { tidy } from '../data/format'
 import { channelPath, hasCaptions, hasDescription, type Video } from '../data/types'
 import { useVideos } from '../data/videos'
 import { Choices } from '../features/player/PlayerSettings'
@@ -16,7 +17,9 @@ import { FIVE, listOf, usePlayCommands } from '../features/videos/listen'
 import ShowMore from '../features/videos/ShowMore'
 import ListenButton from '../features/voice/ListenButton'
 import ChannelAvatar from '../features/videos/ChannelAvatar'
+import ChipRow from '../shared/ChipRow'
 import Icon from '../shared/Icon'
+import { useSwap } from '../shared/motion'
 import Skeleton from '../shared/Skeleton'
 
 const DAY = 86_400_000
@@ -74,9 +77,22 @@ function Results({ query }: { query: string }) {
   const { videos } = useVideos()
   const { results, status, problem, retry } = useSearch(query)
   const channels = useMemo(() => channelsFor(videos, query), [videos, query])
-  // 말로 찾은 사람에게는 실패도 말로 알린다
-  const { state } = useLocation()
-  useEffect(() => { if (problem && state?.read) speak(problem) }, [problem, state])
+  const { state, key } = useLocation()
+  // 찾는 동안 초점은 이미 제목에 가 있어서, 뒤늦게 제목에 붙는 개수는 읽히지 않는다. 결과가 오면 한 번 알린다(#361).
+  // 실패는 아래의 role="alert"가 알린다.
+  // 시각 지원에서 말로 찾았을 때는 앞의 세 개도 함께 알린다(#82). 브라우저 목소리로 저절로 읽으면 화면 낭독기와 겹친다(#362).
+  // 목소리로 듣는 것은 [이 목록 듣기]를 눌렀을 때만 한다.
+  const waited = useRef(false)
+  const said = support.visual && state?.read === true
+  useEffect(() => {
+    if (status === 'loading') waited.current = true
+    if (status !== 'ready' || !(waited.current || said)) return
+    const found = results.length > 0 ? `영상 ${results.length}개를 찾았습니다.` : channels.length > 0 ? '이름이 맞는 채널을 찾았습니다. 영상은 없습니다.' : '검색 결과가 없습니다. 다른 말로 찾아 주세요.'
+    const first = said ? results.slice(0, 3).map(({ title }, index) => ` ${index + 1}번. ${title}.`).join('') : ''
+    // 기다리지 않고 바로 나온 결과는 초점이 제목으로 간 다음에 알린다
+    const timer = setTimeout(() => { waited.current = false; announce(tidy(found + first)) }, waited.current ? 0 : AFTER_FOCUS)
+    return () => clearTimeout(timer)
+  }, [status, key])
   const progress = (
     <>
       {status === 'loading' && <p role="status" className={support.visual ? undefined : 'sr-only'}>찾고 있습니다.</p>}
@@ -106,7 +122,6 @@ const chosenIn = (filters: Filters) => GROUPS.filter(({ name }) => filters[name]
 
 // 시각 지원의 검색 결과. 다섯 개씩 번호를 붙여 보여 주고, 필터는 큰 버튼 창에서 고른다.
 function VisualResults({ query, results, named, ready, progress, titleRef }: ResultsProps) {
-  const { state, key } = useLocation()
   const navigate = useNavigate()
   const [filters, setFilters] = useState(NO_FILTERS)
   const [page, setPage] = useState(0)
@@ -134,12 +149,6 @@ function VisualResults({ query, results, named, ready, progress, titleRef }: Res
     setPage(0)
     setTimeout(() => announce(`${chosenIn(next).join(', ') || '필터 없음'}. ${countText(next, results, named)}`), 100)
   }
-
-  // 말로 찾았을 때는 결과를 바로 읽어 준다
-  useEffect(() => {
-    if (ready && state?.read) speak(textOf(found, 0))
-    // 화면에 들어와 목록이 준비됐을 때 한 번만 읽는다
-  }, [key, ready])
 
   const more = found.length > start + FIVE
   const plays = usePlayCommands(shown, start + 1)
@@ -223,7 +232,7 @@ function FilterDialog({ filters, onChange, onClose }: { filters: Filters; onChan
   )
 }
 
-// 기본 화면의 검색 결과. 결과 위의 [필터]를 누르면 여섯 묶음이 펼쳐진다.
+// 기본 화면의 검색 결과. [필터]를 누르면 유튜브처럼 여섯 묶음이 한 창에 나온다. 고르는 대로 뒤의 목록이 바뀐다.
 function BasicResults({ query, results, named: channels, ready, progress, titleRef }: ResultsProps) {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [open, setOpen] = useState(false)
@@ -231,6 +240,7 @@ function BasicResults({ query, results, named: channels, ready, progress, titleR
   // 채널 이름으로 찾으면 그 채널을 맨 위에 보여 준다(#111)
   const withChannels = channels.length > 0 && (filters.kind === 'channel' || isDefault(filters))
   const chosen = chosenIn(filters).length
+  const swap = useSwap(filters, useSupport().lessMotion) // 고른 것은 바로 표시하고 목록은 옅어졌다가 바뀐다
 
   function change(changes: Partial<Filters>) {
     const next = { ...filters, ...changes }
@@ -241,23 +251,35 @@ function BasicResults({ query, results, named: channels, ready, progress, titleR
     <div className="results">
       <h1 ref={titleRef} tabIndex={-1} className="sr-only">{query ? `“${query}” 검색 결과${ready ? ` ${found.length}개` : ''}` : '검색 결과'}</h1>
       <div className="search-tools chips-top">
-        <div className="chips" role="group" aria-label="종류">
+        <ChipRow label="종류">
           {KINDS.map(({ value, label }) => (
             <button key={value} type="button" className="chip" aria-pressed={filters.kind === value} onClick={() => change({ kind: value })}>{label}</button>
           ))}
-        </div>
-        <button type="button" className="button plain filter-button" aria-expanded={open} aria-controls="filters" onClick={() => setOpen(!open)}>
+        </ChipRow>
+        <button type="button" className="button plain filter-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           필터{chosen > 0 && <span className="filter-count">{chosen}<span className="sr-only">개 고름</span></span>}<Icon name="filter" />
         </button>
       </div>
-      <div id="filters" className="filters" hidden={!open}>
-        {GROUPS.map(({ name, legend, choices }) => <Choices<string | number> key={name} name={name} legend={legend} choices={choices} value={filters[name]} onChange={(value) => change({ [name]: value })} />)}
-        {chosen > 0 && <button type="button" className="button outline" onClick={() => { change(NO_FILTERS); document.querySelector<HTMLElement>('#filters input:checked')?.focus() }}>필터 모두 지우기</button>}
-      </div>
+      {open && (
+        <Modal title="검색 필터" onClose={() => setOpen(false)}>
+          {(close) => (
+            <>
+              <div className="filters">
+                {GROUPS.map(({ name, legend, choices }) => <Choices<string | number> key={name} name={name} legend={legend} choices={choices} value={filters[name]} onChange={(value) => change({ [name]: value })} />)}
+              </div>
+              <div className="row">
+                <button type="button" className="button" disabled={chosen === 0} onClick={() => { change(NO_FILTERS); document.querySelector<HTMLElement>('.filters input')?.focus() }}>필터 모두 지우기</button>
+                <button type="button" className="button primary" onClick={close}>결과 보기</button>
+              </div>
+              <button type="button" className="icon-button modal-close" aria-label="닫기" onClick={close}><Icon name="close" /></button>
+            </>
+          )}
+        </Modal>
+      )}
       <h2 className="sr-only">영상 목록</h2>
       {progress}
       {withChannels && <ul role="list" className="channel-list found-channels">{channels.slice(0, filters.kind === 'channel' ? undefined : 1).map((name) => <li key={name}><ChannelCard name={name} /></li>)}</ul>}
-      <ShowMore key={JSON.stringify(filters)} videos={found} step={20}>
+      <ShowMore key={JSON.stringify(swap.shown)} className={swap.className} videos={applyFilters(results, swap.shown)} step={20}>
         {(shown) => (
           <ul role="list" className="rows">
             {shown.map((video) => <li key={video.video_id}><VideoCard video={video} row /></li>)}

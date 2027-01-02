@@ -10,6 +10,7 @@ export type Held = { video: Video; player: OwnedPlayer; element: HTMLVideoElemen
 export const mini = createStore<Held | null>(null)
 
 export const watching = createStore<Video | null>(null) // 시청 화면에서 보고 있는 영상
+export const nextWaiting = createStore(false) // 시각 지원에서 다음 영상을 재생하기 전에 기다리는 중인지. 그동안 다른 알림을 겹쳐 읽지 않는다
 export const nowPlaying = createStore(false) // 시청이나 라이브 화면에서 재생하는 중인지. 알림을 모아 둘 때 쓴다
 
 export function closeMini() {

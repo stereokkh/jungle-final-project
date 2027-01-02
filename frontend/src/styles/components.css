@@ -225,6 +225,7 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
 .check { display: flex; align-items: center; gap: 0.75rem; min-height: var(--target); text-align: left; cursor: pointer; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--accent); }
 .login > .check { justify-content: center; }
+.login .box { white-space: pre-line; word-break: keep-all; } /* 정지 사유처럼 여러 줄인 안내 */
 .agree { max-width: 34rem; }
 .agree h2, .agree > .hint { margin: 1.25rem 0 0; text-align: left; }
 .agree > .hint { margin: 0; }
@@ -324,3 +325,30 @@ details > :not(summary, details) { margin: 0 1rem 0.75rem; }
 /* 영상 위 우클릭 메뉴(PlayerMenu). 켜고 끄는 항목(연속 재생)은 켜졌을 때 오른쪽에 체크가 보인다 */
 .player-menu .menu-check { display: flex; margin-left: auto; padding-left: 1rem; }
 .player-menu [aria-checked='false'] .menu-check { visibility: hidden; }
+
+/* 약관과 안내 화면(AboutPage) */
+.about-page { line-height: 1.7; word-break: keep-all; }
+.about-page p { margin: 0 0 0.5rem; }
+.about-page .text-link { color: var(--accent); }
+.about-page :is(ul:not([role]), ol) { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+.about-page li { padding: 0.125rem 0; }
+.about-tabs { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.about-tabs a { display: flex; align-items: center; min-height: 3rem; border-bottom: 3px solid transparent; color: var(--text-sub); font-weight: 500; }
+.about-tabs a:hover { border-color: var(--line); color: var(--text); }
+.about-tabs a[aria-current] { border-color: currentColor; color: var(--text); font-weight: 700; }
+.about-facts { display: grid; gap: 0.25rem; margin: 1rem 0; }
+.about-facts > div { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.about-facts dt { flex: none; width: 7rem; color: var(--text-sub); }
+.about-facts dd { flex: 1; min-width: min(12rem, 100%); margin: 0; }
+.about-contents { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 0.75rem; }
+.about-contents h2 { margin-top: 0 !important; }
+.about-contents ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 0 1.5rem; }
+.about-contents .text-link { min-height: 2.25rem; text-align: left; }
+.about-page table { width: 100%; margin: 0.75rem 0; border-collapse: collapse; }
+.about-page :is(th, td) { padding: 0.625rem 0.75rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.about-page th { font-weight: 600; }
+.about-page thead th { background: var(--face); }
+.undecided { padding: 0.0625rem 0.375rem; border: 1px solid currentColor; border-radius: 0.25rem; background: none; color: var(--danger); font-weight: 600; white-space: nowrap; }
+@media (width <= 30rem) {
+  .about-page :is(th, td) { padding: 0.5rem; font-size: 0.875rem; }
+}

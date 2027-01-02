@@ -20,7 +20,7 @@
   :is(.wide-button, .big, .listen) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.5rem; width: auto; min-height: 3rem; margin: 0 0.5rem 0.75rem 0; padding: 0.25rem 1.25rem 0.25rem 1rem; border: 0; border-radius: 1.5rem; background: var(--face); color: inherit; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; }
   :is(.wide-button, .big, .listen):hover { background: var(--face-hover); }
   :is(.wide-button.strong, .big.primary, .listen), :is(.wide-button.strong, .big.primary, .listen):hover { background: var(--text); color: var(--bg); }
-  .wide-button[aria-pressed='true'] .icon { fill: currentColor; }
+  .wide-button:is([aria-pressed='true'], [aria-checked='true']) .icon { fill: currentColor; }
   .wide-button.plain { background: none; text-decoration: underline; text-underline-offset: 4px; }
   .listen span { font-size: 1rem; font-weight: 400; }
   .big-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
@@ -35,7 +35,7 @@
   .guide :is(li > a, li > button), .guide h2 a, .guide-more { height: 2.75rem; border-radius: 1.375rem; font-size: 1rem; }
   .guide h2 { font-size: 1rem; }
   .guide-foot a { min-height: var(--target); font-size: 0.9375rem; }
-  .guide-mini { width: 5.5rem; }
+  .guide-mini, .guide-slot.mini { width: 5.5rem; }
   .guide-mini a { height: 5rem; font-size: 0.875rem; }
 
   /* 카드: 일반인 화면과 같은 카드에 번호를 붙인다. "3번 재생"이라고 말할 수 있고, 들은 번호를 눈으로 찾는다 */
@@ -100,6 +100,9 @@
   .resume-note button:focus-visible { outline-color: #ffffff; }
   .player-cards { position: relative; top: 0; left: 0; align-self: start; padding: 0.875rem; }
   .hud { position: relative; top: 0; left: 0; place-self: start center; margin-top: 2rem; translate: none; }
+  /* 휴대폰처럼 영상이 작으면 안내에 맞춰 영상 자리가 늘어난다. 아래의 재생바와 겹치지 않는다 */
+  .up-next { position: relative; }
+  .up-next .player-text { height: 3rem; }
   .player-bar { grid-area: 2 / 1; padding: 0.5rem 0.75rem 0.75rem; background: none; }
   .theater > .player:not(:fullscreen, .filled) { border-radius: 0; }
   .theater > .player:not(:fullscreen, .filled) .screen { height: min(56.25vw, max(20rem, 100dvh - 21rem)); aspect-ratio: auto; }
@@ -207,7 +210,14 @@
   .menu :is(a, button) { min-height: 3.25rem; font-size: 1.0625rem; }
   .menu hr { margin: 0.25rem 0; border: 0; border-top: 1px solid var(--line); }
   .menu-choice:not([aria-pressed='true']) .icon { visibility: hidden; }
-  .account-head { display: none; }
+  /* 계정 메뉴는 유튜브처럼 프로필 아래에 붙인다. 자리만 같고 글자와 누르는 곳은 크다 */
+  .modal.popup:has(.account-menu) { width: min(23rem, calc(100vw - 1rem)); max-width: none; padding: 0.5rem 0; }
+  .popup .account-menu { width: auto; }
+  .popup .account-menu :is(a, button) { min-height: 3.25rem; font-size: 1.0625rem; font-weight: 500; }
+  .account-head { font-size: 1.125rem; line-height: 1.625rem; }
+  .account-head .avatar { width: 3rem; height: 3rem; font-size: 1.25rem; }
+  .popup .account-head a { min-height: 2.75rem; text-decoration: underline; }
+  .popup:has(.account-menu) > .button { position: static; margin: 0.25rem 1rem 0.5rem; clip-path: none; }
   .choices button { min-height: 3.25rem; border-color: var(--edge); color: var(--text); font-size: 1.0625rem; }
   .choices button:hover { background: var(--face); }
   .choices button[aria-pressed='true'] { border-color: var(--accent); background: var(--tint); }

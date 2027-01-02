@@ -52,7 +52,7 @@ export default function MyVideosPage() {
       put(await publishVideo(video.video_id))
       announce(`“${video.title}”을 공개했습니다.`)
     } catch (error) {
-      announce(uploadErrorText(error))
+      announce(uploadErrorText(error), { readOnly: true })
       setProblem(uploadErrorText(error))
     } finally {
       setPublishing('')

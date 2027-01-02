@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { progressOf, type TrackName } from '../../data/making'
 import type { Video } from '../../data/types'
 import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type CaptionPlace } from '../../a11y/support'
-import Icon from '../../shared/Icon'
+import Icon, { type IconName } from '../../shared/Icon'
+import { leaveBehind, quiet, still } from '../../shared/motion'
 import CaptionSize from './CaptionSize'
 import { setCaptionKind, useCaptionKind } from './captionKind'
 import { styleNameOf } from '../sound/look'
@@ -11,6 +12,7 @@ import type { Player } from './types'
 import { usePlayerState } from './usePlayerState'
 
 const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+const QUICK_RATES = [0.5, 1, 1.25, 1.5, 2] // 막대 아래에 두는 자주 쓰는 속도
 const rateName = (rate: number) => (rate === 1 ? '보통' : `${rate}배`)
 
 type Choice<T> = { value: T; label: string }
@@ -78,6 +80,35 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   const qualityName = quality === null ? '자동' : `${quality}p`
   const [view, setView] = useState<View>('main')
   const ref = useRef<HTMLDivElement>(null)
+  // 다음 쪽으로 넘어갈 때 앞의 쪽이 옆으로 밀려 나가고 창의 높이가 부드럽게 바뀐다. 본을 하나 떠 두었다가 그것만 움직인다.
+  const old = useRef<{ copy: HTMLElement; height: number } | null>(null)
+  function open(to: View) {
+    const panel = ref.current!
+    old.current = support.visual || still() ? null : { copy: panel.querySelector('.settings-view')!.cloneNode(true) as HTMLElement, height: panel.offsetHeight }
+    setView(to)
+  }
+  useLayoutEffect(() => {
+    if (!old.current) return
+    const { copy, height } = old.current
+    old.current = null
+    const panel = ref.current!
+    const from = view === 'main' ? '-100%' : '100%'
+    const timing = { duration: 250, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }
+    panel.scrollTop = 0
+    panel.animate([{ height: `${height}px`, overflow: 'hidden' }, { height: `${panel.offsetHeight}px`, overflow: 'hidden' }], timing)
+    panel.querySelector('.settings-view')!.animate([{ translate: from, opacity: 0 }, { translate: '0', opacity: 1 }], timing)
+    quiet(copy)
+    copy.classList.add('gone')
+    panel.append(copy)
+    const end = () => copy.remove()
+    copy.animate([{ translate: '0', opacity: 1 }, { translate: view === 'main' ? '100%' : '-100%', opacity: 0 }], timing).finished.then(end, end)
+  }, [view])
+  // 닫히면 0.1초 동안 옅어진다
+  useLayoutEffect(() => {
+    const panel = ref.current!
+    const place = panel.parentElement!
+    return () => queueMicrotask(() => { if (!panel.isConnected && place.isConnected && !support.visual) leaveBehind(panel, 100, place) })
+  }, [])
   const from = useRef<View>('main') // 돌아왔을 때 초점을 둘 줄
 
   // 화면이 바뀌면 누른 버튼이 사라지므로 새로 나온 것으로 초점을 옮긴다
@@ -99,79 +130,104 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
     player.setCaptions(value !== 'off')
   }
 
-  const row = (to: View, label: string, now: string, disabled = false) => (
-    <button type="button" data-view={to} className="settings-row" disabled={disabled} onClick={() => setView(to)}>
-      <span>{label}</span><small>{now}</small><Icon name="right" />
+  // 앞의 그림은 유튜브처럼 일반 화면에만 있다(시각 지원은 글만)
+  const mark = (icon: IconName) => !support.visual && <Icon name={icon} />
+  const row = (to: View, icon: IconName, label: string, now: string, disabled = false) => (
+    <button type="button" data-view={to} className="settings-row" disabled={disabled} onClick={() => open(to)}>
+      {mark(icon)}<span>{label}</span><small>{now}</small><Icon name="right" />
     </button>
   )
-  const onOff = (label: string, on: boolean, onChange: () => void, disabled = false) => (
+  const onOff = (icon: IconName, label: string, on: boolean, onChange: () => void, disabled = false) => (
     <button type="button" role="switch" aria-checked={on} className="settings-row" disabled={disabled} onClick={onChange}>
-      <span>{label}</span><span className="mini-switch" aria-hidden="true" />
+      {mark(icon)}<span>{label}</span><span className="mini-switch" aria-hidden="true" />
     </button>
   )
   // 자막에서 바로 켜고 끄는 것. 켜도 바뀌는 것이 없을 때는 스위치 대신 까닭을 보여 준다(#320)
-  const quick = (label: string, on: boolean, onChange: () => void, why: string | false) => (!why ? onOff(label, on, onChange) : (
-    <button type="button" className="settings-row" aria-disabled="true"><span>{label}</span><small>{why}</small></button>
+  const quick = (icon: IconName, label: string, on: boolean, onChange: () => void, why: string | false) => (!why ? onOff(icon, label, on, onChange) : (
+    <button type="button" className="settings-row" aria-disabled="true">{mark(icon)}<span>{label}</span><small>{why}</small></button>
   ))
   const look = support.captionLook
   const beside = support.captionPlace === 'speaker'
   const noPlace = { found: false, finding: '얼굴 찾는 중', none: '얼굴 못 찾음' } as const
   // 아직 고를 수 없는 줄. 까닭을 함께 보여 주고, 초점이 가면 읽히도록 disabled 대신 aria-disabled를 쓴다(#320)
-  const waiting = (name: TrackName, label: string) => {
+  const waiting = (name: TrackName, icon: IconName, label: string) => {
     const progress = tracks && progressOf(name, tracks[name])
     if (!progress) return null
     return (
       <>
-        <button type="button" className="settings-row" aria-disabled="true" aria-describedby={`waiting-${name}`}><span>{label}</span><small aria-hidden="true">{progress.short}</small></button>
+        <button type="button" className="settings-row" aria-disabled="true" aria-describedby={`waiting-${name}`}>{mark(icon)}<span>{label}</span><small aria-hidden="true">{progress.short}</small></button>
         <p id={`waiting-${name}`} className="settings-note">{progress.text}</p>
       </>
     )
   }
   const page = (title: string, content: ReactNode) => (
     <>
-      <button type="button" className="settings-back" onClick={() => setView('main')}><Icon name="left" />{title}<span className="sr-only">, 설정으로 돌아가기</span></button>
+      <button type="button" className="settings-back" onClick={() => open('main')}><Icon name="left" />{title}<span className="sr-only">, 설정으로 돌아가기</span></button>
       {content}
     </>
   )
 
   return (
     <div ref={ref} className="player-settings" role="group" aria-label="자막과 재생 설정">
-      {view === 'main' && (
-        <>
-          {(!hasCaptions && waiting('captions', '자막')) || row('captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
-          {row('style', '자막 모양', String(support.captionSize), !hasCaptions)}
-          {/* [자막 옵션]의 [음악]과 설정 화면의 [대사 자리]와 같은 값이다. 거기까지 들어가야 보여서 여기에도 둔다 */}
-          {hasCaptions && quick('음악 표시', look.music, () => change({ captionLook: { ...look, music: !look.music } }), captions === 'off' ? '자막 꺼짐' : captions === 'speech' && '소리 자막 꺼짐')}
-          {hasCaptions && !live && quick('대사를 말하는 사람 옆에', beside, () => change({ captionPlace: beside ? 'bottom' : 'speaker' }), captions === 'off' ? '자막 꺼짐' : captions === 'sound' ? '대사 꺼짐' : noPlace[places])}
-          {(!onToggleDescription && waiting('description', '해설')) || onOff('해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
-          {!live && !support.visual && row('sleep', '취침 타이머', sleepNow)}
-          {!live && row('rate', '재생 속도', rateName(rate))}
-          {!live && !support.visual && row('quality', '화질', qualityName, qualities.length === 0)}
-          {!live && onOff('자동재생', support.autoplay, () => toggle('autoplay'))}
-          {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
-          {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}><span>키보드 단축키</span><small>?</small></button>}
-          <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
-        </>
-      )}
-      {view === 'captions' && page('자막', (
-        <>
-          <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />
-          {!live && onOff('화면을 떠나면 멈추기', support.pauseAway, () => toggle('pauseAway'))}
-        </>
-      ))}
-      {view === 'rate' && page('재생 속도', <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
-      {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
-      {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}
-      {view === 'style' && page('자막 모양', (
-        <>
-          {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
-          <p className="settings-label" aria-hidden="true">글자 크기</p>
-          <CaptionSize />
-          <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
-          <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
-          <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />
-        </>
-      ))}
+      <div key={view} className="settings-view">
+        {view === 'main' && (
+          <>
+            {(!hasCaptions && waiting('captions', 'captions', '자막')) || row('captions', 'captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
+            {row('style', 'text', '자막 모양', String(support.captionSize), !hasCaptions)}
+            {/* [자막 옵션]의 [음악]과 설정 화면의 [대사 자리]와 같은 값이다. 거기까지 들어가야 보여서 여기에도 둔다 */}
+            {hasCaptions && quick('music', '음악 표시', look.music, () => change({ captionLook: { ...look, music: !look.music } }), captions === 'off' ? '자막 꺼짐' : captions === 'speech' && '소리 자막 꺼짐')}
+            {hasCaptions && !live && quick('chat', '대사를 말하는 사람 옆에', beside, () => change({ captionPlace: beside ? 'bottom' : 'speaker' }), captions === 'off' ? '자막 꺼짐' : captions === 'sound' ? '대사 꺼짐' : noPlace[places])}
+            {(!onToggleDescription && waiting('description', 'ear', '해설')) || onOff('ear', '해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
+            {!live && !support.visual && row('sleep', 'moon', '취침 타이머', sleepNow)}
+            {!live && row('rate', 'speed', '재생 속도', rateName(rate))}
+            {!live && !support.visual && row('quality', 'sliders', '화질', qualityName, qualities.length === 0)}
+            {/* 시각 지원은 영상 아래의 [다음 영상 자동재생] 버튼으로 켠다(WatchPage) */}
+            {!live && !support.visual && onOff('play', '자동재생', support.autoplay, () => toggle('autoplay'))}
+            {/* 단축키는 버튼마다 읽지 않으므로, 플레이어 안에서도 찾을 수 있게 둔다(플레이어 안에서 ?를 눌러도 열린다) */}
+            {onShortcuts && <button type="button" className="settings-row" onClick={onShortcuts}>{mark('keyboard')}<span>키보드 단축키</span><small>?</small></button>}
+            <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
+          </>
+        )}
+        {view === 'captions' && page('자막', (
+          <>
+            <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />
+            {!live && onOff('pause', '화면을 떠나면 멈추기', support.pauseAway, () => toggle('pauseAway'))}
+          </>
+        ))}
+        {view === 'rate' && page('재생 속도', !support.visual ? <RateSlider rate={rate} onChange={player.setRate} /> : <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
+        {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
+        {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}
+        {view === 'style' && page('자막 모양', (
+          <>
+            {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
+            <p className="settings-label" aria-hidden="true">글자 크기</p>
+            <CaptionSize />
+            <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
+            <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
+            <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />
+          </>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// 재생 속도. 유튜브처럼 지금 속도를 크게 보여 주고, 막대로 0.05배씩 맞추거나 자주 쓰는 속도를 바로 고른다.
+// 양쪽의 버튼은 막대와 같은 일을 하므로 키보드와 화면 낭독기는 막대만 쓴다(CaptionSize와 같다).
+function RateSlider({ rate, onChange }: { rate: number; onChange: (rate: number) => void }) {
+  const set = (value: number) => onChange(Math.round(Math.max(0.25, Math.min(2, value)) * 100) / 100)
+  const button = (step: 1 | -1) => <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => set(rate + step * 0.05)}><Icon name={step > 0 ? 'plus' : 'minus'} /></button>
+  return (
+    <div className="rate-slider">
+      <output aria-hidden="true">{rate.toFixed(2)}배</output>
+      <div className="size-range">
+        {button(-1)}
+        <input type="range" min={0.25} max={2} step={0.05} value={rate} aria-label="재생 속도" aria-valuetext={rateName(rate)} onChange={(event) => set(Number(event.target.value))} />
+        {button(1)}
+      </div>
+      <div className="rate-chips" role="group" aria-label="자주 쓰는 속도">
+        {QUICK_RATES.map((value) => <button key={value} type="button" aria-pressed={value === rate} onClick={() => set(value)}>{rateName(value)}</button>)}
+      </div>
     </div>
   )
 }

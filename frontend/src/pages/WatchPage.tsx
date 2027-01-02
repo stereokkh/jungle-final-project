@@ -38,16 +38,19 @@ import ShowMore from '../features/videos/ShowMore'
 import SubscribeButton from '../features/videos/SubscribeButton'
 import ListenButton from '../features/voice/ListenButton'
 import Avatar from '../shared/Avatar'
+import ChipRow from '../shared/ChipRow'
 import Icon from '../shared/Icon'
+import { useSwap } from '../shared/motion'
 import { WatchSkeleton } from '../shared/Skeleton'
 import NotFoundPage from './NotFoundPage'
 
-export default function WatchPage() {
+// embed는 다른 사이트에 붙인 화면이다(/embed/…). 우클릭 메뉴의 [소스 코드 복사]가 이 주소를 준다. 플레이어만 보여 준다.
+export default function WatchPage({ embed = false }: { embed?: boolean }) {
   const { videoId = '' } = useParams()
-  return <FindVideo key={videoId} id={videoId} /> // 다른 영상으로 가면 재생 상태를 새로 시작한다
+  return <FindVideo key={videoId} id={videoId} embed={embed} /> // 다른 영상으로 가면 재생 상태를 새로 시작한다
 }
 
-function FindVideo({ id }: { id: string }) {
+function FindVideo({ id, embed }: { id: string; embed: boolean }) {
   const { video, status, problem, retry } = useVideo(id)
   const { support } = useSupport()
   const { state } = useLocation()
@@ -58,7 +61,7 @@ function FindVideo({ id }: { id: string }) {
   if (status === 'loading') return <Loading />
   if (status === 'failed') return <Message title="영상을 불러오지 못했습니다" text={problem} onRetry={retry} />
   if (!video || video.live) return <NotFoundPage title="영상을 찾을 수 없습니다" text="삭제되었거나 공개되지 않은 영상입니다." />
-  return <Watch video={video} autoplay={autoplay} />
+  return <Watch video={video} autoplay={autoplay && !embed} embed={embed} />
 }
 
 export function Loading({ title = '영상을 불러오고 있습니다' }) {
@@ -87,9 +90,9 @@ export function Message({ title, text, onRetry }: { title: string; text?: string
 const QUESTION = '지금 무슨 색 옷이야?'
 const ANSWER = '파란 앞치마에 흰 셔츠를 입고 있습니다.'
 
-function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) {
+function Watch({ video: found, autoplay, embed }: { video: Video; autoplay: boolean; embed: boolean }) {
   const video = useMadeTracks(found)
-  const { support } = useSupport()
+  const { support, toggle } = useSupport()
   // 다른 화면에서 영상을 열면 유튜브처럼 초점을 플레이어에 둔다. 플레이어 이름에 영상 제목이 있어 화면 낭독기가 제목을 읽고,
   // 다음 Tab이 재생 위치, 재생 버튼으로 간다. 기본 화면은 제목(h1)이 플레이어 아래에 있어서 제목에 두면 Tab이 채널로 넘어갔다.
   // 시각 지원 화면은 제목이 플레이어 위에 있어 제목 다음 Tab이 바로 플레이어이므로 그대로 둔다.
@@ -231,14 +234,18 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     else navigate(-1)
   }
   const go = (to: Video | undefined) => to && (() => { navigate(pathOf(to)) })
+  const suggested = useMemo(() => nextVideos.slice(0, 4), [nextVideos])
   const player = (
     <WatchPlayer
       video={video}
       player={remote}
       element={element}
-      nextVideo={nextVideo}
+      nextVideo={embed ? undefined : nextVideo}
+      suggested={embed ? [] : suggested}
+      embed={embed}
       inList={inList?.next !== undefined}
       onMove={{ previous: go(inList?.previous ?? previous), next: go(nextVideo) }}
+      onFollow={() => { if (nextVideo) navigate(pathOf(nextVideo), { state: { play: true } }) }}
       onMinimize={minimize}
       chapters={chapters}
       onOpenChapters={() => openPanel('chapters')}
@@ -322,6 +329,8 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
     speak(SCRIPT.findLast((line) => line.cueType === 'description' && line.startMs <= time * 1000)?.text ?? '아직 나온 해설이 없습니다.', () => { if (again) void remote.play() })
   }
 
+  if (embed) return <div className="embed"><h1 ref={titleRef} tabIndex={-1} className="sr-only">{video.title}</h1>{player}</div>
+
   if (support.visual) {
     // 한 줄로 이어진다: 제목, 재생과 해설, 듣기 버튼, 채널과 설명, 댓글, 다음 영상.
     // 읽는 순서는 제목이 먼저이고, 눈으로는 일반인 화면처럼 제목이 영상 아래에 보인다(visual.css).
@@ -342,6 +351,9 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
             </>
           ) : canMake(video, 'description') && <MakeButton video={video} name="description" big />}
           <ListenButton label={`다음 영상 ${Math.min(FIVE, nextVideos.length)}개 듣기`} text={() => { remote.pause(); return listOf('다음 영상', nextVideos.slice(0, FIVE)) }} />
+          <button type="button" role="switch" aria-checked={support.visualAutoplay} className="wide-button" onClick={() => toggle('visualAutoplay')}>
+            <Icon name="next" />다음 영상 자동재생 <span aria-hidden="true">{support.visualAutoplay ? '켜짐' : '꺼짐'}</span>
+          </button>
         </div>
         {owner}
         {description}
@@ -392,17 +404,18 @@ function NextVideos({ current, videos }: { current: Video; videos: Video[] }) {
     ['관련 영상', (video) => video.category === current.category],
   ]
   const filters = tests.filter(([, test]) => videos.some(test))
-  const shown = videos.filter(tests.find(([name]) => name === filter)![1])
+  const swap = useSwap(filter, useSupport().lessMotion) // 버튼은 바로 바뀌고 목록은 옅어졌다가 바뀐다
+  const shown = videos.filter((tests.find(([name]) => name === swap.shown) ?? tests[0])[1])
   return (
     <section aria-label="다음 영상">
       <h2 id="next-videos" tabIndex={-1} className="sr-only">다음 영상</h2>
       <ListStatus shape="compact" />
       {filters.length > 1 && (
-        <div className="chips" role="group" aria-label="다음 영상 골라 보기">
+        <ChipRow label="다음 영상 골라 보기">
           {filters.map(([name]) => <button key={name} type="button" className="chip" aria-pressed={name === filter} onClick={() => setFilter(name)}>{name}</button>)}
-        </div>
+        </ChipRow>
       )}
-      <ShowMore key={filter} videos={shown} step={20}>
+      <ShowMore key={swap.shown} className={swap.className} videos={shown} step={20}>
         {(some) => <ul role="list" className="next-list">{some.map((video) => <li key={video.video_id}><CompactCard video={video} /></li>)}</ul>}
       </ShowMore>
     </section>

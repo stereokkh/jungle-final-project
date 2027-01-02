@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { startsWithButtons, useSupport } from '../a11y/support'
@@ -15,6 +15,7 @@ import ReportDialog from '../features/videos/ReportDialog'
 import Guide, { GuideMini, GuideTabs } from './Guide'
 import Notices from './Notices'
 import OfflineBar from './OfflineBar'
+import Icon from '../shared/Icon'
 import SupportBar from './SupportBar'
 import TopBar from './TopBar'
 import { useIsMobile } from './useIsMobile'
@@ -35,12 +36,13 @@ export default function AppLayout() {
   const mobile = useIsMobile()
   const wide = useMedia(WIDE)
   const { support, setVisual } = useSupport()
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
+  const [firstKey] = useState(key)
   const [dialog, setDialog] = useState<{ name: DialogName; anchor?: HTMLElement } | null>(null)
   const [loginReason, setLoginReason] = useState('') // 비어 있지 않으면 로그인 안내 창이 열린다
   const [menu, setMenu] = useState<{ video: Video; anchor?: HTMLElement; options?: MenuOptions } | null>(null)
   const [shared, setShared] = useState<{ path: string; seconds?: number } | null>(null)
-  const [saving, setSaving] = useState<Video | null>(null)
+  const [saving, setSaving] = useState<{ video: Video; anchor?: HTMLElement } | null>(null)
   const [reporting, setReporting] = useState<Video | null>(null)
   const [message, setMessage] = useState<{ text: string; action?: ToastAction } | null>(null)
   const [toastHeld, setToastHeld] = useState(false) // 가리키거나 초점이 있는 동안에는 사라지지 않는다
@@ -48,7 +50,8 @@ export default function AppLayout() {
   const setCommands = useCallback((owner: string, next: VoiceCommand[]) => setAllCommands((old) => ({ ...old, [owner]: next })), [])
   const closeDialog = () => setDialog(null)
 
-  const playing = /^\/(watch|live)\/./.test(pathname)
+  const embed = pathname.startsWith('/embed/') // 다른 사이트에 붙인 화면. 플레이어 말고는 아무것도 두지 않는다
+  const playing = embed || /^\/(watch|live)\/./.test(pathname)
   // 넓으면 메뉴를 펼치거나 작게 줄이고, 좁거나 영상을 보는 화면에서는 본문 위로 연다
   const [pinned, setPinned] = useState(true)
   const [drawer, setDrawer] = useState(false)
@@ -64,7 +67,7 @@ export default function AppLayout() {
       askLogin: setLoginReason,
       openVideoMenu: (video: Video, anchor?: HTMLElement, options?: MenuOptions) => setMenu({ video, anchor, options }),
       share: (path: string, seconds?: number) => setShared({ path, seconds }),
-      saveTo: setSaving,
+      saveTo: (video: Video, anchor?: HTMLElement) => setSaving({ video, anchor }),
       report: setReporting,
       toast,
       soon: (name: string) => toast(`${name}: 아직 준비 중입니다.`),
@@ -103,7 +106,12 @@ export default function AppLayout() {
   useEffect(() => {
     const root = document.documentElement
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') root.dataset.tips = 'off' }
-    const open = () => { delete root.dataset.tips }
+    const open = (event: Event) => {
+      delete root.dataset.tips
+      // 화면 맨 아래에서는 이름이 잘리므로 버튼 위에 띄운다
+      const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-tip]')
+      if (button) button.dataset.tipSide = button.getBoundingClientRect().bottom + 48 > window.innerHeight ? 'above' : 'below'
+    }
     document.addEventListener('keydown', close)
     document.addEventListener('focusin', open)
     document.addEventListener('pointerover', open)
@@ -124,8 +132,9 @@ export default function AppLayout() {
   // 첫 바로가기. 화면 낭독기 사용자는 사이트의 접근성 창을 잘 열지 않으므로, 한 번 누르면 바로 시각 지원이 켜진다.
   // 켜고 나면 같은 자리가 [접근성 설정 바로가기]가 되어, 끄거나 다른 설정을 바꿀 때는 창을 연다. 홈에서 켜는 방법은 useVisualToggle과 같다.
   function turnOnVisual() {
-    setVisual(true)
-    if (support.start === 'ask' && !mobile) app.openDialog('start') // 어느 화면에서 켜든 처음 한 번 묻는다
+    const asks = support.start === 'ask' && !mobile
+    setVisual(true, { told: asks })
+    if (asks) app.openDialog('start') // 어느 화면에서 켜든 처음 한 번 묻는다
     else if (pathname === '/' && startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
   }
   const start = pathname === '/start' // 시각 지원 시작 화면은 큰 버튼만 보여 준다
@@ -135,16 +144,18 @@ export default function AppLayout() {
   return (
     <AppContext value={app}>
       <div className="layout">
-        <div className="skip" onFocus={besideLogo}>
+        {!embed && <div className="skip" onFocus={besideLogo}>
           {visual
             ? <button type="button" onClick={() => app.openDialog('quick')}>접근성 설정 바로가기</button>
             : <button type="button" onClick={turnOnVisual}>시각 지원 켜기</button>}
           <button type="button" onClick={() => focus('main')}>본문 바로가기</button>
           {visual && !start && <button type="button" onClick={() => focus('mic-button')}>마이크 바로가기</button>}
-        </div>
+        </div>}
 
         {supportBar && <SupportBar mobile={mobile} />}
-        {!start && (
+        {/* 화면을 옮길 때 맨 위로 지나가는 가는 줄(유튜브의 빨간 줄). 눈으로만 보는 것이고, 화면이 바뀐 것은 새 제목의 초점이 알린다 */}
+        {key !== firstKey && <div key={key} className="nav-progress" aria-hidden="true" />}
+        {!start && !embed && (
           <TopBar
             key={pathname}
             mobile={mobile}
@@ -155,7 +166,9 @@ export default function AppLayout() {
         )}
 
         <div className="body">
-          {!mobile && !start && !playing && !settings && (beside && pinned ? <Guide /> : <GuideMini />)}
+          {!mobile && !start && !playing && !settings && (
+            <div className={beside && pinned ? 'guide-slot' : 'guide-slot mini'}>{beside && pinned ? <Guide /> : <GuideMini />}</div>
+          )}
           <main id="main" tabIndex={-1} className={start ? 'main-start' : playing ? 'main-playing' : settings ? 'main-settings' : undefined}>
             <CatchErrors><Outlet /></CatchErrors>
           </main>
@@ -167,12 +180,22 @@ export default function AppLayout() {
             {message?.action && <button type="button" onClick={() => { message.action!.run(); setMessage(null); setToastHeld(false) }}>{message.action.label}</button>}
           </div>
           <OfflineBar />
-          {mobile && !start && (visual || !playing) && <GuideTabs />}
+          {mobile && !start && !embed && (visual || !playing) && <GuideTabs />}
         </div>
       </div>
 
       {drawer && (
-        <Modal title="메뉴" drawer onClose={() => setDrawer(false)}>{(close) => <Guide onMove={close} />}</Modal>
+        <Modal title="메뉴" drawer onClose={() => setDrawer(false)}>
+          {(close) => (
+            <>
+              <div className="drawer-head">
+                <button type="button" className="icon-button" aria-label="메뉴 닫기" onClick={close}><Icon name="menu" /></button>
+                <Link to="/" className="logo" aria-label="Audivia 홈" onClick={close}>Audivia</Link>
+              </div>
+              <Guide onMove={close} />
+            </>
+          )}
+        </Modal>
       )}
       {dialog?.name === 'mic' && <MicDialog commands={Object.values(commands).flat()} onClose={closeDialog} />}
       {dialog?.name === 'quick' && <QuickSettingsDialog onClose={closeDialog} />}
@@ -187,7 +210,7 @@ export default function AppLayout() {
       {loginReason && <LoginDialog reason={loginReason} onClose={() => setLoginReason('')} />}
       {menu && <VideoMenu video={menu.video} anchor={menu.anchor} options={menu.options} onClose={() => setMenu(null)} />}
       {shared && <ShareDialog {...shared} onClose={() => setShared(null)} />}
-      {saving && <SaveDialog video={saving} onClose={() => setSaving(null)} />}
+      {saving && <SaveDialog {...saving} onClose={() => setSaving(null)} />}
       {reporting && <ReportDialog video={reporting} onClose={() => setReporting(null)} />}
       {!playing && !visual && <MiniPlayer />}
       <AnnounceRegion page />

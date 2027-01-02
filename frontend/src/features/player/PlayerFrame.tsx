@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { announce, AnnounceRegion } from '../../a11y/announce'
 import { useSupport } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
@@ -7,8 +7,10 @@ import { spokenTime } from '../../data/format'
 import { addressOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { CAPTION_COLORS, captionFontOf, captionSizeBy } from './captionStyle'
+import HelpDialog from './HelpDialog'
 import PlayerMenu, { type MenuItem } from './PlayerMenu'
 import PlayerSettings from './PlayerSettings'
+import PlayerStats, { debugText } from './PlayerStats'
 import type { Player } from './types'
 import { useFitCaptions } from './useFitCaptions'
 import { usePlayerState } from './usePlayerState'
@@ -17,6 +19,9 @@ const HIDE_AFTER = 3000 // 재생 중에 움직임이 없으면 버튼을 숨기
 const SEEK = 5
 const JUMP = 10
 const FRAME = 1000 / 30 // 한 장면(ms)
+const HOLD = 500 // 영상을 이만큼 누르고 있으면(ms) 떼기 전까지 2배로 보여 준다
+// 우리 서버가 다른 사이트에 붙이는 것을 막아 두어(X-Frame-Options) [소스 코드 복사]를 숨긴다. /embed만 열어 주는 배포 설정이 생기면 켠다.
+const CAN_EMBED: boolean = false
 
 type Move = (() => void) | undefined
 type FrameProps = {
@@ -30,6 +35,9 @@ type FrameProps = {
   captions: ReactNode
   timeline?: ReactNode
   time: ReactNode
+  left?: boolean // 시간을 '지금 / 전체' 대신 '남은 시간 / 전체'로 보는 중
+  onTime?: () => void // 시간을 누르면 둘을 바꾼다. 라이브에는 없다
+  ended?: boolean // 끝까지 봤다. 재생 버튼이 [다시보기]가 된다
   move?: { previous: Move; next: Move }
   inList?: boolean // 재생목록으로 보는 중. 웹의 일반인 화면은 이때만 [다음 영상] 버튼을 둔다(늘 Shift+N으로 넘길 수 있다)
   options: ReactNode // 설정 버튼 왼쪽에 놓는 자막과 해설 버튼
@@ -48,6 +56,7 @@ type FrameProps = {
   onToggleTheater?: () => void
   onMinimize?: () => void // 소형 플레이어로 줄인다
   path?: string // 우클릭 메뉴의 [동영상 URL 복사]에 쓰는 이 영상의 주소(pathOf)
+  watchLink?: boolean // 다른 사이트에 붙인 화면이면 Audivia에서 여는 링크를 둔다
   loop?: boolean // 우클릭 메뉴의 [연속 재생]. 켜면 끝난 뒤 처음부터 다시 재생한다(WatchPlayer)
   onToggleLoop?: () => void
 }
@@ -58,7 +67,7 @@ export default function PlayerFrame(props: FrameProps) {
   const { support, change } = useSupport()
   const mobile = useIsMobile()
   const { openDialog, share } = useApp()
-  const { paused, muted, volume } = usePlayerState(player)
+  const { paused, muted, volume, currentMs, durationMs } = usePlayerState(player)
   const ref = useRef<HTMLElement>(null)
   const settingsRef = useRef<HTMLButtonElement>(null)
   const captionsRef = useFitCaptions()
@@ -85,7 +94,10 @@ export default function PlayerFrame(props: FrameProps) {
     if (real) void document.exitFullscreen() // 전체 화면에서는 작은 창이 열리지 않는 브라우저가 있다
     video.requestPictureInPicture().catch(() => announce('작은 창으로 볼 수 없습니다.'))
   }
-  const [hud, setHud] = useState('') // 단축키로 바꾼 값을 잠깐 보여 준다
+  const [hud, setHud] = useState<{ text: string; icon?: IconName } | null>(null) // 단축키로 바꾼 값을 잠깐 보여 준다. icon은 한가운데에 크게 나온다
+  const [jump, setJump] = useState<{ text: string } | null>(null) // 앞뒤로 옮긴 만큼. 재생바의 손잡이 자리에 잠깐 보인다
+  const [stats, setStats] = useState(false) // 전문 통계
+  const [helping, setHelping] = useState(false) // 재생 문제해결 창
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null) // 우클릭 메뉴를 연 자리
 
   useEffect(() => {
@@ -101,9 +113,14 @@ export default function PlayerFrame(props: FrameProps) {
   }, [])
   useEffect(() => {
     if (!hud) return
-    const timer = setTimeout(() => setHud(''), 900)
+    const timer = setTimeout(() => setHud(null), 1000)
     return () => clearTimeout(timer)
   }, [hud])
+  useEffect(() => {
+    if (!jump) return
+    const timer = setTimeout(() => setJump(null), 1500)
+    return () => clearTimeout(timer)
+  }, [jump])
 
   // 기본 화면에서는 보는 동안 버튼을 숨긴다. 멈추거나, 움직이거나, 키보드 초점이 안에 있으면 보인다(player.css).
   // 시각 지원에서는 늘 보인다.
@@ -158,7 +175,29 @@ export default function PlayerFrame(props: FrameProps) {
 
   // 마우스는 눌러서 멈추고 잇는다. 손가락으로 누르면 버튼이 나오거나 숨고, 멈추는 것은 가운데 버튼으로 한다.
   const touched = useRef(false)
+  // 유튜브처럼 영상을 길게 누르고 있으면 2배로 나오고, 떼면 원래 속도로 돌아온다. 손을 떼는 것은 멈추기로 치지 않는다.
+  const [fast, setFast] = useState(false)
+  const holding = useRef<{ timer?: ReturnType<typeof setTimeout>; rate: number | null; done: boolean }>({ rate: null, done: false })
+  function hold(event: PointerEvent) {
+    holding.current.done = false
+    if (live || support.visual || paused || event.button !== 0 || (event.target as HTMLElement).closest('button, a')) return
+    clearTimeout(holding.current.timer)
+    holding.current.timer = setTimeout(() => {
+      holding.current.rate = player.getState().rate
+      player.setRate(2)
+      setFast(true)
+    }, HOLD)
+  }
+  function release() {
+    clearTimeout(holding.current.timer)
+    if (holding.current.rate === null) return
+    player.setRate(holding.current.rate)
+    holding.current = { rate: null, done: true }
+    setFast(false)
+  }
+  useEffect(() => release, [player])
   function press(event: MouseEvent) {
+    if (holding.current.done) return void (holding.current.done = false)
     if ((event.target as HTMLElement).closest('button, a')) return
     if (settings) return setSettings(false)
     if (touched.current && !support.visual) {
@@ -170,14 +209,16 @@ export default function PlayerFrame(props: FrameProps) {
     ref.current!.focus({ preventScroll: true })
   }
 
-  function say(text: string, short = text) {
+  // 화면 낭독기에는 text를 알리고, 눈으로는 short를 위쪽에, icon을 한가운데에 잠깐 보여 준다. 시각 지원 화면은 그림 없이 글만 보여 준다.
+  function say(text: string, short = text, icon?: IconName) {
     announce(text)
-    setHud(short)
+    setHud(support.visual ? { text: short || text } : { text: short, icon })
   }
   // 단축키와 화면 누르기로 재생하고 멈춘 것은 알린다. 버튼으로 누르면 버튼 이름(재생, 일시정지)이 바뀌어 읽히지만,
   // 단축키는 초점이 그대로라 알 수 없다. 전체 화면에서는 버튼이 숨어 있어 더 그렇다.
   function togglePlay() {
-    say(player.getState().paused ? '재생' : '일시정지')
+    if (player.getState().paused) say('재생', '', 'play')
+    else say('일시정지', '', 'pause')
     player.toggle()
   }
   // 단축키와 자막 옵션 창은 화면 위에 따로 여는 창이라 전체 화면에서는 보이지 않는다. 전체 화면을 끝내고 연다.
@@ -189,12 +230,20 @@ export default function PlayerFrame(props: FrameProps) {
   const openShortcuts = () => openWindow('shortcuts')
   function seek(seconds: number) {
     player.seekBy(seconds * 1000)
-    say(`${Math.abs(seconds)}초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다.`, `${seconds < 0 ? '−' : '+'}${Math.abs(seconds)}초`)
+    const text = `${Math.abs(seconds)}초 ${seconds < 0 ? '뒤로' : '앞으로'} 이동했습니다.`
+    const short = `${seconds < 0 ? '−' : '+'}${Math.abs(seconds)}`
+    if (support.visual) return say(text, `${short}초`)
+    announce(text)
+    setJump({ text: short })
   }
   function louder(amount: number) {
     player.changeVolume(amount)
     const percent = `${Math.round(player.getState().volume * 100)}%`
-    say(`음량 ${percent}`, percent)
+    say(`음량 ${percent}`, percent, amount > 0 ? 'sound' : player.getState().volume === 0 ? 'muted' : 'low')
+  }
+  function mute() {
+    player.setMuted(!muted)
+    say(muted ? '음소거를 풀었습니다.' : '음소거했습니다.', '', muted ? 'sound' : 'muted')
   }
   function faster(step: number) {
     const rate = Math.max(0.25, Math.min(2, player.getState().rate + step))
@@ -236,6 +285,24 @@ export default function PlayerFrame(props: FrameProps) {
       share(props.path!, seconds) // 복사를 막아 둔 브라우저에서는 공유 창에서 주소를 골라 직접 복사한다
     }
   }
+  // 유튜브의 [소스 코드 복사]. 다른 사이트에 붙이면 플레이어만 나온다(/embed)
+  async function copyCode() {
+    const code = `<iframe width="560" height="315" src="${addressOf(props.path!.replace('/watch/', '/embed/'))}" title="Audivia 영상 플레이어" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen></iframe>`
+    await copy(code, '소스 코드를 복사했습니다. 다른 사이트에 붙이면 이 영상이 나옵니다.', '소스 코드를 복사했습니다')
+  }
+  async function copy(text: string, said: string, short: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      say(said, short)
+    } catch {
+      say('브라우저가 복사를 막았습니다. 주소창의 권한에서 클립보드를 허용해 주세요.', '복사하지 못했습니다')
+    }
+  }
+  function openHelp() {
+    if (real) void document.exitFullscreen()
+    if (filled) setFilled(false)
+    setHelping(true)
+  }
   const menuItems: MenuItem[] = [
     ...(props.onToggleLoop ? [{ name: '연속 재생', icon: 'loop' as const, checked: props.loop ?? false, run: () => {
       props.onToggleLoop!()
@@ -244,6 +311,13 @@ export default function PlayerFrame(props: FrameProps) {
     ...(!mobile && !support.visual && props.onMinimize ? [{ name: '소형 플레이어', icon: 'mini' as const, run: props.onMinimize }] : []),
     ...(props.path ? [{ name: '동영상 URL 복사', icon: 'link' as const, run: () => void copyAddress(false) }] : []),
     ...(props.path && !live ? [{ name: '현재 시간에 동영상 URL 복사', icon: 'link' as const, run: () => void copyAddress(true) }] : []),
+    // 시각 지원의 메뉴는 짧게 둔다. 아래 네 가지는 그림을 보며 쓰는 것이거나 만드는 사람에게 필요한 것이다
+    ...(support.visual ? [] : [
+      ...(CAN_EMBED && props.path && !live ? [{ name: '소스 코드 복사', icon: 'code' as const, run: () => void copyCode() }] : []),
+      { name: '디버그 정보 복사', icon: 'bug' as const, run: () => void copy(debugText({ player, element: video, path: props.path }), '디버그 정보를 복사했습니다.', '디버그 정보를 복사했습니다') },
+      { name: '재생 문제해결', icon: 'help' as const, run: openHelp },
+      { name: '전문 통계', icon: 'info' as const, run: () => { setStats(!stats); announce(stats ? '전문 통계를 닫았습니다.' : '전문 통계를 플레이어 왼쪽 위에 열었습니다.') } },
+    ]),
   ]
 
   // 단축키는 유튜브와 같다. 글자 하나로 된 키라서 초점이 플레이어 안에 있을 때만 듣는다(KWCAG 6.1.4).
@@ -271,7 +345,7 @@ export default function PlayerFrame(props: FrameProps) {
       ' ': !onButton && togglePlay,
       k: togglePlay,
       '?': openShortcuts,
-      m: () => player.setMuted(!muted),
+      m: mute,
       c: props.hasCaptions && props.onToggleCaptions,
       d: props.hasDescription && props.onToggleDescription, // 유튜브에 없는 키. 버튼까지 가지 않고도 해설을 켜고 끈다
       f: toggleFullscreen,
@@ -314,13 +388,14 @@ export default function PlayerFrame(props: FrameProps) {
     '--caption-back': `rgb(8 8 8 / ${support.captionBack}%)`,
   } as CSSProperties
   const quiet = muted || volume === 0
+  const bubble = fast ? '2배' : jump?.text // 재생바의 손잡이 자리에 보이는 글. 보이는 동안 다른 버튼은 옅어진다
 
   return (
     <>
       <section
         ref={ref}
         tabIndex={-1}
-        className={`player${idle && hidable ? ' idle' : ''}${settings ? ' settings-open' : ''}${filled ? ' filled' : ''}`}
+        className={`player${idle && hidable && !bubble ? ' idle' : ''}${bubble ? ' jumping' : ''}${settings ? ' settings-open' : ''}${filled ? ' filled' : ''}`}
         aria-label={props.label}
         style={style}
         onKeyDown={onKeyDown}
@@ -330,18 +405,22 @@ export default function PlayerFrame(props: FrameProps) {
         onPointerLeave={(event) => { if (event.pointerType !== 'touch' && hidable) setIdle(true) }}
         onContextMenu={onContextMenu}
       >
-        <div className="screen" onClick={press} onDoubleClick={() => { if (!touched.current) toggleFullscreen() }}>{props.screen}{props.status}</div>
+        <div className="screen" onPointerDown={hold} onPointerUp={release} onPointerCancel={release} onPointerLeave={release} onClick={press} onDoubleClick={() => { if (!touched.current) toggleFullscreen() }}>{props.screen}{props.status}</div>
         {mobile && !support.visual && props.onMinimize && <button type="button" className="player-down" aria-label="소형 플레이어로 줄이기" onClick={props.onMinimize}><Icon name="down" /></button>}
+        {props.watchLink && <a className="player-text watch-link" href={addressOf(props.path!)} target="_blank" rel="noreferrer">Audivia에서 보기<span className="sr-only"> (새 창)</span></a>}
         {props.overlay}
-        {hud && <div className="hud" aria-hidden="true">{hud}</div>}
+        {hud?.icon && <div key={hud.icon + hud.text} className="bezel" aria-hidden="true"><Icon name={hud.icon} /></div>}
+        {hud?.text && <div className="hud" aria-hidden="true">{hud.text}</div>}
+        {stats && !support.visual && <PlayerStats player={player} element={video} path={props.path} onClose={() => { setStats(false); ref.current!.focus({ preventScroll: true }) }} />}
         <AnnounceRegion />{/* 전체 화면에서 바깥의 알림 영역이 읽히지 않을 때를 위해 둔다. 글이 들어오기 전부터 있어야 읽히므로 늘 그려 둔다(announce.tsx) */}
         <div ref={captionsRef} className={support.captionBack === 0 ? 'captions bare' : 'captions'}>{props.captions}</div>
         <div className="player-bar">
           {props.timeline}
+          {bubble && durationMs > 0 && <span className="jump-bubble" aria-hidden="true" style={{ '--at': currentMs / durationMs } as CSSProperties}>{bubble}</span>}
           <div className="controls">
             <div className="player-pill play">
               {move && (support.visual || mobile) && <PlayerButton icon="previous" solid label="이전 영상" shortcut="Shift+P" disabled={!move.previous} onClick={() => move.previous?.()} />}
-              <PlayerButton icon={paused ? 'play' : 'pause'} solid label={paused ? '재생' : '일시정지'} shortcut="K" onClick={player.toggle} />
+              <PlayerButton icon={!paused ? 'pause' : props.ended ? 'replay' : 'play'} solid={!(paused && props.ended)} label={!paused ? '일시정지' : props.ended ? '다시보기' : '재생'} shortcut="K" onClick={player.toggle} />
               {move && (support.visual || mobile || props.inList) && <PlayerButton icon="next" solid label="다음 영상" shortcut="Shift+N" disabled={!move.next} onClick={() => move.next?.()} />}
             </div>
             {!mobile && (
@@ -360,7 +439,11 @@ export default function PlayerFrame(props: FrameProps) {
                 />
               </div>
             )}
-            <div className="player-pill player-time">{props.time}</div>
+            <div className="player-pill player-time">
+              {props.time}
+              {/* 시간은 글로 두어 화면 낭독기가 읽고, 누르는 곳은 그 위에 따로 얹는다. 버튼 이름에 시간을 넣으면 1초마다 다시 읽힌다 */}
+              {props.onTime && !mobile && !support.visual && <button type="button" className="time-toggle" aria-label="남은 시간으로 보기" aria-pressed={props.left} onClick={props.onTime} />}
+            </div>
             {props.chapter && <div className="player-pill chapter-pill">{props.chapter}</div>}
             <div className="player-pill options">
               {props.options}
@@ -394,6 +477,7 @@ export default function PlayerFrame(props: FrameProps) {
         )}
       </section>
       {menuAt && <PlayerMenu at={menuAt} items={menuItems} onClose={() => setMenuAt(null)} />}
+      {helping && <HelpDialog onClose={() => setHelping(false)} />}
     </>
   )
 }

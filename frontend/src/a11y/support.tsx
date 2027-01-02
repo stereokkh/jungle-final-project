@@ -3,7 +3,7 @@ import { useMedia } from '../app/useMedia'
 import { captionSizeBy } from '../features/player/captionStyle'
 import { FIRST_LOOK, readLook, type CaptionLook } from '../features/sound/look'
 import { createStore } from '../shared/store'
-import { announce } from './announce'
+import { AFTER_FOCUS, announce } from './announce'
 
 export type Size = 1 | 2 | 3
 export type CaptionKind = 'speech' | 'sound' | 'all' // 대사만, 소리만, 대사와 소리
@@ -42,6 +42,7 @@ export type Support = {
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
   pauseAway: boolean // 다른 탭이나 창으로 가서 화면이 보이지 않으면 영상을 멈춘다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
+  visualAutoplay: boolean // 시각 지원의 다음 영상 자동재생. 소리가 저절로 나는 일이라 직접 켠 사람에게만 한다(KWCAG 5.4.2). 그래서 위의 것과 따로 두고 꺼 둔 채로 시작한다
   previews: boolean // 카드에 마우스를 올리면 소리 없이 미리 재생한다
   barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
   giftAloud: boolean // 라이브에 후원이 오면 화면 낭독기로 읽어 준다
@@ -50,10 +51,13 @@ export type Support = {
 }
 export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ? K : never }[keyof Support]
 
+// 시각 지원을 켰을 때 알리는 말. 해설은 아직 없는 영상이 많으므로 완성된 영상에서만 나온다고 알린다
+export const VISUAL_ON = '시각 지원을 켰습니다. 글자와 버튼이 커지고, 해설이 완성된 영상에서는 해설이 나옵니다.'
+
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, contrastChosen: false, theme: 'auto', lessMotion: false,
   captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, captionPlace: 'bottom', letterByLetter: false, pauseAway: false,
-  autoplay: true, previews: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
+  autoplay: true, visualAutoplay: false, previews: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
 
@@ -115,13 +119,14 @@ function useSupportState() {
   }
 
   // 시각 지원을 켜면 해설과 큰 글자도 함께 켠다. 글자 크기를 이미 키운 사람의 값은 건드리지 않는다.
-  function setVisual(on: boolean) {
+  // told는 뒤이어 여는 창이 켜졌다고 알려 주는 것이다. 창이 열리면 창 바깥의 알림은 읽히지 않는다(#360).
+  function setVisual(on: boolean, { told = false } = {}) {
     setSupport((old) => {
       if (old.visual === on) return old
       const raised = on && old.textSize === 1
       return { ...old, visual: on, description: on, textRaised: raised, textSize: raised ? 2 : !on && old.textRaised ? 1 : old.textSize }
     })
-    announce(on ? '시각 지원을 켰습니다. 해설과 큰 버튼이 적용됩니다.' : '시각 지원을 껐습니다.')
+    if (!told) setTimeout(() => announce(on ? VISUAL_ON : '시각 지원을 껐습니다.'), AFTER_FOCUS)
   }
 
   // 자막을 끄거나, 대사만, 소리만, 대사와 소리 가운데 하나로 켠다. 끄더라도 고른 종류는 남아서 CC를 다시 누르면 그대로 나온다.

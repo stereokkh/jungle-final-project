@@ -136,7 +136,9 @@ function useSections() {
     <section className="settings">
       <div className="settings-head"><h2>{GROUPS.others.name}</h2></div>
       <Row label="계정">{openButton('계정', () => (signedIn ? openDialog('account') : navigate('/login', { state: { from: '/settings' } })))}</Row>
-      <Row label="자동재생" hint="영상이 끝나면 다음 영상을 이어서 재생합니다. 시각 지원 화면에서는 쓰지 않습니다.">{option('autoplay', '자동재생')}</Row>
+      {support.visual
+        ? <Row label="다음 영상 자동재생" hint="영상이 끝나면 20초 뒤에 다음 영상을 재생합니다. 먼저 알려 드리고, Esc로 취소할 수 있습니다. 영상 아래의 버튼과 같습니다.">{option('visualAutoplay', '다음 영상 자동재생')}</Row>
+        : <Row label="자동재생" hint="영상이 끝나면 다음 영상을 이어서 재생합니다.">{option('autoplay', '자동재생')}</Row>}
       <Row label="미리보기 재생" hint="영상 카드에 마우스를 올리면 소리 없이 재생합니다. 시각 지원 화면과 움직임 줄이기에서는 재생하지 않습니다.">{option('previews', '미리보기 재생')}</Row>
       <Row label="알림">{openButton('알림', () => navigate('/settings/notifications'))}</Row>
       <Row label="시청 기록">{openButton('시청 기록', () => navigate('/library/history'))}</Row>

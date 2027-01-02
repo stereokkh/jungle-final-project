@@ -16,6 +16,11 @@
 .button.st-danger-fill { background: var(--danger); color: #ffffff; }
 .button.st-blue-line { border: 1px solid var(--accent); background: var(--bg); color: var(--accent); }
 
+/* 버튼을 누른 결과. 화면 낭독기로 읽는 알림 영역(announce.tsx)을 스튜디오에서는 눈에도 보이게 한다. 창이 열려 있으면 창 안의 영역이 같은 자리에 보인다 */
+body:has(.st-layout) [data-announce] { position: fixed; z-index: 6; bottom: 1.5rem; left: 1.5rem; width: auto; max-width: min(36rem, calc(100vw - 3rem)); height: auto; overflow: visible; clip-path: none; white-space: normal; pointer-events: none; }
+body:has(.st-layout) [data-announce] p:not(.sr-only) { margin: 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: #212121; box-shadow: 0 0 0 1px #ffffff55; color: #ffffff; font-size: 0.9375rem; line-height: 1.5; }
+body:has(.st-layout) [data-announce] p:not(.sr-only):not(:last-child) { display: none; }
+
 .st-body { display: flex; flex: 1; }
 .st-side { position: sticky; top: 4rem; flex: none; align-self: start; width: 15rem; height: calc(100dvh - 4rem); padding: 1.25rem 0.75rem 2rem; overflow-y: auto; background: var(--soft); scrollbar-width: thin; }
 .st-side ul { margin: 0; padding: 0; list-style: none; }

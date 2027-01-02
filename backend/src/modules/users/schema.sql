@@ -49,3 +49,5 @@ UPDATE users SET created_at = (SELECT min(agreed_at) FROM consents WHERE user_id
 
 -- 관리자가 이용을 정지한 때. 비어 있으면 쓰고 있는 계정이에요.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at timestamptz;
+-- 관리자가 고른 정지 사유. 이 칸이 생기기 전에 정지한 계정은 비어 있어요.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_reason text;
