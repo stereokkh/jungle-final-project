@@ -21,7 +21,6 @@ import WatchPage from './pages/WatchPage'
 import { ChannelClipsPage, LivesPage as StudioLivesPage, MyClipsPage, PlaylistsPage, VideosPage } from './studio/ContentPages'
 import DashboardPage from './studio/DashboardPage'
 import DonePage from './studio/DonePage'
-import LiveDonePage from './studio/LiveDonePage'
 import LiveOnPage from './studio/LiveOnPage'
 import LiveNoticesPage from './studio/LiveNoticesPage'
 import LivePrepPage from './studio/LivePrepPage'
@@ -34,6 +33,7 @@ import RevenuePage from './studio/RevenuePage'
 import ReviewPage from './studio/ReviewPage'
 import StudioLayout from './studio/StudioLayout'
 import UploadPage from './studio/UploadPage'
+import VideoEditorPage from './studio/VideoEditorPage'
 import VideoStatsPage from './studio/VideoStatsPage'
 import StatsOverviewPage from './studio/StatsOverviewPage'
 import { FollowersPage, ManagersPage, RestrictedPage, SubscribersPage } from './studio/ViewersPages'
@@ -72,7 +72,6 @@ export default function App() {
             <Route path="done/:id" element={<DonePage />} />
             <Route path="live" element={<LivePrepPage />} />
             <Route path="live/on" element={<LiveOnPage />} />
-            <Route path="live/done/:liveId" element={<LiveDonePage />} />
             <Route path="live/settings" element={<LiveSettingsPage />} />
             <Route path="live/notices" element={<LiveNoticesPage />} />
             <Route path="live/rehearsal" element={<RehearsalPage />} />
@@ -83,6 +82,7 @@ export default function App() {
             <Route path="viewers/subscribers" element={<SubscribersPage />} />
             <Route path="viewers/restricted" element={<RestrictedPage />} />
             <Route path="viewers/managers" element={<ManagersPage />} />
+            <Route path="videos/:videoId/edit" element={<VideoEditorPage />} />
             <Route path="content/lives" element={<StudioLivesPage />} />
             <Route path="content/videos" element={STUDIO_SAMPLE ? <VideosPage /> : <MyVideosPage />} />
             <Route path="content/my-clips" element={<MyClipsPage />} />

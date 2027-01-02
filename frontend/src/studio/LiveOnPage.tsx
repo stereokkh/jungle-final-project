@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { speak } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
 import AssistDialog from './AssistDialog'
 import { assist, flipAssist, KeyHint, shortcut } from './assist'
+import StreamDoneDialog from './StreamDoneDialog'
 import { STUDIO_SAMPLE } from './studioApi'
 import { ExampleNote } from './ui'
 
@@ -48,7 +48,7 @@ export default function LiveOnPage() {
   const [paused, setPaused] = useState(false)
   const [text, setText] = useState('')
   const [later, setLater] = useState(['q2'])
-  const [dialog, setDialog] = useState<null | 'assist' | 'remote' | { restrict: Chat } | { restricted: Chat; period: string; text: string }>(null)
+  const [dialog, setDialog] = useState<null | 'assist' | 'remote' | 'done' | { restrict: Chat } | { restricted: Chat; period: string; text: string }>(null)
   const [rate, setRate] = useState(1.5)
   useEffect(() => {
     const timer = setInterval(() => setSeconds((value) => value + 1), 1000)
@@ -104,7 +104,7 @@ export default function LiveOnPage() {
     <div className="st-page">
       <div className="st-onair">
         <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE ? undefined : 'onair-example'}><span className="st-live-mark">LIVE</span><span>함께 만드는 김장 — 질문 받아요 · <time>{clock(seconds)}</time> 진행 중</span></h1>
-        <p className="st-hint">방송을 끝내려면 OBS에서 [방송 중단]을 누릅니다.{STUDIO_SAMPLE && <> <Link to="/studio/live/done/sample">방송이 끝난 뒤 화면 보기</Link></>}</p>
+        <p className="st-hint">방송을 끝내려면 OBS에서 [방송 중단]을 누릅니다.{STUDIO_SAMPLE && <> <button type="button" className="button st-outline" onClick={() => setDialog('done')}>방송이 끝났을 때 보기</button></>}</p>
       </div>
       <ExampleNote id="onair-example" />
       <div className="st-toolbar">
@@ -240,6 +240,7 @@ export default function LiveOnPage() {
       </section>
 
       {dialog === 'assist' && <AssistDialog onClose={() => setDialog(null)} />}
+      {dialog === 'done' && <StreamDoneDialog done={{ liveId: 'sample', title: '함께 만드는 김장', seconds, peak: 1024, replay: true, picture: null }} onClose={() => setDialog(null)} />}
       {dialog === 'remote' && (
         <Modal title={`리모컨 ${help.visual ? '시각 지원 켬' : help.hearing ? '청각 지원 켬' : '기본'}`} onClose={() => setDialog(null)}>
           {(close) => (
