@@ -1,0 +1,52 @@
+# dev에 들어온 커밋을 한 번 더 봐요. 올리기 전 검사(.githooks/pre-push)는 건너뛸 수 있어서예요.
+#  - PR 없이 올린 커밋: 바로 올려도 되는 것인지 (scripts/check-direct.sh)
+#  - PR로 합친 커밋: 승인을 받았는지
+# 이미 들어온 커밋을 되돌리지는 않아요. 실패하면 올린 사람에게 메일이 가고, 디스코드에도 알려요.
+name: dev 확인
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  dev-watch:
+    name: dev-watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: 들어온 커밋 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          REPO: ${{ github.repository }}
+        run: |
+          fail=0
+          for c in $(git rev-list --reverse --first-parent "$BEFORE..$AFTER"); do
+            pr=$(gh api "repos/$REPO/commits/$c/pulls" \
+              --jq "[.[] | select(.base.ref == \"dev\" and .merge_commit_sha == \"$c\")][0].number // empty") || { fail=1; continue; }
+            if [ -z "$pr" ]; then
+              echo "PR 없이 올린 커밋"
+              sh scripts/check-direct.sh "$c^" "$c" || fail=1
+              continue
+            fi
+            ok=$(gh pr view "$pr" --repo "$REPO" --json author,latestReviews \
+              --jq '.author.login as $me | [.latestReviews[] | select(.state == "APPROVED" and .author.login != $me)] | length') || { fail=1; continue; }
+            if [ "$ok" -gt 0 ]; then echo "PR $pr: 승인 있음"
+            else echo "::error::PR $pr 이 승인 없이 합쳐졌어요."; fail=1; fi
+          done
+          exit $fail
+      - name: 알리기
+        if: failure()
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          WHO: ${{ github.actor }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: sh scripts/tell-discord.sh "⚠️ ${WHO} 님이 dev에 올린 것 중 규칙에 맞지 않는 것이 있어요. 확인해 주세요. ${LINK}"

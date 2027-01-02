@@ -1,10 +1,43 @@
 #!/bin/sh
 # push 전에 검사해요.
-#  - main, dev 로 바로 push 금지 (Git 규칙 ①)
+#  - main 으로 바로 push 금지 (Git 규칙 ①)
+#  - dev 로는 작은 수정만 바로 push 가능. scripts/check-direct.sh 와 시험을 통과해야 해요
 #  - 브랜치 이름 형식 검사 (Git 규칙 ②)
 
 re='^(feat|fix|refactor|docs|chore|test|style)/#[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$'
 zero=0000000000000000000000000000000000000000
+
+say_no() {
+  echo ""
+  echo "❌ dev에 바로 올릴 수 없어요. $1"
+  echo "   작업 브랜치를 push 하고 PR로 올려 주세요. 기준: docs/GIT_GUIDE.md"
+  echo ""
+  exit 1
+}
+
+check_dev() { # 지금 dev, 올릴 커밋
+  git merge-base --is-ancestor "$1" "$2" 2>/dev/null ||
+    say_no "최신 dev가 아니에요. 먼저 git pull --rebase origin dev 를 해요."
+  [ "$(git rev-parse HEAD)" = "$2" ] || say_no "지금 열어 둔 브랜치의 마지막 커밋만 올릴 수 있어요."
+  [ -z "$(git status --porcelain --untracked-files=no)" ] ||
+    say_no "커밋하지 않은 수정이 있으면 시험 결과를 믿을 수 없어요. 먼저 커밋해요."
+
+  echo "dev에 바로 올려도 되는지 봐요."
+  sh scripts/check-direct.sh "$1" "$2" || say_no "위의 ❌ 를 확인해요."
+
+  changed=$(git diff --name-only "$1" "$2")
+  if printf '%s\n' "$changed" | grep -q '^backend/'; then
+    echo "서버 시험을 돌려요."
+    py=python
+    for p in .venv/Scripts/python.exe .venv/bin/python; do [ -x "backend/$p" ] && py=$p; done
+    (cd backend && "$py" -m ruff check . && "$py" -m pytest -q) </dev/null ||
+      say_no "서버 시험을 통과하지 못했어요. 시험 도구가 없으면 backend에서 pip install -r requirements-dev.txt 를 해요."
+  fi
+  if printf '%s\n' "$changed" | grep -q '^frontend/'; then
+    echo "화면을 빌드해요."
+    (cd frontend && npm run build) </dev/null || say_no "화면 빌드가 실패했어요."
+  fi
+}
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # 브랜치 삭제 push 는 통과
@@ -17,7 +50,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   branch=${remote_ref#refs/heads/}
 
   case "$branch" in
-    main|dev)
+    dev)
+      check_dev "$remote_sha" "$local_sha"
+      continue
+      ;;
+    main)
       echo ""
       echo "❌ '$branch' 로는 바로 push 할 수 없어요."
       echo "   작업 브랜치를 push 한 뒤 GitHub에서 PR을 만들어요."

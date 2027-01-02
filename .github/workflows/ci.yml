@@ -1,4 +1,4 @@
-# PR마다 서버와 화면을 자동으로 검사해요.
+# PR마다, 그리고 dev에 커밋이 들어올 때마다 서버와 화면을 자동으로 검사해요.
 # 실패한 PR을 막으려면 브랜치 보호의 필수 검사에 backend, frontend를 등록해야 해요.
 # 필수 검사는 건너뛰면 PR이 계속 기다리므로, 폴더 조건 없이 항상 돌려요.
 name: CI
@@ -6,13 +6,15 @@ name: CI
 on:
   pull_request:
     branches: [dev, main]
+  push:
+    branches: [dev]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -97,3 +99,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  # dev가 깨지면 알려요. 올린 사람이 15분 안에 고치거나 되돌려요.
+  dev-broken:
+    name: dev-broken
+    needs: [backend, captions, frontend]
+    if: failure() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          WHO: ${{ github.actor }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: sh scripts/tell-discord.sh "🔴 dev 검사가 실패했어요. 마지막으로 올린 사람은 ${WHO} 님이에요. 15분 안에 고치거나 되돌려 주세요. ${LINK}"
