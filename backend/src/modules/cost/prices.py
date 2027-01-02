@@ -31,6 +31,15 @@ PRICES: dict[tuple[str, str, str], Price] = {
         checked_on="2027-01-02",
         source=AWS.format("transcribe"),
     ),
+    # 같은 소리를 빨리 받아써 첫 자막으로만 쓰는 것. 1초에 0.000116667달러
+    ("aws", "amazon-transcribe-sync", "audio_ms"): Price(
+        per=1_000,
+        input=Decimal("0.000116667"),
+        cached_input=Decimal("0.000116667"),
+        output=Decimal(0),
+        checked_on="2027-01-02",
+        source=AWS.format("transcribe"),
+    ),
     # 자막의 이름표, 번역, 자리. 한 번에 10만 토큰까지의 요금이고, 자막은 늘 그 아래예요
     ("aws", "global.anthropic.claude-haiku-5-5", "token"): Price(
         per=1_000_000,

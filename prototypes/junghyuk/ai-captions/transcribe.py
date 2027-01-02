@@ -329,6 +329,9 @@ def gather(parts: list[tuple[int, int]], answers: list[dict]) -> list[dict]:
     return words
 
 
+SOON = None  # caption_job.py가 바꾼다. AWS의 빠른 답이 먼저 왔을 때 그 단어들로 할 일
+
+
 def main(video: Path) -> None:
     if video.stem not in G.MAY_SEND:
         raise SystemExit(f"{video.stem}은 외부로 보내지 않기로 한 영상입니다.")
@@ -350,7 +353,8 @@ def main(video: Path) -> None:
             answers += G.together(one, parts[i : i + AT_ONCE])
         loud = G.loudness(sound, B.RATE)  # 소리 파일은 이 안에서만 있다
         bad = [a["error"] for a in answers if "error" in a]
-        words = A.words(sound) if A.ON else [] if bad else gather(parts, answers)
+        early = SOON and (lambda words, give=SOON: give(B.find_stops(loud, [w for i, w in enumerate(words) if not is_ghost(words, i)])))  # 아래와 같은 손질
+        words = A.words(sound, early) if A.ON else [] if bad else gather(parts, answers)
         ghosts = [w for i, w in enumerate(words) if is_ghost(words, i)]
         words = [w for w in words if w not in ghosts]
         if not A.ON:

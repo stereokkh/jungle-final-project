@@ -86,7 +86,7 @@ def talk(video_id: str, words: list[dict]) -> dict:
         if turn:
             cue["turn"] = True
     settle(track["cues"], words)
-    if W.A.shaky(words):
+    if any(w.get("shaky") for w in words):  # bedrock.py의 heard
         track["credit"] = SHAKY
     return track
 

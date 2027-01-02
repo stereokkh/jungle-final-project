@@ -101,6 +101,23 @@ def test_shows_the_first_captions_while_polishing(db):
     assert got["version"] == 2
 
 
+def test_quick_captions_change_only_once(db):
+    """빨리 받아쓴 자막이 보이면 다듬은 자막으로 한 번만 바뀌어요."""
+
+    def run(*a, first, better, **k):
+        first(TRACK)
+        first({"cues": [CUE | {"text": "제대로 안녕"}]})
+        got = read_captions()
+        assert (got["cues"][0]["text"], got["version"]) == ("안녕", 1)
+        better(BETTER)
+        first(TRACK)  # 아주 늦게 온 빠른 답도 다듬은 자막을 되돌리지 않아요
+        got = read_captions()
+        assert (got["cues"][0]["text"], got["version"]) == ("다듬은 안녕", 2)
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "done"
+
+
 def test_first_captions_stay_when_polishing_fails(db):
     error = {"code": "failed", "message": "실패"}
 
