@@ -3,7 +3,8 @@
 팀 작업 규칙(I4, docs/interfaces/ai-job.md)에서 처리하는 쪽만 맡는다. 작업을 가져오기, 세 번까지 다시 하기, 1분 쉬기, 저장하기는 작업 목록이 한다.
 
     got = run(영상 파일, "v_8f3k2m", "게임", beat=신호_보내기, log=비용_적기)
-    first를 주면 자막이 처음 나왔을 때(약 10초) first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다.
+    first를 주면 자막이 처음 나왔을 때 first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다.
+    AWS를 쓰면 빨리 받아쓴 대사로 먼저 한 번(약 15초), 제대로 받아쓴 대사로 또 한 번(약 1분) first를 부른다. 앞의 것이 저장됐으면 뒤의 것은 저장하지 않게 first는 이미 있는 자막을 바꾸지 않아야 한다(worker.py의 replace=False). 보는 사람에게는 빠른 자막이 다듬은 자막으로 한 번만 바뀐다.
     better도 주면 얼굴 자리만 빼고 다 다듬었을 때 better(자막)를 부른다. 얼굴 자리는 [말하는 사람 옆]을 고른 사람에게만 쓰이는데 찾는 데는 가장 오래 걸려서(8분 영상에 80초, 2027-01-02) 나중에 붙인다.
     그래서 저장하는 쪽은 세 번 저장한다.
     다듬기는 사투리 영상의 대사 다시 받아쓰기(dialect.py), 빠진 소리 더하기(sure_sfx.py, maybe_sfx.py, boil_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py), 말하는 사람의 자리(speaker_spot.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
@@ -69,12 +70,16 @@ def steps(video: Path, out: Path, todo: list[list]) -> None:
     bill.unlink(missing_ok=True)  # 다음에 부를 때 같은 비용을 두 번 적지 않게 지운다
 
 
-def read(out: Path) -> dict:
-    """내보낼 자막. 파일은 고치지 않는다. dialogue.py가 단어의 원래 시각으로 말한 사람을 찾기 때문이다."""
-    track = json.loads(out.read_text(encoding="utf-8"))
+def neat(track: dict) -> dict:
+    """내보낼 모양으로 줄과 단어의 시각을 다듬는다"""
     linger([c for c in track["cues"] if c["cueType"] == "dialogue"])
     within(track["cues"])
     return track
+
+
+def read(out: Path) -> dict:
+    """내보낼 자막. 파일은 고치지 않는다. dialogue.py가 단어의 원래 시각으로 말한 사람을 찾기 때문이다."""
+    return neat(json.loads(out.read_text(encoding="utf-8")))
 
 
 def run(video: Path, video_id: str, category: str | None, beat: Callable[[], None] | None = None, log: Callable | None = None, first: Callable[[dict], None] | None = None, better: Callable[[dict], None] | None = None) -> dict:
@@ -90,14 +95,17 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
 
     if beat:
         threading.Thread(target=pulse, daemon=True).start()
-    keep, meal = (D.SOUNDS, D.AFTER, G.log), []
+    keep, meal = (D.SOUNDS, D.AFTER, D.W.SOON, G.log), []
 
     def swift(*a, **k) -> dict:
         got = V.swift(*a, **k)
         meal.append(got.get("meal", False))
         return got
 
-    D.SOUNDS, D.AFTER, G.log = swift, V.finish, log
+    def soon(words: list[dict]) -> None:
+        first(neat(D.join(D.talk(video_id, D.W.smooth(words)), [])))
+
+    D.SOUNDS, D.AFTER, D.W.SOON, G.log = swift, V.finish, soon if first else None, log
     try:
         G.DATA.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
@@ -116,4 +124,4 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
         return {"error": {"code": "failed", "message": SAY["failed"]}, "again": True, "why": f"{type(e).__name__}: {e}"}
     finally:
         done.set()
-        D.SOUNDS, D.AFTER, G.log = keep
+        D.SOUNDS, D.AFTER, D.W.SOON, G.log = keep

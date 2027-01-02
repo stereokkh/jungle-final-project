@@ -37,7 +37,7 @@ allow)
 allow-bedrock)
   BUCKET=$(aws ssm get-parameter --name /audivia/media-bucket --query Parameter.Value --output text)
   aws iam put-role-policy --role-name audivia-server --policy-name captions-bedrock --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
-{\"Effect\":\"Allow\",\"Action\":[\"transcribe:StartTranscriptionJob\",\"transcribe:GetTranscriptionJob\",\"transcribe:DeleteTranscriptionJob\",\"transcribe:StartStreamTranscriptionWebSocket\"],\"Resource\":\"*\"},
+{\"Effect\":\"Allow\",\"Action\":[\"transcribe:StartTranscriptionJob\",\"transcribe:GetTranscriptionJob\",\"transcribe:DeleteTranscriptionJob\",\"transcribe:TranscribeAudio\",\"transcribe:StartStreamTranscriptionWebSocket\"],\"Resource\":\"*\"},
 {\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\",\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/captions-tmp/*\"},
 {\"Effect\":\"Allow\",\"Action\":\"bedrock:InvokeModel\",\"Resource\":[\"arn:aws:bedrock:*:*:inference-profile/global.anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5\"]}]}"
   echo "AWS의 AI를 쓸 수 있어요."

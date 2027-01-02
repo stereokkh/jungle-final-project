@@ -1,5 +1,7 @@
 """bedrock.py와 own_sfx.py 시험. AWS 대신 이 PC에 띄운 흉내 서버에 보낸다. boto3가 요청을 진짜와 똑같이 만들어 모양이 틀리면 여기서 걸린다."""
 
+import base64
+import contextlib
 import io
 import json
 import os
@@ -14,7 +16,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
-how, hits, files = {"deny": False, "fail": False, "stop": "end_turn", "drop": False, "s3": False, "gone": 0, "twice": False, "said": None}, [], {}
+how, hits, files = {"deny": False, "fail": False, "stop": "end_turn", "drop": False, "s3": False, "gone": 0, "twice": False, "said": None, "soon": "ok", "sure": {}}, [], {}
+early, full = threading.Event(), threading.Event()  # 빠른 답이 먼저 왔다, 제대로 받아쓴 답이 먼저 왔다. 시험이 차례를 정하는 데 쓴다
+full.set()
 
 
 class Aws(BaseHTTPRequestHandler):
@@ -51,7 +55,7 @@ class Aws(BaseHTTPRequestHandler):
         if how["gone"]:
             how["gone"] -= 1
             return self.reply(503)
-        at = lambda a, b, text, who: {"type": "pronunciation", "start_time": str(a), "end_time": str(b), "speaker_label": who, "alternatives": [{"content": text, "confidence": "0.9"}]}  # noqa: E731
+        at = lambda a, b, text, who: {"type": "pronunciation", "start_time": str(a), "end_time": str(b), "speaker_label": who, "alternatives": [{"content": text} | ({"confidence": sure} if (sure := how["sure"].get(text, "0.9")) else {})]}  # noqa: E731
         dot = {"type": "punctuation", "alternatives": [{"content": ".", "confidence": "0.0"}]}
         items = [at(0.5, 0.9, "안녕하세요", "spk_0"), dot, at(2.0, 2.4, "니가", "spk_1"), at(2.4, 2.8, "이겼노", "spk_1"), dot, at(3.5, 3.9, "Nice", "spk_0"), at(3.9, 4.3, "weather", "spk_0"), at(4.3, 4.8, "today", "spk_0"), dot]
         self.reply(200, json.dumps({"results": {"transcripts": [], "items": items}}).encode())
@@ -61,6 +65,19 @@ class Aws(BaseHTTPRequestHandler):
         hits.append((job or self.path, body))
         if how["deny"] is True or how["deny"] == "claude" and not job:
             return self.reply(400 if job else 403, json.dumps({"__type": "AccessDeniedException", "message": "arn:aws:iam::123456789012:role/x"}).encode(), x_amzn_ErrorType="AccessDeniedException")
+        if job == "TranscribeAudio":
+            if how["soon"] == "deny" or body["Media"].get("MediaBytes") == "Y2hlY2s=":  # 글자 check는 소리가 아니다
+                name = "AccessDeniedException" if how["soon"] == "deny" else "BadRequestException"
+                return self.reply(400, json.dumps({"__type": name, "message": "arn:aws:iam::123456789012:role/x"}).encode())
+            if how["soon"] == "late":
+                full.wait(20)
+            if how["soon"] == "odd":  # 못 읽는 답을 받아 본 뒤에 제대로 받아쓴 답이 오게 한다
+                threading.Timer(1, early.set).start()
+            at = lambda a, b, text, who: {"Content": text, "StartTime": a, "EndTime": b, "SpeakerLabel": who}  # noqa: E731
+            items = [at(0.5, 0.9, "안녕하세요", "spk_0"), {"Content": "."}, at(2.0, 2.4, "네가", "spk_1"), at(2.4, 2.8, "이겼노", "spk_1"), {"Content": "."}]
+            return self.reply(200, json.dumps({"TranscriptResponse": {"Results": {"Items": items}} if how["soon"] != "odd" else {}}).encode())
+        if job == "GetTranscriptionJob" and not full.is_set() and how["soon"] in ("ok", "odd"):
+            early.wait(20)
         if job == "StartTranscriptionJob" and how["twice"]:  # 첫 답이 사라져 boto3가 다시 보냈는데, 앞의 것은 이미 들어가 있다
             first, how["twice"] = how["twice"] == "first", "again"
             return self.reply(500) if first else self.reply(400, json.dumps({"__type": "ConflictException", "message": "x"}).encode())
@@ -103,7 +120,7 @@ import own_sfx as O  # noqa: E402
 import sure_sfx as S  # noqa: E402
 import word_motion as M  # noqa: E402
 
-G, Q = A.G, J.V.Q
+G, Q, W = A.G, J.V.Q, D.W
 A.POLL = 0
 G.DATA.mkdir()
 spent = []
@@ -115,16 +132,29 @@ sound.write_bytes((np.sin(np.arange(16000 * 6) / 8) * 3000).astype("<i2").tobyte
 words = A.words(sound)
 assert [w["text"] for w in words] == ["안녕하세요.", "니가", "이겼노.", "Nice", "weather", "today."] and words[1] == {"text": "니가", "startMs": 2000, "endMs": 2400, "speaker": "1-spk_1", "sure": 0.9}, words
 # 못 믿겠다고 한 말이 이어진 곳만 뺀다
-assert [w["sure"] for w in A.heard([{"sure": x} for x in (0.9, 0.05, 0.9, 0.01, 0.0, 0.07, 0.9, 0.02, 0.03)])] == [0.9, 0.05, 0.9, 0.9] and A.heard([]) == []
+assert [w["sure"] for w in A.heard([{"sure": x} for x in (0.9, 0.05, 0.9, 0.01, 0.0, 0.07, 0.9, 0.02, 0.03, 0.9, 0.9)])] == [0.9, 0.05, 0.9, 0.9, 0.9, 0.9] and A.heard([]) == []
 # Transcribe가 자신 없어 한 영상에만 "잘못 들은 곳이 많을 수 있음"을 적는다. 낱말이 적으면 따지지 않고, 자신 값은 자막에 넣지 않는다
 said = lambda sure, many=40: [{"text": "네.", "startMs": 2000 * i, "endMs": 2000 * i + 500, "stopMs": 2000 * i + 500, "speaker": "1-spk_0", "sure": sure} for i in range(many)]  # noqa: E731
-assert [D.talk("x", said(*x))["credit"] == D.SHAKY for x in ((0.7,), (0.8,), (0.7, 20))] == [True, False, False] and "sure" not in json.dumps(D.talk("x", said(0.7)))
+noted = lambda row: D.talk("x", A.heard(row))["credit"] == D.SHAKY  # noqa: E731
+assert [noted(said(*x)) for x in ((0.7,), (0.8,), (0.7, 20))] == [True, False, False] and not {"sure", "shaky"} & {*D.talk("x", A.heard(said(0.7)))["cues"][0]}
 start = hits[0][1]
 assert hits[0][0] == "StartTranscriptionJob" and start["LanguageCode"] == "ko-KR" and start["Media"]["MediaFileUri"].startswith("s3://bucket/captions-tmp/") and not files
 assert [h for h, _ in hits] == ["StartTranscriptionJob", "GetTranscriptionJob", "DeleteTranscriptionJob"] and spent == [("amazon-transcribe", {"audio_ms": 6000}, True)]
 A.save_wav(sound, Path(folder.name, "a.wav"))
 with wave.open(str(Path(folder.name, "a.wav"))) as w:
     assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (16000, 1, 96000) and w.readframes(96000) == sound.read_bytes()
+
+# 못 믿는 말이 많아 빼고 나면 남은 낱말이 적거나 평균이 올라가도, 알림은 빼기 전의 값으로 정한다
+for low, rest in ((0.05, [0.5] * 25), (0.02, [0.8] * 30)):
+    row = [w | {"sure": x} for w, x in zip(said(0), [low] * 10 + rest)]
+    assert len(A.heard(row)) == len(rest) and noted(row) and not A.shaky(A.heard(row)), rest
+# 받아쓴 답에서 바로 뺀다. 자신 값이 안 온 말은 빼지 않는다. 모두 0이거나 말이 몇 마디뿐이면 자막이 비지 않게 하나도 빼지 않는다
+every = [w["text"] for w in words]
+for how["sure"], left in (({"니가": "0.05", "이겼노": "0.02"}, [every[0], *every[3:]]), ({"니가": None, "이겼노": None}, every), (dict.fromkeys((t.strip(".") for t in every), "0.0"), every)):
+    assert [w["text"] for w in A.words(sound)] == left, how["sure"]
+how["sure"] = {}
+hits[:], spent[:] = hits[:3], spent[:1]
+assert A.heard([{"sure": 0.08}, {"sure": 0.05}]) == [{"sure": 0.08}, {"sure": 0.05}] and len(A.heard([{"sure": x} for x in (0.9, 0.9, 0.9, 0.01, 0.01)])) == 3
 
 # 사람 번호가 문장 도중에 바뀌면 그 문장을 더 오래 말한 사람으로 맞춘다. 마침표 뒤, 쉰 뒤, "~요"로 끝난 말 뒤에서 바뀐 것은 그대로 둔다
 say = lambda row: [{"text": t, "startMs": a, "endMs": b, "speaker": f"1-{who}"} for t, a, b, who in row]  # noqa: E731
@@ -162,6 +192,40 @@ for key, value in (("gone", 2), ("twice", "first")):
     assert A.words(sound) == words and not files and [h for h, _ in hits].count("GetTranscriptionJob") == 1, (key, hits)
     how[key] = False
 A.time.sleep = rest
+
+# 빠른 첫 자막: 같은 소리를 TranscribeAudio로도 보내서 먼저 온 답을 넘긴다. 마지막 글은 어느 때나 지금 방식의 것이다
+def race(mode: str, sound: Path = sound) -> tuple[list, str]:
+    """(빠른 답으로 넘어온 것들, 찍힌 말). 제대로 받아쓴 글이 지금과 같은지도 본다"""
+    got, note = [], io.StringIO()
+    hits.clear(), spent.clear(), early.clear(), full.clear()
+    how["soon"] = mode
+    with contextlib.redirect_stdout(note):
+        assert A.words(sound, lambda words: (got.append(words), early.set())) == words and not files
+        full.set()
+        for one in [t for t in threading.enumerate() if t.name == "quick"]:  # 늦게 온 빠른 답까지 기다린다
+            one.join(20)
+    how["soon"] = "ok"
+    return got, note.getvalue()
+
+
+got, note = race("ok")
+body = next(b for h, b in hits if h == "TranscribeAudio")
+assert got == [[{"text": "안녕하세요.", "startMs": 500, "endMs": 900, "speaker": "1-spk_0"}, {"text": "네가", "startMs": 2000, "endMs": 2400, "speaker": "1-spk_1"}, {"text": "이겼노.", "startMs": 2400, "endMs": 2800, "speaker": "1-spk_1"}]] and not note
+with wave.open(io.BytesIO(base64.b64decode(body["Media"].pop("MediaBytes")))) as w:
+    assert (w.getframerate(), w.getnchannels()) == (16000, 1) and w.readframes(96000) == sound.read_bytes()
+assert body == {"Media": {}, "Language": "ko", "ShowSpeakerLabels": True, "MaxSpeakerLabels": 10}, body
+assert sorted(spent) == [("amazon-transcribe", {"audio_ms": 6000}, True), ("amazon-transcribe-sync", {"audio_ms": 6000}, True)]
+for mode, paid, said in (("deny", False, "AccessDeniedException"), ("odd", True, "KeyError"), ("late", True, "")):  # 권한이 없거나, 답의 모양이 다르거나, 늦으면 지금과 똑같다
+    got, note = race(mode)
+    assert got == [] and said in note and "1234" not in note, (mode, got, note)
+    assert [m for m, *_ in spent].count("amazon-transcribe-sync") == paid and ("amazon-transcribe", {"audio_ms": 6000}, True) in spent, (mode, spent)
+# 1시간이 넘거나 0.5초가 안 되는 소리는 이 방식이 받지 않아 보내지 않는다. 13분 39초가 넘으면 S3에 올려 둔 것을 읽게 한다
+size, keep = A.SOON_BYTES, A.SOON_MS
+for A.SOON_MS in ((500, 5999), (6001, 3_600_000)):
+    assert race("late") == ([], "") and [h for h, _ in hits] == ["StartTranscriptionJob", "GetTranscriptionJob", "DeleteTranscriptionJob"], hits
+A.SOON_MS, A.SOON_BYTES = keep, 96000
+assert len(race("ok")[0]) == 1 and next(b for h, b in hits if h == "TranscribeAudio")["Media"] == next(b for h, b in hits if h == "StartTranscriptionJob")["Media"]
+A.SOON_BYTES = size
 
 real = A.client
 
@@ -225,6 +289,7 @@ assert lines(Claude("ThrottlingException", 20, 7.5)) == (77, 22.5 + 77 * 2)  # 2
 assert lines(Claude("ThrottlingException", 300, 7.5)) == (40, 300 + 40 * 2)  # 5분을 붐벼도 풀린 뒤의 40줄은 받는다
 got, took = lines(Claude("ThrottlingException", 1e9, 7.5))
 assert got == 0 and took < J.PATIENCE - J.SPARE + 10, took  # 내내 붐비면 10분이 되기 전에 끝나서 노래 표시가 남는다
+assert lines(Claude("ExpiredTokenException", 1, 0.5)) == (78, 1 + 78 * 2)  # 서버의 임시 권한이 바뀌는 잠깐은 거절로 보지 않는다
 got, took = lines(Claude("", 0, 0), 400)
 assert got > 250 and took < J.PATIENCE - J.SPARE + 10, (got, took)  # 줄이 아주 많아도 받은 것까지는 남는다
 late = Claude("AccessDeniedException", 1, 0.5)  # 1초 뒤에 권한이 열린다
@@ -283,7 +348,6 @@ for said, right in (('{"answers": [{"question": "[see]", "option": "- true", "pe
 how["said"] = None
 
 # 켜기 전에 보기: 대사에 쓰는 권한이 없으면 멈추고, Claude만 막혔으면 알리고 이어 간다
-import contextlib  # noqa: E402
 
 
 def check() -> str:
@@ -293,7 +357,10 @@ def check() -> str:
     return note.getvalue()
 
 
-assert check().count("돼요") == 2 and not files
+assert check().count(": 돼요") == 3 and not files
+how["soon"] = "deny"  # 서버에 새 권한을 아직 안 줬다. 켜는 것을 막지 않는다
+assert "빠른 첫 자막(TranscribeAudio): 안 돼요(AccessDeniedException)" in check()
+how["soon"] = "ok"
 how["s3"] = True
 try:
     check()
@@ -302,8 +369,9 @@ except SystemExit as e:
     assert "AccessDenied captions.sh allow-bedrock" in str(e) and "1234" not in str(e), e
 how["s3"] = False
 how["deny"] = "claude"
-assert "이름표와 번역(Claude): 안 돼요(AWS: AccessDeniedException)" in check()
+assert "이름표와 번역(Claude): 안 돼요(AWS: AccessDeniedException)" in check() and A.shut()
 how["deny"] = False
+assert check().count(": 돼요") == 3  # 조금 전에 거절됐어도 지금 되는지 다시 묻는다
 assert Q.rest() == 0 and G.read_key() == ""
 
 # 효과음: 구글 없이도 벨과 비를 내고, 끊겨 울린 벨은 한 줄이다
@@ -317,6 +385,10 @@ p[:] = 0
 for i in range(5):
     p[100 + 75 * i : 105 + 75 * i, S.GROUPS.index("alarm")] = 0.2
 assert [(r["text"], r["startMs"], r["endMs"]) for r in O.sounds(p)] == [("삐 소리", 4000, 8000)]
+# 게임의 흐느낌은 여기서도 더 뚜렷할 때만 낸다. 서버에서 도는 길은 이쪽이다
+p[:] = 0
+p[50:80, S.GROUPS.index("cry")] = 0.34
+assert [[r["text"] for r in S.add({"cues": []}, p, Q.rule_of(c))] for c in ("드라마", "게임")] == [["흐느끼는 소리"], []]
 
 # 다듬는 단계마다 그만 물을 때를 넘기고, 단계가 꺼져 반쪽만 적힌 비용 줄이 있어도 자막을 버리지 않는다
 until, run, out = [], J.subprocess.run, Path(folder.name, "cut.json")
@@ -355,18 +427,19 @@ if "--quick" not in sys.argv:
 
     assert dialect.is_local(words)  # 사투리 영상이다. 그래도 소리를 들어야 하는 단계는 부르지 않는다
     first, better, note = [], [], io.StringIO()
-    hits.clear()
-    spent.clear()
+    hits.clear(), spent.clear(), early.clear(), full.clear()
     with contextlib.redirect_stdout(note):
-        got = J.run(video, "v_1", None, first=first.append, better=better.append, log=lambda *row: spent.append(row))
+        got = J.run(video, "v_1", None, first=lambda track: (first.append(track), early.set()), better=better.append, log=lambda *row: spent.append(row))
+    full.set()
     claude = [(model, usage["total_tokens"], ok) for model, usage, ok in spent if model == A.MODEL]  # 다듬기는 다른 프로세스에서 묻지만 비용은 빠짐없이 적는다
-    assert claude == [(A.MODEL, 110, True)] * sum("invoke" in h for h, _ in hits) and claude and spent[0][0] == "amazon-transcribe", (spent, hits)
+    assert claude == [(A.MODEL, 110, True)] * sum("invoke" in h for h, _ in hits) and claude and {m for m, *_ in spent[:2]} == {"amazon-transcribe", "amazon-transcribe-sync"}, (spent, hits)
     ran = re.findall(r"^(\w+\.py)", note.getvalue(), re.M)
     assert ran == ["sure_sfx.py", "music_bars.py", "boil_sfx.py", "clap_beats.py", "word_motion.py", "dialogue.py", "speaker_spot.py"] and "Traceback" not in note.getvalue(), note.getvalue()
     said = [c["text"] for c in got["track"]["cues"] if c["cueType"] == "dialogue"]
     plain = lambda track: [{k: v for k, v in c.items() if k != "near"} for c in track["cues"]]  # noqa: E731
-    assert len(better) == 1 and plain(better[0]) == plain(got["track"]) != plain(first[0])  # 얼굴 자리 말고는 먼저 보여 준 다듬은 자막과 같다
-    assert len(first) == 1 and any("안녕하세요" in t for t in said) and any("날씨가" in t for t in said) and not any("weather" in t for t in said), (got, first)
+    assert len(better) == 1 and plain(better[0]) == plain(got["track"]) != plain(first[1])  # 얼굴 자리 말고는 먼저 보여 준 다듬은 자막과 같다
+    assert [c["text"] for c in first[0]["cues"]] == ["안녕하세요.", "네가 이겼노."] and W.SOON is None and {*first[0]["cues"][0]} == {*first[1]["cues"][0]}, first  # 빠른 자막이 먼저, 같은 모양으로 온다
+    assert len(first) == 2 and any("안녕하세요" in t for t in said) and any("날씨가" in t for t in said) and not any("weather" in t for t in said), (got, first)
     assert not files
 server.shutdown()
 folder.cleanup()

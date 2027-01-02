@@ -26,8 +26,10 @@ PEOPLE = 10  # 가를 사람 수의 위쪽 끝. Transcribe는 2~30을 받는다
 TRIES = 5  # 답이 안 오거나 붐빌 때 boto3가 묻는 횟수. 처음 것까지 센다
 LAST = 75  # 그만 물을 때(CAPTION_UNTIL)가 지나고도 이미 물은 답을 기다리는 가장 긴 시간(초). caption_job.py가 단계를 끄기 15초 전이다
 POLL, WAIT = 3, 900  # 받아쓰기가 끝났는지 보는 사이와 기다리는 가장 긴 시간(초)
+SOON_MS, SOON_BYTES = (500, 3_600_000), 26_214_400  # 바로 받아쓰기(TranscribeAudio)가 받는 길이와, 소리를 요청에 바로 넣을 수 있는 크기(약 13분 39초). 더 크면 S3에 올려 둔 것을 읽게 한다
 # 영상을 바꿔도 똑같이 실패하는 까닭들. 권한을 주거나 계정을 고쳐야 한다. 같은 뜻이라도 서비스마다 이름이 다르다
 SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "ExpiredToken", "InvalidAccessKeyId", "NoCredentialsError", "SubscriptionRequiredException"}
+PASSING = {"ExpiredTokenException", "ExpiredToken", "NoCredentialsError"}  # 그 가운데 서버의 임시 권한이 새것으로 바뀌는 순간에 잠깐 날 수 있는 것
 # 답의 틀. 새 틀마다 처음 한 번 90초까지 걸려서, 질문이 달라도 이 틀 하나만 쓴다
 ROW = {"type": "object", "properties": {"question": {"type": "string"}, "option": {"type": "string"}, "percent": {"type": "integer"}}, "required": ["question", "option", "percent"], "additionalProperties": False}
 SHAPE = {"type": "object", "properties": {"answers": {"type": "array", "items": ROW}}, "required": ["answers"], "additionalProperties": False}
@@ -35,11 +37,11 @@ SHUT = "Claude를 쓸 권한이 아직 없어 묻지 않음"
 NEED_EAR = {"voice"}  # 들어야만 답할 수 있는 질문. Claude는 소리를 듣지 못해 묻지 않고 "모름"으로 둔다
 
 
-def client(name: str):
+def client(name: str, wait: int = 120, tries: int = TRIES):
     import boto3
     from botocore.config import Config
 
-    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=120, retries={"mode": "standard", "total_max_attempts": TRIES}))
+    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=wait, retries={"mode": "standard", "total_max_attempts": tries}))
 
 
 def why(e: Exception) -> str:
@@ -76,6 +78,7 @@ def read_words(answer: dict) -> list[dict]:
     """Transcribe의 답 → 단어들. 문장 부호는 앞 단어에 붙인다. 모양은 transcribe.py의 단어와 같다.
 
     예: "네"(0.5~0.8초, spk_0, 자신 0.98), "." → {"text": "네.", "startMs": 500, "endMs": 800, "speaker": "1-spk_0", "sure": 0.98}
+    자신 값이 안 오면 sure는 None이고, 모르는 것으로 본다. 진짜 답 3,943낱말에는 그런 것이 없었다 (2027-01-02)
     """
     got = answer["results"]
     who = {i["start_time"]: i.get("speaker_label") for s in (got.get("speaker_labels") or {}).get("segments", []) for i in s.get("items", [])}
@@ -87,7 +90,7 @@ def read_words(answer: dict) -> list[dict]:
                 words[-1]["text"] += text
         elif text:
             name = item.get("speaker_label") or who.get(item["start_time"])  # 소리를 나누지 않으므로 사람 번호가 끝까지 같다
-            words.append({"text": text, "startMs": round(float(item["start_time"]) * 1000), "endMs": round(float(item["end_time"]) * 1000), "speaker": f"1-{name}", "sure": float(item["alternatives"][0].get("confidence") or 0)})
+            words.append({"text": text, "startMs": round(float(item["start_time"]) * 1000), "endMs": round(float(item["end_time"]) * 1000), "speaker": f"1-{name}", "sure": None if (sure := item["alternatives"][0].get("confidence")) is None else float(sure)})
     return words
 
 
@@ -96,26 +99,29 @@ SHAKY, ENOUGH = 0.77, 30  # 낱말의 자신 값 평균이 이보다 낮으면 �
 
 def shaky(words: list[dict]) -> bool:
     """Transcribe가 스스로 자신 없어 한 영상인지. 여럿이 겹쳐 떠드는 게임 방송이나 사투리가 그렇다"""
-    sure = [w["sure"] for w in words if "sure" in w]
+    sure = [w["sure"] for w in words if w.get("sure") is not None]
     return len(sure) >= ENOUGH and sum(sure) / len(sure) < SHAKY
 
 
-LOST, LOST_RUN = 0.1, 2  # 자신 값이 이보다 낮은 말이 이만큼 넘게 이어지면 지어낸 말로 본다. 정답이 있는 15편에서 두 곳이었고 15자 중 2자만 맞았다. 하나씩은 맞은 글자가 많아서 빼지 않는다 (2027-01-02)
+LOST, LOST_RUN = 0.1, 2  # 자신 값이 이보다 낮은 말이 이만큼 이어지면 지어낸 말로 본다. 정답이 있는 15편에서 두 곳이었고 15자 중 2자만 맞았다. 하나씩은 맞은 글자가 많아서 빼지 않는다 (2027-01-02)
 
 
 def heard(words: list[dict]) -> list[dict]:
     """Transcribe도 못 믿겠다고 한 말이 이어진 곳을 뺀다. 외치거나 징징대는 말을 못 알아듣고 소리가 비슷한 딴말을 적은 것이다
 
     예: "저기요."(0.01) "오빠요."(0.00) "보고해."(0.07) → 셋 다 뺌. "빅웨이브" 대신 "비계부와"(0.07) 하나만 낮으면 그대로 둠
+    절반 넘게 사라지면 하나도 빼지 않는다. 말이 몇 마디뿐인 영상이거나 AWS의 답이 달라진 것이라, 자막이 비는 쪽이 더 나쁘다. 34편에서 가장 많이 뺀 것이 10낱말 중 3개였다 (2027-01-02)
+    빼면 남은 낱말의 평균이 올라가므로, 자신 없어 한 영상인지는 빼기 전에 정해 shaky로 적어 둔다.
     """
+    mark = {"shaky": True} if shaky(words) else {}
     out, run = [], []
     for w in [*words, None]:
-        if w and w["sure"] < LOST:
+        if w and w["sure"] is not None and w["sure"] < LOST:
             run.append(w)
             continue
         out += (run if len(run) < LOST_RUN else []) + ([w] if w else [])
         run = []
-    return out
+    return [w | mark for w in (out if len(out) * 2 >= len(words) else words)]
 
 
 PAUSE = 300  # 마침표가 없어도 이만큼(ms) 쉬면 다른 사람이 말하기 시작할 수 있다. 맞게 바뀐 자리는 모두 마침표가 있거나 이보다 오래 쉬었다
@@ -163,18 +169,54 @@ def tidy(what: str, clear) -> None:
         print(f"{what} AWS에서 지우지 못함:", why(e), flush=True)
 
 
-def words(sound: Path) -> list[dict]:
-    """소리 전체를 한 번에 받아쓴 단어들. 소리는 S3에 잠깐 올렸다가, 실패해도 지운다"""
+def read_soon(items: list[dict]) -> list[dict]:
+    """TranscribeAudio의 답 → 단어들. 모양은 read_words와 같고, 이 방식은 자신 값을 주지 않아 sure가 없다.
+
+    예: "네"(0.5~0.8초, spk_0), "." → {"text": "네.", "startMs": 500, "endMs": 800, "speaker": "1-spk_0"}
+    """
+    words: list[dict] = []
+    for i in items:
+        if "StartTime" in i:
+            words.append({"text": i["Content"].strip(), "startMs": round(i["StartTime"] * 1000), "endMs": round(i["EndTime"] * 1000), "speaker": f"1-{i.get('SpeakerLabel')}"})
+        elif words:  # 문장 부호에는 시각이 없다
+            words[-1]["text"] += i["Content"].strip()
+    return [w for w in words if w["text"]]
+
+
+def quick(media: dict, long: int, soon, over: threading.Event) -> None:
+    """같은 소리를 답이 빠른 TranscribeAudio로도 받아써서, 아래 words보다 먼저 오면 soon(단어들)을 부른다. 보는 사람이 첫 자막을 덜 기다리게 하는 일이라, 무엇이 잘못돼도 알리기만 한다.
+
+    9~10분 영상의 답이 7~10초에 왔다. words의 방식은 66초였다 (노트북에서 시드니로, 2027-01-02). 서울 리전에서는 아직 재지 않았다.
+    마지막 자막에는 쓰지 않는다. 정답이 있는 15편에서 맞은 글자는 비슷했지만(84.2 → 85.0%) 사투리 두 편이 3%씩 낮아졌고, 자신 값이 없어 잘못 들은 말을 가려낼 수 없다.
+    """
+    log, got = G.log, None
+    try:
+        got = client("transcribe", wait=300, tries=1).transcribe_audio(Media=media, Language="ko", ShowSpeakerLabels=True, MaxSpeakerLabels=PEOPLE)  # 다시 보내면 돈이 또 들어서 한 번만 보낸다
+        if not over.is_set():
+            soon(one_voice(read_soon(got["TranscriptResponse"]["Results"]["Items"])))
+    except Exception as e:  # noqa: BLE001
+        print("빠른 첫 자막 없이 이어서 함:", why(e), flush=True)
+    if got and log:
+        log("amazon-transcribe-sync", {"audio_ms": long}, True)
+
+
+def words(sound: Path, soon=None) -> list[dict]:
+    """소리 전체를 한 번에 받아쓴 단어들. 소리는 S3에 잠깐 올렸다가, 실패해도 지운다. soon을 주면 빠른 답이 먼저 왔을 때 부른다(quick)"""
     bucket, name = os.environ.get("MEDIA_BUCKET"), f"captions-{uuid.uuid4().hex}"
     if not bucket:
         raise G.Stop("MEDIA_BUCKET이 없습니다.", "server_setup", again=False)
     key, long, state = f"{FOLDER}{name}.wav", sound.stat().st_size // 2 * 1000 // G.SR, None
+    media, over = {"MediaFileUri": f"s3://{bucket}/{key}"}, threading.Event()
+    if not SOON_MS[0] <= long <= SOON_MS[1]:
+        soon = None
     try:
         s3, ear = client("s3"), client("transcribe")
         try:
             with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
                 save_wav(sound, Path(folder, "sound.wav"))
                 s3.upload_file(str(Path(folder, "sound.wav")), bucket, key)
+                if soon and Path(folder, "sound.wav").stat().st_size <= SOON_BYTES:
+                    media = {"MediaBytes": Path(folder, "sound.wav").read_bytes()}
             try:
                 ear.start_transcription_job(
                     TranscriptionJobName=name, LanguageCode="ko-KR", MediaFormat="wav", Media={"MediaFileUri": f"s3://{bucket}/{key}"},
@@ -182,6 +224,9 @@ def words(sound: Path) -> list[dict]:
                 )  # fmt: skip
             except ear.exceptions.ConflictException:
                 pass  # 답을 못 받아 boto3가 다시 보냈는데 앞의 것이 이미 들어가 있다. 이름은 한 번만 쓰므로 우리 것이다
+            if soon:
+                threading.Thread(target=quick, args=(media, long, soon, over), name="quick", daemon=True).start()
+                del media  # 소리를 램에 오래 두지 않는다
             until, state = time.monotonic() + WAIT, "IN_PROGRESS"
             while True:
                 job = ear.get_transcription_job(TranscriptionJobName=name)["TranscriptionJob"]
@@ -195,6 +240,7 @@ def words(sound: Path) -> list[dict]:
                 raise G.Stop(f"받아쓰기에 실패했습니다: {job.get('FailureReason')}", "ai_unavailable", again=True)
             return one_voice(heard(read_words(fetch(job["Transcript"]["TranscriptFileUri"]))))
         finally:
+            over.set()
             tidy("받아쓸 때 올린 소리를", lambda: s3.delete_object(Bucket=bucket, Key=key))
             if state in ("COMPLETED", "FAILED"):  # 받아쓴 글이 AWS에 90일 남지 않게 한다. 아직 하는 중인 것은 AWS가 지워 주지 않는다
                 tidy("받아쓴 글을", lambda: ear.delete_transcription_job(TranscriptionJobName=name))
@@ -223,6 +269,12 @@ def ready() -> None:
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"{stop(e)}" + " captions.sh allow-bedrock을 먼저 해요" * (why(e) in SETUP)) from None
     print("대사 받아쓰기(S3, Transcribe): 돼요", flush=True)
+    name = "BadRequestException"  # 소리가 아니라고 답하면 권한은 있는 것이다
+    try:
+        ear.transcribe_audio(Media={"MediaBytes": b"check"}, Language="ko")
+    except Exception as e:  # noqa: BLE001
+        name = why(e)
+    print("빠른 첫 자막(TranscribeAudio):", "돼요" if name == "BadRequestException" else f"안 돼요({name}). 첫 자막이 지금처럼 1분쯤 뒤에 나와요" + ". captions.sh allow-bedrock을 다시 하면 빨라져요" * (name in SETUP), flush=True)
     got = judge({"input": [{"type": "text", "text": "1 + 1 = 2"}], "questions": {"see": {"type": "noul", "instructions": "This is correct."}}})
     print("이름표와 번역(Claude):", "돼요" if "reply" in got else f"안 돼요({got['error']}). 대사와 효과음은 그래도 나와요", flush=True)
 
@@ -291,7 +343,7 @@ def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
     try:
         reply = json.loads(in_time(lambda: client("bedrock-runtime").invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read()))
     except Exception as e:  # noqa: BLE001
-        closed_until = time.monotonic() + HOLD if why(e) in SETUP else 0.0
+        closed_until = time.monotonic() + HOLD if why(e) in SETUP - PASSING else 0.0
         G.spent(MODEL, None)
         raise G.GeminiError(f"AWS: {why(e)}") from None
     used = reply.get("usage", {})

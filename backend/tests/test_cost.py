@@ -55,6 +55,8 @@ def test_caption_models_have_prices():
     # worker.py의 spent()가 적는 이름 그대로예요. 이름이 어긋나면 금액이 비어요
     minute = cost_of("aws", "amazon-transcribe", "audio_ms", 60_000, 0, None)
     assert minute == Decimal("0.006")
+    quick = cost_of("aws", "amazon-transcribe-sync", "audio_ms", 60_000, 0, None)
+    assert round(quick, 4) == Decimal("0.0070")
     claude = ("aws", "global.anthropic.claude-haiku-5-5", "token")
     assert cost_of(*claude, 1_000_000, 0, 1_000_000) == Decimal("0.60")
 
