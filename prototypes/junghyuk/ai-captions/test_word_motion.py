@@ -3,8 +3,14 @@
 python test_word_motion.py
 """
 
+import contextlib
 import copy
+import io
+import json
 import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import word_motion as M  # noqa: E402
@@ -137,6 +143,21 @@ assert "effect" not in M.dress(row | {"text": "발소리"})["words"][0]
 got = []
 M.add_motion({"cues": [cue(1, 1000, 4000, "웃음소리")]}, lambda b: got.extend(b) or [None] * len(b), lambda ms: b"png", None, lambda ms: {"type": "audio", "at": ms})
 assert [b["input"][-1]["type"] for b in got] == ["audio", "image"] * 3 and got[0]["input"][-1]["at"] == 1000 and "input" in got[0] and len(M.spot("웃음소리", b"png")["input"]) == 2
+
+# AWS를 쓸 때는 화면마다 한 번만 묻는다. Claude는 소리를 듣지 못해서, 소리를 함께 주면 같은 그림을 두 번 보내고 돈도 두 번 낸다
+quiet = {"rest": lambda: 0, "_clip": lambda *_: {"type": "audio"}}
+video = {"frame": lambda _, ms: str(ms).encode(), "calm_ms": lambda *_: 9999, "bottom": lambda *_: 1.0, "sender": lambda key, got: lambda bodies: sent.extend(bodies) or fake({})(bodies)}
+files = {"sound_file": lambda _: contextlib.nullcontext(), "loudness": lambda _: [], "read_key": lambda: ""}
+with tempfile.TemporaryDirectory() as folder, patch.multiple(M, **video), patch.multiple(M.Q, **quiet), patch.multiple(M.Q.G, **files):
+    for on, times in ((True, 1), (False, 2)):
+        sent, path = [], Path(folder, "cues.json")
+        path.write_text(json.dumps({"cues": [cue(1, 1000, 4000, "문이 쾅 하는 소리"), cue(2, 6000, 9000, "전화 소리")]}), encoding="utf-8")
+        with patch.object(M.Q.A, "ON", on), patch.object(sys, "argv", ["", "film.mp4", str(path)]), contextlib.redirect_stdout(io.StringIO()):
+            M.main()
+        looks = [b["input"][1]["data"] for b in sent if "see" in b["questions"]]
+        assert len(set(looks)) == 5 and all(looks.count(x) == times for x in looks), (on, looks)  # 문은 두 장, 전화는 석 장
+        assert any(p["type"] == "audio" for b in sent for p in b["input"]) != on, on
+        assert [w["fly"]["text"] for c in json.loads(path.read_text(encoding="utf-8"))["cues"] for w in c["words"] if "fly" in w] == ["쾅!", "따르릉"], on
 
 # 웃는 얼굴을 이 컴퓨터에서 찾으면(laugh) 웃음소리는 묻지 않는다. 못 찾으면 줄만 움직인다. 다른 소리는 그대로 묻는다
 got, asked = [], []

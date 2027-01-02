@@ -1,7 +1,12 @@
 """구글에 보내지 않고 얼굴 네모와 말하는 사람 고르기를 시험한다. python test_speaker_spot.py"""
 
+import contextlib
+import io
+import json
+import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import av
 
@@ -58,6 +63,19 @@ with tempfile.TemporaryDirectory() as folder:  # 1.5초에 장면이 바뀌는 3
     cuts = lambda find, some=spans: [cut for *_, cut, _ in P.watch(path, some, find)]  # noqa: E731
     assert cuts(lambda picture: [left] if half(picture) > 50 else [right]) == [True, False, False, False]  # 말끝 가까이(EDGE)의 전환은 따지지 않는다
     assert cuts(lambda picture: [left], spans[:1]) == [False]  # 화면이 바뀌어도 얼굴 자리가 그대로면 같은 사람이다
+
+# 한 영상에서 MOST번까지만 묻는다. 나머지 줄도 버리지 않고, 피할 얼굴만 적어 누군지 모르는 줄로 둔다
+asked = []
+sender = lambda key, got: lambda bodies: asked.extend(bodies) or got.update(asked=len(asked)) or [{"see": {"noul": 0.9}, "col": {"probabilities": {"c4": 1.0}}, "row": {"probabilities": {"r2": 1.0}}}] * len(bodies)  # noqa: E731
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder, "cues.json")
+    path.write_text(json.dumps({"cues": [{"startMs": 2000 * i, "endMs": 2000 * i + 1500, "text": "말", "cueType": "dialogue", "turn": True} for i in range(5)]}), encoding="utf-8")
+    fakes = patch.multiple(P, MODEL=path, MOST=3, finder=lambda: None, watch=lambda _, spans, find: ((b"png", [right], [right], False, flat) for _ in spans), doubt=lambda *_: 0)
+    with fakes, patch.object(P.M, "sender", sender), patch.multiple(P.Q, rest=lambda: 0, _clip=lambda *_: {"type": "audio"}), patch.multiple(P.Q.G, sound_file=lambda _: contextlib.nullcontext(), read_key=lambda: ""):
+        with patch.object(sys, "argv", ["", "film.mp4", str(path)]), contextlib.redirect_stdout(io.StringIO()) as note:
+            P.main()
+    lines = [c["near"] for c in json.loads(path.read_text(encoding="utf-8"))["cues"]]
+assert len(asked) == 3 and ["x" in n for n in lines] == [True] * 3 + [False] * 2 and all(n["faces"] == [list(right)] for n in lines) and "3번을 물어" in note.getvalue(), (len(asked), lines, note.getvalue())
 
 if P.MODEL.exists():  # 얼굴이 없는 화면
     assert P.finder()(np.zeros((360, 640, 3), "uint8")) == []

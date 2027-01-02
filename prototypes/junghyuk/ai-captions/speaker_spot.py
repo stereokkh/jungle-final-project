@@ -46,6 +46,7 @@ SEEN = 0.5  # 말하는 사람이 보인다는 확률
 CLOSE = 0.15  # AI가 답한 자리에서 이만큼 안에 있는 얼굴만 그 사람으로 본다
 EDGE = 300  # 말의 처음과 끝에서 이만큼 안에 장면이 바뀐 것은 따지지 않는다(ms). 자막의 때가 그만큼 어긋날 수 있다
 AHEAD = 8  # 답을 기다리는 요청을 이만큼까지 쌓아 두고 화면을 먼저 읽는다. 더 쌓으면 그림이 램을 차지한다
+MOST = 200  # 한 영상에서 묻는 가장 많은 수. STOP은 시간만 막아서, 답이 빨리 오면 그만큼 더 묻는다
 STOP = 420  # 이 시간(초)이 지나면 더 묻지 않는다. caption_job.py는 한 단계를 600초까지 기다리고, 넘으면 받은 답까지 버린다
 
 Box = tuple[float, float, float, float]
@@ -240,6 +241,9 @@ def main() -> None:
             time.sleep(max(0.0, rest - (time.perf_counter() - begin)))  # 앞 단계가 쓴 1분 한도가 비워질 때까지
             if time.perf_counter() - begin > STOP:
                 got["errors"].append("시간이 다 되어 나머지는 묻지 않음")
+                return None
+            if got["asked"] >= MOST:
+                got["errors"].append(f"{MOST}번을 물어 나머지는 묻지 않음")
                 return None
             return ask([body])[0]
 

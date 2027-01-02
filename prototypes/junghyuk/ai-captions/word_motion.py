@@ -440,7 +440,9 @@ def main() -> None:
     with Q.G.sound_file(video) as sound:
         # AWS를 쓸 때(CAPTION_AI=bedrock)는 웃음소리의 자리를 이 컴퓨터에서 찾는다. Claude는 소리를 듣지 못하고, 열려 있지 않아도 글자가 뜬다
         read = Q.A.ON and any(c["text"] == "웃음소리" for c in track["cues"]) and F.reader()
-        moved = add_motion(track, ask, lambda ms: frame(video, ms), lambda ms: calm_ms(video, ms), lambda ms: Q._clip(sound, max(0, ms - 300), ms + 1700), lambda ms: bottom(video, ms), F.of_video(video, read) if read else None)
+        # 소리도 넘기지 않는다. 넘기면 화면마다 소리를 들려주고 한 번, 화면만 주고 한 번 묻는데, 듣지 못하는 Claude에게는 같은 그림을 두 번 보내는 것이다
+        hear = None if Q.A.ON else lambda ms: Q._clip(sound, max(0, ms - 300), ms + 1700)
+        moved = add_motion(track, ask, lambda ms: frame(video, ms), lambda ms: calm_ms(video, ms), hear, lambda ms: bottom(video, ms), F.of_video(video, read) if read else None)
         add_force(track, Q.G.loudness(sound))
     temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다
     temp.write_text(json.dumps(track, ensure_ascii=False), encoding="utf-8")

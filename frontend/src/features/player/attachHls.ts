@@ -71,7 +71,7 @@ export const attachHls = (video: HTMLVideoElement, url: string, preview = false,
   })
   let recovered = false
   hls.on(Hls.Events.ERROR, (_, { fatal, type }) => {
-    if (!fatal) return // 작은 오류는 hls.js가 다시 시도한다
+    if (!fatal || signal.aborted) return // 작은 오류는 hls.js가 다시 시도한다. 떠난 뒤에 온 오류로 다시 틀지 않는다
     if (type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
       recovered = true
       hls.recoverMediaError()

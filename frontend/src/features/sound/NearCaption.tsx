@@ -18,9 +18,10 @@ export default function NearCaption({ near, follows, onFull, element, children }
     const box = ref.current!
     const player = box.closest<HTMLElement>('.player')!
     function seat() {
+      if (!player.offsetWidth || !player.offsetHeight) return // 플레이어가 숨어 있다. 다시 보이면 크기가 바뀌어 그때 자리를 잡는다
       const from = player.getBoundingClientRect()
       const picture = pictureOf(element, player)
-      const floor = player.querySelector<HTMLElement>('.player-bar')!.offsetTop
+      const floor = player.querySelector<HTMLElement>('.player-bar')?.offsetTop ?? picture.bottom
       // 음악 막대, 해설, 먼저 자리 잡은 줄과 겹치지 않게 한다
       const rectOf = (other: Element): Rect => {
         const { left, top, right, bottom } = other.getBoundingClientRect()
