@@ -119,6 +119,15 @@ A.save_wav(sound, Path(folder.name, "a.wav"))
 with wave.open(str(Path(folder.name, "a.wav"))) as w:
     assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (16000, 1, 96000) and w.readframes(96000) == sound.read_bytes()
 
+# 사람 번호가 문장 도중에 바뀌면 그 문장을 더 오래 말한 사람으로 맞춘다. 마침표 뒤, 쉰 뒤, "~요"로 끝난 말 뒤에서 바뀐 것은 그대로 둔다
+say = lambda row: [{"text": t, "startMs": a, "endMs": b, "speaker": f"1-{who}"} for t, a, b, who in row]  # noqa: E731
+who = lambda row: [w["speaker"][2:] for w in A.one_voice(say(row))]  # noqa: E731
+assert who([("좋아합니다.", 0, 500, "a"), ("그러면", 500, 800, "a"), ("내일", 800, 1300, "b"), ("만날까요?", 1300, 2000, "b")]) == ["a", "b", "b", "b"]  # 한 낱말 늦게 바뀜
+assert who([("저녁에", 0, 400, "a"), ("우산", 400, 800, "a"), ("갖고", 800, 1200, "a"), ("나가요?", 1200, 1700, "b"), ("네.", 1700, 1900, "b")]) == ["a", "a", "a", "a", "b"]  # 한 낱말 일찍 바뀜
+assert who([("그래서", 0, 400, "a"), ("갔는데", 400, 800, "a"), ("왜", 1100, 1300, "b")]) == ["a", "a", "b"]  # 0.3초 쉬었다
+assert who([("괜찮아요", 0, 600, "a"), ("네", 600, 700, "b"), ("그럼", 700, 900, "b")]) == ["a", "b", "b"]
+assert who([("어", 0, 100, "None"), ("그게", 100, 500, "a"), ("맞아.", 500, 900, "a")]) == ["a"] * 3 and who([("응", 5, 5, "None")]) == ["None"] and A.one_voice([]) == []
+
 # 실패: 소리는 그래도 지우고, 권한이 없으면 다시 해 보지 않으며, 계정 번호를 글에 넣지 않는다
 for key, code, again in (("fail", "ai_unavailable", True), ("deny", "server_setup", False)):
     how[key] = True

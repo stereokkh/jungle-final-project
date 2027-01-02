@@ -37,6 +37,25 @@ def spread(text: str, start: float, end: float) -> list[dict]:
     return out
 
 
+def timed(text: str, said: list[tuple[str, float, float]], near: float) -> list[dict]:
+    """글의 낱말에 받아쓴 쪽이 알려 준 시각을 붙인다. 구글처럼 시각이 없거나 said에 없는 글이면 빈 목록이다.
+
+    글자 수로 펴면(spread) 말 사이에 쉬거나 빠르게 말한 만큼 어긋난다. 저장된 소리 세 편에서 글 도중에 시작하는 24줄 중 4줄이 1초 넘게 어긋났다 (2027-01-02)
+    """
+    bare = lambda t: "".join(c for c in t if c.isalnum())  # noqa: E731
+    at = [(a + (b - a) * n / len(t), a + (b - a) * (n + 1) / len(t)) for t, a, b in ((bare(t), a, b) for t, a, b in said) for n in range(len(t))]  # 글자마다 시작과 끝
+    flat, want, words = "".join(bare(t) for t, *_ in said), bare(text), text.split()
+    spots = [i for i in range(len(flat) - len(want) + 1) if flat.startswith(want, i)] if want else []
+    if not spots or not all(map(bare, words)):
+        return []
+    k, out = min(spots, key=lambda i: abs(at[i][0] - near)), []  # 같은 말을 되풀이했으면 말한 때가 가까운 쪽이다
+    for w in words:
+        a, b = at[k][0], at[k + len(bare(w)) - 1][1]
+        k += len(bare(w))
+        out.append({"text": w, "startMs": round(a * 1000), "endMs": round(b * 1000), "stopMs": round(b * 1000), "speaker": "1"})
+    return out
+
+
 class Talk:
     def __init__(self) -> None:
         self.box: queue.Queue[bytes | None] = queue.Queue()
@@ -48,6 +67,7 @@ class Talk:
         self.end = 0.0  # 마지막 확정 글이 끝난 때(초)
         self.wait = 0  # 아직 확정되지 않은 임시 글의 글자 수
         self.sure = 0  # rows에서 확정된 줄의 수. 그 뒤는 임시 글이고, 다음 글이 오면 바뀐다
+        self.said: list[tuple[str, float, float]] = []  # 마지막으로 받은 글의 낱말과 그 시작, 끝(초). AWS만 준다
         self.last: tuple[str, float, int] | None = None  # 마지막 글, 그 시작, 그 글의 첫 줄이 rows의 몇 번째인지
 
     def start(self) -> "Talk":
@@ -89,7 +109,10 @@ class Talk:
 
     def hear(self, _: float, base: float, message: dict) -> None:
         """말의 시작과 끝. base는 이 연결이 시작한 때(초)다"""
-        act = message.get("voiceActivity", {})
+        act, told = message.get("voiceActivity", {}), message.get("serverContent", {})
+        if words := (told.get("inputTranscription") or told.get("interimInputTranscription") or {}).get("words"):
+            with self.lock:
+                self.said = [(t, base + a, base + b) for t, a, b in words]
         if "audioOffset" not in act:
             return
         at = base + float(act["audioOffset"].rstrip("s"))
@@ -118,7 +141,7 @@ class Talk:
     def _put(self, text: str, start: float, end: float, i: int, final: bool = True) -> None:
         """글 하나를 줄로 나눠 rows의 i번째부터 놓는다. 다시 놓을 때는 번호를 그대로 쓴다"""
         old, self.rows = [r["id"] for r in self.rows[i:]], self.rows[:i]
-        for k, (a, b, line) in enumerate(W.to_lines(W.smooth(spread(text, start, end)))):
+        for k, (a, b, line) in enumerate(W.to_lines(W.smooth(timed(text, self.said, start) or spread(text, start, end)))):
             if k >= len(old):
                 self.count += 1
                 old.append(self.count)

@@ -37,7 +37,7 @@ def event(heads: dict, body: dict) -> bytes:
 
 
 def say(name: str, text: str, start: float, end: float, partial: bool) -> bytes:
-    row = {"ResultId": name, "StartTime": start, "EndTime": end, "IsPartial": partial, "Alternatives": [{"Transcript": text}]}
+    row = {"ResultId": name, "StartTime": start, "EndTime": end, "IsPartial": partial, "Alternatives": [{"Transcript": text, "Items": [{"Content": text.rstrip(".?"), "StartTime": start, "EndTime": end, "Type": "pronunciation"}, {"Content": ".", "StartTime": end, "EndTime": end, "Type": "punctuation"}]}]}
     return event({":message-type": "event", ":event-type": "TranscriptEvent"}, {"Transcript": {"Results": [row]}})
 
 
@@ -119,6 +119,8 @@ assert texts == ["안녕하세요.", "잘 지냈어?"], texts
 acts = [(m["voiceActivity"]["type"][9:], m["voiceActivity"]["audioOffset"]) for m in told if "voiceActivity" in m]
 assert acts == [("START", "0.2s"), ("END", "0.9s"), ("START", "1.2s"), ("END", "1.9s")], acts
 assert not count["broken"] and heard == [19 * 3200], (count, heard)  # 소리가 빠짐없이 갔다
+finals = [m["serverContent"]["inputTranscription"]["words"] for m in told if "inputTranscription" in m.get("serverContent", {})]
+assert finals == [[("안녕하세요", 0.2, 0.9)], [("잘 지냈어", 1.2, 1.9)]], finals  # 낱말마다 말한 때. 부호는 뺀다
 query = parse_qs(urlsplit(asked[0].split()[1]).query)
 assert {k: query[k][0] for k in ("language-code", "media-encoding", "sample-rate", "X-Amz-Expires", "X-Amz-Security-Token")} == {
     "language-code": "ko-KR", "media-encoding": "pcm", "sample-rate": "16000", "X-Amz-Expires": "300", "X-Amz-Security-Token": "test/+="}  # fmt: skip

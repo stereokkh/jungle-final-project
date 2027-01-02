@@ -89,6 +89,29 @@ def read_words(answer: dict) -> list[dict]:
     return words
 
 
+PAUSE = 300  # 마침표가 없어도 이만큼(ms) 쉬면 다른 사람이 말하기 시작할 수 있다. 맞게 바뀐 자리는 모두 마침표가 있거나 이보다 오래 쉬었다
+
+
+def one_voice(words: list[dict]) -> list[dict]:
+    """문장 도중에 바뀐 사람 번호를, 그 문장을 더 오래 말한 사람의 것으로 맞춘다.
+
+    Transcribe는 사람이 바뀐 자리를 말과 따로 찾아서, 번호가 한두 낱말 늦거나 이르게 바뀐다. 그대로 두면 한 문장이 둘로 잘리고 딴 사람의 말로 읽힌다.
+    예: "좋아합니다."(1) "그러면"(1) "내일 만날까요?"(0) → "좋아합니다."(1) "그러면 내일 만날까요?"(0)
+    """
+    out, row = [], []
+    for w, after in zip(words, [*words[1:], None]):
+        row.append(w)
+        said = w["text"].endswith((".", "?", "!")) or (after and after["speaker"] != w["speaker"] and len(w["text"]) > 1 and w["text"].endswith(("요", "다", "까", "죠")))  # 마침표가 빠졌어도 말이 끝난 것으로 보이면 그대로 둔다
+        if after and not said and after["startMs"] - w["endMs"] < PAUSE:
+            continue
+        long: dict[str, int] = {}
+        for x in row:
+            long[x["speaker"]] = long.get(x["speaker"], 0) + x["endMs"] - x["startMs"] - 10**9 * x["speaker"].endswith("None")  # 번호가 없는 낱말은 옆말을 따라간다
+        who = max(long, key=long.get)
+        out, row = out + [x | {"speaker": who} for x in row], []
+    return out
+
+
 def fetch(url: str) -> dict:
     """받아쓴 글. Transcribe가 준 15분짜리 주소다. 잠깐 끊긴 것 때문에 다 받아쓴 것을 돈을 내고 다시 하지 않게 두 번 더 해 본다"""
     from urllib.request import urlopen
@@ -141,7 +164,7 @@ def words(sound: Path) -> list[dict]:
                 time.sleep(POLL)
             if state == "FAILED":
                 raise G.Stop(f"받아쓰기에 실패했습니다: {job.get('FailureReason')}", "ai_unavailable", again=True)
-            return read_words(fetch(job["Transcript"]["TranscriptFileUri"]))
+            return one_voice(read_words(fetch(job["Transcript"]["TranscriptFileUri"])))
         finally:
             tidy("받아쓸 때 올린 소리를", lambda: s3.delete_object(Bucket=bucket, Key=key))
             if state in ("COMPLETED", "FAILED"):  # 받아쓴 글이 AWS에 90일 남지 않게 한다. 아직 하는 중인 것은 AWS가 지워 주지 않는다

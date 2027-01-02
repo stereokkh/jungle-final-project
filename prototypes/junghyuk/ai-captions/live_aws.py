@@ -100,7 +100,9 @@ class AwsLine(Line):
 
         예: 처음 온 임시 글 "네" → 말을 시작함, 임시 글 "네" / 확정 글 "네." → 확정 글 "네.", 말을 끝냄
         """
-        told, out = (result.get("Alternatives") or [{}])[0].get("Transcript", "").strip(), []
+        best, out = (result.get("Alternatives") or [{}])[0], []
+        told = best.get("Transcript", "").strip()
+        words = [(x["Content"], x["StartTime"], x["EndTime"]) for x in best.get("Items") or [] if x.get("Type") == "pronunciation"]  # 낱말마다 말한 때. live_lines.py가 줄을 제때 놓는 데 쓴다
         act = lambda kind, at: {"voiceActivity": {"type": f"ACTIVITY_{kind}", "audioOffset": f"{at}s"}}  # noqa: E731
         if not told:
             return []
@@ -108,6 +110,6 @@ class AwsLine(Line):
             self.now = result["ResultId"]
             out.append(act("START", result["StartTime"]))
         if result["IsPartial"]:
-            return [*out, {"serverContent": {"interimInputTranscription": {"text": told}}}]
+            return [*out, {"serverContent": {"interimInputTranscription": {"text": told, "words": words}}}]
         self.now = None
-        return [*out, {"serverContent": {"inputTranscription": {"text": told}}}, act("END", result["EndTime"])]
+        return [*out, {"serverContent": {"inputTranscription": {"text": told, "words": words}}}, act("END", result["EndTime"])]

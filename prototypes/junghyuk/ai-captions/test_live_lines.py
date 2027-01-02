@@ -35,6 +35,18 @@ say(talk, 7.0, "반갑습니다.")
 act(talk, END, 2.0, base=4.0)
 assert said(talk) == [("안녕하세요 여러분.", 2000, 4500), ("반갑습니다.", 4500, 6700)], said(talk)
 
+# 낱말마다 말한 때가 함께 오면(AWS) 그때에 놓는다. 글자 수로 펴면 둘째 줄이 3초가 아니라 1.8초에 뜬다
+told = lambda words, final=True: {"serverContent": {"inputTranscription" if final else "interimInputTranscription": {"text": " ".join(t for t, *_ in words), "words": words}}}  # noqa: E731
+talk, words = L.Talk(), [("반갑습니다.", 0.0, 0.8), ("오늘은", 3.0, 3.4), ("비가", 3.4, 3.7), ("와요.", 3.7, 4.1)]
+act(talk, START, 10.0)
+talk.hear(0, 10.0, told(words))
+say(talk, 15.0, "반갑습니다. 오늘은 비가 와요.")
+act(talk, END, 14.1)
+assert [(t, a) for t, a, _ in said(talk)] == [("반갑습니다.", 10000), ("오늘은 비가 와요.", 13000)], said(talk)
+assert [w["startMs"] for w in L.timed("비가 와요.", words, 3)] == [3400, 3700] and L.timed("눈이 와요.", words, 3) == [] and L.timed("네", [], 3) == [] and L.timed("...", words, 3) == []
+again = [("네.", 1.0, 1.2), ("좋아.", 2.0, 2.4), ("네.", 5.0, 5.2)]
+assert L.timed("네.", again, 0.9)[0]["startMs"] == 1000 and L.timed("네.", again, 4.0)[0]["startMs"] == 5000  # 되풀이한 말은 가까운 쪽
+
 # 짧은 말의 임시 글은 놓지 않는다. 5초 넘게 이어지면 임시 글을 놓고, 확정 글이 오면 같은 번호로 바꾼다
 talk = L.Talk()
 act(talk, START, 1.0)
