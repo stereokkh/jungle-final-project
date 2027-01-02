@@ -57,11 +57,12 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, tracks, onShortcuts, onLook, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, places = 'none', soundOnly = false, descriptionOn, onToggleDescription, tracks, onShortcuts, onLook, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
   hasCaptions: boolean
+  places?: 'found' | 'finding' | 'none' // 자막에 말하는 사람의 자리가 있는지, 서버가 아직 찾는 중인지
   soundOnly?: boolean // 소리 자막만 있는 방송이면 고를 것이 '끄기'와 '소리만'이다
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
@@ -141,6 +142,13 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       {mark(icon)}<span>{label}</span><span className="mini-switch" aria-hidden="true" />
     </button>
   )
+  // 자막에서 바로 켜고 끄는 것. 켜도 바뀌는 것이 없을 때는 스위치 대신 까닭을 보여 준다(#320)
+  const quick = (icon: IconName, label: string, on: boolean, onChange: () => void, why: string | false) => (!why ? onOff(icon, label, on, onChange) : (
+    <button type="button" className="settings-row" aria-disabled="true">{mark(icon)}<span>{label}</span><small>{why}</small></button>
+  ))
+  const look = support.captionLook
+  const beside = support.captionPlace === 'speaker'
+  const noPlace = { found: false, finding: '얼굴 찾는 중', none: '얼굴 못 찾음' } as const
   // 아직 고를 수 없는 줄. 까닭을 함께 보여 주고, 초점이 가면 읽히도록 disabled 대신 aria-disabled를 쓴다(#320)
   const waiting = (name: TrackName, icon: IconName, label: string) => {
     const progress = tracks && progressOf(name, tracks[name])
@@ -166,6 +174,9 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           <>
             {(!hasCaptions && waiting('captions', 'captions', '자막')) || row('captions', 'captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
             {row('style', 'text', '자막 모양', String(support.captionSize), !hasCaptions)}
+            {/* [자막 옵션]의 [음악]과 설정 화면의 [대사 자리]와 같은 값이다. 거기까지 들어가야 보여서 여기에도 둔다 */}
+            {hasCaptions && quick('music', '음악 표시', look.music, () => change({ captionLook: { ...look, music: !look.music } }), captions === 'off' ? '자막 꺼짐' : captions === 'speech' && '소리 자막 꺼짐')}
+            {hasCaptions && !live && quick('chat', '대사를 말하는 사람 옆에', beside, () => change({ captionPlace: beside ? 'bottom' : 'speaker' }), captions === 'off' ? '자막 꺼짐' : captions === 'sound' ? '대사 꺼짐' : noPlace[places])}
             {(!onToggleDescription && waiting('description', 'ear', '해설')) || onOff('ear', '해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
             {!live && !support.visual && row('sleep', 'moon', '취침 타이머', sleepNow)}
             {!live && row('rate', 'speed', '재생 속도', rateName(rate))}
@@ -191,7 +202,6 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
             {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
             <p className="settings-label" aria-hidden="true">글자 크기</p>
             <CaptionSize />
-            {!live && <Choices name="player-place" legend="대사 자리" choices={CAPTION_PLACE_CHOICES} value={support.captionPlace} onChange={(captionPlace) => change({ captionPlace })} />}
             <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
             <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
             <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />

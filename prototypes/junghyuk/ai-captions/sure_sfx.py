@@ -216,6 +216,11 @@ def knocks(p):
     return np.convolve(p[:, GROUPS.index("knock")] >= SURE["knock"], np.ones(2 * GAP + 1), "same") > 0
 
 
+def least(sure: dict, rule: Q.Rule) -> dict:
+    """영상의 분류에 맞춘 기준값. 예: 게임이면 흐느낌만 0.15 → 0.5"""
+    return sure | {"cry": max(sure["cry"], rule.sob)}
+
+
 def sounds(p, sure: dict | None = None) -> list[dict]:
     """점수 → 소리마다 {group, text, startMs, endMs, sure}. 예: 웃음이 0.4를 넘은 칸 50~80 → 2.0~3.24초의 웃음소리"""
     rows, knock = [], knocks(p)
@@ -300,9 +305,9 @@ def add(track: dict, p, rule: Q.Rule) -> list[dict]:
     if Q.A.ON:
         import own_sfx  # 서로 부르므로 여기서 연다
 
-        got, back = own_sfx.sounds(p), SCENE | {"rain"}
+        got, back = own_sfx.sounds(p, rule), SCENE | {"rain"}
     else:
-        got, back = sounds(p), SCENE
+        got, back = sounds(p, least(SURE, rule)), SCENE
     rows = fresh(old, [r for r in got if r["group"] not in back])
     rows = sorted(rows + scene(old + rows, [r for r in got if r["group"] in back]), key=lambda r: r["startMs"])
     same = {"version": 1, "layer": 0, "cueType": "sfx", "speaker": None, "style": "default"}

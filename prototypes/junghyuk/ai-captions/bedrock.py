@@ -31,6 +31,7 @@ SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException",
 # 답의 틀. 새 틀마다 처음 한 번 90초까지 걸려서, 질문이 달라도 이 틀 하나만 쓴다
 ROW = {"type": "object", "properties": {"question": {"type": "string"}, "option": {"type": "string"}, "percent": {"type": "integer"}}, "required": ["question", "option", "percent"], "additionalProperties": False}
 SHAPE = {"type": "object", "properties": {"answers": {"type": "array", "items": ROW}}, "required": ["answers"], "additionalProperties": False}
+SHUT = "Claude를 쓸 권한이 아직 없어 묻지 않음"
 NEED_EAR = {"voice"}  # 들어야만 답할 수 있는 질문. Claude는 소리를 듣지 못해 묻지 않고 "모름"으로 둔다
 
 
@@ -74,7 +75,7 @@ class _Frames:
 def read_words(answer: dict) -> list[dict]:
     """Transcribe의 답 → 단어들. 문장 부호는 앞 단어에 붙인다. 모양은 transcribe.py의 단어와 같다.
 
-    예: "네"(0.5~0.8초, spk_0), "." → {"text": "네.", "startMs": 500, "endMs": 800, "speaker": "1-spk_0"}
+    예: "네"(0.5~0.8초, spk_0, 자신 0.98), "." → {"text": "네.", "startMs": 500, "endMs": 800, "speaker": "1-spk_0", "sure": 0.98}
     """
     got = answer["results"]
     who = {i["start_time"]: i.get("speaker_label") for s in (got.get("speaker_labels") or {}).get("segments", []) for i in s.get("items", [])}
@@ -86,8 +87,35 @@ def read_words(answer: dict) -> list[dict]:
                 words[-1]["text"] += text
         elif text:
             name = item.get("speaker_label") or who.get(item["start_time"])  # 소리를 나누지 않으므로 사람 번호가 끝까지 같다
-            words.append({"text": text, "startMs": round(float(item["start_time"]) * 1000), "endMs": round(float(item["end_time"]) * 1000), "speaker": f"1-{name}"})
+            words.append({"text": text, "startMs": round(float(item["start_time"]) * 1000), "endMs": round(float(item["end_time"]) * 1000), "speaker": f"1-{name}", "sure": float(item["alternatives"][0].get("confidence") or 0)})
     return words
+
+
+SHAKY, ENOUGH = 0.77, 30  # 낱말의 자신 값 평균이 이보다 낮으면 잘못 들은 곳이 많은 영상이다. 정답이 있는 15편에서 맞은 글자가 80%가 안 되는 3편만 이 아래였다 (2027-01-01). 낱말이 적으면 평균이 흔들려서 따지지 않는다
+
+
+def shaky(words: list[dict]) -> bool:
+    """Transcribe가 스스로 자신 없어 한 영상인지. 여럿이 겹쳐 떠드는 게임 방송이나 사투리가 그렇다"""
+    sure = [w["sure"] for w in words if "sure" in w]
+    return len(sure) >= ENOUGH and sum(sure) / len(sure) < SHAKY
+
+
+LOST, LOST_RUN = 0.1, 2  # 자신 값이 이보다 낮은 말이 이만큼 넘게 이어지면 지어낸 말로 본다. 정답이 있는 15편에서 두 곳이었고 15자 중 2자만 맞았다. 하나씩은 맞은 글자가 많아서 빼지 않는다 (2027-01-02)
+
+
+def heard(words: list[dict]) -> list[dict]:
+    """Transcribe도 못 믿겠다고 한 말이 이어진 곳을 뺀다. 외치거나 징징대는 말을 못 알아듣고 소리가 비슷한 딴말을 적은 것이다
+
+    예: "저기요."(0.01) "오빠요."(0.00) "보고해."(0.07) → 셋 다 뺌. "빅웨이브" 대신 "비계부와"(0.07) 하나만 낮으면 그대로 둠
+    """
+    out, run = [], []
+    for w in [*words, None]:
+        if w and w["sure"] < LOST:
+            run.append(w)
+            continue
+        out += (run if len(run) < LOST_RUN else []) + ([w] if w else [])
+        run = []
+    return out
 
 
 PAUSE = 300  # 마침표가 없어도 이만큼(ms) 쉬면 다른 사람이 말하기 시작할 수 있다. 맞게 바뀐 자리는 모두 마침표가 있거나 이보다 오래 쉬었다
@@ -165,7 +193,7 @@ def words(sound: Path) -> list[dict]:
                 time.sleep(POLL)
             if state == "FAILED":
                 raise G.Stop(f"받아쓰기에 실패했습니다: {job.get('FailureReason')}", "ai_unavailable", again=True)
-            return one_voice(read_words(fetch(job["Transcript"]["TranscriptFileUri"])))
+            return one_voice(heard(read_words(fetch(job["Transcript"]["TranscriptFileUri"]))))
         finally:
             tidy("받아쓸 때 올린 소리를", lambda: s3.delete_object(Bucket=bucket, Key=key))
             if state in ("COMPLETED", "FAILED"):  # 받아쓴 글이 AWS에 90일 남지 않게 한다. 아직 하는 중인 것은 AWS가 지워 주지 않는다
@@ -180,6 +208,8 @@ def words(sound: Path) -> list[dict]:
 
 def ready() -> None:
     """켜기 전에 AWS가 되는지 본다(worker.py check). 대사에 쓰는 것이 막혔으면 멈추고, Claude가 막힌 것은 알리기만 한다. 받아쓰기는 시키지 않고 Claude에게만 한 번 짧게 묻는다"""
+    global closed_until
+    closed_until = 0.0  # 조금 전에 거절됐어도 지금 되는지 본다
     at = {"Bucket": os.environ.get("MEDIA_BUCKET"), "Key": f"{FOLDER}check-{uuid.uuid4().hex}"}
     try:
         s3, ear = client("s3"), client("transcribe")
@@ -202,10 +232,23 @@ def late() -> bool:
     """다듬기 한 단계에 쓸 시간을 다 썼는지. caption_job.py는 10분이 지난 단계를 꺼 버리고, 그러면 그 단계에서 만든 노래 표시까지 사라진다.
 
     Claude가 붐비면 한 번 막힐 때마다 boto3가 7초쯤 다시 해 봐서, 말하는 사람이 80번 바뀌는 영상은 10분을 다 쓴다. 그래서 끄기 조금 전부터는 묻지 않고 그때까지 만든 것을 적는다.
-    막힌 횟수로 정하지 않는다. 잠깐 붐비거나 권한이 늦게 열려도 풀리는 대로 다음 줄부터 답을 받는다.
+    막힌 횟수로 정하지 않는다. 잠깐 붐비면 풀리는 대로 다음 줄부터 답을 받는다. 권한이 없는 것은 기다려도 안 풀려서 따로 본다(shut).
     """
     until = os.environ.get("CAPTION_UNTIL")
     return bool(ON and until) and time.time() > float(until)
+
+
+HOLD = 600  # 권한이 없다고 거절되면 이만큼(초)은 묻지 않는다. 다듬기 한 단계의 가장 긴 시간이라, 한 단계는 한 번만 거절당한다
+closed_until = 0.0
+
+
+def shut() -> bool:
+    """Claude를 쓸 권한이 없어서 물어도 소용없는 동안인지. 화면을 꺼내기 전에 본다.
+
+    막혀 있어도 줄마다 화면을 영상에서 꺼내 보내고 거절당하느라 영상 한 편에 60번쯤을 헛되이 물었다(다섯 편에 308번, 2027-01-02).
+    단계마다 프로그램을 새로 켜서 다음 단계와 다음 영상은 다시 한 번 물어본다. 그래서 권한이 열리면 켜고 끄지 않아도 저절로 답을 받는다.
+    """
+    return ON and time.monotonic() < closed_until
 
 
 def in_time(ask):
@@ -236,8 +279,11 @@ def in_time(ask):
 
 
 def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
+    global closed_until
     if late():
         raise G.GeminiError("시간이 다 되어 Claude에게 묻지 않음")
+    if shut():
+        raise G.GeminiError(SHUT)
     body = {
         "anthropic_version": "bedrock-2023-05-31", "max_tokens": 16000, "messages": [{"role": "user", "content": content}],
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": shape}},
@@ -245,6 +291,7 @@ def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
     try:
         reply = json.loads(in_time(lambda: client("bedrock-runtime").invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read()))
     except Exception as e:  # noqa: BLE001
+        closed_until = time.monotonic() + HOLD if why(e) in SETUP else 0.0
         G.spent(MODEL, None)
         raise G.GeminiError(f"AWS: {why(e)}") from None
     used = reply.get("usage", {})

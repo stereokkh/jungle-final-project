@@ -121,7 +121,7 @@ def same_people(before: list[Box], after: list[Box]) -> bool:
 
 
 def watch(video: Path, spans: list[tuple[int, int, int]], find):
-    """줄마다 (물을 때의 화면 PNG, 그때의 얼굴들, 떠 있는 동안의 모든 얼굴, 말하는 중에 장면이 바뀌어 사람이 달라졌는지, 견줄 작은 흑백 화면).
+    """줄마다 (물을 때의 화면, 그때의 얼굴들, 떠 있는 동안의 모든 얼굴, 말하는 중에 장면이 바뀌어 사람이 달라졌는지, 견줄 작은 흑백 화면).
 
     물을 때는 말의 5분의 1이 지난 때다. 말이 시작된 뒤에 장면이 바뀌는 곳을 피해 EDGE만큼은 지나서 묻되, 짧은 말은 가운데를 넘기지 않는다."""
     import av
@@ -134,7 +134,7 @@ def watch(video: Path, spans: list[tuple[int, int, int]], find):
         track.codec_context.skip_frame = "NONREF"  # 다른 화면이 쓰지 않는 화면은 풀지 않는다. CPU가 30%쯤 덜 든다
         zero = (box.start_time or 0) / av.time_base
         for a, said, b in spans:
-            ask, due, png, now, every = a + max((said - a) // 5, min(EDGE, (said - a) // 2)), a, None, [], []
+            ask, due, photo, now, every = a + max((said - a) // 5, min(EDGE, (said - a) // 2)), a, None, [], []
             cut, small, last = False, None, None
             box.seek(int((zero + max(0, a / 1000 - 1)) / track.time_base), stream=track)
             for f in box.decode(track):
@@ -147,15 +147,15 @@ def watch(video: Path, spans: list[tuple[int, int, int]], find):
                 if last and a + EDGE < at < said - EDGE and M.changed(last[0], gray):
                     cut = cut or not same_people(*(find(T.photo(x, WIDTH)[:, :, ::-1]) for x in (last[1], f)))
                 last = (gray, f, at)
-                asked = png is None and at >= ask
+                asked = photo is None and at >= ask
                 if at < due and not asked:
                     continue
                 faces = find(T.photo(f, WIDTH)[:, :, ::-1])
                 every += faces
                 due = max(due, int(at) + EVERY)
                 if asked:
-                    png, now, small = T.png([T.photo(f, 960)]), faces, gray
-            yield png, now, merge(every), cut, small
+                    photo, now, small = T.photo(f, 960), faces, gray
+            yield photo, now, merge(every), cut, small
 
 
 def who(photo: bytes, clip: dict, text: str) -> dict:
@@ -222,6 +222,8 @@ def get() -> None:
 
 
 def main() -> None:
+    import screen_text as T
+
     video, path = map(Path, sys.argv[1:3])
     if not MODEL.exists():
         return print("얼굴 모델이 없어 건너뜀")
@@ -237,7 +239,10 @@ def main() -> None:
     with Q.G.sound_file(video) as sound, ThreadPoolExecutor(1) as back:  # 요청은 뒤에서 하나씩, 화면은 앞에서 계속 읽는다
         rest, ask, last, waiting = Q.rest(), M.sender(Q.G.read_key(), got), None, deque()
 
-        def one(body: dict) -> dict | None:
+        def body(photo, c: dict) -> dict:  # 막혀서 묻지 않을 때는 부르지 않는다. 화면을 PNG로 묶는 데 CPU가 많이 든다
+            return who(T.png([photo]), Q._clip(sound, max(0, c["startMs"] - 200), min(c["endMs"] + 200, c["startMs"] + 4000)), c["text"])
+
+        def one(photo, c: dict) -> dict | None:
             time.sleep(max(0.0, rest - (time.perf_counter() - begin)))  # 앞 단계가 쓴 1분 한도가 비워질 때까지
             if time.perf_counter() - begin > STOP:
                 got["errors"].append("시간이 다 되어 나머지는 묻지 않음")
@@ -245,7 +250,7 @@ def main() -> None:
             if got["asked"] >= MOST:
                 got["errors"].append(f"{MOST}번을 물어 나머지는 묻지 않음")
                 return None
-            return ask([body])[0]
+            return ask(M.Later([(photo, c)], body))[0]
 
         for (i, c, _), (photo, now, every, cut, small) in zip(spoken, watch(video, [span for *_, span in spoken], finder())):
             if every:
@@ -257,11 +262,11 @@ def main() -> None:
                 break
             if cut:
                 cuts += 1  # 어느 장면의 사람이 말하는지 알 수 없다
-            elif photo and now and not (Q.A.ON and len(now) > 1):  # 얼굴이 없으면 묻지 않는다
+            elif photo is not None and now and not (Q.A.ON and len(now) > 1):  # 얼굴이 없으면 묻지 않는다
                 if not (last and same_view(last[2], now, last[3], small)):
                     while len(waiting) >= AHEAD:
                         waiting.popleft().result()
-                    job = back.submit(one, who(photo, Q._clip(sound, max(0, c["startMs"] - 200), min(c["endMs"] + 200, c["startMs"] + 4000)), c["text"]))
+                    job = back.submit(one, photo, c)
                     waiting.append(job)
                     last = (job, i, now, small)
                 planned.append((i, last[0], last[1], last[2], now))

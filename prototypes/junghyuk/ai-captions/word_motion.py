@@ -254,7 +254,7 @@ def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: C
             w["fly"] = got
     fly = [f for f in fly if not (laugh and f[0]["text"] == "웃음소리")]
     clips = lambda c: [hear(c["startMs"]), None] if hear else [None]  # noqa: E731  소리를 함께 들려주고 한 번, 화면만 주고 한 번 묻는다
-    replies = iter(ask([spot(c["text"], photo, clip, id(c) in fall) for c, _, start, _, looks in fly for t in looks for photo in [shot(start + t)] for clip in clips(c)]))
+    replies = iter(ask(Later(((c, start + t, clip) for c, _, start, _, looks in fly for t in looks for clip in clips(c)), lambda c, at, clip: spot(c["text"], shot(at), clip, id(c) in fall))))
     seen, floor = [], {}
     for c, w, start, left, looks in fly:
         got = [next(replies) for _ in looks for _ in clips(c)]
@@ -264,7 +264,7 @@ def add_motion(track: dict, ask: Callable, shot: Callable | None = None, calm: C
                 floor[id(c)] = land(got, p[-1][1], p[-1][2], low(start) if low else 1.0)
     said = {id(c): WORD.get(c["text"]) for c, *_ in seen}
     water = [(c, start) for c, _, start, *_ in seen if c["text"] == "물소리"]
-    said |= {id(c): splash(a) for (c, _), a in zip(water, ask([wet(shot(at + LOOKS[0]), hear(c["startMs"]) if hear else None) for c, at in water]))}
+    said |= {id(c): splash(a) for (c, _), a in zip(water, ask(Later(water, lambda c, at: wet(shot(at + LOOKS[0]), hear(c["startMs"]) if hear else None))))}
     free = [c for c, *_ in seen if not said[id(c)] and c["text"] != "물소리"]
     said |= {id(c): top(a) for c, a in zip(free, ask([say(c["text"], hear(c["startMs"]) if hear else None) for c in free]))}
     for c, w, start, left, p in seen:
@@ -395,6 +395,19 @@ def calm_ms(video: Path, ms: int) -> int:
     return SPAN
 
 
+class Later:
+    """물을 때 하나씩 만드는 요청들. 막혀서 묻지 않을 것의 화면까지 영상에서 꺼내지 않고, 화면을 모두 램에 쌓지도 않는다"""
+
+    def __init__(self, rows, make: Callable) -> None:
+        self.rows, self.make = list(rows), make
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, i: int) -> dict:
+        return self.make(*self.rows[i])
+
+
 def sender(key: str, got: dict) -> Callable:
     """요청을 차례로 보내는 ask. 1분 토큰 한도를 넘지 않게 쉬고, 보낸 수와 토큰과 실패를 got에 적는다."""
     used = []
@@ -403,7 +416,12 @@ def sender(key: str, got: dict) -> Callable:
         out = []
         if bodies:
             Q.note(Q.SHARP, len(bodies))  # 보내기 전에 적는다. 중간에 꺼져도 오늘 쓴 횟수가 장부에 남는다
-        for body in bodies:
+        for i in range(len(bodies)):
+            if Q.A.shut():
+                got["errors"].append(Q.A.SHUT)
+                out.append(None)
+                continue
+            body = bodies[i]
             while not Q.A.ON and sum(n for at, n in used if at > time.monotonic() - 60) > Q.BUDGET - ONE:
                 time.sleep(0.5)
             at = time.monotonic()

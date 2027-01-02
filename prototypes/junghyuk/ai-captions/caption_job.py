@@ -3,7 +3,9 @@
 팀 작업 규칙(I4, docs/interfaces/ai-job.md)에서 처리하는 쪽만 맡는다. 작업을 가져오기, 세 번까지 다시 하기, 1분 쉬기, 저장하기는 작업 목록이 한다.
 
     got = run(영상 파일, "v_8f3k2m", "게임", beat=신호_보내기, log=비용_적기)
-    first를 주면 자막이 처음 나왔을 때(약 10초) first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다. 저장하는 쪽은 두 번 저장한다.
+    first를 주면 자막이 처음 나왔을 때(약 10초) first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다.
+    better도 주면 얼굴 자리만 빼고 다 다듬었을 때 better(자막)를 부른다. 얼굴 자리는 [말하는 사람 옆]을 고른 사람에게만 쓰이는데 찾는 데는 가장 오래 걸려서(8분 영상에 80초, 2027-01-02) 나중에 붙인다.
+    그래서 저장하는 쪽은 세 번 저장한다.
     다듬기는 사투리 영상의 대사 다시 받아쓰기(dialect.py), 빠진 소리 더하기(sure_sfx.py, maybe_sfx.py, boil_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py), 말하는 사람의 자리(speaker_spot.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
     got["track"]이 있으면 저장하고, 없으면 got["error"]와 got["again"]을 보고 다시 하거나 failed로 바꾼다.
 
@@ -41,10 +43,16 @@ SAY = {
 
 
 def polish(video: Path, out: Path, category: str | None = None) -> None:
-    """만든 자막 파일을 그 자리에서 다듬는다. 다른 프로세스에서 돌려야 끝난 뒤 램이 비워진다. 한쪽이 실패하면 그 단계만 빠진다."""
-    said, bill = G.DATA / f"{video.stem}.transcribe.json", out.with_name(out.name + ".spent")  # bill은 다듬으면서 AI를 부른 기록이다
+    """만든 자막 파일을 그 자리에서 다듬는다. 얼굴 자리(speaker_spot.py)는 run이 따로 붙인다."""
+    said, kind = G.DATA / f"{video.stem}.transcribe.json", category or ""
+    steps(video, out, [["dialect.py", video, out, said], ["sure_sfx.py", video, out, kind], ["music_bars.py", video, out, kind], ["maybe_sfx.py", video, out, kind], ["boil_sfx.py", video, out, kind], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said]])
+
+
+def steps(video: Path, out: Path, todo: list[list]) -> None:
+    """단계를 차례로 돌린다. 다른 프로세스에서 돌려야 끝난 뒤 램이 비워진다. 한쪽이 실패하면 그 단계만 빠진다."""
+    bill = out.with_name(out.name + ".spent")  # 다듬으면서 AI를 부른 기록이다
     sound = out.with_name(f"{video.stem}.pcm")  # 처음 자막을 만들 때 꺼낸 소리. 단계마다 영상에서 다시 꺼내지 않는다
-    for step in (["dialect.py", video, out, said], ["sure_sfx.py", video, out, category or ""], ["music_bars.py", video, out, category or ""], ["maybe_sfx.py", video, out, category or ""], ["boil_sfx.py", video, out, category or ""], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said], ["speaker_spot.py", video, out]):
+    for step in todo:
         if V.Q.A.ON and step[0] in NEED_EAR:
             continue
         env = os.environ | {"CAPTION_SPENT": str(bill), "CAPTION_UNTIL": str(time.time() + PATIENCE - SPARE)}  # bedrock.py의 late
@@ -58,6 +66,7 @@ def polish(video: Path, out: Path, category: str | None = None) -> None:
     for line in bill.read_text(encoding="utf-8").splitlines() if G.log and bill.exists() else []:
         with suppress(ValueError):  # 적다가 꺼진 단계가 남긴 반쪽 줄
             G.log(*json.loads(line))
+    bill.unlink(missing_ok=True)  # 다음에 부를 때 같은 비용을 두 번 적지 않게 지운다
 
 
 def read(out: Path) -> dict:
@@ -68,7 +77,7 @@ def read(out: Path) -> dict:
     return track
 
 
-def run(video: Path, video_id: str, category: str | None, beat: Callable[[], None] | None = None, log: Callable | None = None, first: Callable[[dict], None] | None = None) -> dict:
+def run(video: Path, video_id: str, category: str | None, beat: Callable[[], None] | None = None, log: Callable | None = None, first: Callable[[dict], None] | None = None, better: Callable[[dict], None] | None = None) -> dict:
     """{"track": 자막} 또는 {"error": {"code", "message"}, "again": 다시 해 볼 것인지, "why": 서버 기록에만 남길 까닭}. 오류를 밖으로 던지지 않는다."""
     done = threading.Event()
 
@@ -97,6 +106,9 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
             if first:
                 first(read(out))
                 polish(video, out, "요리" if any(meal) else category)  # 먹방으로 보이면 다듬을 때도 대사만 낸다. 요리와 같은 규칙이다
+                if better:
+                    better(read(out))
+                steps(video, out, [["speaker_spot.py", video, out]])
             return {"track": read(out)}
     except G.Stop as e:
         return {"error": {"code": e.code, "message": SAY.get(e.code, SAY["failed"])}, "again": e.again, "why": str(e)}

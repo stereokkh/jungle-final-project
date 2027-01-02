@@ -70,12 +70,27 @@ sender = lambda key, got: lambda bodies: asked.extend(bodies) or got.update(aske
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder, "cues.json")
     path.write_text(json.dumps({"cues": [{"startMs": 2000 * i, "endMs": 2000 * i + 1500, "text": "말", "cueType": "dialogue", "turn": True} for i in range(5)]}), encoding="utf-8")
-    fakes = patch.multiple(P, MODEL=path, MOST=3, finder=lambda: None, watch=lambda _, spans, find: ((b"png", [right], [right], False, flat) for _ in spans), doubt=lambda *_: 0)
+    fakes = patch.multiple(P, MODEL=path, MOST=3, finder=lambda: None, watch=lambda _, spans, find: ((np.zeros((9, 16, 3), "uint8"), [right], [right], False, flat) for _ in spans), doubt=lambda *_: 0)
     with fakes, patch.object(P.M, "sender", sender), patch.multiple(P.Q, rest=lambda: 0, _clip=lambda *_: {"type": "audio"}), patch.multiple(P.Q.G, sound_file=lambda _: contextlib.nullcontext(), read_key=lambda: ""):
         with patch.object(sys, "argv", ["", "film.mp4", str(path)]), contextlib.redirect_stdout(io.StringIO()) as note:
             P.main()
     lines = [c["near"] for c in json.loads(path.read_text(encoding="utf-8"))["cues"]]
 assert len(asked) == 3 and ["x" in n for n in lines] == [True] * 3 + [False] * 2 and all(n["faces"] == [list(right)] for n in lines) and "3번을 물어" in note.getvalue(), (len(asked), lines, note.getvalue())
+
+# Claude가 막혀 있으면 화면을 PNG로 묶지 않고, 피할 얼굴은 그대로 적는다
+import bedrock as A  # noqa: E402
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder, "cues.json")
+    path.write_text(json.dumps({"cues": [{"startMs": 2000 * i, "endMs": 2000 * i + 1500, "text": "말", "cueType": "dialogue", "turn": True} for i in range(5)]}), encoding="utf-8")
+    import screen_text as T
+
+    with patch.multiple(P, MODEL=path, finder=lambda: None, watch=lambda _, spans, find: ((np.zeros((9, 16, 3), "uint8"), [right], [right], False, flat) for _ in spans)), patch.multiple(A, shut=lambda: True):
+        with patch.object(T, "png", side_effect=AssertionError), patch.multiple(P.Q, rest=lambda: 0), patch.multiple(P.Q.G, sound_file=lambda _: contextlib.nullcontext(), read_key=lambda: ""):
+            with patch.object(sys, "argv", ["", "film.mp4", str(path)]), contextlib.redirect_stdout(io.StringIO()) as note:
+                P.main()
+    lines = [c["near"] for c in json.loads(path.read_text(encoding="utf-8"))["cues"]]
+assert lines == [{"faces": [list(right)]}] * 5 and "요청 0번" in note.getvalue(), (lines, note.getvalue())
 
 if P.MODEL.exists():  # 얼굴이 없는 화면
     assert P.finder()(np.zeros((360, 640, 3), "uint8")) == []
