@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 
 from src.db import connect
 
-# CloudFront 배포. 영상은 무료 요금제라 한 달 100GB까지예요.
+# CloudFront 배포. 영상은 Pro 요금제(월 $15)라 한 달 50TB까지예요.
 CDN = {"site": "E30ZLUSHDV0KOB", "video": "E2FTJKDOJ7K4EZ"}
 # 받은 것만 바꿔요. 비용 없이 전송량만 있으면 화면이 읽지 못해서 저장하지 않아요.
 SAVE = """

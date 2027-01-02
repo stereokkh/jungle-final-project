@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 from src.db import connect
 from src.modules.stats import aws
-from src.modules.stats.read import FREE_BYTES, collect
+from src.modules.stats.read import PLAN_BYTES, collect
 
 GREEN, RED, GRAY = 0x2E9E4F, 0xD93636, 0x8A8F98
 NOT_YET = "새 버전을 배포한 뒤부터 셉니다."
@@ -172,7 +172,7 @@ def total_card(day: dict, hour: dict, month_ai: list[dict], usage: dict | None) 
             f"크레딧 빼면 {usd(round(pay, 2))}",
         ]
         used = usage["traffic"].get("video_bytesdownloaded", 0)
-        traffic = [f"이번 달 {size(used)}", f"무료 100GB의 {used / FREE_BYTES:.0%}"]
+        traffic = [f"이번 달 {size(used)}", f"요금제 50TB의 {used / PLAN_BYTES:.1%}"]
     return {
         **card("📊 오디비아 전체", day, None),
         "url": PAGE,
