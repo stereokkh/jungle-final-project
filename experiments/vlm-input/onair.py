@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from queue import Queue
@@ -27,13 +27,13 @@ import cv2
 import numpy as np
 
 import voice
-from common import HERE, kill
+from common import DATA, HEARD, HERE, PACE, kill, lines
 from custom import Customs
 from jobs import Refused
 from listen import HEAD, SR
 from mix import BEFORE, Mixer, resample
 from share import PYTHON
-from vlm import has_key
+from vlm import MOST, has_key, model
 
 PREFIX = "hls/live"  # infra/live/live.py와 같은 폴더
 POLL = 0.3  # 다음 조각이 있는지 묻는 간격
@@ -111,6 +111,10 @@ class Store:
         self.told(self.s3.put_object(Bucket=self.bucket, Key=self.folder + name, Body=body, ContentType=kind, CacheControl=cache))
 
 
+EARLY = 5.0  # 말하려는 시각보다 이만큼까지만 앞당긴다. 더 앞이면 아직 안 보이는 일을 말하게 된다
+SLOW = "목소리가 늦어 다음 해설부터 말했습니다."
+
+
 def opens(parts, now, delay):
     """지금부터 만들어도 제때 올릴 수 있는 첫 시각. 방송 소리를 줄이기 시작하는 곳까지 들어가야 한다."""
     for i, p in enumerate(parts):
@@ -127,6 +131,48 @@ def choose(slots, clip, begin, fit):
             return (at, one), ""
     whole = any(fit(clip, s["end"] - s["start"]) is not None for s in slots)
     return None, "늦음" if whole else "김"
+
+
+def settle(slots, line, clip, soon, free, fit, later=()):
+    """해설 하나의 자리. ((시작, 소리), "")나 (None, 까닭)을 준다. 말하려는 시각(line["at"])과 가장 가까운 곳에 넣는다.
+
+    soon: 이보다 앞은 이미 나갔다. free: 앞 해설이 끝나는 시각. later: 같은 묶음에서 뒤에 말할 해설들. 그 몫은 남겨 둔다.
+    """
+    at = line.get("at")
+
+    def home(t):
+        return min(slots, key=lambda s: max(s["start"] - t, t - s["end"], 0.0))
+
+    def search(begin, later):
+        if at is None:
+            return choose(slots, clip, begin, fit)[0]
+        tries = []
+        for s in slots:
+            low, ends = max(s["start"], begin, (min(at, s["end"]) if s is home(at) else at) - EARLY), [s["end"]]
+            if here := [x for x in later if x["at"] is not None and home(x["at"]) is s]:
+                left = s["end"] - sum(len(x["text"]) / PACE + REST for x in here)
+                ends = [left, s["end"]] if s is home(at) else [min(left, here[0]["at"] - REST)]  # 남의 자리는 빼앗지 않는다
+            for end in ends:
+                if end > low and (one := fit(clip, end - low)) is not None:
+                    start = min(max(at, low), max(low, end - len(one) / voice.RATE))
+                    tries.append((abs(start - at), start, one))
+                    break
+        return min(tries, key=lambda x: x[:2])[1:] if tries else None
+
+    if spot := search(max(soon, free), later):
+        return spot, ""
+    if not search(float("-inf"), ()):
+        return None, "김"
+    return None, "늦음" if search(free, later) else "겹침"
+
+
+def ready(made, later, soon):
+    """목소리를 기다린다. 기다리다가 먼저 완성된 다음 해설까지 늦게 되면 그만 기다리고 False를 준다. later: (해설, 목소리)들"""
+    while not made.done():
+        if any(x["at"] is not None and m.done() and not m.cancelled() and not m.exception() and soon() >= x["at"] for x, m in later):
+            return False
+        wait([made], 0.05)
+    return True
 
 
 def pictures(ts, start):
@@ -269,7 +315,7 @@ class Desk:
         self.script, self.think, self.turn = script, think, 0
         self.mixer, self.lock, self.parts = mixer or Mixer(), threading.Lock(), deque(maxlen=60)
         self.bundles, self.jobs, self.free, self.feed = {}, Queue(), 0.0, None
-        self.pool = ThreadPoolExecutor(4)
+        self.pool, self.voices = ThreadPoolExecutor(4), ThreadPoolExecutor(MOST)
         threading.Thread(target=self.work, daemon=True).start()
 
     def save(self, name, body):
@@ -311,24 +357,38 @@ class Desk:
             except Exception as why:  # 해설 하나 때문에 방송 전체의 해설이 멈추면 안 된다
                 which = {"n": job[1]["n"], "text": job[2].get("text", "")} if job[0] == self.line else {}
                 self.log(**which, result="실패", why=f"{type(why).__name__}: {why}")
+        self.voices.shutdown()
         self.pool.shutdown()  # 하던 해설을 다 올린 뒤에 닫는다
 
     def line(self, bundle, said, answered):
         with self.lock:
             ended = next((p.end for p in self.parts if p.start + p.duration >= bundle["sent"]), bundle["at"])
         spent = {"bundle": bundle["at"] - ended, "answer": answered - ended}  # 묶음의 마지막 화면이 든 조각이 완성된 때부터 센 초
-        row = {"n": bundle["n"], "sent": bundle["sent"], "text": said.get("text", ""), "spent": spent}
-        if not row["text"]:
-            return self.log(**row, result="실패" if "error" in said else "할 말 없음", why=said.get("error", ""))
+        row = {"n": bundle["n"], "sent": bundle["sent"], "text": "", "spent": spent}
+        told = [x for x in lines(said) if not x.get("heard")]
+        if not told:
+            return self.log(**row, result="실패" if "error" in said else "할 말 없음", why=said.get("error") or (HEARD if lines(said) else ""))
+        made = [self.voices.submit(self.speak, one["text"]) for one in told]  # 한꺼번에 만들고 넣는 것은 차례로 한다
+        for i, one in enumerate(told):
+            try:
+                self.lay(bundle, one, made[i], list(zip(told, made))[i + 1:], ended, {**row, "text": one["text"], "spent": dict(spent)})
+            except Exception as why:  # 하나가 잘못돼도 같은 묶음의 다음 해설은 넣는다
+                self.log(n=bundle["n"], text=one["text"], result="실패", why=f"{type(why).__name__}: {why}")
+
+    def lay(self, bundle, one, made, later, ended, row):
+        """해설 하나를 자리에 놓고 올린다."""
+        spent = row["spent"]
         try:
-            clip = self.speak(row["text"])
+            if not ready(made, later, lambda: opens(self.parts, self.store.now(), self.delay)):
+                raise voice.Failed(SLOW)
+            clip = made.result()
         except voice.Failed as why:
             return self.log(**row, result="실패", why=str(why))
         spent["voice"] = self.store.now() - ended
         row["length"] = len(clip) / voice.RATE
         with self.lock:
-            begin = max(self.free, opens(self.parts, self.store.now(), self.delay))
-            spot, why = choose(bundle["slots"], clip, begin, self.fit)
+            begin = opens(self.parts, self.store.now(), self.delay)
+            spot, why = settle(bundle["slots"], one, clip, begin, self.free, self.fit, [x for x, _ in later])
             if not spot:
                 return self.log(**row, result=why, slots=bundle["slots"], begin=begin)
             at, clip = spot
@@ -381,7 +441,7 @@ def tell(store, lines):
 
 
 class Onair:
-    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=HERE / "out", command=None,
+    def __init__(self, store, live_id, speak, delay=20.0, every=2.0, custom=None, script=(), think=2.0, out=DATA / "out", command=None,
                  warm=None, spend=lambda seconds: "", keep=False):
         """keep: 방송 조각도 남긴다. warm: 미리 켜 둔 (폴더, Feed). spend(초): 해설을 만든 시간을 알리고, 그만둘 까닭을 듣는다. 비었으면 계속한다."""
         self.store, self.id, self.speak, self.delay = store, live_id, speak, delay
@@ -445,7 +505,7 @@ class Onair:
         desk.feed, feed.hear, self.feed = feed, desk.hear, feed
         feed.custom = self.custom
         try:
-            log(live=self.id, result="맡음", **({"model": "대본"} if self.script else {}))
+            log(live=self.id, result="맡음", **({"model": "대본"} if self.script else {"model": model(), "tts": voice.model()}))  # 모델을 바꿔 가며 견줄 때 본다
             if self.keep:
                 desk.keep = folder / "video"
                 desk.keep.mkdir()
@@ -557,7 +617,7 @@ def main():
         raise SystemExit("방송 id가 잘못됐습니다.")
     script = read_script(ask.script)
     try:
-        custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice)
+        custom, speak = Customs().find(ask.custom), voice.speaker(ask.voice, True)
     except (Refused, voice.Failed) as why:
         raise SystemExit(str(why)) from None
     Onair(Store(ask.live), ask.live, speak, ask.delay, ask.every, custom, script, ask.think, keep=ask.keep).go()

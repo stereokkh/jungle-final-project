@@ -19,8 +19,8 @@ import cv2
 import numpy as np
 
 from bundle import SHORT_SOUND, WIDTH, Bundler
-from common import HERE, LOOK, group_areas, python
-from flow import DELAY, MARGIN, THINK
+from common import DATA, HERE, LOOK, group_areas, python, save
+from flow import DELAY, MARGIN, SLOT, THINK
 from listen import HEAD, SR, Tape, messages, say
 from pixels import Pixels
 from share import kill
@@ -63,6 +63,8 @@ class Helper:
 
 class Known:
     """세 프로세스가 지금까지 알아낸 것. 묶음을 닫을 때 Bundler가 보는 모양으로 바꿔 준다."""
+
+    before = ()  # 앞 묶음을 닫을 때 알고 있던 소리들
 
     def __init__(self):
         self.shots, self.sounds, self.voices = deque(), [], []
@@ -111,13 +113,15 @@ class Known:
         return [r for r in rows if r["start"] >= start or r["start"] > self.given]
 
     def noises(self, start):
-        """아직 넘기지 않은 소리. 긴 소리는 앞 묶음에서 넘긴 부분을 잘라 낸다."""
+        """아직 넘기지 않은 소리. 긴 소리는 앞 묶음에서 넘긴 부분을 잘라 낸다. 앞 묶음을 닫은 뒤에야 알게 된 짧은 소리는 이번에 넣는다."""
         out = []
         for s in self.sounds:
             if s["start"] >= start:
                 out.append(dict(s))
             elif s["end"] - s["start"] > SHORT_SOUND and s["end"] > start:
                 out.append({**s, "start": start})
+            elif s["end"] - s["start"] <= SHORT_SOUND and s["end"] > start - 3 and not any(x["text"] == s["text"] and abs(x["start"] - s["start"]) < 1 for x in self.before):
+                out.append(dict(s))
         return out
 
 
@@ -311,6 +315,7 @@ class Live:
         self.take()
         if self.teller:
             for one in self.teller.take(self.bundler):
+                one.pop("new", None)
                 say(**one)
         while self.line and not self.line[0]["open"]:
             t = self.line[0]["t"]
@@ -325,8 +330,8 @@ class Live:
             done = self.bundler.feed(t, one["image"], self.found, one["events"], one["changed"])
             self.took["bundle"].append((time.perf_counter() - tick) * 1000)
             if done:
-                self.known.given = self.known.read
-                self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN]
+                self.known.given, self.known.before = self.known.read, list(self.known.sounds)
+                self.known.voices = [v for v in self.known.voices if v["end"] > done["end"] - MARGIN - SLOT]
                 done["late"] = round(max(0.0, time.monotonic() - self.begun - t), 2)
                 self.save(t, True)
                 say(bundle=done)
@@ -349,15 +354,7 @@ class Live:
         index = {"video": None, "live": live, "duration": round(now, 2), "every": self.every, "delay": DELAY, "think": THINK,
                  "asked": sum(b["asked"] for b in self.bundler.buffers), "timing": {**speed, "unit": "프레임당 ms"},
                  "custom": self.custom, "buffers": self.bundler.buffers}
-        part = self.out / "index.json.part"
-        part.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
-        for left in reversed(range(20)):
-            try:
-                return part.replace(self.out / "index.json")
-            except PermissionError:  # 화면이 마침 읽는 중이다
-                if not left:
-                    raise
-                time.sleep(0.05)
+        save(self.out / "index.json", index)
 
     def tell(self, now):
         b = self.bundler
@@ -422,7 +419,7 @@ def main():
     ask.add_argument("--every", type=float, default=2.0)
     ask.add_argument("--patient", action="store_true", help="첫 그림을 끝없이 기다린다")
     ask = ask.parse_args()
-    out = HERE / "out" / ask.name
+    out = DATA / "out" / ask.name
     out.mkdir(parents=True, exist_ok=True)
     say(state="loading")
     live = Live(out, ask.every)

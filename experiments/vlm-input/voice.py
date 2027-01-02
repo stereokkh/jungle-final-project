@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import wave
+from collections import deque
 from fractions import Fraction
 
 import av
@@ -22,8 +23,11 @@ from vlm import Failed
 
 RATE = 48000
 MODEL = "gemini-3.8-flash-tts"  # 환경변수 TTS_MODEL로 바꾼다. 1분에 10번까지만 부를 수 있다(Tier 1)
+LIMIT = 10  # 환경변수 TTS_PER_MINUTE로 바꾼다. 넘겨 부르면 거절되고 시간만 버린다
 STYLE, NAME = "차분하고 또렷한 화면해설, 조금 빠르게", "Kore"
 TIMEOUT = 10.0  # 글을 보내고 마지막 소리까지. 이보다 늦으면 해설할 자리가 지나간다
+HEDGE = 6.0  # 급할 때 이 안에 오지 않으면 하나를 더 부른다
+SPARE = 4  # 더 부르느라 다음 해설의 몫까지 쓰지 않게 남겨 두는 수
 LOUD, PEAK = 0.12, 0.89  # 말소리의 크기(RMS)와 넘지 않을 꼭대기
 FASTEST = 1.2  # 이보다 빠르면 알아듣기 어렵다
 SCRIPT = """$ErrorActionPreference = 'Stop'
@@ -88,14 +92,14 @@ def stream(client, text, until):
     with client.interactions.create(
             model=model(), stream=True, store=False,
             input=[{"type": "user_input", "content": [
-                {"type": "text", "text": text, "annotations": [{"type": "speech_metadata", "style": STYLE}]}]}],
+                {"type": "text", "text": text, **({"annotations": [{"type": "speech_metadata", "style": STYLE}]} if "3.1" not in model() else {})}]}],  # 말투는 3.8부터 따로 받는다
             response_format={"type": "audio"}, generation_config={"speech_config": [{"voice": NAME}]},
             timeout=TIMEOUT) as events:
         for e in events:
             if time.monotonic() > until:
                 raise TimeoutError
             if e.event_type == "error":
-                raise Failed("Gemini가 목소리를 만들다가 멈췄습니다.")
+                raise Failed("Gemini가 목소리를 만들다가 멈췄습니다.", busy=True)
             if e.event_type == "step.delta" and e.delta.type == "audio" and e.delta.data:
                 got += base64.b64decode(e.delta.data)
                 rate = e.delta.sample_rate or rate
@@ -103,37 +107,62 @@ def stream(client, text, until):
 
 
 class Gemini:
-    def __init__(self, client=None):
+    def __init__(self, client=None, hurry=False):
+        self.hurry = hurry  # 라이브면 늦을 때 하나를 더 부른다
         self.client = client or vlm.connect("v1beta")  # 목소리 모델은 v1beta에만 있다
+        self.lock, self.calls, self.limit = threading.Lock(), deque(), int(os.environ.get("TTS_PER_MINUTE") or LIMIT)
 
     def __call__(self, text):
         """SDK의 시간 제한은 조각 하나를 기다리는 시간이라, 전체 시간은 따로 잰다."""
-        box = []
+        running = []
 
-        def work():
+        def call(left):
+            running.append(1)
             try:
-                box.append(stream(self.client, text, time.monotonic() + TIMEOUT))
-            except Exception as why:  # SDK 오류 종류가 공개돼 있지 않다
-                box.append(why)
+                return self.once(text, left, len(running) > 1)
+            finally:
+                running.pop()
 
-        t = threading.Thread(target=work, daemon=True)
-        t.start()
-        t.join(TIMEOUT)
-        got = box[0] if box else TimeoutError()
-        if isinstance(got, Exception):
-            raise got if isinstance(got, Failed) else explain(got)
-        return tidy(*got)
+        return tidy(*vlm.race(call, HEDGE if self.hurry else TIMEOUT, TIMEOUT,
+                              lambda why, spent: self.hurry and getattr(why, "busy", False) and spent <= HEDGE, f"{TIMEOUT:.0f}초 안에 목소리가 오지 않았습니다."))
+
+    def once(self, text, left, more):
+        with self.lock:
+            now = time.monotonic()
+            while self.calls and self.calls[0] <= now - 60:
+                self.calls.popleft()
+            if len(self.calls) >= self.limit - (SPARE if more else 0):
+                raise Failed(f"1분에 만들 수 있는 목소리 {self.limit}개를 다 썼습니다.")
+            self.calls.append(now)
+        try:
+            return stream(self.client, text, now + left)
+        except Failed:
+            raise
+        except Exception as why:  # SDK 오류 종류가 공개돼 있지 않다
+            raise explain(why) from why
 
 
-def speaker(name):
+def speaker(name, hurry=False):
     """글을 받아 목소리를 돌려주는 함수. 만들지 못하면 Failed."""
     if name == "windows":
         return windows
     if name == "gemini":
         if not vlm.has_key():
             raise Failed("GEMINI_API_KEY가 없습니다.", True)
-        return Gemini()
+        return Gemini(hurry=hurry)
     raise ValueError(f"모르는 목소리: {name}")
+
+
+def careful(name, hurry=False):
+    """speaker와 같다. 지금 만들 수 없으면 부를 때마다 그 까닭을 준다."""
+    try:
+        return speaker(name, hurry)
+    except Failed as why:
+        text = str(why)
+
+        def refuse(_):
+            raise Failed(text, True)
+        return refuse
 
 
 def fit(clip, seconds):

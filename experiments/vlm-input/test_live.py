@@ -71,6 +71,13 @@ class Knowing(unittest.TestCase):
                 known.given = known.read
         self.assertEqual([(r["text"], r["start"]) for r in known.texts(14.0)], [("아자차카타파하", 16.0)])
 
+    def test_a_short_sound_heard_too_late_goes_to_the_next(self):
+        known, shot = live.Known(), {"start": 4.6, "end": 4.9, "text": "총소리"}
+        known.sounds = [shot]
+        self.assertEqual(known.noises(5.0), [shot])
+        known.before = [shot]
+        self.assertEqual(known.noises(5.0), [])
+
     def test_text_read_too_late_for_its_bundle_goes_to_the_next(self):
         known = live.Known()
         known.take({"read": 12.0, "lines": []}, [])
@@ -92,6 +99,7 @@ class Knowing(unittest.TestCase):
         known = live.Known()
         known.take({"sounds": [{"start": 2, "end": 30, "text": "음악"}, {"start": 13, "end": 15.5, "text": "총소리"},
                                {"start": 20, "end": 21, "text": "차"}]}, [])
+        known.before = list(known.sounds)  # 앞 묶음에서 이미 넘겼다
         self.assertEqual([(s["start"], s["text"]) for s in known.noises(14)], [(14, "음악"), (20, "차")])
 
 

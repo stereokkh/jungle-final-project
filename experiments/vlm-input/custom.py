@@ -10,9 +10,10 @@ import threading
 import unicodedata
 from pathlib import Path
 
+from common import DATA
 from jobs import Refused
 
-FILE = Path(__file__).resolve().parent / "custom.json"
+FILE = DATA / "custom.json"
 MOST = 12  # 한 설정에 넣을 수 있는 칸 수. 글자 칸은 하나마다 읽는 시간이 든다
 SMALL = 0.004  # 이보다 얇은 칸은 볼 픽셀이 거의 없다
 
