@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { Link, useLocation, useParams } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import Retry, { playerOf } from '../a11y/Retry'
 import { tipOf } from '../a11y/shortcuts'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
@@ -170,12 +171,11 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       live
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
       video={element}
-      status={failed ? (
-        <div role="alert" className="player-failed">
-          <p>방송을 재생할 수 없습니다.</p>
-          <button type="button" className="button" onClick={() => void remote.play()}>다시 시도</button>
-        </div>
-      ) : waiting && <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>}
+      status={
+        <Retry status={failed ? 'failed' : waiting ? 'loading' : 'ready'} text="방송을 재생할 수 없습니다." loading="방송을 불러오고 있습니다." onRetry={() => void remote.play()} goTo={playerOf} className="player-failed">
+          {waiting && <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>}
+        </Retry>
+      }
       overlay={
         <>
           {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}

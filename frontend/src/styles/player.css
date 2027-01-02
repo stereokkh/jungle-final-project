@@ -31,6 +31,8 @@
 .video-screen + * { position: relative; padding: 0.5rem 1rem; border-radius: 0.5625rem; background: #000000cc; color: #ffffff; font-weight: 700; pointer-events: none; }
 .player-failed { text-align: center; }
 .player-failed .button { margin-top: 0.5rem; background: #ffffff; color: #111418; pointer-events: auto; }
+:is(.box, .player-failed, .retry-line) > .button[aria-disabled='true'] { opacity: 0.6; cursor: default; } /* 다시 받는 동안 */
+.retry-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .video-screen + .spinner { width: 4rem; height: 4rem; padding: 0; border: 4px solid #ffffff55; border-top-color: #ffffff; border-radius: 50%; background: none; animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 

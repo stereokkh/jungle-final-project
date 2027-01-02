@@ -83,7 +83,7 @@ export function Message({ title, text, onRetry }: { title: string; text?: string
     <div className="page">
       <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
       <p>{text}</p>
-      <button type="button" className="button primary" onClick={() => { focusNextTitle(); onRetry() }}>다시 시도</button>
+      <button type="button" className="button primary" onClick={() => { focusNextTitle(); announce('다시 불러오고 있습니다.', { readOnly: true }); onRetry() }}>다시 시도</button>
     </div>
   )
 }
@@ -179,11 +179,17 @@ function Watch({ video: found, autoplay, embed }: { video: Video; autoplay: bool
   }
   function retryCaptions() {
     titleRef.current?.focus() // 누른 버튼이 사라진다
+    retried.current = true
     captions.retry()
     announce('자막을 다시 받고 있습니다.')
   }
   // 화면을 보지 않으면 영상 아래의 안내를 알 수 없으므로 읽어 준다(docs/ux-messages.md 3.3)
-  useEffect(() => { if (captions.status === 'failed') announce('자막을 불러오지 못했습니다.') }, [captions.status])
+  const retried = useRef(false)
+  useEffect(() => {
+    if (captions.status === 'failed') announce('자막을 불러오지 못했습니다.')
+    else if (captions.status === 'ready' && retried.current) announce('자막을 불러왔습니다.')
+    if (captions.status !== 'loading') retried.current = false
+  }, [captions.status])
   function toggleDescription() {
     remote.setDescription(!descriptionOn)
     if (descriptionOn) stopSpeaking()

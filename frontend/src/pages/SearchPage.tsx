@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from '
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import Retry from '../a11y/Retry'
 import { speak } from '../a11y/speech'
 import { useSupport } from '../a11y/support'
 import { usePage } from '../a11y/usePage'
@@ -75,7 +76,7 @@ function Results({ query }: { query: string }) {
   const channels = useMemo(() => channelsFor(videos, query), [videos, query])
   const { state, key } = useLocation()
   // 찾는 동안 초점은 이미 제목에 가 있어서, 뒤늦게 제목에 붙는 개수는 읽히지 않는다. 결과가 오면 한 번 알린다(#361).
-  // 실패는 아래의 role="alert"가 알린다.
+  // 실패는 아래의 안내(Retry)가 알린다.
   // 시각 지원에서 말로 찾았을 때는 앞의 세 개도 함께 알린다(#82). 브라우저 목소리로 저절로 읽으면 화면 낭독기와 겹친다(#362).
   // 목소리로 듣는 것은 [이 목록 듣기]를 눌렀을 때만 한다.
   const waited = useRef(false)
@@ -85,21 +86,15 @@ function Results({ query }: { query: string }) {
     if (status !== 'ready' || !(waited.current || said)) return
     const found = results.length > 0 ? `영상 ${results.length}개를 찾았습니다.` : channels.length > 0 ? '이름이 맞는 채널을 찾았습니다. 영상은 없습니다.' : '검색 결과가 없습니다. 다른 말로 찾아 주세요.'
     const first = said ? results.slice(0, 3).map(({ title }, index) => ` ${index + 1}번. ${title}.`).join('') : ''
-    // 기다리지 않고 바로 나온 결과는 초점이 제목으로 간 다음에 알린다
-    const timer = setTimeout(() => { waited.current = false; announce(tidy(found + first)) }, waited.current ? 0 : AFTER_FOCUS)
+    // 바로 나온 결과나 [다시 시도]로 받은 결과는 초점이 제목으로 간 다음에 알린다
+    const timer = setTimeout(() => { waited.current = false; announce(tidy(found + first)) }, AFTER_FOCUS)
     return () => clearTimeout(timer)
   }, [status, key])
   const progress = (
-    <>
+    <Retry status={status} text={problem} loading="찾고 있습니다." onRetry={retry} goTo={() => titleRef.current} className="box" look="button primary">
       {status === 'loading' && <p role="status" className={support.visual ? undefined : 'sr-only'}>찾고 있습니다.</p>}
       {status === 'loading' && !support.visual && <Skeleton shape="rows" />}
-      {status === 'failed' && (
-        <div role="alert" className="box">
-          <p>{problem}</p>
-          <button type="button" className="button primary" onClick={retry}>다시 시도</button>
-        </div>
-      )}
-    </>
+    </Retry>
   )
   const props = { query, results, named: channels, ready: status === 'ready', progress, titleRef }
   return support.visual ? <VisualResults {...props} /> : <BasicResults {...props} />

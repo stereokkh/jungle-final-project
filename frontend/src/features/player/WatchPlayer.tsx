@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { AFTER_FOCUS, announce } from '../../a11y/announce'
+import Retry, { playerOf } from '../../a11y/Retry'
 import { tipOf } from '../../a11y/shortcuts'
 import { speaking } from '../../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../../a11y/support'
@@ -139,14 +140,6 @@ export default function WatchPlayer(props: Props) {
   }, [left])
 
   function statusOf() {
-    if (failed) {
-      return (
-        <div role="alert" className="player-failed">
-          <p>영상을 재생할 수 없습니다.</p>
-          <button type="button" className="button" onClick={() => void player.play()}>다시 시도</button>
-        </div>
-      )
-    }
     if (left !== null) return null
     if (answering) return <span><Icon name="pause" /> 답하는 동안 멈춤</span>
     // 멈춘 채로 열고 보던 곳으로 옮겨 둔 영상은 재생을 눌러야 마저 받는 브라우저가 있다. 그때 끝없이 불러오는 것처럼 보이지 않게 한다
@@ -160,7 +153,11 @@ export default function WatchPlayer(props: Props) {
       player={player}
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
       video={element}
-      status={statusOf()}
+      status={
+        <Retry status={failed ? 'failed' : waiting ? 'loading' : 'ready'} text="영상을 재생할 수 없습니다." loading="영상을 불러오고 있습니다." onRetry={() => void player.play()} goTo={playerOf} className="player-failed">
+          {statusOf()}
+        </Retry>
+      }
       overlay={
         <>
           {element && <FlyingWord cues={withSounds ? shown : NONE} player={player} element={element} />}
