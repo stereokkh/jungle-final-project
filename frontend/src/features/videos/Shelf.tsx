@@ -1,13 +1,14 @@
 import { useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import Icon from '../../shared/Icon'
+import { slideBy } from '../../shared/motion'
 
 export const SHELF = 12 // 한 칸에 보여 주는 수
 
 // 한 줄로 놓고 옆으로 넘기는 칸. 전체는 [모두 보기]에서 본다. 다른 주소로 가면 path, 같은 화면에서 바뀌면 onAll을 준다.
 export default function Shelf({ name, path, onAll, count, children }: { name: string; path?: string; onAll?: () => void; count: number; children: ReactNode }) {
   const ref = useRef<HTMLUListElement>(null)
-  const move = (direction: number) => ref.current!.scrollBy({ left: direction * ref.current!.clientWidth * 0.9 })
+  const move = (direction: number) => slideBy(ref.current!, direction * ref.current!.clientWidth * 0.9)
   return (
     <section className="shelf">
       <div className="shelf-head">

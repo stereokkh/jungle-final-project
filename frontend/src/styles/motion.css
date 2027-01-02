@@ -1,0 +1,68 @@
+/* 움직임. 시간과 빠르기는 유튜브(PC)를 실제로 재서 맞췄다(2026-12-31). 재지 못한 것은 그렇다고 적었다.
+   [움직임 줄이기]를 켜면 base.css가 모두 없앤다. 코드로 움직이는 것은 shared/motion.ts가 따로 확인한다. */
+
+/* 창과 메뉴. 메뉴는 유튜브처럼 바로 열리고 닫히며, 큰 창은 뒤의 어두운 바탕이 옅게 나타나고 사라진다 */
+.modal::backdrop { animation: fade-in 0.2s ease; }
+.popup::backdrop { animation: none; }
+.drawer { animation: drawer-in 0.2s ease; }
+.leaving { pointer-events: none; z-index: 60; }
+.drawer.leaving { animation: drawer-out 0.2s ease forwards; }
+.scrim-leaving { position: fixed; z-index: 50; inset: 0; background: rgb(0 0 0 / var(--scrim, 0.5)); animation: fade-out 0.2s ease forwards; pointer-events: none; }
+.popup:has(.player-menu) { animation: fade-in 0.1s cubic-bezier(0, 0, 0.2, 1); }
+.popup.leaving:has(.player-menu) { animation: fade-out 0.1s cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+/* 왼쪽 메뉴를 펼치고 줄이기 */
+.guide-slot { transition: width 0.3s cubic-bezier(0.17, 0.17, 0.1, 1); }
+.guide-slot :is(.guide, .guide-mini) { animation: fade-in 0.1s; }
+/* 메뉴 안의 묶음 접고 펴기 */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s cubic-bezier(0.5, 0, 0.5, 1); }
+.fold[data-open='true'] { grid-template-rows: 1fr; }
+.fold > ul { min-height: 0; overflow: hidden; visibility: hidden; opacity: 0; transition: opacity 0.3s, visibility 0s 0.3s; }
+.fold[data-open='true'] > ul { visibility: visible; opacity: 1; transition: opacity 0.3s, visibility 0s; }
+.guide h2 .icon-down { transition: rotate 0.3s; }
+.guide h2 [aria-expanded='true'] > .icon-down { rotate: 180deg; }
+
+/* 화면을 옮길 때 맨 위로 지나가는 줄 */
+.nav-progress { position: fixed; z-index: 20; top: 0; right: 0; left: 0; height: 2px; background: #4d9bff; opacity: 0; transform-origin: 0 50%; animation: nav-progress 0.4s ease-out; pointer-events: none; }
+
+/* 카테고리: 고르면 목록이 옅어졌다가 새 목록이 하나씩 나타난다(shared/motion.ts의 useSwap) */
+.swap-out { opacity: 0.25; }
+.swap-in li:nth-child(-n + 12) { animation: fade-in 0.2s ease backwards; }
+.swap-in li:nth-child(2) { animation-delay: 0.05s; }
+.swap-in li:nth-child(3) { animation-delay: 0.1s; }
+.swap-in li:nth-child(4) { animation-delay: 0.15s; }
+.swap-in li:nth-child(5) { animation-delay: 0.2s; }
+.swap-in li:nth-child(6) { animation-delay: 0.25s; }
+.swap-in li:nth-child(7) { animation-delay: 0.3s; }
+.swap-in li:nth-child(8) { animation-delay: 0.35s; }
+.swap-in li:nth-child(9) { animation-delay: 0.4s; }
+.swap-in li:nth-child(10) { animation-delay: 0.45s; }
+.swap-in li:nth-child(11) { animation-delay: 0.5s; }
+.swap-in li:nth-child(12) { animation-delay: 0.55s; }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes drawer-in { from { translate: -100% 0; } }
+@keyframes drawer-out { to { translate: -100% 0; } }
+@keyframes nav-progress { 0% { opacity: 1; transform: scaleX(0); } 60% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+
+/* 손잡이 자리와 색을 부드럽게 바꾸려면 어떤 값인지 브라우저에 알려야 한다. 0.08초는 유튜브 설정 화면에서 재지 못해 짧게 잡은 값이다 */
+@property --knob-x { syntax: '<length>'; inherits: true; initial-value: 10px; }
+@property --switch-knob { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --switch-track { syntax: '<color>'; inherits: true; initial-value: #8a8a8a; }
+:root[data-visual='off'] .switch { transition: --knob-x 0.08s linear, --switch-knob 0.08s linear, --switch-track 0.08s linear; }
+
+/* PC의 가운데 창은 유튜브처럼 뒤를 옅게만 가린다 */
+@media (width > 48rem) {
+  :root[data-visual='off'] .modal:not(.popup, .drawer)::backdrop { background: rgb(0 0 0 / 0.3); }
+  :root[data-visual='off'] .scrim-leaving:not(.deep) { --scrim: 0.3; }
+}
+
+@media (width <= 48rem) {
+  /* 휴대폰의 작은 메뉴는 아래에서 올라온다. 휴대폰 유튜브는 재지 못해 PC의 왼쪽 메뉴와 같은 시간을 쓴다 */
+  .popup { animation: sheet-in 0.2s ease; }
+  .popup::backdrop { animation: fade-in 0.2s ease; }
+  .popup.leaving { animation: sheet-out 0.2s ease forwards; }
+}
+@keyframes sheet-in { from { translate: 0 100%; } }
+@keyframes sheet-out { to { translate: 0 100%; } }

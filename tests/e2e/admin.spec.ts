@@ -22,6 +22,7 @@ const stats = {
 async function fakeServer(page: Page) {
   const now = { ...video }
   const report = { id: 1, reason: '저작권 침해', detail: '', created_at: at(1), closed_at: null as string | null }
+  const person = { id: 7, name: '하나', kind: 'member', channel: null, videos: 0, created_at: at(1), suspended_at: null as string | null, suspended_reason: null as string | null }
   const server = { statsStatus: 200, posts: [] as string[] }
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
@@ -38,6 +39,8 @@ async function fakeServer(page: Page) {
       if (path.endsWith('/hide')) now.status = 'hidden'
       if (path.endsWith('/show')) now.status = 'published'
       if (path.endsWith('/close')) report.closed_at = at(2)
+      if (path.endsWith('/suspend')) Object.assign(person, { suspended_at: at(2), suspended_reason: request.postDataJSON().reason })
+      if (path.endsWith('/restore')) Object.assign(person, { suspended_at: null, suspended_reason: null })
       return route.fulfill({ json: {} })
     }
     if (path === '/admin/overview') {
@@ -52,6 +55,7 @@ async function fakeServer(page: Page) {
     if (path === '/admin/costs') return route.fulfill({ json: costs })
     if (path === '/admin/costs/v') return route.fulfill({ json: { ...now, ...total, parts: [], failed_calls: 0, calls_after_publish: 0, items: [] } })
     if (path === '/admin/reports') return route.fulfill({ json: { items: [{ ...report, video: now }], counts: { all: 1, new: 1, closed: 0 }, next_page: null } })
+    if (path === '/admin/users') return route.fulfill({ json: { items: [person], counts: { all: 1, member: 1, demo: 0, admin: 0 }, next_page: null } })
     const next_page = searchParams.get('page') === '1' ? 2 : null
     return route.fulfill({ json: { items: [now], counts: { all: 1, failed: 1, processing: 0, queued: 0, done: 0, waiting: 0 }, next_page } })
   })
@@ -131,6 +135,37 @@ test('신고를 보고 공개를 멈추면 신고도 끝난다', async ({ page }
   expect(server.posts).toEqual(['/admin/videos/v/hide', '/admin/reports/1/close'])
   await expect(page.getByRole('heading', { name: '신고 관리' })).toBeFocused()
   await expect(page.getByRole('link', { name: '신고 관리', exact: true })).toBeVisible() // 메뉴의 숫자도 사라진다
+})
+
+test('사유를 골라야 이용을 정지하고, 다시 허용하면 사유가 사라진다', async ({ page }) => {
+  const server = await fakeServer(page)
+  await login(page)
+  await page.getByRole('link', { name: '사용자 관리' }).press('Enter')
+  const open = page.getByRole('button', { name: '하나 이용 정지' })
+  await open.press('Enter')
+  await expect(page.getByRole('heading', { name: '이용을 정지할까요?' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0) // 다 닫힌 뒤에 다시 연다
+  await expect(open).toBeFocused()
+
+  await open.press('Enter')
+  const suspend = page.getByRole('dialog').getByRole('button', { name: '이용 정지' })
+  await suspend.press('Enter')
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('정지 사유를 골라 주세요.')
+  await expect(page.getByRole('radio', { name: '저작권 침해' })).toBeFocused()
+  expect(server.posts).toEqual([])
+  await page.keyboard.press('ArrowDown')
+  await suspend.press('Enter')
+  await expectAnnounced(page, '이용을 정지했습니다.')
+  const row = page.getByRole('row', { name: /^하나/ })
+  await expect(row).toContainText('이용 정지됨부적절한 영상')
+
+  const restore = page.getByRole('button', { name: '하나 다시 허용' })
+  await expect(restore).toBeFocused()
+  await restore.press('Enter')
+  await expectAnnounced(page, '다시 쓸 수 있게 했습니다.')
+  await expect(row).not.toContainText('부적절한 영상')
+  expect(server.posts).toEqual(['/admin/users/7/suspend', '/admin/users/7/restore'])
 })
 
 test('서비스 현황을 키보드만으로 쓴다', async ({ page }) => {

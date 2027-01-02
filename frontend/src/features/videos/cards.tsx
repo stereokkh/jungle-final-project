@@ -8,18 +8,19 @@ import Avatar from '../../shared/Avatar'
 import Icon from '../../shared/Icon'
 import { glow } from './glow'
 import { usePreview } from './Preview'
+import VideoLink from './VideoLink'
 
 // 그림은 꾸밈이라 읽지 않는다(제목이 옆에 있다). 받지 못하면 숨겨서 영상마다 다른 바탕색이 보이게 한다.
 export const Picture = ({ video }: { video: Video }) =>
   video.thumbnail_url && <img src={video.thumbnail_url} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />
 
-// 보다 만 영상에는 본 만큼 막대를 그린다
-export function Thumbnail({ video, watched: given, number, preview }: { video: Video; watched?: number; number?: number; preview?: ReactNode }) {
+// 보다 만 영상에는 본 만큼 막대를 그린다. silent는 카드의 링크가 번호와 길이를 이미 읽어서 그림 위의 글자를 읽지 않는 것이다.
+export function Thumbnail({ video, watched: given, number, preview, silent }: { video: Video; watched?: number; number?: number; preview?: ReactNode; silent?: boolean }) {
   const { positions } = useViewer()
   const at = positions[video.video_id]
   const watched = given ?? (at && !video.live ? Math.min(1, at / video.duration_ms) : undefined)
   return (
-    <span className="thumbnail" style={{ '--hue': hueOf(video.title) } as CSSProperties}>
+    <span className="thumbnail" aria-hidden={silent} style={{ '--hue': hueOf(video.title) } as CSSProperties}>
       <Picture video={video} />
       {video.live ? <span className="live-mark"><Icon name="live" />라이브</span> : <span className="length">{lengthOf(video)}</span>}
       {!preview && watched !== undefined && <span className="watched" style={{ width: `${watched * 100}%` }} />}
@@ -74,7 +75,9 @@ function useMenuKeys(video: Video, remove?: MenuOptions['remove']) {
   }
 }
 
-// 카드 링크의 이름: 제목, 채널, 길이, 조회수를 한 문장으로 읽는다(시각 지원 목록과 같다). 보이는 제목으로 시작한다.
+// 카드 링크의 이름: 제목, 채널, 길이, 조회수를 한 문장으로 읽는다(시각 지원 목록과 같다).
+// 링크 안에는 제목만 둔다. "5:58"은 "5분 58초"로 읽는 것처럼 보이는 글자와 읽는 말이 다른 것을 함께 넣으면,
+// 보이는 글자를 말해서 누르는 사람이 카드를 고르지 못한다(KWCAG 6.5.3, #332). 링크는 CSS로 카드 전체로 넓힌다.
 const nameOf = (video: Video, note?: string) => `${sentenceOf(video)}${note ? ` ${note}.` : ''}`
 
 // 추천에서 뺀 영상의 자리. 바로 되돌릴 수 있다.
@@ -103,7 +106,7 @@ export function VideoCard({ video, note, row = false, watched, own = false, feed
         <div className="card-text">
           {!own && <ChannelIcon channel={video.channel} />}
           <span>
-            <h3><Link to={pathOf(video)} aria-label={nameOf(video, note)} onKeyDown={menuKeys}>{video.title}</Link></h3>
+            <h3><VideoLink video={video} aria-label={nameOf(video, note)} onKeyDown={menuKeys}>{video.title}</VideoLink></h3>
             {!own && <span className="card-channel"><CardChannelName name={video.channel.name} /></span>}
             <span className="views">{note ?? <Views video={video} />}</span>
           </span>
@@ -123,7 +126,7 @@ function ResultCard({ video, remove }: { video: Video; remove?: MenuOptions['rem
       <div className="card-main">
         <Thumbnail video={video} preview={preview} />
         <div className="result-text">
-          <h3><Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</Link></h3>
+          <h3><VideoLink video={video} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</VideoLink></h3>
           <span className="views"><Views video={video} /></span>
           <span className="result-channel"><ChannelIcon channel={video.channel} /><CardChannelName name={video.channel.name} /></span>
           <span className="result-about">{video.description}</span>
@@ -139,14 +142,14 @@ export function CompactCard({ video }: { video: Video }) {
   const menuKeys = useMenuKeys(video)
   return (
     <div className="card compact glow" {...glowOf(video)}>
-      <Link to={pathOf(video)} aria-label={nameOf(video)} onKeyDown={menuKeys}>
-        <Thumbnail video={video} />
-        <span className="compact-text">
-          <h3>{video.title}</h3>
-          <span>{video.channel.name}</span>
-          <span className="views"><Views video={video} /></span>
-        </span>
-      </Link>
+      <div className="card-main">
+        <Thumbnail video={video} silent />
+        <div className="compact-text">
+          <h3><VideoLink video={video} aria-label={nameOf(video)} onKeyDown={menuKeys}>{video.title}</VideoLink></h3>
+          <span aria-hidden="true">{video.channel.name}</span>
+          <span className="views" aria-hidden="true"><Views video={video} /></span>
+        </div>
+      </div>
       <MoreButton video={video} />
     </div>
   )
@@ -161,24 +164,24 @@ export function VideoGrid({ videos, own, feed }: { videos: Video[]; own?: boolea
 }
 
 // 시각 지원의 목록. 일반인 화면과 같은 카드에 번호를 붙여서 "1번 재생"처럼 고를 수 있다.
-// 카드 하나에 Tab이 한 번만 멈추도록 전체가 링크 하나이고, 제목부터 조회수까지 한 문장으로 읽는다.
+// 카드 하나에 Tab이 한 번만 멈추도록 링크는 하나이고, 번호부터 조회수까지 한 문장으로 읽는다. 나머지 글자는 링크가 이미 읽으므로 화면 낭독기에는 숨긴다.
 // rows는 검색 결과처럼 한 줄에 하나씩 놓고, own은 채널 화면이라 채널을 되풀이하지 않는다. more는 [나중에 볼 영상], [관심 없음] 같은 메뉴를 함께 둔다.
 export function NumberedList({ videos, from = 1, notes, more = false, rows = false, own = false }: { videos: Video[]; from?: number; notes?: string[]; more?: boolean; rows?: boolean; own?: boolean }) {
   return (
     <ul role="list" className={rows ? 'numbered rows' : 'numbered grid'}>
       {videos.map((video, index) => (
         <li key={video.video_id} className={rows ? 'card result' : 'card glow'} {...(!rows && glowOf(video))}>
-          <Link to={pathOf(video)} className="card-main" aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>
-            <Thumbnail video={video} number={from + index} />
+          <div className="card-main">
+            <Thumbnail video={video} number={from + index} silent />
             <span className={rows ? 'result-text' : 'card-text'}>
               {!rows && !own && <Avatar name={video.channel.name} picture={video.channel.picture_url} />}
               <span>
-                <b className="card-title">{video.title}</b>
-                {!own && <span>{rows && <Avatar name={video.channel.name} picture={video.channel.picture_url} />}{video.channel.name}</span>}
-                <span className="views">{notes?.[index] ?? <Views video={video} />}</span>
+                <b className="card-title"><Link to={pathOf(video)} aria-label={`${from + index}번. ${sentenceOf(video)}${notes ? ` ${notes[index]}.` : ''}`}>{video.title}</Link></b>
+                {!own && <span aria-hidden="true">{rows && <Avatar name={video.channel.name} picture={video.channel.picture_url} />}{video.channel.name}</span>}
+                <span className="views" aria-hidden="true">{notes?.[index] ?? <Views video={video} />}</span>
               </span>
             </span>
-          </Link>
+          </div>
           {more && <MoreButton video={video} inTabOrder />}
         </li>
       ))}

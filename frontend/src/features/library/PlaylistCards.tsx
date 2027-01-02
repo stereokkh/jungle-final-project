@@ -27,12 +27,12 @@ export default function PlaylistCards({ own = false }: { own?: boolean }) {
   }
   return lists.map(({ path, name, privacy, videos }) => {
     const face = (
-      <span className="thumbnail stacked" style={{ '--hue': hueOf(name) } as CSSProperties}>
+      <span className="thumbnail stacked" aria-hidden={support.visual || undefined} style={{ '--hue': hueOf(name) } as CSSProperties}>
         {videos[0] && <Picture video={videos[0]} />}
         <span className="length"><Icon name="playlist" />영상 {videos.length}개</span>
       </span>
     )
-    if (support.visual) return <li key={path}><Link to={path} className="card playlist-card" aria-label={`${name}, 영상 ${videos.length}개, ${privacy} 재생목록`}>{face}<b className="card-title">{name}</b><span>{privacy} 재생목록</span></Link></li>
+    if (support.visual) return <li key={path}><div className="card playlist-card">{face}<b className="card-title"><Link to={path} aria-label={`${name}, 영상 ${videos.length}개, ${privacy} 재생목록`}>{name}</Link></b><span aria-hidden="true">{privacy} 재생목록</span></div></li>
     return (
       <li key={path}>
         <div className="card playlist-card">

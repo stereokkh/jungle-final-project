@@ -135,16 +135,30 @@ def test_suspended_member_is_logged_out_until_restored(db, admin):  # noqa: F811
         "id"
     ]
     assert client.get(f"{API}/history", headers=who).status_code == 200
-    assert admin("POST", f"/users/{user_id}/suspend").json()["suspended_at"]
+    url, why = f"/users/{user_id}/suspend", "저작권 침해"
+    assert error(admin("POST", url)) == (422, "invalid_request")
+    assert error(admin("POST", url, reason="그냥")) == (422, "invalid_request")
+    assert client.get(f"{API}/history", headers=who).status_code == 200
+    suspended = admin("POST", url, reason=why).json()
+    assert suspended["suspended_at"] and suspended["suspended_reason"] == why
     assert client.get(f"{API}/history", headers=who).status_code == 401
     assert error(login("demo1")) == (403, "suspended")
-    assert admin("POST", f"/users/{user_id}/restore").json()["suspended_at"] is None
+    assert login("demo1").json()["error"]["reason"] == why
+    # 사유를 적는 칸이 생기기 전에 정지한 계정
+    db.execute("UPDATE users SET suspended_reason = NULL WHERE id = %s", [user_id])
+    assert error(login("demo1")) == (403, "suspended")
+    assert "reason" not in login("demo1").json()["error"]
+    admin("POST", url, reason=why)
+    restored = admin("POST", f"/users/{user_id}/restore").json()
+    assert restored["suspended_at"] is restored["suspended_reason"] is None
     assert client.get(f"{API}/history", headers=who).status_code == 401
     assert login("demo1").status_code == 200
 
     boss = db.execute("SELECT id FROM users WHERE is_admin").fetchone()[0]
-    assert error(admin("POST", f"/users/{boss}/suspend")) == (403, "forbidden")
-    assert error(admin("POST", "/users/999/suspend")) == (404, "user_not_found")
+    refused = admin("POST", f"/users/{boss}/suspend", reason=why)
+    assert error(refused) == (403, "forbidden")
+    missing = admin("POST", "/users/999/suspend", reason=why)
+    assert error(missing) == (404, "user_not_found")
 
 
 def test_users_list_leaves_out_collected_channels(db, admin):  # noqa: F811

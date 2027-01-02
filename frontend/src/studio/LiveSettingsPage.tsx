@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { announce } from '../a11y/announce'
+import ShortcutButtons from '../a11y/ShortcutButtons'
+import ShortcutKey from '../a11y/ShortcutKey'
 import { usePage } from '../a11y/usePage'
-import { assist, flipAssist, KEYS } from './assist'
+import { assist, flipAssist, studioKeys } from './assist'
 import { copyText } from './Parts'
 import { Box, Chips, Page, SwitchRow, useToggles } from './ui'
 
@@ -18,6 +20,7 @@ const FIRST_WORDS = ['바보', '꺼져', '멍청이', '병신', '닥쳐', '찐�
 export default function LiveSettingsPage() {
   const titleRef = usePage('설정')
   const help = assist.use()
+  studioKeys.use()
   const [changed, setChanged] = useState(0)
   const touch = () => setChanged((value) => value + 1)
   const [title, setTitle] = useState('집밥연구소의 요리 방송')
@@ -118,13 +121,13 @@ export default function LiveSettingsPage() {
         </Box>
       </div>
 
-      <Box title="단축키" actions={<button type="button" className="button st-outline" onClick={() => announce('단축키를 처음 값으로 되돌렸습니다.')}>처음 값으로 되돌리기</button>}>
+      <Box title="단축키" actions={<button type="button" className="button st-outline" onClick={() => { studioKeys.set({}); announce('단축키를 모두 기본값으로 되돌렸습니다.') }}>모두 기본값으로</button>}>
         <div className="st-shortcuts">
-          {Object.values(KEYS).map(([name, key]) => (
-            <div key={name}><span>{name}</span><b>{key}</b><button type="button" className="button" onClick={() => announce('단축키 바꾸기는 아직 준비 중입니다.')}>바꾸기<span className="sr-only">: {name}</span></button></div>
+          {studioKeys.ids.map((id) => (
+            <div key={id}><span>{studioKeys.nameOf(id)}</span><b><ShortcutKey value={studioKeys.keyFor(id)} empty={studioKeys.isEmpty(id)} /></b><ShortcutButtons keys={studioKeys} id={id} say={(text) => announce(text)} /></div>
           ))}
         </div>
-        <p className="st-hint" style={{ marginTop: '0.75rem' }}>단축키는 [보조 기능 켜기]에서 [단축키]를 켠 뒤 방송 중 화면에서 쓸 수 있어요. 마이크 끄기와 방송 끝내기는 OBS에서 합니다.</p>
+        <p className="st-hint" style={{ marginTop: '0.75rem' }}>단축키는 [보조 기능 켜기]에서 [단축키]를 켠 뒤 방송 중 화면에서 쓸 수 있어요. 마이크 끄기와 방송 끝내기는 OBS에서 합니다. 바꾼 키는 이 브라우저에만 저장돼요.</p>
       </Box>
       <div className="st-row" style={{ justifyContent: 'flex-end' }}>{saveButton}</div>
     </Page>

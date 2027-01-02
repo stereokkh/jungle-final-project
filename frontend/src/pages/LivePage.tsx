@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { announce } from '../a11y/announce'
+import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import Retry, { playerOf } from '../a11y/Retry'
+import { tipOf } from '../a11y/shortcuts'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
 import Switch from '../a11y/Switch'
@@ -59,7 +61,7 @@ function FindLive({ id }: { id: string }) {
   const { support } = useSupport()
   const { state } = useLocation()
   // 진짜 방송은 소리가 나므로 시청 화면과 같은 규칙으로 저절로 재생한다(WatchPage의 FindVideo)
-  const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (USE_SAMPLE || !support.visual || state?.play === true))
+  const [autoplay] = useState(() => (navigator.userActivation?.hasBeenActive ?? false) && (support.visual ? USE_SAMPLE || state?.play === true : !state?.wait))
   if (status === 'loading') return <Loading title="라이브를 불러오고 있습니다" />
   if (status === 'failed') return <Message title="라이브를 불러오지 못했습니다" text={problem} onRetry={retry} />
   if (!video?.live) return <NotFoundPage title="라이브를 찾을 수 없습니다" text="방송이 끝났거나 주소가 바뀌었습니다." />
@@ -171,12 +173,11 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       live
       screen={element ? <VideoScreen element={element} /> : <div className="video-screen sample-screen"><Picture video={video} /></div>}
       video={element}
-      status={failed ? (
-        <div role="alert" className="player-failed">
-          <p>방송을 재생할 수 없습니다.</p>
-          <button type="button" className="button" onClick={() => void remote.play()}>다시 시도</button>
-        </div>
-      ) : waiting && <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>}
+      status={
+        <Retry status={failed ? 'failed' : waiting ? 'loading' : 'ready'} text="방송을 재생할 수 없습니다." loading="방송을 불러오고 있습니다." onRetry={() => void remote.play()} goTo={playerOf} className="player-failed">
+          {waiting && <span role="status" className="spinner"><span className="sr-only">불러오는 중</span></span>}
+        </Retry>
+      }
       overlay={
         <>
           {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
@@ -205,8 +206,8 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       time={<><span className="live-dot" aria-hidden="true" />라이브</>}
       options={
         <>
-          <PlayerButton text="CC" label="실시간 자막 CC" pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
-          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" shortcut="D" pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
+          <PlayerButton text="CC" label="실시간 자막 CC" shortcut={tipOf('captions')} pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
+          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" shortcut={tipOf('description')} pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
         </>
       }
       captionsOn={captionsOn}
@@ -246,10 +247,15 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   async function donateNow(amount: number, text: string) {
     setProblem('')
     setGiving(true)
+    // 창이 닫히며 초점이 [후원하기]로 돌아간 다음에 결과를 알린다. 먼저 알리면 화면 낭독기가 버튼만 읽고 건너뛴다(#193).
+    const focused = new Promise((done) => setTimeout(done, AFTER_FOCUS))
     try {
-      await sendGift(amount, text)
+      if (USE_SAMPLE) add({ name: '나', text, amount, at: Date.now() })
+      else await sendGift(amount, text)
+      await focused
       toastDonated(amount)
     } catch (error) {
+      await focused
       onFailure(error)
       // 답을 받지 못했거나 서버가 도중에 멈췄으면 이미 후원됐을 수도 있다
       const reason = error instanceof ApiError && error.status < 500 ? reasonOf(error) : '후원이 됐는지 확인하지 못했습니다. 다시 보내기 전에 채팅을 확인해 주세요.'
@@ -292,11 +298,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     <Donate
       channel={video.channel.name}
       onClose={() => setDonating(false)}
-      onDonate={(amount, text) => {
-        if (!USE_SAMPLE) return void donateNow(amount, text)
-        add({ name: '나', text, amount, at: Date.now() })
-        toastDonated(amount)
-      }}
+      onDonate={(amount, text) => void donateNow(amount, text)}
     />
   )
 

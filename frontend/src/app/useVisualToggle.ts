@@ -12,9 +12,10 @@ export function useVisualToggle() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   return () => {
-    setVisual(!support.visual)
+    const asks = !support.visual && support.start === 'ask' && !mobile
+    setVisual(!support.visual, { told: asks })
     if (support.visual) return
-    if (support.start === 'ask' && !mobile) openDialog('start') // PC는 처음 켤 때 한 번만 묻는다(휴대폰은 큰 버튼으로 시작한다)
+    if (asks) openDialog('start') // PC는 처음 켤 때 한 번만 묻는다(휴대폰은 큰 버튼으로 시작한다)
     else if (pathname === '/' && startsWithButtons({ ...support, visual: true }, mobile)) navigate('/start')
   }
 }

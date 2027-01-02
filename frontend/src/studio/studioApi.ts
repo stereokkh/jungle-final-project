@@ -18,10 +18,10 @@ export type StudioVideo = { video_id: string; title: string; status: StudioStatu
 export type MyVideo = Video & StudioVideo
 type Upload = { video_id: string; url: string; fields: Record<string, string>; expires_at: string }
 
-async function request<T>(path: string, body?: object, method?: 'PATCH'): Promise<T> {
+async function request<T>(path: string, body?: object, method?: 'PATCH' | 'DELETE', timeout = 15_000): Promise<T> {
   const token = session.get()?.token
   const response = await fetch(`${API}/api/v1${path}`, {
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeout),
     method: method ?? (body ? 'POST' : 'GET'),
     headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }),
@@ -30,7 +30,7 @@ async function request<T>(path: string, body?: object, method?: 'PATCH'): Promis
     const error = await response.json().catch(() => null)
     throw Object.assign(new ApiError(response.status, error?.error?.code), { text: error?.error?.message as string | undefined })
   }
-  return response.json()
+  return response.status === 204 ? undefined as T : response.json()
 }
 
 export const canUpload = () => !!session.get()?.token
@@ -71,6 +71,15 @@ export async function fetchAllMine() {
 export const changeVideo = (id: string, changes: { title?: string; category?: string; description?: string }) =>
   mine(videoPath(id), changes, 'PATCH')
 export const publishVideo = (id: string) => mine(`${videoPath(id)}/publish`, {})
+// 올린 영상과 다시보기를 지운다. 되돌릴 수 없다. 파일이 많으면 오래 걸린다. 404는 이미 지워진 것이다(다른 창에서 지웠거나, 답이 늦어 다시 눌렀다)
+export const deleteVideo = (id: string) => request<void>(videoPath(id), undefined, 'DELETE', 60_000)
+  .catch((error) => { if (!(error instanceof ApiError && error.status === 404)) throw error })
+
+export function deleteErrorText(error: unknown) {
+  if (!(error instanceof ApiError)) return '지웠는지 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'
+  if (error.status === 401) return '로그인이 끝났습니다. 다시 로그인한 뒤 지워 주세요.'
+  return (error as ApiError & { text?: string }).text ?? '영상을 지우지 못했습니다. 잠시 뒤에 다시 시도해 주세요.' // 변환 중(409), 한꺼번에 많이 지움(503)은 서버가 까닭을 알려 준다
+}
 
 // 서버가 알려 준 까닭을 화면 말로 바꾼다
 export function uploadErrorText(error: unknown) {

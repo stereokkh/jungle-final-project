@@ -105,7 +105,7 @@ function Subscriptions() {
       <ul role="list" className="channel-rows">
         {ordered.map(({ name, news }) => (
           <li key={name}>
-            <Link to={channelPath(name)} className="channel-row" aria-label={`${name}, ${news}${isFirst(name) ? ', 먼저 듣는 채널' : ''}`}>
+            <Link to={channelPath(name)} className="channel-row">
               <ChannelAvatar name={name} />
               <span><b>{name}</b><small>{news}{isFirst(name) && ' · 먼저 듣는 채널'}</small></span>
             </Link>

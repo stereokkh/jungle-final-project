@@ -15,7 +15,7 @@
 | `GET /admin/reports` | 신고 목록. `state`(`new` \| `closed`), `page`, `size` | 신고 관리 |
 | `POST /admin/reports/{id}/close` | 신고 끝내기 | 신고 관리 |
 | `GET /admin/users` | 사용자 목록. `kind`(`member` \| `demo` \| `admin`), `q`, `page`, `size` | 사용자 관리 |
-| `POST /admin/users/{id}/suspend`, `/restore` | 이용 정지, 다시 허용 | 사용자 관리 |
+| `POST /admin/users/{id}/suspend`, `/restore` | 이용 정지(`{"reason": "저작권 침해"}`), 다시 허용 | 사용자 관리 |
 | `GET /admin/stats` | API, 서버, AI, 작업의 현황 숫자와 볼 문제. `hours` | 서비스 현황 |
 | `GET /admin/aws` | AWS 비용과 이번 달 CloudFront 전송량 | 서비스 현황 |
 | `POST /videos/{video_id}/reports` | **시청자가** 신고하기. 로그인 필요 | 시청 화면 |
@@ -46,6 +46,10 @@
 
 - 바로 로그아웃되고, 다시 로그인하면 `403` `suspended`다. 방송도 시작할 수 없다.
 - 이미 올린 영상은 그대로 보인다. 관리자는 정지할 수 없다.
+- 정지할 때 `reason`을 꼭 보낸다: `저작권 침해`, `부적절한 영상`, `다른 사람을 괴롭히는 글`, `스팸이나 광고`, `그 밖의 이용약관 위반` 가운데 하나. 그 밖의 값은 `422`다.
+- 사유는 정지된 사람이 로그인할 때 보이고([login.md](login.md)), 사용자 목록의 `suspended_reason`에도 나온다. 다시 허용하면 지운다.
+- 사유를 적기 전에 정지한 계정은 `suspended_reason`이 `null`이다. 로그인 화면은 사유 없이 정지됐다고만 알린다.
+- **배포하기 전에** 운영 DB에 `backend/src/modules/users/schema.sql`을 넣는다. 칸이 없으면 관리자 화면의 사용자 목록과 정지된 계정의 로그인이 오류가 난다.
 
 ## 서비스 현황
 

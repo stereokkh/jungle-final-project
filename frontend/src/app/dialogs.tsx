@@ -1,16 +1,20 @@
-import { Fragment, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { announce } from '../a11y/announce'
+import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import Segments from '../a11y/Segments'
-import { TEXT_SIZES, THEMES, useSupport } from '../a11y/support'
+import ShortcutKey from '../a11y/ShortcutKey'
+import { shortcuts, SHORTCUT_GROUPS } from '../a11y/shortcuts'
+import { TEXT_SIZES, THEMES, useSupport, VISUAL_ON } from '../a11y/support'
 import Switch from '../a11y/Switch'
-import { clock } from '../data/format'
+import { clock, hueOf } from '../data/format'
 import { addressOf, channelPath, pathOf, type Video } from '../data/types'
 import type { Privacy } from '../data/mine'
 import { ApiError, failureText, leaveService, logOut } from '../data/api'
 import { endSession, session } from '../data/session'
+import { useVideos } from '../data/videos'
 import { useViewer } from '../data/ViewerProvider'
+import { Picture } from '../features/videos/cards'
 import { addToQueue, mini, playInMini, watching } from '../features/player/mini'
 import Icon, { type IconName } from '../shared/Icon'
 import Avatar from '../shared/Avatar'
@@ -129,14 +133,15 @@ export function StartDialog({ onClose }: Props) {
   function closed() {
     change({ start: choice.current })
     onClose()
-    if (choice.current === 'home') return toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.')
+    if (choice.current === 'home') return void setTimeout(() => toast('홈으로 시작합니다. 큰 버튼은 메뉴의 [시작 화면]에서 언제든 열 수 있습니다.'), AFTER_FOCUS)
     if (pathname === '/') return void navigate('/start')
-    toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } })
+    setTimeout(() => toast('다음부터 큰 버튼으로 시작합니다.', { label: '지금 열기', run: () => { navigate('/start') } }), AFTER_FOCUS)
   }
   return (
-    <Modal title="어떤 화면으로 시작할까요?" onClose={closed}>
+    <Modal title="어떤 화면으로 시작할까요?" describedBy="start-about" onClose={closed}>
       {(close) => (
         <>
+          <p id="start-about">{VISUAL_ON}</p>
           <div className="choices described">
             <button type="button" onClick={() => { choice.current = 'home'; close() }}><Icon name="home" /><span>홈으로 시작<small>검색창과 추천 영상이 있는 홈이 나옵니다.</small></span></button>
             <button type="button" onClick={() => { choice.current = 'buttons'; close() }}><Icon name="start" /><span>큰 버튼으로 시작<small>검색, 마이크, 홈, 설정 버튼 네 개만 나옵니다.</small></span></button>
@@ -170,22 +175,24 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
   )
 }
 
+// 프로필 그림을 누르면 바로 아래에 붙어서 열린다. 모양과 순서는 유튜브의 계정 메뉴를 따르고, 우리에게 없는 것(계정 전환, 언어 등)은 넣지 않는다.
+// 시각 지원에서도 자리는 같고, 글자와 누르는 곳만 크다(visual.css).
 export function AccountDialog({ anchor, onClose }: Menu) {
   const { name } = useViewer()
   const { support, change } = useSupport()
-  const { openDialog, soon, toast } = useApp()
+  const { openDialog, toast } = useApp()
   const navigate = useNavigate()
   const [choosing, setChoosing] = useState(false) // [화면 색]의 다음 쪽
   const themeRef = useRef<HTMLButtonElement>(null)
   const [leaving, setLeaving] = useState(false) // [회원 탈퇴]를 누른 뒤
-  const token = session.get()?.token
+  const { token, account = '' } = session.get() ?? {}
   const leave = (close: () => void) => {
     if (token) logOut(token).catch(() => {}) // 실패해도 이 기기에서는 로그아웃한다. 토큰은 7일 뒤에 끝난다.
     close(); endSession(); toast('로그아웃했습니다.'); navigate('/')
   }
   if (leaving && token) return <LeaveDialog token={token} onClose={onClose} />
   return (
-    <Modal title={name} anchor={anchor} onClose={onClose}>
+    <Modal title={name} anchor={anchor} attached onClose={onClose}>
       {(close) => (
         <>
           {choosing ? (
@@ -200,8 +207,9 @@ export function AccountDialog({ anchor, onClose }: Menu) {
             <div className="menu account-menu">
               <div className="account-head">
                 <Avatar name={name} />
-                <p><b>{name}</b><Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
+                <p><b>{name}</b>{OWN_ID.test(account) && <span className="account-id">@{account}</span>}<Link to={channelPath('나')} className="text-link" onClick={close}>내 채널 보기</Link></p>
               </div>
+              <hr />
               <button type="button" onClick={() => leave(close)}><Icon name="signOut" />로그아웃</button>
               {token && <button type="button" onClick={() => setLeaving(true)}><Icon name="hide" />회원 탈퇴</button>}
               <hr />
@@ -211,9 +219,6 @@ export function AccountDialog({ anchor, onClose }: Menu) {
               <button type="button" onClick={() => { close(); openDialog('shortcuts') }}><Icon name="keyboard" />키보드 단축키</button>
               <hr />
               <Link to="/settings" onClick={close}><Icon name="settings" />설정</Link>
-              <hr />
-              <button type="button" onClick={() => { close(); soon('도움말') }}><Icon name="help" />도움말</button>
-              <button type="button" onClick={() => { close(); soon('의견 보내기') }}><Icon name="flag" />의견 보내기</button>
             </div>
           )}
           <button type="button" className="button" onClick={close}>닫기</button>
@@ -222,6 +227,9 @@ export function AccountDialog({ anchor, onClose }: Menu) {
     </Modal>
   )
 }
+
+// 가입할 때 직접 정한 아이디(docs/interfaces/login.md). 카카오 같은 회사 계정의 번호는 보여 주지 않는다
+const OWN_ID = /^[a-z0-9]{4,20}$/
 
 type Item = { name: string; icon: IconName; run: () => void }
 
@@ -372,17 +380,25 @@ export function ShareDialog({ path, seconds, onClose }: { path: string; seconds?
             <label className="share-start"><input type="checkbox" checked={fromNow} onChange={(event) => setFromNow(event.target.checked)} />시작 시간 {clock(seconds)}</label>
           )}
           <p role="status" className="hint">{note}</p>
-          <button type="button" className="button" onClick={close}>닫기</button>
+          {support.visual
+            ? <button type="button" className="button" onClick={close}>닫기</button>
+            : <button type="button" className="icon-button modal-close" aria-label="닫기" onClick={close}><Icon name="close" /></button>}
         </>
       )}
     </Modal>
   )
 }
 
+const SmallPicture = ({ video }: { video?: Video }) => (
+  <span className="thumbnail" style={video && ({ '--hue': hueOf(video.title) } as CSSProperties)}>{video ? <Picture video={video} /> : <Icon name="playlist" />}</span>
+)
+
 const PRIVACIES: Privacy[] = ['비공개', '일부 공개', '공개']
 
 // 재생목록을 고르거나 새로 만들어 담는다
-export function SaveDialog({ video, onClose }: { video: Video } & Props) {
+export function SaveDialog({ video, anchor, onClose }: { video: Video } & Menu) {
+  const { support } = useSupport()
+  const { videos } = useVideos()
   const { playlists, saved, changePlaylists, toggle } = useViewer()
   const { toast } = useApp()
   const [making, setMaking] = useState(false)
@@ -401,14 +417,14 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
     toast(`${name}에 저장했습니다.`)
   }
   const rows = [
-    { key: 'saved', name: '나중에 볼 영상', privacy: '비공개', on: saved.includes(id), change: () => toggle('saved', id) },
+    { key: 'saved', name: '나중에 볼 영상', privacy: '비공개', first: saved[0], on: saved.includes(id), change: () => toggle('saved', id) },
     ...playlists.map((list) => ({
-      key: list.id, name: list.name, privacy: list.privacy, on: list.videos.includes(id),
+      key: list.id, name: list.name, privacy: list.privacy, first: list.videos[0], on: list.videos.includes(id),
       change: () => changePlaylists((old) => old.map((item) => (item.id !== list.id ? item : { ...item, videos: item.videos.includes(id) ? item.videos.filter((other) => other !== id) : [...item.videos, id] }))),
     })),
   ]
   return (
-    <Modal title={making ? '새 재생목록' : '재생목록에 저장'} onClose={onClose}>
+    <Modal title={making ? '새 재생목록' : '재생목록에 저장'} anchor={anchor} onClose={onClose}>
       {(close) => (making ? (
         <form className="new-list" onSubmit={(event) => make(event, close)}>
           <label>이름<input name="name" autoFocus required maxLength={150} autoComplete="off" /></label>
@@ -421,8 +437,16 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
       ) : (
         <>
           <ul role="list" className="save-lists">
-            {rows.map(({ key, name, privacy, on, change }) => (
-              <li key={key}><label><input type="checkbox" checked={on} onChange={() => flip(name, on, change)} /><span>{name}<small>{privacy}</small></span></label></li>
+            {rows.map(({ key, name, privacy, first, on, change }) => (
+              <li key={key}>
+                <label>
+                  <input type="checkbox" checked={on} onChange={() => flip(name, on, change)} />
+                  {/* 유튜브처럼 목록의 첫 영상 그림을 앞에, 담았는지를 책갈피로 뒤에 보여 준다. 시각 지원은 네모 칸을 그대로 쓴다 */}
+                  {!support.visual && <SmallPicture video={videos.find(({ video_id }) => video_id === first)} />}
+                  <span>{name}<small>{privacy}</small></span>
+                  {!support.visual && <Icon name="saved" />}
+                </label>
+              </li>
             ))}
           </ul>
           <div className="row">
@@ -435,16 +459,8 @@ export function SaveDialog({ video, onClose }: { video: Video } & Props) {
   )
 }
 
-const SHORTCUTS: { name: string; keys: [string, string][] }[] = [
-  { name: '재생', keys: [
-    ['재생, 일시정지', 'K 또는 스페이스바'], ['10초 뒤로', 'J'], ['10초 앞으로', 'L'], ['5초 뒤로, 앞으로', '← →'], ['이전 영상', 'Shift+P'], ['다음 영상', 'Shift+N'],
-    ['이전 장면(멈췄을 때)', ','], ['다음 장면(멈췄을 때)', '.'], ['재생 속도 느리게', 'Shift+, (<)'], ['재생 속도 빠르게', 'Shift+. (>)'], ['영상의 10~90% 위치로', '1~9'], ['영상 처음으로', '0 또는 Home'], ['이전, 다음 챕터', 'Ctrl+← →'],
-  ] },
-  { name: '어디서나', keys: [['마이크', 'Alt+M'], ['이 단축키 목록 보기(플레이어 안에서)', '?'], ['영상 카드의 더보기 메뉴(카드에서)', 'Shift+F10 또는 메뉴 키'], ['영상 메뉴(플레이어 안에서)', 'Shift+F10 또는 메뉴 키']] },
-  { name: '일반', keys: [['전체 화면', 'F'], ['영화관 모드, 기본 보기', 'T'], ['소형 플레이어', 'I'], ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', '↑ ↓'], ['음소거', 'M']] },
-  { name: '자막과 해설', keys: [['자막 켜기, 끄기', 'C'], ['해설 켜기, 끄기', 'D'], ['자막 크게', '+'], ['자막 작게', '−']] },
-]
 export function ShortcutsDialog({ onClose }: Props) {
+  const embed = useLocation().pathname.startsWith('/embed/')
   return (
     <Modal title="키보드 단축키" onClose={onClose}>
       {(close) => (
@@ -456,11 +472,22 @@ export function ShortcutsDialog({ onClose }: Props) {
             <p>읽기 모드에서는 단축키가 플레이어에 닿지 않습니다. 내레이터는 Caps Lock+Space로 스캔 모드를 끄고, NVDA는 NVDA+Space로 포커스 모드로 바꾼 뒤 누르세요.</p>
           </section>
           <div tabIndex={0} role="region" aria-label="단축키 목록">
-            {SHORTCUTS.map(({ name, keys }) => (
-              <section key={name}><h3>{name}</h3><dl>{keys.map(([what, key]) => <div key={what}><dt>{what}</dt><dd>{key}</dd></div>)}</dl></section>
+            {SHORTCUT_GROUPS.map(({ name, items }) => (
+              <section key={name}>
+                <h3>{name}</h3>
+                <dl>
+                  {items.map((item) => typeof item === 'string'
+                    ? <div key={item}><dt>{shortcuts.nameOf(item)}</dt><dd><ShortcutKey value={shortcuts.keyFor(item)} empty={shortcuts.isEmpty(item)} /></dd></div>
+                    : <div key={item[0]}><dt>{item[0]}</dt><dd>{typeof item[1] === 'string' ? item[1] : item[1].map((key) => <Fragment key={key}><ShortcutKey value={key} /> </Fragment>)}</dd></div>)}
+                </dl>
+              </section>
             ))}
           </div>
-          <div className="row"><button type="button" className="button" onClick={close}>닫기</button></div>
+          <div className="row">
+            {/* 다른 사이트에 붙인 화면에서는 플레이어 자리에 설정이 열리지 않게 뺀다 */}
+            {!embed && <Link to="/settings/shortcuts" className="button" onClick={close}>단축키 바꾸기</Link>}
+            <button type="button" className="button" onClick={close}>닫기</button>
+          </div>
         </div>
       )}
     </Modal>

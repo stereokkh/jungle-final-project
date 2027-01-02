@@ -1,0 +1,139 @@
+/* 일반 화면의 플레이어(시각 지원을 켜지 않은 화면). 크기와 시간은 유튜브(PC)를 실제로 재서 맞췄다(2026-12-31).
+   영상 위에 겹치는 것에는 backdrop-filter를 쓰지 않는다. 맥 크롬에서 영상의 색이 달라진다(player.css의 .player-pill) */
+:root[data-visual='off'] {
+  /* 우클릭 메뉴 */
+  .popup:has(.player-menu) { border-radius: 0.75rem; background: rgb(28 28 28 / 0.96); color: #eeeeee; box-shadow: none; }
+  .player-menu :is(a, button) { gap: 0; padding: 0 1rem 0 0; font-size: 0.8125rem; font-weight: 500; }
+  .player-menu :is(a, button):hover { background: rgb(255 255 255 / 0.1); }
+  .player-menu :focus-visible { outline-color: #ffd54a; }
+  .player-menu button > .icon { flex: none; width: 2.75rem; height: 1.25rem; }
+  .player-menu .menu-check .icon { width: 1.25rem; height: 1.25rem; }
+
+  /* 전문 통계 */
+  .player-stats { position: absolute; z-index: 3; top: 0.625rem; left: 0.625rem; width: min(31rem, calc(100% - 1.25rem)); max-height: calc(100% - var(--pill) - 3rem); padding: 0.375rem 0; border-radius: 0.25rem; background: rgb(28 28 28 / 0.8); color: #ffffff; font-size: 0.6875rem; font-weight: 400; line-height: 1.3; overflow: auto; cursor: auto; user-select: text; }
+  .player-stats dl { margin: 0; }
+  .player-stats dl > div { display: flex; gap: 0.5rem; padding: 0 2rem 0 0.5rem; }
+  .player-stats dt { flex: none; width: 10rem; font-weight: 500; text-align: right; }
+  .player-stats dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .player-stats button { position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; }
+  .player-stats button .icon { width: 1rem; height: 1rem; }
+  .player-stats button:focus-visible { outline-offset: -3px; }
+  .stats-bar { display: inline-block; width: 8rem; height: 0.5rem; margin-right: 0.5rem; background: linear-gradient(to right, #4d9bff var(--filled), rgb(255 255 255 / 0.25) var(--filled)); }
+
+  /* 재생·일시정지·음소거를 하면 한가운데에 동그라미가 커지며 나타났다 사라진다 */
+  .bezel { position: absolute; z-index: 2; top: 50%; left: 50%; display: flex; align-items: center; justify-content: center; width: 4.875rem; height: 4.875rem; margin: -2.4375rem 0 0 -2.4375rem; border-radius: 50%; background: rgb(0 0 0 / 0.5); animation: bezel 1s linear both; pointer-events: none; }
+  .bezel .icon { width: 2.25rem; height: 2.25rem; }
+  .hud { top: 10%; padding: 0.625rem 1.25rem; border-radius: 0.25rem; background: rgb(0 0 0 / 0.5); font-size: 1.25rem; animation: bezel-text 1s linear both; }
+
+  /* 앞뒤로 옮긴 만큼(+5)과 [2배]. 재생바의 손잡이 위에 나오고, 그동안 아래 버튼은 사라진다 */
+  .jump-bubble { position: absolute; z-index: 2; bottom: calc(var(--pill) + 2.75rem); left: calc(1rem + (100% - 2rem) * var(--at)); padding: 0.25rem 0.75rem; border-radius: 1rem; background: rgb(0 0 0 / 0.6); font-size: 0.875rem; font-weight: 500; line-height: 1.5rem; white-space: nowrap; translate: clamp(-100% + 1rem, -50%, 0%) 0; pointer-events: none; }
+  .player .controls { transition: opacity 0.1s; }
+  .player.jumping:not(:has(.controls :focus-visible)) .controls { opacity: 0; }
+
+  /* 시간을 누르면 남은 시간으로 바뀐다 */
+  .player-time { position: relative; }
+  .time-toggle { position: absolute; inset: 0; border-radius: 1.75rem; }
+  .time-toggle::before { content: ''; position: absolute; inset: 0.25rem; border-radius: 1.5rem; transition: background 0.2s; }
+  .time-toggle:hover::before { background: rgb(255 255 255 / 0.15); }
+  :is(.player-button, .player-text)::before { transition: background 0.2s; }
+  .player .tip { transition: opacity 0.2s; }
+
+  /* 재생바. 마우스를 올리면 굵어지고 손잡이가 커진다 */
+  .timeline input::-webkit-slider-runnable-track { transition: height 0.2s cubic-bezier(0.05, 0, 0, 1); }
+  .timeline input::-webkit-slider-thumb { transition: width 0.1s cubic-bezier(0.05, 0, 0, 1), height 0.1s cubic-bezier(0.05, 0, 0, 1), margin 0.1s cubic-bezier(0.05, 0, 0, 1); }
+  .timeline:is(:hover, :focus-within) input::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; transition-duration: 0.2s; }
+  .timeline-tip { left: clamp(7.75rem, var(--at), calc(100% - 7.75rem)); transition: opacity 0.2s; }
+  .timeline-tip.gone { opacity: 0; }
+  .timeline-scene { width: 15rem; margin-bottom: 0.375rem; }
+  .timeline-tip b { max-width: 15rem; margin: 0 0 0.25rem; }
+  .timeline-time { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 0.75rem; background: rgb(0 0 0 / 0.6); font-variant-numeric: tabular-nums; }
+
+  /* 톱니바퀴와 설정 창. 쪽을 넘기면 옆으로 밀리며 창의 높이가 바뀐다(PlayerSettings.tsx) */
+  .player-settings { overflow-x: hidden; animation: fade-in 0.1s cubic-bezier(0, 0, 0.2, 1); }
+  .player-settings.leaving { animation: fade-out 0.1s cubic-bezier(0.4, 0, 1, 1) forwards; z-index: 4; }
+  .settings-view.gone { position: absolute; top: 0.5rem; right: 0.5rem; left: 0.5rem; pointer-events: none; }
+  .settings-row > .icon:first-child { flex: none; width: 1.5rem; height: 1.5rem; }
+  .options [aria-expanded] .icon { transition: rotate 0.1s cubic-bezier(0.4, 0, 1, 1); }
+  .options [aria-expanded='true'] .icon { rotate: 30deg; }
+
+  /* 재생 속도 */
+  .rate-slider output { display: block; padding: 0.5rem 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  .player-settings .rate-slider .size-range { display: flex; align-items: center; gap: 0.25rem; padding: 0 0.25rem; }
+  .player-settings .rate-slider .size-range button { flex: none; justify-content: center; width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: 50%; background: rgb(255 255 255 / 0.1); }
+  .player-settings .rate-slider .size-range button:hover { background: rgb(255 255 255 / 0.2); }
+  .rate-slider input { flex: 1; min-width: 0; height: 2.25rem; margin: 0; }
+  .rate-chips { display: flex; gap: 0.25rem; padding: 0.75rem 0.25rem 0.25rem; }
+  .player-settings .rate-chips button { flex: 1; justify-content: center; min-height: 2rem; padding: 0; border-radius: 1rem; background: rgb(255 255 255 / 0.1); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+  .player-settings .rate-chips button:hover { background: rgb(255 255 255 / 0.2); }
+  .player-settings .rate-chips [aria-pressed='true'] { background: #ffffff; color: #0f0f0f; }
+
+  /* 끝난 뒤 볼 만한 영상. 빈 곳을 누르면 뒤의 영상이 다시 재생된다 */
+  .end-screen { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: var(--pill); background: rgb(0 0 0 / 0.6); animation: fade-in 0.25s; pointer-events: none; }
+  .end-screen ul { display: flex; justify-content: center; gap: 1rem; width: 100%; margin: 0; padding: 0 1rem; list-style: none; }
+  .end-screen li { flex: none; width: 23.6%; }
+  .end-screen a { display: block; border-radius: 0.5rem; pointer-events: auto; }
+  .end-screen .thumbnail { border-radius: 0.5rem; }
+  .end-screen b { display: -webkit-box; margin-top: 0.5rem; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .end-screen small { display: block; overflow: hidden; color: #d0d0d0; font-size: 0.75rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+  .player:has(.end-screen) .player-bar { z-index: 1; }
+  .player:has(.end-screen) :is(.captions, .near-caption) { visibility: hidden; }
+
+  /* 다른 사이트에 붙인 화면(/embed) */
+  &:has(.embed) { overflow: hidden; }
+  .embed { position: fixed; inset: 0; background: #000000; }
+  .embed .player { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; aspect-ratio: auto; }
+  .watch-link { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; height: 2.5rem; border-radius: 1.25rem; background: var(--glass); color: #ffffff; transition: opacity 0.25s; }
+  .player.idle:not(:has(:focus-visible)) .watch-link { opacity: 0; }
+
+  .player-bar { transition: opacity 0.25s; }
+
+  .help-steps { max-width: 30rem; margin: 0.5rem 0 1rem; font-size: 0.875rem; line-height: 1.375rem; }
+  .help-steps dt { font-weight: 500; }
+  .help-steps dd { margin: 0 0 0.75rem; color: var(--text-sub); }
+}
+@container player (width < 48rem) {
+  .end-screen li:nth-child(4) { display: none; }
+  .end-screen li { width: 30% !important; }
+}
+@container player (width < 34rem) {
+  .end-screen li:nth-child(3) { display: none; }
+  .end-screen li { width: 40% !important; }
+}
+
+/* 소형 플레이어. 위에서 내려오며 나타나고 같은 길로 사라진다 */
+@media (width > 48rem) {
+  :root[data-visual] {
+    .mini-player { box-shadow: 0 2px 5px rgb(0 0 0 / 0.16), 0 3px 6px rgb(0 0 0 / 0.2); animation: mini-in 0.366s cubic-bezier(0.05, 0, 0, 1); }
+    .mini-player.leaving { animation: mini-out 0.366s cubic-bezier(0.05, 0, 0, 1) forwards; z-index: 6; }
+    &[data-theme='dark']:not([data-contrast='high']) .mini-player { background: #212121; }
+    .mini-player .mini-middle { position: static; translate: none; }
+    .mini-middle .mini-button:not(.mini-play) { position: absolute; top: 50%; translate: 0 -50%; }
+    .mini-middle .mini-button:first-child:not(.mini-play) { left: 1rem; }
+    .mini-middle .mini-button:last-child:not(.mini-play) { right: 1rem; }
+    .mini-player .mini-play { position: absolute; bottom: 0.5rem; left: 0.5rem; width: 2.5rem; height: 2.5rem; }
+    .mini-player .mini-play .icon { width: 1.75rem; height: 1.75rem; }
+    .mini-time { position: absolute; bottom: 1.125rem; left: 3.5rem; font-size: 0.8125rem; font-weight: 500; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+  }
+}
+@media (width <= 48rem) { .mini-time { display: none; } }
+
+@keyframes bezel { 0% { opacity: 0; scale: 1; } 25%, 75% { opacity: 1; scale: 1.33; } 100% { opacity: 0; scale: 1.33; } }
+@keyframes bezel-text { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+@keyframes mini-in { from { opacity: 0; translate: 0 -70px; } }
+@keyframes mini-out { to { opacity: 0; translate: 0 -70px; } }
+
+/* 영화관 모드. 플레이어가 커지고 줄어드는 모습을 이어 보여 준다(theater.ts). 이름은 바뀌는 동안에만 붙인다 */
+.theater-moving .watch-player { view-transition-name: watch-player; }
+.theater-moving .watch-info { view-transition-name: watch-info; }
+.theater-moving .watch-next { view-transition-name: watch-next; }
+.theater-moving .top-bar { view-transition-name: top-bar; }
+.theater-moving::view-transition-group(*) { animation-duration: 0.25s; animation-timing-function: ease; }
+.theater-moving::view-transition-group(top-bar) { z-index: 1; }
+
+/* PC에서는 톱니바퀴를 다시 누르거나 Esc로 닫는다. 유튜브처럼 [닫기] 줄은 보이지 않고, 키보드로 오면 나타난다 */
+@media (width > 48rem) {
+  :root[data-visual='off'] .popup:has(.player-menu) { width: 16.875rem; }
+  :root[data-visual='off'] .popup:has(.save-lists, .new-list) { width: 25rem; max-width: calc(100vw - 1rem); }
+  :root[data-visual='off'] .player-settings .settings-row { min-height: 2.75rem; }
+  :root[data-visual='off'] .player-settings .settings-close:not(:focus-visible) { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; }
+}
