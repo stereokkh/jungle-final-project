@@ -11,6 +11,7 @@ https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude
 import json
 import os
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -23,6 +24,7 @@ MODEL = "global.anthropic.claude-haiku-5-5"  # 서울에서는 global로만 부�
 FOLDER = "captions-tmp/"  # 받아쓸 소리를 잠깐 두는 S3 폴더. 끝나면 지운다
 PEOPLE = 10  # 가를 사람 수의 위쪽 끝. Transcribe는 2~30을 받는다
 TRIES = 5  # 답이 안 오거나 붐빌 때 boto3가 묻는 횟수. 처음 것까지 센다
+LAST = 75  # 그만 물을 때(CAPTION_UNTIL)가 지나고도 이미 물은 답을 기다리는 가장 긴 시간(초). caption_job.py가 단계를 끄기 15초 전이다
 POLL, WAIT = 3, 900  # 받아쓰기가 끝났는지 보는 사이와 기다리는 가장 긴 시간(초)
 # 영상을 바꿔도 똑같이 실패하는 까닭들. 권한을 주거나 계정을 고쳐야 한다. 같은 뜻이라도 서비스마다 이름이 다르다
 SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "ExpiredToken", "InvalidAccessKeyId", "NoCredentialsError", "SubscriptionRequiredException"}
@@ -32,12 +34,11 @@ SHAPE = {"type": "object", "properties": {"answers": {"type": "array", "items": 
 NEED_EAR = {"voice"}  # 들어야만 답할 수 있는 질문. Claude는 소리를 듣지 못해 묻지 않고 "모름"으로 둔다
 
 
-def client(name: str, wait: float = 120):
-    """wait는 한 번 묻고 답을 기다리는 시간(초)"""
+def client(name: str):
     import boto3
     from botocore.config import Config
 
-    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=wait, retries={"mode": "standard", "total_max_attempts": TRIES}))
+    return boto3.client(name, region_name=REGION, config=Config(connect_timeout=5, read_timeout=120, retries={"mode": "standard", "total_max_attempts": TRIES}))
 
 
 def why(e: Exception) -> str:
@@ -207,13 +208,31 @@ def late() -> bool:
     return bool(ON and until) and time.time() > float(until)
 
 
-def patience() -> float:
-    """Claude의 답을 한 번에 기다리는 시간(초). 답이 안 와서 TRIES번을 다 물어도 caption_job.py가 단계를 끄기 전에 돌아와, 그때까지 만든 것을 적게 한다.
+def in_time(ask):
+    """ask의 답을 단계가 꺼지기 전까지만 기다린다. 늦으면 TimeoutError다.
 
-    예: 단계를 막 시작했으면 114초, 그만 물을 때(CAPTION_UNTIL)까지 200초 남았으면 52초, 바로 앞이면 12초
+    AWS가 답하지 않으면 boto3는 120초씩 다섯 번 물어서, 그대로 두면 단계가 꺼지고 그 단계에서 만든 것이 모두 사라진다.
+    120초를 줄이지는 않는다. 새 틀은 처음 한 번 90초까지 걸려서 AWS 문서가 120초 넘게 기다리라고 한다 (2027-01-02 확인).
     """
-    until = os.environ.get("CAPTION_UNTIL")
-    return min(120, 12 + max(0, float(until) - time.time()) / TRIES) if until else 120
+    until, got = os.environ.get("CAPTION_UNTIL"), []
+    if not until:
+        return ask()
+
+    def run() -> None:
+        try:
+            got.append((ask(), None))
+        except Exception as e:  # noqa: BLE001
+            got.append((None, e))
+
+    one = threading.Thread(target=run, daemon=True)  # daemon이라 늦은 답이 남아 있어도 프로그램은 끝난다
+    one.start()
+    one.join(max(0, float(until) + LAST - time.time()))
+    if not got:
+        raise TimeoutError
+    reply, e = got[0]
+    if e:
+        raise e
+    return reply
 
 
 def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
@@ -224,7 +243,7 @@ def _claude(content: list[dict], shape: dict) -> tuple[str, dict]:
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": shape}},
     }  # fmt: skip
     try:
-        reply = json.loads(client("bedrock-runtime", patience()).invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read())
+        reply = json.loads(in_time(lambda: client("bedrock-runtime").invoke_model(modelId=MODEL, body=json.dumps(body, ensure_ascii=False))["body"].read()))
     except Exception as e:  # noqa: BLE001
         G.spent(MODEL, None)
         raise G.GeminiError(f"AWS: {why(e)}") from None

@@ -220,15 +220,21 @@ got, took = lines(Claude("ThrottlingException", 1e9, 7.5))
 assert got == 0 and took < J.PATIENCE - J.SPARE + 10, took  # 내내 붐비면 10분이 되기 전에 끝나서 노래 표시가 남는다
 got, took = lines(Claude("", 0, 0), 400)
 assert got > 250 and took < J.PATIENCE - J.SPARE + 10, (got, took)  # 줄이 아주 많아도 받은 것까지는 남는다
-for clock[0] in range(0, J.PATIENCE - J.SPARE + 1, 10):  # 답이 안 와서 끝까지 기다려도(다시 묻기 전에 쉬는 시간은 모두 15초까지) 단계가 꺼지기 전에 돌아와 적을 시간이 남는다
-    assert A.patience() >= 12 and clock[0] + A.TRIES * A.patience() + 15 <= J.PATIENCE - 15, clock
-clock[0] = 0
-assert A.patience() > 90  # 새 틀로 처음 물으면 90초까지 걸린다
 late = Claude("AccessDeniedException", 1, 0.5)  # 1초 뒤에 권한이 열린다
 assert lines(late) == (78, 1 + 78 * 2) and late.asked == 80
 del os.environ["CAPTION_UNTIL"]
-assert lines(Claude("", 0, 0), 400)[0] == 400 and A.patience() == 120  # 단계 밖에서는 시간을 재지 않는다
+assert lines(Claude("", 0, 0), 400)[0] == 400  # 단계 밖에서는 시간을 재지 않는다
 A.time, A.client = time, real
+
+
+# 연결이 늦거나 답이 조금씩 와서 boto3의 시간 제한에 안 걸려도, 단계가 꺼지기 15초 전에는 그만 기다린다
+assert A.LAST <= J.SPARE - 15
+slow, last = lambda **_: time.sleep(3) or {"body": io.BytesIO(b"{}")}, A.LAST
+A.client, A.LAST, os.environ["CAPTION_UNTIL"] = (lambda *_: SimpleNamespace(invoke_model=slow)), 0.2, str(time.time() + 0.2)
+begin = time.time()
+assert Q.send(ask, "", 0)["error"] == "AWS: TimeoutError" and time.time() - begin < 1.5
+del os.environ["CAPTION_UNTIL"]
+A.client, A.LAST = real, last
 
 
 class Silent:  # 답이 안 오거나 연결이 닫히는 AWS
