@@ -97,7 +97,7 @@ test.describe('카드 링크의 읽는 이름에 보이는 글자가 들어 있�
   test('시각 지원의 카드는 번호, 제목, 채널, 길이를 한 번에 읽는다', async ({ signedIn: page }) => {
     await turnOnVisual(page)
     await page.goto('/')
-    await expect(page.locator('.numbered a').first()).toHaveAccessibleName(/^1번\. .+, .+, (\d+분 \d+초|지금 라이브)\. /)
+    await expect(page.locator('.numbered a').first()).toHaveAccessibleName(/^1번\. .+, .+, (\d+분 \d+초|지금 라이브)(, 해설 완성)?\. /)
     // 카드 하나에 Tab은 카드와 [더보기]에만 멈춘다
     await expect(page.locator('.numbered > li').first().locator('a, button')).toHaveCount(2)
   })

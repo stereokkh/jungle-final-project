@@ -6,6 +6,7 @@ import Retry, { playerOf } from '../a11y/Retry'
 import { tipOf } from '../a11y/shortcuts'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { showsSounds, showsSpeech, useSupport } from '../a11y/support'
+import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
 import { useApp, useVoiceCommands } from '../app/AppContext'
 import HeldNotices from '../app/HeldNotices'
@@ -34,6 +35,7 @@ import { useTheater } from '../features/player/theater'
 import VideoScreen from '../features/player/VideoScreen'
 import CaptionBox, { ResetSpot, type Spot } from '../features/sound/CaptionBox'
 import CaptionLine from '../features/sound/CaptionLine'
+import FlyingWord from '../features/sound/FlyingWord'
 import MusicBars, { inBars } from '../features/sound/MusicBars'
 import { isSound } from '../features/sound/types'
 import { useLiveCaptions } from '../features/sound/useLiveCaptions'
@@ -68,7 +70,7 @@ function FindLive({ id }: { id: string }) {
 
 function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
   const titleRef = usePage(video.title)
-  const { support } = useSupport()
+  const { support, toggle } = useSupport()
   const { dialog, toast, soon } = useApp()
   const { signedIn, watch } = useViewer()
   const member = useMember()
@@ -90,7 +92,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
     if (blocked.includes(chat.name)) return
     setGifts((old) => [...old, chat].slice(-5))
     // 함께 보낸 말은 채팅이라 저절로 읽지 않는다. 내가 보낸 것은 토스트가 알린다.
-    if (chat.name !== '나') announce(`${chat.name}님이 ${won(chat.amount!)}을 후원했습니다.`)
+    if (support.giftAloud && chat.name !== '나') announce(`${chat.name}님이 ${won(chat.amount!)}을 후원했습니다.`)
   })
   const [giving, setGiving] = useState(false) // 후원을 보내고 답을 기다리는 중
   const [problem, setProblem] = useState('') // 보내지 못한 까닭
@@ -179,6 +181,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       overlay={
         <>
           {!element && descriptionOn && playing && <div className="player-cards"><div className="player-card"><b>장면 해설</b>{LIVE_SCENE}</div></div>}
+          {element && captionsOn && withSounds && <FlyingWord cues={shown} player={remote} element={element} />}
           {element && captionsOn && withSounds && <MusicBars cues={shown} player={remote} element={element} busy={{ left: false, right: spot !== null }} />}
           {spot && captionsOn && <ResetSpot onReset={() => setSpot(null)} />}
           {/* 낭독기에는 받을 때 한 번 알렸고, 내용은 채팅 목록에도 있다 */}
@@ -204,7 +207,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
       options={
         <>
           <PlayerButton text="CC" label="실시간 자막 CC" shortcut={tipOf('captions')} pressed={captionsOn} disabled={!captioned} onClick={toggleCaptions} />
-          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
+          <PlayerButton text="AD" label="장면 해설 AD, 장면을 말로 설명" shortcut={tipOf('description')} pressed={descriptionOn} disabled={!describable} onClick={toggleDescription} />
         </>
       }
       captionsOn={captionsOn}
@@ -319,6 +322,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
         {player}
         <HeldNotices />
         <div className={replay ? 'big-buttons two' : 'big-buttons'}>
+          {describable && <button type="button" className="big" onClick={toggleDescription}><Icon name={descriptionOn ? 'sound' : 'muted'} />해설 {descriptionOn ? '끄기' : '켜기'}</button>}
           {replay && <button type="button" className="big" disabled={!hasDescription(video)} onClick={replay}><Icon name="back" />해설 다시 듣기</button>}
           <ListenButton label="새 채팅 듣기" text={chatsText} />
         </div>
@@ -331,6 +335,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
             <button type="button" className="button" aria-disabled={giving || undefined} onClick={donate}><Icon name="money" />후원하기</button>
           </div>
           {emojiPicker}
+          <div className="setting"><span>새 후원 읽어 주기</span><Switch label="새 후원 읽어 주기" checked={support.giftAloud} onChange={() => toggle('giftAloud')} /></div>
           <ChatList chats={seen} />
         </section>
         {owner}
@@ -400,6 +405,7 @@ function Live({ video, autoplay }: { video: Video; autoplay: boolean }) {
             <>
               <div className="menu">
                 <button type="button" onClick={() => { close(); setReactionsOn(!reactionsOn); toast(reactionsOn ? '다른 시청자의 리액션을 숨겼습니다.' : '다른 시청자의 리액션을 다시 보여 줍니다.') }}><Icon name={reactionsOn ? 'hide' : 'heart'} />{reactionsOn ? '떠오르는 리액션 숨기기' : '떠오르는 리액션 보기'}</button>
+                <button type="button" onClick={() => { close(); toggle('giftAloud'); toast(support.giftAloud ? '새 후원을 화면 낭독기로 읽지 않습니다.' : '새 후원을 화면 낭독기로 읽어 줍니다.') }}><Icon name="sound" />{support.giftAloud ? '화면 낭독기로 후원 읽지 않기' : '화면 낭독기로 후원 읽기'}</button>
                 <button type="button" onClick={() => { close(); soon('의견 보내기') }}><Icon name="flag" />의견 보내기</button>
               </div>
               <button type="button" className="button" onClick={close}>닫기</button>

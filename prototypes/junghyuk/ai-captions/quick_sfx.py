@@ -17,6 +17,7 @@ import base64
 import http.client
 import io
 import json
+import os
 import random
 import re
 import ssl
@@ -29,10 +30,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
+import bedrock as A  # noqa: E402
 import gemini as G  # noqa: E402
 import name_sfx as N  # noqa: E402
 
-HOST, PATH = "generativelanguage.googleapis.com", "/v1beta/decisions"
+HOST, PATH = "google.invalid" if os.environ.get("CAPTION_AI") == "bedrock" else "generativelanguage.googleapis.com", "/v1beta/decisions"  # AWS를 켜면 연결될 수 없는 주소라 구글로 아무것도 가지 않는다
 TRUST = ssl.create_default_context()  # 연결마다 인증서 목록을 새로 읽으면 한 단계에 0.15초가 더 든다
 WIDE, SHARP = "gemini-decision-1", "gemini-decision-2"  # 무료 한도가 모델마다 따로다. 1단계는 WIDE, 2단계와 3단계는 더 잘 가르는 SHARP가 한다
 OUT = G.DATA / "quick"
@@ -247,6 +249,8 @@ def send(body: dict, key: str, until: float) -> dict:
 
     연결이 끊기거나 서버가 붐비면 한 번, 비슷한 요청이 몰렸다고 거절하면 두 번까지 다시 보낸다.
     """
+    if A.ON:
+        return A.judge(body)
     out, failed, again = {"error": "시간이 다 됨"}, 0, 0
     while failed < 2 and again < 3:
         left = until - time.perf_counter()
@@ -291,6 +295,8 @@ def note(model: str, times: int) -> None:
 
 def rest() -> float:
     """1분 한도가 비워질 때까지 남은 초. 앞에 보낸 것이 없으면 0"""
+    if A.ON:  # 1분마다 비는 무료 한도가 없다
+        return 0
     lines = (OUT / "sent.txt").read_text(encoding="utf-8").splitlines() if (OUT / "sent.txt").exists() else []
     # 2026-12-25까지는 연도 없이 적었다. 그 줄에 올해를 붙이면 새해에 지난 12월이 미래가 되어 355일을 기다린다. 모두 지난 일이라 건너뛴다
     last = max((datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S") for line in lines if line[4:5] == "-"), default=datetime.min)

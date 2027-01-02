@@ -25,7 +25,7 @@ export const changeBroadcast = (token: string, changes: Changes) => request<Broa
 export const makeNewKey = (token: string) => request<Broadcast>(`${PATH}/key`, { token, method: 'POST' })
 
 // 서버의 분류(backend/src/modules/upload/router.py의 Category)
-export const CATEGORIES = ['드라마', '다큐', '뉴스', '교육', '예능', '스포츠', '연예', '기타', '요리', '게임', '음악', '여행', '연예·일상', '나레이션']
+export const CATEGORIES = ['드라마', '다큐', '뉴스', '교육', '예능', '스포츠', '연예', '기타', '요리', '게임', '음악', '여행', '연예·일상', '나레이션', '버튜버']
 
 export const saveFailure = (error: unknown) =>
   error instanceof ApiError && error.status === 422 ? '저장할 수 없는 값이 있습니다. 적은 내용을 확인해 주세요.' : failureText(error)

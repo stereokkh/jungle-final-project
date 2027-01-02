@@ -82,7 +82,7 @@ install)
   (($(wc -c <"$T/boot.gz") <= 16384)) || { echo "서버에 넣을 파일이 AWS 한도(16KB)를 넘었어요."; exit 1; }
   base64 -w0 <"$T/boot.gz" >"$T/boot"
   template audivia-live-gpu g4dn.xlarge \
-    /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 75
+    /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-amazon-linux-2023/latest/ami-id 100
 
   # 이미 만든 라이브 서버에도 새 파일을 넣어요. AWS는 꺼져 있을 때만 바꿀 수 있게 해요.
   read -r LIVE STATE < <(find_live)

@@ -159,7 +159,7 @@
 .listen span { font-size: 1rem; font-weight: 500; }
 /* 영상 설명: 올린 사람이 나눈 줄을 그대로 보여 준다 */
 .description p { white-space: pre-line; }
-.description .credit { margin-top: 0.625rem; color: var(--text-sub); font-size: 0.9375rem; }
+.description :is(.credit, .made-by) { margin-top: 0.625rem; color: var(--text-sub); font-size: 0.9375rem; }
 .text-link { text-decoration: underline; text-underline-offset: 3px; }
 .text-button { min-height: var(--target); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 

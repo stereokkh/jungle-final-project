@@ -1,11 +1,12 @@
-"""라이브 대사 줄. 방송 소리를 live_talk.py(구글의 실시간 받아쓰기)에 넣고, 받은 글을 말한 때에 놓는다. live_ear.py가 쓴다.
+"""라이브 대사 줄. 방송 소리를 live_talk.py(실시간 받아쓰기)에 넣고, 받은 글을 말한 때에 놓는다. live_ear.py가 쓴다.
 
-방송 소리가 구글로 간다. 그래서 환경 변수 LIVE_TALK=on일 때만 켠다. 팀이 정하기 전에는 켜지 않는다.
+방송 소리가 바깥 AI로 간다. 서버에서는 Amazon Transcribe이고, 쓴 시간만큼 돈이 든다. 그래서 환경 변수 LIVE_TALK=on일 때만 켠다. 팀이 정하기 전에는 켜지 않는다.
 
 글이 도착한 때가 아니라 말한 때로 놓는다. 화면은 20초 늦게 나가므로 그사이에 도착한 글은 제때 뜬다.
-효과음과 같은 소리를 처음부터 똑같이 받으므로 때를 세는 자도 같다. 구글이 막히거나 끊겨도 효과음은 멈추지 않게 따로 돈다.
+효과음과 같은 소리를 처음부터 똑같이 받으므로 때를 세는 자도 같다. 받아쓰기가 막히거나 끊겨도 효과음은 멈추지 않게 따로 돈다.
 """
 
+import os
 import queue
 import threading
 import time
@@ -36,10 +37,29 @@ def spread(text: str, start: float, end: float) -> list[dict]:
     return out
 
 
+def timed(text: str, said: list[tuple[str, float, float]], near: float) -> list[dict]:
+    """글의 낱말에 받아쓴 쪽이 알려 준 시각을 붙인다. 구글처럼 시각이 없거나 said에 없는 글이면 빈 목록이다.
+
+    글자 수로 펴면(spread) 말 사이에 쉬거나 빠르게 말한 만큼 어긋난다. 저장된 소리 세 편에서 글 도중에 시작하는 24줄 중 4줄이 1초 넘게 어긋났다 (2027-01-02)
+    """
+    bare = lambda t: "".join(c for c in t if c.isalnum())  # noqa: E731
+    at = [(a + (b - a) * n / len(t), a + (b - a) * (n + 1) / len(t)) for t, a, b in ((bare(t), a, b) for t, a, b in said) for n in range(len(t))]  # 글자마다 시작과 끝
+    flat, want, words = "".join(bare(t) for t, *_ in said), bare(text), text.split()
+    spots = [i for i in range(len(flat) - len(want) + 1) if flat.startswith(want, i)] if want else []
+    if not spots or not all(map(bare, words)):
+        return []
+    k, out = min(spots, key=lambda i: abs(at[i][0] - near)), []  # 같은 말을 되풀이했으면 말한 때가 가까운 쪽이다
+    for w in words:
+        a, b = at[k][0], at[k + len(bare(w)) - 1][1]
+        k += len(bare(w))
+        out.append({"text": w, "startMs": round(a * 1000), "endMs": round(b * 1000), "stopMs": round(b * 1000), "speaker": "1"})
+    return out
+
+
 class Talk:
     def __init__(self) -> None:
         self.box: queue.Queue[bytes | None] = queue.Queue()
-        self.given = 0  # 구글에 보낸 소리의 바이트 수
+        self.given = 0  # 받아쓰기에 보낸 소리의 바이트 수
         self.lock = threading.Lock()
         self.rows: list[dict] = []
         self.count, self.fresh, self.on = FIRST, False, True
@@ -47,6 +67,7 @@ class Talk:
         self.end = 0.0  # 마지막 확정 글이 끝난 때(초)
         self.wait = 0  # 아직 확정되지 않은 임시 글의 글자 수
         self.sure = 0  # rows에서 확정된 줄의 수. 그 뒤는 임시 글이고, 다음 글이 오면 바뀐다
+        self.said: list[tuple[str, float, float]] = []  # 마지막으로 받은 글의 낱말과 그 시작, 끝(초). AWS만 준다
         self.last: tuple[str, float, int] | None = None  # 마지막 글, 그 시작, 그 글의 첫 줄이 rows의 몇 번째인지
 
     def start(self) -> "Talk":
@@ -81,13 +102,17 @@ class Talk:
     def _run(self) -> None:
         try:
             live_talk.run(self._blocks(), self.show, self.hear)
-        except Exception as e:  # noqa: BLE001  대사가 멈춰도 효과음은 이어진다. 글에 키가 나올 수 있어 종류만 적는다
-            print("대사를 멈춤:", type(e).__name__, flush=True)
+        except (Exception, SystemExit) as e:  # noqa: BLE001  대사가 멈춰도 효과음은 이어진다. G.Stop은 SystemExit이라 따로 적지 않으면 on이 켜진 채 소리만 쌓인다
+            # 구글의 글에는 키가 나올 수 있어 종류만 적는다. live_aws.py의 글에는 키도 계정 번호도 없다
+            print("대사를 멈춤:", type(e).__name__, e if os.environ.get("CAPTION_AI") == "bedrock" and isinstance(e, live_talk.Closed) else "", flush=True)
         self.on = False
 
     def hear(self, _: float, base: float, message: dict) -> None:
         """말의 시작과 끝. base는 이 연결이 시작한 때(초)다"""
-        act = message.get("voiceActivity", {})
+        act, told = message.get("voiceActivity", {}), message.get("serverContent", {})
+        if got := told.get("inputTranscription") or told.get("interimInputTranscription"):
+            with self.lock:
+                self.said = [(t, base + a, base + b) for t, a, b in got.get("words") or []]  # 때가 안 온 글이면 비운다. 남겨 두면 앞말의 때에 놓인다
         if "audioOffset" not in act:
             return
         at = base + float(act["audioOffset"].rstrip("s"))
@@ -116,7 +141,7 @@ class Talk:
     def _put(self, text: str, start: float, end: float, i: int, final: bool = True) -> None:
         """글 하나를 줄로 나눠 rows의 i번째부터 놓는다. 다시 놓을 때는 번호를 그대로 쓴다"""
         old, self.rows = [r["id"] for r in self.rows[i:]], self.rows[:i]
-        for k, (a, b, line) in enumerate(W.to_lines(W.smooth(spread(text, start, end)))):
+        for k, (a, b, line) in enumerate(W.to_lines(W.smooth(timed(text, self.said, start) or spread(text, start, end)))):
             if k >= len(old):
                 self.count += 1
                 old.append(self.count)

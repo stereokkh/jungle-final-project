@@ -3,7 +3,7 @@
 python demo/server.py demo-drama.mp4 --title "제목" --maker 이_파일의_위치
 
 받는 줄: {"id": 영상번호, "video": 영상, "out": 결과.json, "category": 분류(없어도 됨)} / 답하는 줄: "@@ok" 또는 "@@이유"
-영상의 소리가 구글로 간다. gemini.py의 MAY_SEND에 없는 영상은 보내지 않고 이유를 답한다.
+영상의 소리가 구글로 간다(CAPTION_AI가 bedrock이면 AWS로 간다). gemini.py의 MAY_SEND에 없는 영상은 보내지 않고 이유를 답한다.
 """
 
 import json
@@ -71,13 +71,29 @@ def join(track: dict, rows: list[dict]) -> dict:
     return track | {"cues": [c | {"id": i, "endMs": max(c["endMs"], c["startMs"] + W.LEAST_MS)} for i, c in enumerate(sorted(cues, key=lambda c: c["startMs"]), 1)]}
 
 
+def talk(video_id: str, words: list[dict]) -> dict:
+    """받아쓴 단어 → 대사만 있는 자막. dialect.py도 다시 받아쓴 단어로 부른다."""
+    lines = W.to_lines(words)
+    track = to_json(video_id, lines, 1)
+    try:
+        for cue, row in zip(track["cues"], B.timed(lines, words)):
+            cue["words"] = row[-len(cue["text"].split()) :]  # 말한 사람을 뺀 줄은 앞의 이름을 버린다
+    except ValueError as e:  # 한 글자씩 보기만 못 쓴다. 대사 자막은 그대로 낸다
+        print(f"단어의 시각을 넣지 못함: {e}", flush=True)
+    for cue, turn in zip(track["cues"], W.turns(words, lines)):
+        if turn:
+            cue["turn"] = True
+    settle(track["cues"], words)
+    return track
+
+
 def make(job: dict) -> None:
     video, sounds, begin = Path(job["video"]), {}, time.perf_counter()
     if video.stem not in W.G.MAY_SEND:
         raise SystemExit(f"{video.stem}은 외부로 보내지 않기로 한 영상입니다.")
     with tempfile.TemporaryDirectory(dir=W.G.DATA) as folder:
-        # 소리는 한 번만 꺼내 같이 쓴다. 다른 프로세스에서 꺼내야 끝난 뒤 램이 비워진다
-        sound = Path(folder, video.stem + ".pcm")
+        # 소리는 한 번만 꺼내 같이 쓴다. 다른 프로세스에서 꺼내야 끝난 뒤 램이 비워진다. job에 sound가 있으면 거기에 남겨서 다듬을 때도 쓴다
+        sound = Path(job.get("sound") or Path(folder, video.stem + ".pcm"))
         out = subprocess.run([sys.executable, "-B", Path(__file__).with_name("sound.py"), video, sound], capture_output=True, encoding="utf-8", errors="replace")
         if out.returncode:
             code = {NO_SOUND: "no_audio", BAD_VIDEO: "bad_video"}.get(out.returncode)
@@ -95,19 +111,9 @@ def make(job: dict) -> None:
             if AFTER:
                 AFTER(W.G.DATA / f"{video.stem}.transcribe.json", sounds)
 
-    words = json.loads((W.G.DATA / f"{video.stem}.transcribe.json").read_text(encoding="utf-8"))
+    words = W.smooth(json.loads((W.G.DATA / f"{video.stem}.transcribe.json").read_text(encoding="utf-8")))
     rows = sounds.get("rows", [])
-    lines = W.to_lines(words)
-    track = to_json(job["id"], lines, 1)
-    try:
-        for cue, row in zip(track["cues"], B.timed(lines, words)):
-            cue["words"] = row[-len(cue["text"].split()) :]  # 말한 사람을 뺀 줄은 앞의 이름을 버린다
-    except ValueError as e:  # 한 글자씩 보기만 못 쓴다. 대사 자막은 그대로 낸다
-        print(f"단어의 시각을 넣지 못함: {e}", flush=True)
-    for cue, turn in zip(track["cues"], W.turns(words, lines)):
-        if turn:
-            cue["turn"] = True
-    settle(track["cues"], words)
+    track = talk(job["id"], words)
     save(Path(job["out"]), json.dumps(join(track, rows), ensure_ascii=False))
     print(f"대사와 효과음 {time.perf_counter() - begin:.1f}초, 효과음 {len(rows)}개", *(f"효과음 일부 실패: {e}" for e in dict.fromkeys(sounds.get("errors", []))), sep="\n", flush=True)
 

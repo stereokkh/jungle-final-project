@@ -85,6 +85,29 @@ test('플레이어의 키를 바꾸고 끄면 버튼 이름표와 동작이 따�
   expect(await playedSeconds(page) - before).toBeLessThan(10)
 })
 
+test('해설도 단축키로 켜고 끄고, 다른 키로 바꿀 수 있다', async ({ signedIn: page }) => {
+  const described = page.getByRole('button', { name: '화면 해설 AD, 장면을 말로 설명' })
+  const player = page.getByRole('region', { name: /^영상 플레이어, / })
+  await page.goto('/#/watch/k1')
+  await expect(described.locator('.tip')).toHaveAttribute('data-key', 'D')
+  const first = await described.getAttribute('aria-pressed')
+  const other = first === 'true' ? 'false' : 'true'
+  await player.focus()
+  await page.keyboard.press('d')
+  await expect(described).toHaveAttribute('aria-pressed', other)
+
+  await page.goto('/#/settings/shortcuts')
+  await change(page, '해설 켜기, 끄기', 'Shift+d')
+  await page.goto('/#/watch/k1')
+  await expect(described.locator('.tip')).toHaveAttribute('data-key', 'Shift+D')
+  const now = await described.getAttribute('aria-pressed')
+  await player.focus()
+  await page.keyboard.press('d')
+  await expect(described).toHaveAttribute('aria-pressed', now!)
+  await page.keyboard.press('Shift+d')
+  await expect(described).toHaveAttribute('aria-pressed', now === 'true' ? 'false' : 'true')
+})
+
 test('플레이어의 키는 글자 하나로도 바꾸고, 글을 쓰는 중에는 듣지 않는다', async ({ signedIn: page }) => {
   await page.goto('/#/settings/shortcuts')
   await page.getByRole('button', { name: '음소거 단축키 바꾸기' }).click()

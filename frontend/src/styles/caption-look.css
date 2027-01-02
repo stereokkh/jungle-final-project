@@ -1,6 +1,6 @@
 /* 자막 옵션의 글자(face)와 바탕(back). 이름은 features/sound/look.ts가 줄마다 붙인다. 기본(basic)은 player.css의 모양 그대로다.
    --tone은 그 소리의 색, --edge는 글자 테두리의 색이다. */
-:is(.captions, .caption-box) > span {
+:is(.captions, .caption-box, .near-caption) > span {
   --edge: #000000;
   --glow: currentColor; /* 네온의 빛 */
   &:is(.move-toon, .move-tag) { position: relative; } /* 둘레의 선과 물결이 이 줄을 기준으로 놓인다 */

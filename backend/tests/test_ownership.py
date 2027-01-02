@@ -104,6 +104,7 @@ def test_others_cannot_change_mine(db, live, aws):  # noqa: F811
     assert client.patch(mine, json=fake, headers=other).status_code == 404
     assert client.post(f"{mine}/uploaded", headers=other).status_code == 404
     assert client.post(f"{mine}/publish", headers=other).status_code == 404
+    assert client.delete(mine, headers=other).status_code == 404
     path = f"{API}/comments/{comment}"
     assert client.patch(path, json=fake, headers=other).status_code == 403
     assert client.delete(path, headers=other).status_code == 403

@@ -124,6 +124,7 @@ export const shortcuts = createShortcuts('audivia.shortcuts', {
   mini: ['소형 플레이어', 'I'],
   mute: ['음소거', 'M'],
   captions: ['자막 켜기, 끄기', 'C'],
+  description: ['해설 켜기, 끄기', 'D'],
   bigger: ['자막 크게', '+'],
   smaller: ['자막 작게', '-'],
 }, ['mic'])
@@ -137,7 +138,7 @@ export const SHORTCUT_GROUPS: { name: string; items: (ShortcutId | [what: string
   ] },
   { name: '어디서나', items: ['mic', 'list', ['영상 카드의 더보기 메뉴(카드에서)', ['Shift+F10', '메뉴 키']], ['영상 메뉴(플레이어 안에서)', ['Shift+F10', '메뉴 키']]] },
   { name: '일반', items: ['fullscreen', 'theater', 'mini', ['작은 창으로 보기(PIP)', '플레이어의 버튼'], ['음량 올리기, 내리기', ['ArrowUp', 'ArrowDown']], 'mute'] },
-  { name: '자막', items: ['captions', 'bigger', 'smaller'] },
+  { name: '자막과 해설', items: ['captions', 'description', 'bigger', 'smaller'] },
 ]
 
 export const OFF = '꺼 둠'

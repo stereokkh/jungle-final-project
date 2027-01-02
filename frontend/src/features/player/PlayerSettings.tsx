@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { tipOf } from '../../a11y/shortcuts'
-import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind } from '../../a11y/support'
+import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type CaptionPlace } from '../../a11y/support'
+import { progressOf, type TrackName } from '../../data/making'
+import type { Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { leaveBehind, quiet, still } from '../../shared/motion'
 import CaptionSize from './CaptionSize'
@@ -29,6 +31,7 @@ export const CAPTION_FONT_CHOICES: Choice<CaptionFont>[] = [
 export const CAPTION_BACK_CHOICES: Choice<number>[] = [
   { value: 0, label: '없음' }, { value: 50, label: '연하게' }, { value: 75, label: '보통' }, { value: 100, label: '진하게' },
 ]
+export const CAPTION_PLACE_CHOICES: Choice<CaptionPlace>[] = [{ value: 'bottom', label: '아래' }, { value: 'speaker', label: '말하는 사람 옆' }]
 const labelOf = <T,>(choices: Choice<T>[], value: T) => choices.find((choice) => choice.value === value)?.label ?? ''
 
 // 하나만 고르는 목록. 화살표 키로 옮기는 것은 라디오 버튼이 맡는다.
@@ -55,7 +58,7 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, onShortcuts, onLook, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, tracks, onShortcuts, onLook, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
@@ -63,6 +66,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   soundOnly?: boolean // 소리 자막만 있는 방송이면 고를 것이 '끄기'와 '소리만'이다
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
+  tracks?: Video['tracks'] // 자막과 해설을 어디까지 만들었는지. 라이브에는 없다
   onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
   onLook?: () => void // [자막 옵션] 창을 연다. 자막이 없는 방송에는 없다
   onClose: () => void
@@ -138,6 +142,17 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       {mark(icon)}<span>{label}</span><span className="mini-switch" aria-hidden="true" />
     </button>
   )
+  // 아직 고를 수 없는 줄. 까닭을 함께 보여 주고, 초점이 가면 읽히도록 disabled 대신 aria-disabled를 쓴다(#320)
+  const waiting = (name: TrackName, icon: IconName, label: string) => {
+    const progress = tracks && progressOf(name, tracks[name])
+    if (!progress) return null
+    return (
+      <>
+        <button type="button" className="settings-row" aria-disabled="true" aria-describedby={`waiting-${name}`}>{mark(icon)}<span>{label}</span><small aria-hidden="true">{progress.short}</small></button>
+        <p id={`waiting-${name}`} className="settings-note">{progress.text}</p>
+      </>
+    )
+  }
   const page = (title: string, content: ReactNode) => (
     <>
       <button type="button" className="settings-back" onClick={() => open('main')}><Icon name="left" />{title}<span className="sr-only">, 설정으로 돌아가기</span></button>
@@ -150,9 +165,9 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       <div key={view} className="settings-view">
         {view === 'main' && (
           <>
-            {row('captions', 'captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
+            {(!hasCaptions && waiting('captions', 'captions', '자막')) || row('captions', 'captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
             {row('style', 'text', '자막 모양', String(support.captionSize), !hasCaptions)}
-            {onOff('ear', '해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
+            {(!onToggleDescription && waiting('description', 'ear', '해설')) || onOff('ear', '해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
             {!live && !support.visual && row('sleep', 'moon', '취침 타이머', sleepNow)}
             {!live && row('rate', 'speed', '재생 속도', rateName(rate))}
             {!live && !support.visual && row('quality', 'sliders', '화질', qualityName, qualities.length === 0)}
@@ -163,7 +178,12 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
             <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
           </>
         )}
-        {view === 'captions' && page('자막', <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />)}
+        {view === 'captions' && page('자막', (
+          <>
+            <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />
+            {!live && onOff('pause', '화면을 떠나면 멈추기', support.pauseAway, () => toggle('pauseAway'))}
+          </>
+        ))}
         {view === 'rate' && page('재생 속도', !support.visual ? <RateSlider rate={rate} onChange={player.setRate} /> : <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
         {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
         {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}
@@ -172,6 +192,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
             {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
             <p className="settings-label" aria-hidden="true">글자 크기</p>
             <CaptionSize />
+            {!live && <Choices name="player-place" legend="대사 자리" choices={CAPTION_PLACE_CHOICES} value={support.captionPlace} onChange={(captionPlace) => change({ captionPlace })} />}
             <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
             <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
             <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />

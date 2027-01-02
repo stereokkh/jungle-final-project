@@ -78,7 +78,12 @@ assert left(line(0, 3000), line(3000, 4000)) == [(0, 3000, False), (3000, 5000, 
 assert left(line(0, 1000), line(1000, 2000), line(1500, 2500)) == [(0, 1500, False), (1000, 3000, False), (1500, 3500, False)]  # 세 번째 줄이 나오면 첫 줄은 사라진다
 assert left(line(0, 1000, "가" * 20), line(1000, 2000)) == [(0, 1000, False), (1000, 3000, False)]  # 합쳐서 두 줄을 넘으면 함께 두지 않는다
 assert left(line(0, 1000), line(1000, 2000, turn=True)) == [(0, 2000, True), (1000, 3000, True)]  # 다른 사람의 말과 함께 보이면 둘 다 "- "
-assert left(line(0, 1000), line(1000, 2000), line(2500, 3500, turn=True)) == [(0, 1000, False), (1000, 3000, True), (2500, 4500, True)]  # 같은 사람의 앞줄은 "- " 줄과 함께 두지 않는다
+assert left(line(0, 1000), line(1000, 2000), line(2500, 3500, turn=True)) == [(0, 2000, False), (1000, 3000, False), (2500, 4500, True)]  # 같은 사람이 이어 말한 줄에는 "- "를 붙이지 않는다. 딴 사람의 말로 읽힌다
+assert [x[2] for x in left(line(0, 1000), line(1500, 2500), line(3000, 4000, turn=True))] == [False, False, True]  # 0.5초 쉬고 이어 말해도 앞줄이 2초까지 남아 붙어 보인다
+assert left(line(0, 1000), line(6000, 7000), line(7500, 8500, turn=True)) == [(0, 2000, False), (6000, 8000, True), (7500, 9500, True)]  # 앞줄이 사라진 뒤에 나온 줄에는 붙인다
+going = [cue(0, 1000, "가"), cue(1000, 2300, "나"), cue(2000, 3000, "다", turn=True)]
+D.spread(going)
+assert [c.get("turn", False) for c in going] == [False, False, True], going
 assert left() == []
 # 빠른 말은 읽을 만큼 더 두되, 말이 그치고 1초를 넘기지 않는다
 fast = [cue(0, 1000, "가" * 28)]
@@ -96,6 +101,11 @@ three = lambda: [cue(0, 2000, "가사"), cue(2500, 4500, "빠른 가사"), cue(5
 talk = {"talk": [0.0] * 5 + [0.5] * 4 + [0.0] * 11}
 assert D.songs(three(), heard | talk, 500) == 3
 assert D.songs(three(), heard | talk | {"music": [0.6] * 5 + [0.0] * 4 + [0.6] * 11}, 500) == 2
+mixed = [cue(i * 4000, i * 4000 + 3000, "말") for i in range(6)]  # 배경음악이 깔린 말: 여섯 줄 중 두 줄만 노래로 들린다
+bed = {"music": [0.8] * 60, "sing": [0.05 if i // 8 in (1, 4) else 0.0 for i in range(60)], "talk": [0.01] * 60}
+assert D.songs(mixed, bed, 500) == 0 and not any("song" in c for c in mixed)
+tail = [cue(i * 4000, i * 4000 + 3000, "말") for i in range(9)]  # 노래 세 줄 뒤에 음악만 이어지고 말을 한다: 두 줄까지만 넓힌다
+assert D.songs(tail, {"music": [0.8] * 80, "sing": [0.3 if i < 24 else 0.0 for i in range(80)], "talk": [0.01] * 80}, 500) <= 5
 
 # 화면 밖 사람: 보이지 않을 때만, 이어지는 같은 이름표는 한 번만
 back = lambda see, voice, p=0.95: {"see": {"noul": see}, "voice": {"probabilities": {voice: p, "many": 1 - p}}}  # noqa: E731

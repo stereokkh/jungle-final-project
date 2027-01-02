@@ -11,7 +11,7 @@ import {
 
 const TARGETS = { all: '전체', main: '메인 서버', live: '라이브 서버' }
 const PERIODS = { 1: '1시간', 24: '24시간', 168: '7일', 720: '30일' }
-const FREE_GB = 100 // 영상 CloudFront 무료 요금제의 한 달 전송량
+const PLAN_GB = 50_000 // 영상 CloudFront Pro 요금제의 한 달 전송량(50TB)
 
 // 주소의 #은 화면을 고르는 데 써서, 같은 화면 안에서는 초점만 옮겨요. 초점을 받은 곳으로 화면이 내려가요.
 function Jump({ to, ...props }) {
@@ -94,7 +94,7 @@ function Aws({ aws }) {
         <div><dt>가장 많이 쓴 날</dt><dd>{(([top]) => (top ? `${awsDollars(top.usd)} (${day(top.day)})` : '-'))([...days].sort((a, b) => b.usd - a.usd))}</dd></div>
       </dl>
       <div className="meters">
-        <Meter name="이번 달 영상 전송량" value={Math.round((videoGb(aws) / FREE_GB) * 100)} note={`${videoGb(aws).toFixed(1)}GB / 무료 ${FREE_GB}GB · 요청 ${number(traffic.video_requests ?? 0)}번`} />
+        <Meter name="이번 달 영상 전송량" value={Math.round((videoGb(aws) / PLAN_GB) * 100)} note={`${videoGb(aws).toFixed(1)}GB / 요금제 ${PLAN_GB / 1000}TB · 요청 ${number(traffic.video_requests ?? 0)}번`} />
       </div>
       <Table caption="AWS 서비스별 이번 달 비용" columns={SERVICE_COLUMNS} rows={services} empty="이번 달에 쓴 금액이 없습니다." />
     </>

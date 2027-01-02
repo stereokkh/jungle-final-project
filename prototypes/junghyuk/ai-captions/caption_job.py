@@ -4,18 +4,21 @@
 
     got = run(영상 파일, "v_8f3k2m", "게임", beat=신호_보내기, log=비용_적기)
     first를 주면 자막이 처음 나왔을 때(약 10초) first(자막)를 부르고, 이어서 다듬은 뒤 got["track"]으로 돌려준다. 저장하는 쪽은 두 번 저장한다.
-    다듬기는 구글이 놓친 소리 더하기(sure_sfx.py, maybe_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
+    다듬기는 사투리 영상의 대사 다시 받아쓰기(dialect.py), 빠진 소리 더하기(sure_sfx.py, maybe_sfx.py, boil_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py), 말하는 사람의 자리(speaker_spot.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
     got["track"]이 있으면 저장하고, 없으면 got["error"]와 got["again"]을 보고 다시 하거나 failed로 바꾼다.
 
-환경 변수: GEMINI_API_KEY(구글 키), CAPTION_DATA(잠깐 쓰는 폴더), CAPTION_MODEL(얌넷과 ATST-F 모델 폴더). 한 프로그램에서 한 번에 한 편만 만든다.
+환경 변수: CAPTION_AI(bedrock이면 AWS만 쓴다. 이때 소리를 들어야 하는 dialect.py와 maybe_sfx.py는 건너뛴다), MEDIA_BUCKET(AWS가 받아쓸 소리를 잠깐 둘 S3), GEMINI_API_KEY(구글을 쓸 때의 키), CAPTION_DATA(잠깐 쓰는 폴더), CAPTION_MODEL(얌넷과 ATST-F 모델 폴더). 한 프로그램에서 한 번에 한 편만 만든다.
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 import vod_captions as V
@@ -23,6 +26,8 @@ from dialogue import linger, within
 
 G, D = V.G, V.D
 PATIENCE = 600  # 다듬는 단계 하나를 기다리는 가장 긴 시간(초). 보통 1~3분이다
+SPARE = 90  # Claude에게는 이만큼(초) 일찍 그만 묻는다. 마지막 답을 받고 만든 것을 적을 시간이다
+NEED_EAR = {"dialect.py", "maybe_sfx.py"}  # 소리를 듣고 답하는 AI가 있어야 하는 단계. Bedrock의 Claude는 소리를 듣지 못해 건너뛴다
 BEAT = 30  # 신호를 보내는 사이(초). I4의 값이다
 # 관리자에게 보일 글. 키, 주소, 파일 위치 같은 서버 안쪽 정보는 넣지 않는다
 SAY = {
@@ -37,13 +42,22 @@ SAY = {
 
 def polish(video: Path, out: Path, category: str | None = None) -> None:
     """만든 자막 파일을 그 자리에서 다듬는다. 다른 프로세스에서 돌려야 끝난 뒤 램이 비워진다. 한쪽이 실패하면 그 단계만 빠진다."""
-    said = G.DATA / f"{video.stem}.transcribe.json"
-    for step in (["sure_sfx.py", video, out, category or ""], ["music_bars.py", video, out, category or ""], ["maybe_sfx.py", video, out, category or ""], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said]):
+    said, bill = G.DATA / f"{video.stem}.transcribe.json", out.with_name(out.name + ".spent")  # bill은 다듬으면서 AI를 부른 기록이다
+    sound = out.with_name(f"{video.stem}.pcm")  # 처음 자막을 만들 때 꺼낸 소리. 단계마다 영상에서 다시 꺼내지 않는다
+    for step in (["dialect.py", video, out, said], ["sure_sfx.py", video, out, category or ""], ["music_bars.py", video, out, category or ""], ["maybe_sfx.py", video, out, category or ""], ["boil_sfx.py", video, out, category or ""], ["clap_beats.py", video, out], ["word_motion.py", video, out], ["dialogue.py", video, out, said], ["speaker_spot.py", video, out]):
+        if V.Q.A.ON and step[0] in NEED_EAR:
+            continue
+        env = os.environ | {"CAPTION_SPENT": str(bill), "CAPTION_UNTIL": str(time.time() + PATIENCE - SPARE)}  # bedrock.py의 late
+        if sound.exists():
+            env["CAPTION_SOUND"] = str(sound)  # gemini.py의 sound_file
         try:
-            done = subprocess.run([sys.executable, "-X", "utf8", "-B", Path(__file__).with_name(step[0]), *step[1:]], capture_output=True, encoding="utf-8", errors="replace", timeout=PATIENCE)
+            done = subprocess.run([sys.executable, "-X", "utf8", "-B", Path(__file__).with_name(step[0]), *step[1:]], capture_output=True, encoding="utf-8", errors="replace", timeout=PATIENCE, env=env)
             print(f"{step[0]}: {(done.stdout if not done.returncode else done.stderr).strip()[-300:]}", flush=True)
         except (OSError, subprocess.TimeoutExpired) as e:
             print(f"{step[0]}을 끝내지 못함: {type(e).__name__}", flush=True)
+    for line in bill.read_text(encoding="utf-8").splitlines() if G.log and bill.exists() else []:
+        with suppress(ValueError):  # 적다가 꺼진 단계가 남긴 반쪽 줄
+            G.log(*json.loads(line))
 
 
 def read(out: Path) -> dict:
@@ -79,7 +93,7 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
         G.DATA.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
             out = Path(folder, "track.json")
-            D.make({"id": video_id, "video": str(video), "out": str(out), "category": category})
+            D.make({"id": video_id, "video": str(video), "out": str(out), "category": category, "sound": str(Path(folder, f"{video.stem}.pcm"))})
             if first:
                 first(read(out))
                 polish(video, out, "요리" if any(meal) else category)  # 먹방으로 보이면 다듬을 때도 대사만 낸다. 요리와 같은 규칙이다

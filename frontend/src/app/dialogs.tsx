@@ -2,9 +2,10 @@ import { Fragment, useRef, useState, type CSSProperties, type FormEvent } from '
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AFTER_FOCUS, announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
+import Segments from '../a11y/Segments'
 import ShortcutKey from '../a11y/ShortcutKey'
 import { shortcuts, SHORTCUT_GROUPS } from '../a11y/shortcuts'
-import { useSupport, VISUAL_ON, type Theme } from '../a11y/support'
+import { TEXT_SIZES, THEMES, useSupport, VISUAL_ON } from '../a11y/support'
 import Switch from '../a11y/Switch'
 import { clock, hueOf } from '../data/format'
 import { addressOf, channelPath, pathOf, type Video } from '../data/types'
@@ -26,7 +27,7 @@ type Props = { onClose: () => void }
 type Menu = Props & { anchor?: HTMLElement }
 
 export function QuickSettingsDialog({ onClose }: Props) {
-  const { support, setCaptions, toggle } = useSupport()
+  const { support, setCaptions, setTextSize, change, toggle } = useSupport()
   const toggleVisual = useVisualToggle()
   const sounds = support.captions && support.captionKind === 'all'
   const rows = [
@@ -45,6 +46,14 @@ export function QuickSettingsDialog({ onClose }: Props) {
               <Switch label={label} checked={on} onChange={change} />
             </div>
           ))}
+          <div className="setting">
+            <span>글자 크기</span>
+            <Segments label="글자 크기" choices={TEXT_SIZES} value={support.textSize} onChange={setTextSize} />
+          </div>
+          <div className="setting">
+            <span>화면 색{support.highContrast && <small>고대비를 켠 동안에는 고대비 색이 나옵니다</small>}</span>
+            <Segments label="화면 색" choices={THEMES} value={support.theme} onChange={(theme) => change({ theme })} />
+          </div>
           <div className="row">
             <Link to="/settings" className="button" onClick={close}>전체 설정 열기</Link>
             <button type="button" className="button primary" onClick={close}>닫기</button>
@@ -165,10 +174,6 @@ export function LoginDialog({ reason, onClose }: { reason: string } & Props) {
     </Modal>
   )
 }
-
-const THEMES: { value: Theme; label: string }[] = [
-  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
-]
 
 // 프로필 그림을 누르면 바로 아래에 붙어서 열린다. 모양과 순서는 유튜브의 계정 메뉴를 따르고, 우리에게 없는 것(계정 전환, 언어 등)은 넣지 않는다.
 // 시각 지원에서도 자리는 같고, 글자와 누르는 곳만 크다(visual.css).

@@ -9,7 +9,12 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.config import settings
 from src.db import connect
 from src.errors import ApiError
-from src.modules.upload.convert import aws, run_in_background
+from src.modules.upload.convert import (
+    aws,
+    clear_cdn,
+    delete_files,
+    run_in_background,
+)
 from src.modules.users.auth import CurrentUser
 from src.modules.videos.router import ALL_VIDEOS, Video
 
@@ -24,7 +29,7 @@ MINE = f"{ALL_VIDEOS} WHERE c.user_id = %(user_id)s"
 # I1의 분류. PostgreSQL은 글자 속의 \0을 받지 않아요.
 Category = Literal[
     "드라마", "다큐", "뉴스", "교육", "예능", "스포츠", "연예", "기타",
-    "요리", "게임", "음악", "여행", "연예·일상", "나레이션",
+    "요리", "게임", "음악", "여행", "연예·일상", "나레이션", "버튜버",
 ]  # fmt: skip
 Title = Annotated[
     str,
@@ -109,7 +114,10 @@ def create(body: NewVideo, user: CurrentUser, response: Response) -> Upload:
             [user.name, user.id],
         ).fetchone()["id"]
         count = conn.execute(
-            """SELECT count(*) AS n FROM videos
+            """SELECT count(*) AS n FROM (
+                   SELECT channel_id, created_at FROM videos
+                   UNION ALL SELECT channel_id, created_at FROM deleted_videos
+               ) all_videos
                WHERE channel_id = %s AND created_at > now() - interval '1 day'""",
             [channel_id],
         ).fetchone()["n"]
@@ -213,3 +221,40 @@ def publish(video_id: str, user: CurrentUser) -> StudioVideo:
     if video.status != "published":
         raise ApiError(409, "not_ready", "변환이 끝난 영상만 공개할 수 있습니다.")
     return video
+
+
+@router.delete("/{video_id}", status_code=204)
+def delete(video_id: str, user: CurrentUser) -> None:
+    """올린 영상이나 다시보기를 지워요. 해설, 자막, 댓글도 지워지고 되돌릴 수 없어요."""
+    with connect() as conn:
+        read(conn, user.id, video_id)
+        # 줄을 잠가서, 지우는 동안 변환이 시작되지 못하게 해요.
+        row = conn.execute(
+            "SELECT raw_key, playback_url FROM videos WHERE video_id = %s FOR UPDATE",
+            [video_id],
+        ).fetchone()
+        if read(conn, user.id, video_id).status == "processing":
+            # 지금 지우면 변환이 끝나면서 파일이 다시 생겨요.
+            message = "변환 중인 영상입니다. 변환이 끝난 뒤 지울 수 있습니다."
+            raise ApiError(409, "still_converting", message)
+        replay = row["raw_key"] is None  # 다시보기는 올린 원본이 없어요
+        # 파일을 먼저 지워요. 실패하면 영상이 남아 있어서 다시 할 수 있어요.
+        delete_files([video_id], live=replay)
+        if row["playback_url"]:
+            try:
+                clear_cdn(video_id, live=replay)
+            except ClientError as error:
+                if error.response["Error"]["Code"] != "TooManyInvalidationsInProgress":
+                    raise
+                message = "지우는 영상이 많습니다. 몇 분 뒤에 다시 지워 주세요."
+                raise ApiError(503, "service_unavailable", message) from None
+        conn.execute(
+            """INSERT INTO deleted_videos (channel_id, created_at, converted_at,
+                                          duration_ms)
+               SELECT channel_id, created_at,
+                      CASE WHEN convert_job IS NOT NULL
+                           THEN coalesce(retried_at, created_at) END, duration_ms
+               FROM videos WHERE video_id = %s""",
+            [video_id],
+        )
+        conn.execute("DELETE FROM videos WHERE video_id = %s", [video_id])

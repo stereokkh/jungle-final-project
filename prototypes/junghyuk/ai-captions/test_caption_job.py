@@ -9,6 +9,7 @@ import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 os.environ.pop("GEMINI_API_KEY", None)  # 컴퓨터에 키가 정해져 있어도 시험은 가짜 키 파일을 읽는다
@@ -80,6 +81,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert [t["cues"][0]["endMs"] for t in (*seen, got["track"])] == [2800, 2000, 2800], (seen, got)  # 내보내는 자막만 더 오래 남고, 파일은 그대로다
     J.D.make = make
     J.polish = real
+    given, start = [], J.subprocess.run  # 처음에 꺼낸 소리를 남겨 두고 다듬는 단계마다 그것을 넘긴다
+
+    def steps(words, **k):
+        if "env" not in k:  # 소리 꺼내기
+            return start(words, **k)
+        given.append(Path(k["env"]["CAPTION_SOUND"]).stat().st_size)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    J.subprocess.run = steps
+    assert "track" in go(quiet, first=lambda t: None)
+    J.subprocess.run = start
+    assert given and set(given) == {G.SR * 2 * 20}, given
     keep_file = Path(folder, "keep.json")
     keep_file.write_text("{}", encoding="utf-8")
     J.polish(Path(folder, "없는영상.mp4"), keep_file)  # 다듬기가 실패해도 처음 자막 파일은 그대로다

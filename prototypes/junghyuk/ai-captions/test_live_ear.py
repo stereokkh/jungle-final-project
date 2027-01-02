@@ -104,6 +104,11 @@ assert fed(60, alarm=beat(100, 175, 250)).cues() == [] and fed(60, alarm=beat(10
 assert m["cueType"] == "bgm" and m["startMs"] == 10000 and m["endMs"] == 15000 and m["music"]["endMs"] == 40000, m
 assert len(m["music"]["bars"]) == 300 * L.B.BARS
 
+# 크게 시작해 말에 덮인 음악은 크게 들린 처음이 지나가 버린 뒤(2분)에도 이어진다
+(m,) = fed(240, music=[(250, 500, 0.8), (500, 5000, 0.2)]).cues()
+assert m["id"] == 1 and 199_000 <= m["music"]["endMs"] <= 200_000, m["music"]["endMs"]
+assert fed(60, music=(250, 1400, 0.2)).cues() == []
+
 # 들은 데의 끝에 걸린 짧은 소리를 음악으로 늘려 보지 않는다. 뒤가 조용하면 한 번에 들었을 때도 음악이 아니다
 weak = {"music": [(125, 155, 0.9), (240, 250, 0.9)]}
 assert L.B.tunes(Fake(**weak).p[:, col("music")]) == [] and fed(14, **weak).cues() == [] and fed(60, **weak).cues() == []
@@ -180,5 +185,33 @@ assert "안녕하세요." in s3.saved[at + "captions.json"][0].decode()
 talk.on = False
 both._hear(5, 2.0, bytes(4 * SR))
 assert json.loads(s3.saved[at + "captions.json"][0])["talk"] is False
+
+# 웃음소리마다 화면을 한 번만 보고, 찾은 자리는 단어에 붙는다. 15초 안에 또 웃으면 줄만 나온다
+looked, place = [], {"text": "하하", "x": 0.3, "y": 0.4, "path": [[100, 0.3, 0.4]], "startMs": 2000}
+L.F.of_parts = lambda parts, row, read: looked.append((row["startMs"], [round(at) for at, *_ in parts])) or place
+s3 = S3()
+look = L.Live(s3, "b", "a", L.Ear(None, Fake(laugh=[(50, 80, 0.6), (150, 180, 0.6), (450, 480, 0.6)])), None, "read")
+s3.saved[at + "index.m3u8"] = (b"", {"last": "4"})
+for n in range(12):
+    s3.saved[at + f"{n:06}.ts"] = (b"broken", {"duration": "2.0", "pts": "0"})
+while look.step():
+    pass
+assert [a for a, _ in looked] == [2000, 18000] and all(parts[0] <= a and parts[-1] >= a + 2000 for a, parts in looked), looked
+got = [c["words"][0].get("fly") for c in json.loads(s3.saved[at + "captions.json"][0])["cues"]]
+assert got == [place, None, place] and len(look.bodies) <= 9, (got, len(look.bodies))
+
+
+# 화면을 보다가 무엇이 잘못돼도 줄은 나오고, 같은 조각을 다시 들어 때가 밀리지 않는다
+for wrong in (IndexError, RuntimeError, StopIteration):
+    L.F.of_parts = lambda *_, wrong=wrong: (_ for _ in ()).throw(wrong)  # IndexError는 화면이 없는 방송이다
+    s3 = S3()
+    look = L.Live(s3, "b", "a", L.Ear(None, Fake(laugh=(50, 80, 0.6))), None, "read")
+    s3.saved[at + "index.m3u8"] = (b"", {"last": "4"})
+    for n in range(8):
+        s3.saved[at + f"{n:06}.ts"] = (b"broken", {"duration": "2.0", "pts": "0"})
+    while look.step():
+        pass
+    (c,) = json.loads(s3.saved[at + "captions.json"][0])["cues"]
+    assert (c["text"], c["startMs"], look.at) == ("[웃음소리]", 2000, 16000) and "fly" not in c["words"][0], (wrong, c)
 
 print("live_ear 시험 통과")

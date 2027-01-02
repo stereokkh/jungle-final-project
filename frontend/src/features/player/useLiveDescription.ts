@@ -42,7 +42,7 @@ export function useDescribedSource(video: Video, player: OwnedPlayer, element: H
   useEffect(() => {
     if (!element || current.current === on) return
     current.current = on
-    const attach = attachHls(element, on ? describedUrl(video)! : video.playback_url!)
+    const attach = attachHls(element, on ? describedUrl(video)! : video.playback_url!, false, true)
     // 해설 방송이 끊기면 해설을 끄고 원래 방송으로 이어 간다. 다시 켜는 것은 시청자가 정한다.
     const attachDescribed: Attach = (signal, _, onQualities) => {
       let failed = false

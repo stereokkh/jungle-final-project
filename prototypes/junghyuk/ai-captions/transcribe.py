@@ -1,5 +1,5 @@
-"""영상의 대사를 Gemini Transcribe 1에 보내 자막을 만든다. 단어마다 시작과 끝, 말한 사람이 붙는다.
-빨리 받으려고 소리를 최대 6개로 나눠 같이 보내고 답을 합친다.
+"""영상의 대사를 받아써 자막을 만든다. 단어마다 시작과 끝, 말한 사람이 붙는다.
+CAPTION_AI가 bedrock이면 Amazon Transcribe에 통째로 보낸다(bedrock.py). 아니면 Gemini Transcribe 1에 보내는데, 빨리 받으려고 소리를 최대 6개로 나눠 같이 보내고 답을 합친다.
 
 python transcribe.py <영상 또는 영상이름.pcm>
 
@@ -16,6 +16,7 @@ from difflib import SequenceMatcher
 from itertools import groupby, pairwise
 from pathlib import Path
 
+import bedrock as A
 import gemini as G
 import line_breaks as B
 
@@ -60,13 +61,16 @@ def _ms(offset) -> int:
     return round(float(str(offset).rstrip("s")) * 1000)
 
 
+STRAY = re.compile("(?<=[가-힣])[a-z](?=[가-힣])|[ㅏ-ㅣ](?=[가-힣])")  # 한글 낱말 가운데에 낀 로마자 한 글자. "친구들a아."를 "친구들아."로 적는다. 135,912낱말에서 두 낱말이 이랬다. "ㅓ어"처럼 글자 앞에 낀 홀소리도 뺀다 (2026-12-31)
+
+
 def read_words(reply: dict) -> list[dict]:
     try:
         assert reply["status"] == "completed"
         if "steps" not in reply:  # 말이 없는 소리에는 이렇게 답한다
             return []
         notes = [a for s in reply["steps"] for c in s.get("content") or [] for a in c.get("annotations") or [] if a.get("type") == "word_info"]
-        words = [{"text": a["text"].strip(), "startMs": _ms(a["start_offset"]), "endMs": _ms(a["end_offset"]), "speaker": a.get("speaker")} for a in notes]
+        words = [{"text": STRAY.sub("", a["text"].strip()), "startMs": _ms(a["start_offset"]), "endMs": _ms(a["end_offset"]), "speaker": a.get("speaker")} for a in notes]
         assert words and all(w["text"] and w["startMs"] <= w["endMs"] for w in words)
         return words
     except (AttributeError, KeyError, TypeError, ValueError, AssertionError):
@@ -331,6 +335,7 @@ def main(video: Path) -> None:
     key = G.read_key()
     begin = time.perf_counter()
     with G.sound_file(video) as sound:
+        mended: list = []
 
         def one(part: tuple[int, int]) -> dict:
             try:
@@ -338,17 +343,18 @@ def main(video: Path) -> None:
             except G.GeminiError as e:
                 return {"error": str(e)}
 
-        parts = cut(sound)
-        answers = []
+        parts, answers = [] if A.ON else cut(sound), []
         for i in range(0, len(parts), AT_ONCE):
             if i:
                 time.sleep(61)
             answers += G.together(one, parts[i : i + AT_ONCE])
         loud = G.loudness(sound, B.RATE)  # 소리 파일은 이 안에서만 있다
         bad = [a["error"] for a in answers if "error" in a]
-        words = [] if bad else gather(parts, answers)
+        words = A.words(sound) if A.ON else [] if bad else gather(parts, answers)
         ghosts = [w for i, w in enumerate(words) if is_ghost(words, i)]
-        words, mended = mend([w for w in words if w not in ghosts], lambda a, b: read_words(G.ask(build(G.Clip(sound, a * G.SR // 1000, min(b * G.SR // 1000, sound.stat().st_size // 2))), key, read_words)["reply"]))
+        words = [w for w in words if w not in ghosts]
+        if not A.ON:
+            words, mended = mend(words, lambda a, b: read_words(G.ask(build(G.Clip(sound, a * G.SR // 1000, min(b * G.SR // 1000, sound.stat().st_size // 2))), key, read_words)["reply"]))
     if bad:  # 대사가 군데군데 빠진 자막은 만들지 않는다
         raise G.stop_for(f"조각 {len(parts)}개 중 {len(bad)}개 실패, 자막을 만들지 않음. 다시 실행하면 실패한 조각만 다시 보냄 - {bad[0]}", bad)
     words = B.find_stops(loud, words)

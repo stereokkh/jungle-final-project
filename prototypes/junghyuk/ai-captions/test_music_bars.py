@@ -61,6 +61,10 @@ cells = lambda *parts: [v for seconds, v in parts for _ in range(seconds * 1000 
 assert M.tunes(cells((10, 0.0), (10, 0.8), (2, 0.1), (8, 0.8), (10, 0.0))) == [(10_000, 30_000)]
 assert len(M.tunes(cells((10, 0.8), (9, 0.0), (10, 0.8)))) == 2
 assert M.tunes(cells((10, 0.0), (2, 0.9), (10, 0.0))) == [] == M.tunes(cells((30, 0.2))) == M.tunes([])
+# 크게 들린 음악은 말에 덮여 작아져도 이어진다. 처음부터 작기만 한 소리는 음악이 아니고, 이미 음악이라고 한 동안과 이어질 때만 잇는다
+near = lambda got, *want: len(got) == len(want) and all(abs(a - b) < 1000 for g, w in zip(got, want) for a, b in zip(g, w))  # noqa: E731  약한 데의 끝은 평균 때문에 조금 앞선다
+assert near(M.tunes(cells((10, 0.0), (5, 0.5), (20, 0.2), (10, 0.0))), (10_000, 35_000)) and near(M.tunes(cells((10, 0.0), (20, 0.2), (5, 0.5), (10, 0.0))), (10_000, 35_000))
+assert near(M.tunes(cells((30, 0.2), (10, 0.0)), [(-50_000, 1000)]), (0, 30_000)) and M.tunes(cells((10, 0.0), (20, 0.2)), [(-50_000, 1000)]) == []
 track = {"cues": [{"cueType": "bgm", "startMs": 0, "endMs": 5000, "text": "음악"}, {"cueType": "dialogue", "startMs": 12_000, "endMs": 13_000, "text": "네"}]}
 M.renew(track, [(10_000, 30_000), (50_000, 53_000)])
 assert [(c["id"], c["cueType"], c["startMs"], c["endMs"]) for c in track["cues"]] == [(1, "bgm", 10_000, 15_000), (2, "dialogue", 12_000, 13_000), (3, "bgm", 50_000, 53_000)], track
