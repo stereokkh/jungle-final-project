@@ -76,7 +76,7 @@
   .end-screen b { display: -webkit-box; margin-top: 0.5rem; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .end-screen small { display: block; overflow: hidden; color: #d0d0d0; font-size: 0.75rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
   .player:has(.end-screen) .player-bar { z-index: 1; }
-  .player:has(.end-screen) .captions { visibility: hidden; }
+  .player:has(.end-screen) :is(.captions, .near-caption) { visibility: hidden; }
 
   /* 다른 사이트에 붙인 화면(/embed) */
   &:has(.embed) { overflow: hidden; }
