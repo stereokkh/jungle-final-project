@@ -243,7 +243,7 @@ def songs(cues: list[dict], heard: dict[str, list], hop: float) -> int:
 
 def listen(sound: Path) -> dict[str, list]:
     """노래를 가리는 데 쓰는 얌넷 점수. 다른 프로세스에서 돌려야 끝난 뒤 램이 비워진다."""
-    out = subprocess.run([sys.executable, "-B", Path(__file__).with_name("yamnet.py"), sound, "--song"], capture_output=True, encoding="utf-8", check=True)
+    out = subprocess.run([sys.executable, "-B", Path(__file__).with_name("yamnet.py"), sound, "--song", "--keep"], capture_output=True, encoding="utf-8", check=True)
     return json.loads(out.stdout)
 
 

@@ -14,6 +14,7 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 how, hits, files = {"deny": False, "fail": False, "stop": "end_turn", "drop": False, "s3": False, "gone": 0, "twice": False, "said": None, "soon": "ok", "sure": {}}, [], {}
@@ -104,7 +105,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), Aws)
 port = server.server_port
 threading.Thread(target=server.serve_forever, daemon=True).start()
 folder = tempfile.TemporaryDirectory()
-for name in ("AWS_PROFILE", "AWS_SESSION_TOKEN", "GEMINI_API_KEY", "HTTP_PROXY", "HTTPS_PROXY"):
+for name in ("CAPTION_QUICK", "AWS_PROFILE", "AWS_SESSION_TOKEN", "GEMINI_API_KEY", "HTTP_PROXY", "HTTPS_PROXY"):
     os.environ.pop(name, None)
 os.environ |= {"CAPTION_AI": "bedrock", "AWS_ENDPOINT_URL": f"http://127.0.0.1:{port}", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_REGION": "ap-northeast-2",
                "AWS_CONFIG_FILE": os.devnull, "AWS_SHARED_CREDENTIALS_FILE": os.devnull, "MEDIA_BUCKET": "bucket", "CAPTION_DATA": folder.name}  # fmt: skip
@@ -226,6 +227,22 @@ for A.SOON_MS in ((500, 5999), (6001, 3_600_000)):
 A.SOON_MS, A.SOON_BYTES = keep, 96000
 assert len(race("ok")[0]) == 1 and next(b for h, b in hits if h == "TranscribeAudio")["Media"] == next(b for h, b in hits if h == "StartTranscriptionJob")["Media"]
 A.SOON_BYTES = size
+# 켜고 끄기(captions.sh on quick=…): 안 적으면 지금과 같다. 꺼졌거나 정한 길이보다 길면 보내지 않아 돈도 안 든다. 잘못 적은 것은 돈이 안 드는 쪽이다
+hour = A.SOON_MS[1]
+for said, most in ((None, hour), ("", hour), ("on", hour), (" ON ", hour), ("15", 900_000), ("1", 60_000), ("60", hour), ("9999", hour), ("0", 0), ("off", 0), ("Off", 0), ("false", 0), ("no", 0), ("15분", 0), ("-15", 0), ("1.5", 0), ("99999", 0), ("１５", 0)):
+    with patch.dict(os.environ, {} if said is None else {A.QUICK: said}):
+        if said is None:
+            os.environ.pop(A.QUICK, None)
+        assert A.quick_most() == most, (said, A.quick_most())
+with patch.dict(os.environ, {A.QUICK: "off"}):
+    assert race("late") == ([], "") and [h for h, _ in hits] == ["StartTranscriptionJob", "GetTranscriptionJob", "DeleteTranscriptionJob"], hits
+    assert spent == [("amazon-transcribe", {"audio_ms": 6000}, True)], spent
+with patch.object(A, "quick_most", return_value=5999):
+    assert race("late") == ([], "") and "TranscribeAudio" not in [h for h, _ in hits], hits
+with patch.object(A, "quick_most", return_value=6000):  # 딱 그 길이까지는 쓴다
+    assert len(race("ok")[0]) == 1
+turn_on = (Path(__file__).parents[3] / "infra/captions/captions.sh").read_text("utf-8")  # 적은 값이 서버의 프로그램까지 간다
+assert A.QUICK + "=${QUICK#quick=}" in turn_on and f" {A.QUICK} CAPTION_AI=bedrock" in turn_on and f"-e {A.QUICK}" in turn_on
 
 real = A.client
 
@@ -361,6 +378,10 @@ assert check().count(": 돼요") == 3 and not files
 how["soon"] = "deny"  # 서버에 새 권한을 아직 안 줬다. 켜는 것을 막지 않는다
 assert "빠른 첫 자막(TranscribeAudio): 안 돼요(AccessDeniedException)" in check()
 how["soon"] = "ok"
+for said, line in (("on", "돼요. 60분까지인 영상에 써요"), ("15", "돼요. 15분까지인 영상에 써요"), ("off", "껐어요(CAPTION_QUICK=off)"), ("15분", "껐어요(CAPTION_QUICK=15분)")):  # 켜는 사람이 어떻게 읽혔는지 본다
+    hits.clear()
+    with patch.dict(os.environ, {A.QUICK: said}):
+        assert f"빠른 첫 자막(TranscribeAudio): {line}" in check() and ("TranscribeAudio" in [h for h, _ in hits]) == line.startswith("돼요"), (said, hits)
 how["s3"] = True
 try:
     check()
@@ -407,6 +428,41 @@ with contextlib.redirect_stdout(io.StringIO()):
     J.steps(Path(folder.name, "x.mp4"), out, [["speaker_spot.py"]])  # 얼굴 자리는 따로 돌린다. 앞에서 적은 비용을 또 적지 않는다
 J.subprocess.run = run
 assert len(until) == 6 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
+
+# 대사를 기다리는 동안 소리를 미리 듣는다. 첫 자막은 기다리지 않고, 다듬기는 기다린다. 받아쓰기가 실패하면 끄고, 효과음을 안 내는 영상에서는 듣지 않는다
+class Hears:
+    def __init__(self, words, **_):
+        events.append(Path(words[4]).name + " " + words[5])
+        self.returncode = None
+        assert Path(words[6]) == Path(job[0]["sound"])
+
+    def wait(self, _=None):
+        self.returncode = 0 if self.returncode is None else self.returncode
+        events.append("기다림")
+
+    def kill(self):
+        events.append("끔")
+
+
+def part(category, meal=False, fail=False) -> list[str]:
+    def make(x):
+        job[:] = [x]
+        J.D.SOUNDS(Path(x["sound"]), "", category=category)
+        if fail:
+            raise G.Stop("x", "ai_unavailable", again=True)
+        Path(x["out"]).write_text('{"cues": []}', encoding="utf-8")
+
+    events.clear()
+    with patch.object(J.subprocess, "Popen", Hears), patch.object(J.D, "make", make), patch.object(J.V, "swift", lambda *_, **__: {"rows": [], "errors": [], "meal": meal}), patch.multiple(J, polish=lambda *_: events.append("다듬기"), steps=lambda *_: None):
+        got = J.run(Path(folder.name, "x.mp4"), "x", category, first=lambda _: events.append("첫 자막"))
+    assert ("error" in got) == fail, got
+    return [*events]
+
+
+job, events = [], []
+assert part("드라마") == ["sure_sfx.py --hear", "첫 자막", "기다림", "다듬기", "끔", "기다림"], events
+assert part("드라마", fail=True) == ["sure_sfx.py --hear", "끔", "기다림"], events
+assert part("요리") == part("드라마", meal=True) == ["첫 자막", "다듬기"], events
 
 # 끝까지: 영상 하나를 처음 자막과 다듬은 자막까지 만든다. 다듬기는 다른 프로세스라 구글로 새는 곳이 있으면 키가 없어 드러난다
 if "--quick" not in sys.argv:

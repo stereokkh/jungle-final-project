@@ -7,10 +7,11 @@
     AWS를 쓰면 빨리 받아쓴 대사로 먼저 한 번(약 15초), 제대로 받아쓴 대사로 또 한 번(약 1분) first를 부른다. 앞의 것이 저장됐으면 뒤의 것은 저장하지 않게 first는 이미 있는 자막을 바꾸지 않아야 한다(worker.py의 replace=False). 보는 사람에게는 빠른 자막이 다듬은 자막으로 한 번만 바뀐다.
     better도 주면 얼굴 자리만 빼고 다 다듬었을 때 better(자막)를 부른다. 얼굴 자리는 [말하는 사람 옆]을 고른 사람에게만 쓰이는데 찾는 데는 가장 오래 걸려서(8분 영상에 80초, 2027-01-02) 나중에 붙인다.
     그래서 저장하는 쪽은 세 번 저장한다.
+    AWS를 쓰면 대사를 기다리는 1분 동안 놀고 있는 CPU로, 다듬을 때 쓸 소리 모델(sure_sfx.py)을 미리 돌린다. 하는 일의 양은 같다.
     다듬기는 사투리 영상의 대사 다시 받아쓰기(dialect.py), 빠진 소리 더하기(sure_sfx.py, maybe_sfx.py, boil_sfx.py), 박수의 박자(clap_beats.py), 효과음의 움직임(word_motion.py)과 이름표, 가사, 번역(dialogue.py), 말하는 사람의 자리(speaker_spot.py)이고 1~3분 걸린다. 실패해도 처음 자막은 남는다.
     got["track"]이 있으면 저장하고, 없으면 got["error"]와 got["again"]을 보고 다시 하거나 failed로 바꾼다.
 
-환경 변수: CAPTION_AI(bedrock이면 AWS만 쓴다. 이때 소리를 들어야 하는 dialect.py와 maybe_sfx.py는 건너뛴다), MEDIA_BUCKET(AWS가 받아쓸 소리를 잠깐 둘 S3), GEMINI_API_KEY(구글을 쓸 때의 키), CAPTION_DATA(잠깐 쓰는 폴더), CAPTION_MODEL(얌넷과 ATST-F 모델 폴더). 한 프로그램에서 한 번에 한 편만 만든다.
+환경 변수: CAPTION_AI(bedrock이면 AWS만 쓴다. 이때 소리를 들어야 하는 dialect.py와 maybe_sfx.py는 건너뛴다), MEDIA_BUCKET(AWS가 받아쓸 소리를 잠깐 둘 S3), CAPTION_QUICK(빠른 첫 자막: on, off, 15 같은 분. 안 적으면 on), GEMINI_API_KEY(구글을 쓸 때의 키), CAPTION_DATA(잠깐 쓰는 폴더), CAPTION_MODEL(얌넷과 ATST-F 모델 폴더). 한 프로그램에서 한 번에 한 편만 만든다.
 """
 
 import json
@@ -95,11 +96,13 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
 
     if beat:
         threading.Thread(target=pulse, daemon=True).start()
-    keep, meal = (D.SOUNDS, D.AFTER, D.W.SOON, G.log), []
+    keep, meal, early = (D.SOUNDS, D.AFTER, D.W.SOON, G.log), [], []
 
-    def swift(*a, **k) -> dict:
-        got = V.swift(*a, **k)
+    def swift(sound: Path, *a, **k) -> dict:
+        got = V.swift(sound, *a, **k)
         meal.append(got.get("meal", False))
+        if first and V.Q.A.ON and not meal[-1] and V.Q.rule_of(category).sounds:  # 대사를 기다리는 동안 다듬을 때 쓸 소리를 미리 듣는다. 기다려 주지 않으므로 첫 자막은 늦어지지 않는다
+            early.append(subprocess.Popen([sys.executable, "-X", "utf8", "-B", Path(__file__).with_name("sure_sfx.py"), "--hear", sound], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         return got
 
     def soon(words: list[dict]) -> None:
@@ -110,13 +113,25 @@ def run(video: Path, video_id: str, category: str | None, beat: Callable[[], Non
         G.DATA.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=G.DATA) as folder:
             out = Path(folder, "track.json")
-            D.make({"id": video_id, "video": str(video), "out": str(out), "category": category, "sound": str(Path(folder, f"{video.stem}.pcm"))})
-            if first:
-                first(read(out))
-                polish(video, out, "요리" if any(meal) else category)  # 먹방으로 보이면 다듬을 때도 대사만 낸다. 요리와 같은 규칙이다
-                if better:
-                    better(read(out))
-                steps(video, out, [["speaker_spot.py", video, out]])
+            try:
+                D.make({"id": video_id, "video": str(video), "out": str(out), "category": category, "sound": str(Path(folder, f"{video.stem}.pcm"))})
+                if first:
+                    first(read(out))
+                    for one in early:
+                        try:
+                            one.wait(PATIENCE)
+                        except subprocess.TimeoutExpired:
+                            one.kill()  # 다듬을 때 처음부터 듣는다. 둘이 같이 듣지 않게 끈다
+                        if one.returncode != 0:
+                            print("소리를 미리 듣지 못해 다듬을 때 들음", flush=True)
+                    polish(video, out, "요리" if any(meal) else category)  # 먹방으로 보이면 다듬을 때도 대사만 낸다. 요리와 같은 규칙이다
+                    if better:
+                        better(read(out))
+                    steps(video, out, [["speaker_spot.py", video, out]])
+            finally:
+                for one in early:  # 받아쓰기가 실패했으면 더 듣지 않는다. 이미 끝났으면 아무 일도 없다
+                    one.kill()
+                    one.wait()
             return {"track": read(out)}
     except G.Stop as e:
         return {"error": {"code": e.code, "message": SAY.get(e.code, SAY["failed"])}, "again": e.again, "why": str(e)}

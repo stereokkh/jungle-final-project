@@ -1,6 +1,6 @@
 """얌넷이 창마다 묶음별로 준 점수를 JSON으로 적어 낸다. name_sfx.py가 켜고, 끝나면 꺼져서 램을 비운다.
 
-python yamnet.py <영상이름.pcm>
+python yamnet.py <영상이름.pcm>            --song을 붙이면 노래를 가리는 묶음, --keep을 붙이면 점수를 소리 옆에 남겨 다음에는 다시 듣지 않는다
 python yamnet.py --split    모델 파일을 둘로 나눈다. 처음 한 번만 하면 되고, 하지 않아도 돌아간다
 
 너무 조용해서 듣지 않은 창은 0이 아니라 null이다. 듣지 않은 것과 소리가 없는 것은 다르다.
@@ -67,7 +67,7 @@ def window(model: ort.InferenceSession, pcm: bytes, groups: dict[str, list[int]]
     return {g: round(float(row[ids].max()), 4) for g, ids in (groups or GROUPS).items()}
 
 
-def listen(sound: Path) -> dict[str, list]:
+def listen(sound: Path, groups: dict[str, list[int]]) -> dict[str, list]:
     model = load()
     count = max(0, (sound.stat().st_size // 2 - C.WIN) // C.HOP + 1)
     rows: list = [None] * count  # 창마다 1줄. 너무 조용하면 None
@@ -76,17 +76,28 @@ def listen(sound: Path) -> dict[str, list]:
         with sound.open("rb") as f:
             for i in range(first, count, WORKERS):
                 f.seek(i * C.HOP * 2)
-                rows[i] = window(model, f.read(C.WIN * 2))
+                rows[i] = window(model, f.read(C.WIN * 2), groups)
 
     with ThreadPoolExecutor(WORKERS) as pool:
         list(pool.map(hear, range(WORKERS)))  # list로 받아야 갈래에서 난 오류가 드러난다
-    return {g: [row and row[g] for row in rows] for g in GROUPS}
+    return {g: [row and row[g] for row in rows] for g in groups}
+
+
+def once(sound: Path) -> dict[str, list]:
+    """모든 묶음의 점수. 같은 소리는 한 번만 듣는다. 영상 한 편에 세 단계가 따로 물어서 세 번 들었다 (2027-01-02)"""
+    kept = sound.with_suffix(".yam.json")
+    if kept.exists() and kept.stat().st_mtime_ns >= sound.stat().st_mtime_ns:  # 소리를 새로 꺼냈으면 다시 듣는다
+        return json.loads(kept.read_text(encoding="utf-8"))
+    got, temp = listen(sound, GROUPS | SONG), sound.with_suffix(f".{os.getpid()}.tmp")
+    temp.write_text(json.dumps(got), encoding="utf-8")
+    temp.replace(kept)  # 다 적은 것만 쓰게 한다
+    return got
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "--split":
         split()
     else:
-        if "--song" in sys.argv:
-            GROUPS = SONG
-        print(json.dumps(listen(Path(sys.argv[1]))))
+        want, file = SONG if "--song" in sys.argv else GROUPS, Path(sys.argv[1])
+        scores = once(file) if "--keep" in sys.argv else listen(file, want)
+        print(json.dumps({g: scores[g] for g in want}))

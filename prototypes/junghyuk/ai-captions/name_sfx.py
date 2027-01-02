@@ -164,7 +164,7 @@ def hide_quiet(rows: list[dict], sound: Path, words: list[dict], loud: list[floa
 
 def listen(sound: Path) -> dict | None:
     """얌넷이 창마다 묶음별로 준 점수. 돌리지 못하면 None을 주고 거르지 않는다. Gemini의 답까지 버리지 않기 위함이다."""
-    done = subprocess.run([sys.executable, "-B", Path(__file__).with_name("yamnet.py"), sound], capture_output=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([sys.executable, "-B", Path(__file__).with_name("yamnet.py"), sound, "--keep"], capture_output=True, encoding="utf-8", errors="replace")
     if done.returncode:
         print(f"얌넷을 돌리지 못해 거르지 않음: {done.stderr.strip()[-300:]}")
         return None
