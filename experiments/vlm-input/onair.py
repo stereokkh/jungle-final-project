@@ -375,11 +375,16 @@ class Desk:
             except Exception as why:  # 하나가 잘못돼도 같은 묶음의 다음 해설은 넣는다
                 self.log(n=bundle["n"], text=one["text"], result="실패", why=f"{type(why).__name__}: {why}")
 
+    def soon(self):
+        """지금부터 만들어도 제때 올릴 수 있는 첫 시각. 조각은 다른 줄기가 더하므로 잠그고 본다."""
+        with self.lock:
+            return opens(self.parts, self.store.now(), self.delay)
+
     def lay(self, bundle, one, made, later, ended, row):
         """해설 하나를 자리에 놓고 올린다."""
         spent = row["spent"]
         try:
-            if not ready(made, later, lambda: opens(self.parts, self.store.now(), self.delay)):
+            if not ready(made, later, self.soon):
                 raise voice.Failed(SLOW)
             clip = made.result()
         except voice.Failed as why:
