@@ -476,6 +476,8 @@
 .st-cue .st-review-edit { margin: 0; padding: 0 0.75rem; }
 .st-cue .st-review-edit .st-review-buttons { padding-inline: 0; }
 .st-cue .st-review-edit .st-area { min-height: 4rem; }
+.st-cue .st-time { width: 6.5rem; }
+.st-add-at { display: flex; flex: none; align-items: center; gap: 0.5rem; font-variant-numeric: tabular-nums; }
 .st-cue:first-child > .st-review-edit:first-child { padding-top: 0.75rem; }
 @media (width >= 60rem) {
   .st-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

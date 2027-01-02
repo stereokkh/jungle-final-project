@@ -243,3 +243,27 @@ test('들어 보던 중에 화면을 떠나면 나레이션이 나오지 않는�
   await page.waitForTimeout(5500) // 영상이 안 나오면 5초 뒤에 읽기 시작한다
   expect(await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)).toEqual([])
 })
+
+test('시작 시각을 직접 적거나 영상 위치로 맞춘다', async ({ page }) => {
+  await open(page)
+  await done(page)
+  await page.getByRole('button', { name: '나레이션 추가' }).click()
+  const start = page.getByLabel('시작 시각', { exact: true }).and(page.locator('input'))
+  const text = page.getByLabel('나레이션', { exact: true })
+  await text.fill('고양이가 눕는다.')
+  for (const [typed, message] of [['아무거나', '시작 시각을 30:00처럼 적어 주세요.'], ['99:00', '영상이 0:35.5에 끝납니다.']]) {
+    await start.fill(typed)
+    await page.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(start).toBeFocused()
+    await expect(start).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText(message).first()).toBeVisible()
+  }
+  await start.fill('20.5')
+  await text.focus()
+  await expect(start).toHaveValue('0:20.5')
+  await page.getByLabel('편집하는 영상').evaluate((video) => Object.defineProperty(video, 'currentTime', { value: 32.3, writable: true }))
+  await page.getByRole('button', { name: '영상 위치로 맞추기' }).click()
+  await expect(start).toHaveValue('0:32.3')
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(cards(page).filter({ hasText: '고양이가 눕는다.' })).toContainText('0:32.3')
+})

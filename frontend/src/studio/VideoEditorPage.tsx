@@ -18,7 +18,16 @@ const EVERY = 10_000 // 다시보기가 만들어졌는지 묻는 간격
 const SLOW = 5 * 60_000 // 보통 1~2분 걸린다. 이보다 늦으면 늦다고 알린다
 const STATE = { new: '확인 전', ok: '확인함', off: '뺌' }
 
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${(Math.floor(seconds * 10) % 600 / 10).toFixed(1).padStart(4, '0')}`
+const clock = (seconds: number) => {
+  const tenths = Math.floor(seconds * 10 + 0.001) // 32.3 * 10이 322.999…가 되는 것을 막는다
+  return `${Math.floor(tenths / 600)}:${(tenths % 600 / 10).toFixed(1).padStart(4, '0')}`
+}
+// 적은 시각을 초로 바꾼다. 90, 1:30, 1:30.5, 1:02:03을 받고, 알 수 없으면 null
+const secondsOf = (text: string) => {
+  const parts = text.trim().split(':')
+  if (parts.length > 3 || !parts.every((part, i) => (i === parts.length - 1 ? /^\d+(\.\d+)?$/ : /^\d+$/).test(part) && (i === 0 || Number(part) < 60))) return null
+  return round(parts.reduce((sum, part) => sum * 60 + Number(part), 0))
+}
 const spoken = (seconds: number) => `${Math.floor(seconds / 60)}분 ${Math.round(seconds % 60)}초`
 const round = (seconds: number) => Math.round(seconds * 10) / 10
 
@@ -28,7 +37,7 @@ const SAMPLE_LINES: Line[] = DESCRIPTION_LINES.map(({ id, at, text }) => {
   return { id, state: 'new', ...original, original }
 })
 
-type Draft = { id: string; text: string; start: number; isNew?: boolean }
+type Draft = { id: string; text: string; start: number; at: string; isNew?: boolean }
 
 // 동영상 편집기. 왼쪽에 영상, 오른쪽에 나레이션 목록, 아래에 타임라인이 있다.
 // 지금은 끝난 방송의 다시보기에서 나레이션만 고친다. 방송이 끝나면 뜨는 창(StreamDoneDialog)에서 온다.
@@ -182,7 +191,7 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
   function free() {
     if (!draft) return true
     const old = lines.find((line) => line.id === draft.id)
-    if (draft.text.trim() === (old?.text ?? '') && (!old || draft.start === old.start)) { setDraft(null); return true }
+    if (draft.text.trim() === (old?.text ?? '') && (!old || secondsOf(draft.at) === old.start)) { setDraft(null); return true }
     tell('고치던 나레이션을 먼저 저장하거나 취소해 주세요.')
     setTimeout(() => document.getElementById('line-text')?.focus())
     return false
@@ -230,15 +239,17 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
   function edit(line: Line) {
     if (!free()) return
     choose(line)
-    setDraft({ id: line.id, text: line.text, start: line.start })
+    setDraft({ id: line.id, text: line.text, start: line.start, at: clock(line.start) })
   }
   const latest = Math.max(0, round(limit - 0.5)) // 가장 늦게 시작할 수 있는 시각
+  const here = () => Math.min(latest, round(player.current?.currentTime ?? time)) // 영상이 지금 있는 위치
   function add() {
     if (!free()) return
     endTrial()
     setNote('')
     player.current?.pause()
-    setDraft({ id: `new-${Date.now()}`, text: '', start: Math.min(latest, round(player.current?.currentTime ?? time)), isNew: true })
+    const start = here()
+    setDraft({ id: `new-${Date.now()}`, text: '', start, at: clock(start), isNew: true })
   }
   function stopEdit() {
     const id = draft?.isNew ? undefined : draft?.id
@@ -259,20 +270,35 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
     return ends(line) > limit + 0.5 ? '영상이 끝난 뒤까지 이어집니다. 글을 줄이거나 시각을 옮겨 주세요.' : ''
   }
   const drafted = draft && made(draft)
-  const wrong = drafted ? wrongOf(drafted) : ''
+  const wrong = drafted ? badTime(draft) || wrongOf(drafted) : ''
+  // 시작 시각을 잘못 적은 까닭. 없으면 빈 글
+  function badTime({ at }: Draft) {
+    const start = secondsOf(at)
+    if (start === null) return '시작 시각을 30:00처럼 적어 주세요.'
+    return start > latest ? `영상이 ${clock(limit)}에 끝납니다. 시작 시각을 ${clock(latest)}까지 적을 수 있습니다.` : ''
+  }
   function write(next: Draft, said = '') {
     setDraft(next)
-    const now = wrongOf(made(next))
+    const now = badTime(next) || wrongOf(made(next))
     const fit = now === wrong ? '' : now || '이제 저장할 수 있습니다.' // 겹치기 시작하거나 풀릴 때만 알린다
     if (said || fit) announce([said, fit || (said && now)].filter(Boolean).join('. '))
   }
   function move(step: number) {
-    const start = round(Math.min(Math.max(draft!.start + step, 0), latest))
-    write({ ...draft!, start }, `시작 ${clock(start)}`)
+    setStart(round(Math.min(Math.max(draft!.start + step, 0), latest)))
+  }
+  const setStart = (start: number) => write({ ...draft!, start, at: clock(start) }, `시작 ${clock(start)}`)
+  // 적는 중에는 조용히 반영하고, 칸을 떠날 때 모양을 맞추고 잘못된 것을 알린다
+  function typeTime(at: string) {
+    const next = { ...draft!, at }
+    setDraft(badTime(next) ? next : { ...next, start: secondsOf(at)! })
+  }
+  function leaveTime() {
+    if (!badTime(draft!)) setDraft({ ...draft!, at: clock(draft!.start) })
+    if (wrong) announce(wrong)
   }
   function finish() {
     if (!drafted) return
-    if (!drafted.text || wrong) { document.getElementById('line-text')?.focus(); return announce(wrong || '나레이션을 적어 주세요.') }
+    if (!drafted.text || wrong) { document.getElementById(badTime(draft!) ? 'line-start' : 'line-text')?.focus(); return announce(wrong || '나레이션을 적어 주세요.') }
     endTrial()
     save([...lines.filter((line) => line.id !== drafted.id), drafted], `${clock(drafted.start)} 나레이션을 저장했습니다.`)
     setSelected(drafted.id)
@@ -320,9 +346,11 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
   const form = draft && drafted && (
     <div className="st-review-edit">
       <label htmlFor="line-text">나레이션</label>
-      <textarea id="line-text" className="st-text st-area" rows={2} maxLength={LONGEST} autoFocus aria-describedby="line-fit" aria-invalid={!!wrong || undefined} value={draft.text} onChange={(event) => write({ ...draft, text: event.target.value })} />
+      <textarea id="line-text" className="st-text st-area" rows={2} maxLength={LONGEST} autoFocus aria-describedby="line-fit" aria-invalid={(!!wrong && !badTime(draft)) || undefined} value={draft.text} onChange={(event) => write({ ...draft, text: event.target.value })} />
       <div className="st-row" role="group" aria-label="시작 시각">
-        <span>시작 <b>{clock(draft.start)}</b></span>
+        <label htmlFor="line-start">시작 시각</label>
+        <input id="line-start" className="st-text st-time" autoComplete="off" aria-describedby="line-fit" aria-invalid={!!badTime(draft) || undefined} value={draft.at} onChange={(event) => typeTime(event.target.value)} onBlur={leaveTime} />
+        <button type="button" className="button st-outline" onClick={() => setStart(here())}>영상 위치로 맞추기</button>
         <button type="button" className="button st-outline" onClick={() => move(-0.5)}>0.5초 일찍</button>
         <button type="button" className="button st-outline" onClick={() => move(0.5)}>0.5초 늦게</button>
       </div>
@@ -349,7 +377,7 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
           <div className="st-editor-inner">
             <div className="st-box-head">
               <h2 id="narration">{title}{off > 0 && off < lines.length && <span className="st-box-tag">뺀 나레이션 {off}개</span>}</h2>
-              <button ref={addRef} type="button" className="button st-outline" onClick={add}>나레이션 추가</button>
+              <span className="st-add-at">{!draft && <span className="st-hint">{clock(Math.min(latest, time))}에</span>}<button ref={addRef} type="button" className="button st-outline" onClick={add}>나레이션 추가</button></span>
             </div>
             {unsaved && <p className="field-error" role="alert">이 브라우저에 저장하지 못했습니다. 화면을 닫으면 고친 것이 사라집니다.</p>}
             {note ? <p className="field-error">{note}</p>
