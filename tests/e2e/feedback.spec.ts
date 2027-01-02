@@ -1,4 +1,4 @@
-import { expect, expectPlaying, test, useServer } from './fixtures'
+import { expect, expectAnnounced, expectPlaying, test, useServer } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 
 // 동료 피드백(12/31)으로 고친 것이 다시 어긋나지 않는지 본다.
@@ -124,6 +124,66 @@ test.describe('서버에 연결했을 때', () => {
     await page.getByRole('button', { name: '저장' }).click()
     await expect(page.getByRole('rowheader', { name: /새 제목/ })).toBeVisible()
     expect(changed.at(-1)).toMatchObject({ title: '새 제목' })
+  })
+
+  test('스튜디오에서 내 영상을 지운다. 실패하면 까닭을 알리고 그대로 두며, 준비 중인 영상에는 버튼이 없다', async ({ page }) => {
+    const mine = [video, { ...video, video_id: 'mine2', title: '준비 중인 영상', status: 'processing' }, { ...video, video_id: 'mine3', title: '지난 방송' }]
+    const deleted: string[] = []
+    let failing = true
+    await page.route('**/api/v1/studio/videos*', (route) => route.fulfill({ json: { items: mine, next_page: null } }))
+    await page.route('**/api/v1/studio/videos/*', async (route) => {
+      expect(route.request().method()).toBe('DELETE')
+      if (failing) return route.fulfill({ status: 503, json: { error: { code: 'service_unavailable', message: '지우는 영상이 많습니다. 몇 분 뒤에 다시 지워 주세요.' } } })
+      await new Promise((done) => setTimeout(done, 500))
+      deleted.push(new URL(route.request().url()).pathname.split('/').at(-1)!)
+      return route.fulfill({ status: deleted.length === 1 ? 204 : 404, body: deleted.length === 1 ? '' : '{}' }) // 두 번째는 다른 창에서 이미 지웠다
+    })
+    await page.goto('/#/studio/content/videos')
+    const button = (title: string) => page.getByRole('button', { name: new RegExp(`^지우기\\s*: ${title}`) })
+    const dialog = page.getByRole('dialog', { name: '이 영상을 지울까요?' })
+    await expect(button('내가 올린 영상')).toBeVisible()
+    await expect(button('준비 중인 영상')).toHaveCount(0)
+    await button('내가 올린 영상').press('Enter')
+    await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
+    const go = dialog.getByRole('button', { name: '지우기' })
+    const red = await go.evaluate((element) => getComputedStyle(element).backgroundColor)
+    await go.hover() // 마우스를 올려도 흰 글자가 보이게 빨간 바탕 그대로다
+    await expect(go).toHaveCSS('background-color', red)
+    await go.press('Enter')
+    await expect(dialog.getByRole('alert')).toHaveText('지우는 영상이 많습니다. 몇 분 뒤에 다시 지워 주세요.')
+    await expect(dialog.getByRole('button', { name: '지우기' })).toBeFocused()
+
+    failing = false
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: '지우는 중' })).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Enter') // 두 번 눌러도 한 번만 보낸다
+    await expect(page.getByRole('rowheader', { name: /내가 올린 영상/ })).toHaveCount(0)
+    await expect(button('지난 방송')).toBeFocused() // 지울 수 없는 줄은 건너뛴다
+    await expectAnnounced(page, '“내가 올린 영상” 영상을 지웠습니다.')
+    expect(deleted).toEqual(['mine1'])
+
+    // 기다리다 창을 닫아도 끝나면 줄이 사라지고, 초점이 화면 맨 위로 떨어지지 않는다
+    await page.keyboard.press('Enter')
+    await dialog.getByRole('button', { name: '지우기' }).press('Enter')
+    await expect(dialog.getByRole('button', { name: '지우는 중' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(button('지난 방송')).toBeFocused()
+    await expect(page.getByRole('rowheader', { name: /지난 방송/ })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: '동영상' })).toBeFocused()
+    await expectAnnounced(page, '“지난 방송” 영상을 지웠습니다.')
+  })
+
+  test('지운 영상은 새로고침하지 않아도 홈에 나오지 않는다', async ({ page }) => {
+    await page.route('**/api/v1/studio/videos/*', (route) => route.fulfill({ status: 204 }))
+    await page.goto('/')
+    await expect(page.locator('.card h3 a', { hasText: video.title })).toHaveCount(1)
+    await page.evaluate(() => { location.hash = '#/studio/content/videos' })
+    await page.getByRole('button', { name: /^지우기/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '지우기' }).click()
+    await expect(page.getByRole('rowheader', { name: /내가 올린 영상/ })).toHaveCount(0)
+    await page.evaluate(() => { location.hash = '#/' })
+    await expect(page.locator('.card h3 a', { hasText: other.title })).toHaveCount(1)
+    await expect(page.locator('.card h3 a', { hasText: video.title })).toHaveCount(0)
   })
 
   test('오지 않는 알림은 스위치 대신 준비 중으로 보인다', async ({ page }) => {

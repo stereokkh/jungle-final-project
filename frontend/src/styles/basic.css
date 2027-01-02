@@ -64,6 +64,7 @@
   .button:hover, .icon-button.filled:hover, .chip:hover { background: var(--face-hover); }
   .button:is(.primary, .donate):hover { filter: brightness(0.92); }
   .button.primary:hover { background: var(--accent); }
+  .button.st-danger-fill:hover { background: var(--danger); filter: brightness(0.92); } /* 흰 글자라 다른 버튼처럼 옅은 회색이 되면 안 보인다 */
   .button.dark:hover { background: color-mix(in srgb, var(--text) 88%, var(--bg)); }
   .button.donate:hover { background: var(--donate); }
   .button.outline { border: 1px solid var(--edge); background: none; color: var(--accent); }

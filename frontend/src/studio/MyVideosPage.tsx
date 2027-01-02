@@ -6,7 +6,9 @@ import { usePage } from '../a11y/usePage'
 import { countOf, lengthOf } from '../data/format'
 import { session } from '../data/session'
 import { pathOf } from '../data/types'
-import { changeVideo, fetchAllMine, publishVideo, uploadErrorText, type MyVideo, type StudioStatus } from './studioApi'
+import { dropVideo } from '../data/videos'
+import DeleteReplay from './DeleteReplay'
+import { changeVideo, deleteVideo, fetchAllMine, publishVideo, uploadErrorText, type MyVideo, type StudioStatus } from './studioApi'
 import { Box, Chips, Find, Page } from './ui'
 import { CATEGORIES } from './UploadPage'
 
@@ -21,7 +23,7 @@ const trackText = ({ tracks }: MyVideo) => (['captions', 'description'] as const
 const dayOf = (at: string | null) => (at ? new Date(at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '')
 
 // 실서비스의 동영상 화면. 내가 올린 영상을 서버에서 받아 보고, 고치고, 공개한다(업로드 API: studioApi.ts).
-// 지우기와 숨기기는 서버에 아직 없어서(#348) 버튼을 두지 않고 준비 중이라고 알린다.
+// 숨기기는 서버에 아직 없어서 버튼을 두지 않고 준비 중이라고 알린다. 변환 중인 영상은 서버가 지워 주지 않아(409) [지우기]도 두지 않는다.
 export default function MyVideosPage() {
   const titleRef = usePage('동영상')
   const token = session.use()?.token
@@ -33,6 +35,7 @@ export default function MyVideosPage() {
   const [tries, setTries] = useState(0)
   const [editing, setEditing] = useState<MyVideo | null>(null)
   const [publishing, setPublishing] = useState('')
+  const [deleting, setDeleting] = useState<{ video: MyVideo; opener: HTMLElement } | null>(null)
 
   useEffect(() => { setFind(params.get('q') ?? '') }, [params])
   useEffect(() => {
@@ -93,6 +96,7 @@ export default function MyVideosPage() {
                       {video.status === 'published' && <Link to={pathOf(video)} className="button st-outline">보기<span className="sr-only">: {video.title}</span></Link>}
                       {video.status === 'review' && <button type="button" className="button st-blue-line" aria-disabled={publishing === video.video_id} onClick={() => void publish(video)}>공개하기<span className="sr-only">: {video.title}</span></button>}
                       <button type="button" className="button" onClick={() => setEditing(video)}>고치기<span className="sr-only">: {video.title}</span></button>
+                      {video.status !== 'processing' && <button type="button" className="button st-danger" onClick={(event) => setDeleting({ video, opener: event.currentTarget })}>지우기<span className="sr-only">: {video.title}</span></button>}
                     </div></td>
                   </tr>
                 ))}
@@ -100,8 +104,17 @@ export default function MyVideosPage() {
             </table>
           </div>
         )}
-        <p className="st-hint">영상 지우기와 숨기기는 준비 중입니다.</p>
+        <p className="st-hint">방송의 다시보기도 여기에서 지울 수 있습니다. 준비 중인 영상은 준비가 끝난 뒤에 지울 수 있습니다. 숨기기는 준비 중입니다.</p>
       </Box>
+      {deleting && (
+        <DeleteReplay
+          title={deleting.video.title}
+          opener={deleting.opener}
+          send={() => deleteVideo(deleting.video.video_id)}
+          onDelete={() => { setVideos((old) => old && old.filter((video) => video.video_id !== deleting.video.video_id)); dropVideo(deleting.video.video_id) }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       {editing && <Edit video={editing} onSaved={put} onClose={() => setEditing(null)} />}
     </Page>
   )

@@ -36,6 +36,9 @@ export async function loadVideos() {
   }
 }
 
+// 내가 지운 영상은 새로고침하기 전에도 홈과 검색에 나오지 않게 한다
+export const dropVideo = (id: string) => set({ ...list, videos: list.videos.filter((video) => video.video_id !== id) })
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
