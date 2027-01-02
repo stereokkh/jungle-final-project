@@ -25,7 +25,7 @@ aws iam put-role-policy --role-name audivia-server --policy-name upload --policy
 {\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/hls/v_*\"},
 {\"Effect\":\"Allow\",\"Action\":\"s3:DeleteObject\",\"Resource\":[\"arn:aws:s3:::$BUCKET/raw/upload/*\",\"arn:aws:s3:::$BUCKET/hls/v_*\",\"arn:aws:s3:::$BUCKET/hls/live/l_*\"]},
 {\"Effect\":\"Allow\",\"Action\":\"cloudfront:CreateInvalidation\",\"Resource\":\"arn:aws:cloudfront::$ACCOUNT:distribution/E2FTJKDOJ7K4EZ\"},
-{\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::$BUCKET\",\"Condition\":{\"StringLike\":{\"s3:prefix\":\"hls/v_*\"}}},
+{\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::$BUCKET\",\"Condition\":{\"StringLike\":{\"s3:prefix\":[\"hls/v_*\",\"hls/live/l_*\"]}}},
 {\"Effect\":\"Allow\",\"Action\":[\"mediaconvert:Probe\",\"mediaconvert:CreateJob\",\"mediaconvert:GetJob\",\"mediaconvert:TagResource\"],\"Resource\":\"*\"},
 {\"Effect\":\"Allow\",\"Action\":\"iam:PassRole\",\"Resource\":\"$ROLE\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"mediaconvert.amazonaws.com\"}}}]}"
 
