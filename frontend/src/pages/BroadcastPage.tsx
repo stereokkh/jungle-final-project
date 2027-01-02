@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { usePage } from '../a11y/usePage'
@@ -79,6 +79,19 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
     next()
     return () => { current = false; clearTimeout(timer) }
   }, [token, onData])
+  // 방송이 끝나면 해설을 확인하는 화면으로 간다. 글을 쓰던 중이면 잃지 않게 옮기지 않고 버튼만 보인다.
+  const navigate = useNavigate()
+  const last = useRef<string | null>(null) // 시청자에게 보이던 방송의 번호
+  const [ended, setEnded] = useState<string | null>(null)
+  const done = { title: data.title, replay: data.save_replay }
+  useEffect(() => {
+    if (state === 'on') { last.current = live?.live_id ?? null; setEnded(null) }
+    if (state !== 'off' || !last.current) return
+    const path = `/studio/live/done/${last.current}`
+    last.current = null
+    if (document.activeElement?.matches('input, textarea, select')) setEnded(path)
+    else navigate(path, { state: done })
+  }, [state, live])
   const [told, setTold] = useState(state)
   useEffect(() => {
     if (state === told) return
@@ -105,6 +118,7 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
         <div className={`broadcast-state ${state}`}>
           <p><b>{name}</b>{live && state === 'on' && ` · 시청자 ${live.viewer_count.toLocaleString()}명`}</p>
           <p>{text}</p>
+          {ended && <Link to={ended} state={done} className="button primary">끝난 방송의 해설 확인하기</Link>}
           {live && state === 'on' && <Link to={`/live/${live.live_id}`} target="_blank" className="button st-outline">시청 화면 새 창으로 열기</Link>}
         </div>
         <div className="st-live">

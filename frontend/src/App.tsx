@@ -21,6 +21,7 @@ import WatchPage from './pages/WatchPage'
 import { ChannelClipsPage, LivesPage as StudioLivesPage, MyClipsPage, PlaylistsPage, VideosPage } from './studio/ContentPages'
 import DashboardPage from './studio/DashboardPage'
 import DonePage from './studio/DonePage'
+import LiveDonePage from './studio/LiveDonePage'
 import LiveOnPage from './studio/LiveOnPage'
 import LiveNoticesPage from './studio/LiveNoticesPage'
 import LivePrepPage from './studio/LivePrepPage'
@@ -71,6 +72,7 @@ export default function App() {
             <Route path="done/:id" element={<DonePage />} />
             <Route path="live" element={<LivePrepPage />} />
             <Route path="live/on" element={<LiveOnPage />} />
+            <Route path="live/done/:liveId" element={<LiveDonePage />} />
             <Route path="live/settings" element={<LiveSettingsPage />} />
             <Route path="live/notices" element={<LiveNoticesPage />} />
             <Route path="live/rehearsal" element={<RehearsalPage />} />

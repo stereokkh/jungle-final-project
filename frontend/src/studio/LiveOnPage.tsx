@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { announce } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import { speak } from '../a11y/speech'
@@ -103,7 +104,7 @@ export default function LiveOnPage() {
     <div className="st-page">
       <div className="st-onair">
         <h1 ref={titleRef} tabIndex={-1} aria-describedby={STUDIO_SAMPLE ? undefined : 'onair-example'}><span className="st-live-mark">LIVE</span><span>함께 만드는 김장 — 질문 받아요 · <time>{clock(seconds)}</time> 진행 중</span></h1>
-        <p className="st-hint">방송을 끝내려면 OBS에서 [방송 중단]을 누릅니다.</p>
+        <p className="st-hint">방송을 끝내려면 OBS에서 [방송 중단]을 누릅니다.{STUDIO_SAMPLE && <> <Link to="/studio/live/done/sample">방송이 끝난 뒤 화면 보기</Link></>}</p>
       </div>
       <ExampleNote id="onair-example" />
       <div className="st-toolbar">
