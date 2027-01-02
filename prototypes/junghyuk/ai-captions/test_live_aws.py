@@ -121,6 +121,10 @@ assert acts == [("START", "0.2s"), ("END", "0.9s"), ("START", "1.2s"), ("END", "
 assert not count["broken"] and heard == [19 * 3200], (count, heard)  # 소리가 빠짐없이 갔다
 finals = [m["serverContent"]["inputTranscription"]["words"] for m in told if "inputTranscription" in m.get("serverContent", {})]
 assert finals == [[("안녕하세요", 0.2, 0.9)], [("잘 지냈어", 1.2, 1.9)]], finals  # 낱말마다 말한 때. 부호는 뺀다
+bare = L.AwsLine.__new__(L.AwsLine)
+bare.now = None  # 때가 빠진 낱말이 와도 멈추지 않고 그 낱말의 때만 뺀다
+(_, one, _) = bare.same({"ResultId": "r", "StartTime": 0, "EndTime": 2, "IsPartial": False, "Alternatives": [{"Transcript": "네 좋아요", "Items": [{"Type": "pronunciation", "Content": "네"}, {"Type": "pronunciation", "Content": "좋아요", "StartTime": 1, "EndTime": 2}]}]})
+assert one["serverContent"]["inputTranscription"] == {"text": "네 좋아요", "words": [("좋아요", 1, 2)]}, one
 query = parse_qs(urlsplit(asked[0].split()[1]).query)
 assert {k: query[k][0] for k in ("language-code", "media-encoding", "sample-rate", "X-Amz-Expires", "X-Amz-Security-Token")} == {
     "language-code": "ko-KR", "media-encoding": "pcm", "sample-rate": "16000", "X-Amz-Expires": "300", "X-Amz-Security-Token": "test/+="}  # fmt: skip

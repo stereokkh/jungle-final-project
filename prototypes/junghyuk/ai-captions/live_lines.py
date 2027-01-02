@@ -110,9 +110,9 @@ class Talk:
     def hear(self, _: float, base: float, message: dict) -> None:
         """말의 시작과 끝. base는 이 연결이 시작한 때(초)다"""
         act, told = message.get("voiceActivity", {}), message.get("serverContent", {})
-        if words := (told.get("inputTranscription") or told.get("interimInputTranscription") or {}).get("words"):
+        if got := told.get("inputTranscription") or told.get("interimInputTranscription"):
             with self.lock:
-                self.said = [(t, base + a, base + b) for t, a, b in words]
+                self.said = [(t, base + a, base + b) for t, a, b in got.get("words") or []]  # 때가 안 온 글이면 비운다. 남겨 두면 앞말의 때에 놓인다
         if "audioOffset" not in act:
             return
         at = base + float(act["audioOffset"].rstrip("s"))

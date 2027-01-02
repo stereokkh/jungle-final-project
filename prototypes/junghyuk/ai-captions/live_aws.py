@@ -102,7 +102,7 @@ class AwsLine(Line):
         """
         best, out = (result.get("Alternatives") or [{}])[0], []
         told = best.get("Transcript", "").strip()
-        words = [(x["Content"], x["StartTime"], x["EndTime"]) for x in best.get("Items") or [] if x.get("Type") == "pronunciation"]  # 낱말마다 말한 때. live_lines.py가 줄을 제때 놓는 데 쓴다
+        words = [(x["Content"], x["StartTime"], x["EndTime"]) for x in best.get("Items") or [] if x.get("Type") == "pronunciation" and None not in (x.get("Content"), x.get("StartTime"), x.get("EndTime"))]  # 낱말마다 말한 때. live_lines.py가 줄을 제때 놓는 데 쓴다. 때가 빠진 낱말 때문에 대사가 멈추지 않게 건너뛴다
         act = lambda kind, at: {"voiceActivity": {"type": f"ACTIVITY_{kind}", "audioOffset": f"{at}s"}}  # noqa: E731
         if not told:
             return []

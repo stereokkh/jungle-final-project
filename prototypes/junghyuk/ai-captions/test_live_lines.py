@@ -47,6 +47,12 @@ assert [w["startMs"] for w in L.timed("비가 와요.", words, 3)] == [3400, 370
 again = [("네.", 1.0, 1.2), ("좋아.", 2.0, 2.4), ("네.", 5.0, 5.2)]
 assert L.timed("네.", again, 0.9)[0]["startMs"] == 1000 and L.timed("네.", again, 4.0)[0]["startMs"] == 5000  # 되풀이한 말은 가까운 쪽
 
+# 같은 말이 낱말의 때 없이 다시 오면 앞말의 때를 쓰지 않는다
+talk = L.Talk()
+talk.hear(0, 0.0, told([("네.", 1.0, 1.5)]))
+talk.hear(0, 0.0, {"serverContent": {"inputTranscription": {"text": "네.", "words": []}}})
+assert talk.said == []
+
 # 짧은 말의 임시 글은 놓지 않는다. 5초 넘게 이어지면 임시 글을 놓고, 확정 글이 오면 같은 번호로 바꾼다
 talk = L.Talk()
 act(talk, START, 1.0)
