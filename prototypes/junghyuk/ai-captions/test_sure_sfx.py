@@ -133,4 +133,7 @@ assert len(S.scene(other, [flow(1000, 3000), flow(30000, 32000)])) == 1  # 같�
 assert S.scene([line(40000, 44000, "물소리")], [flow(46000, 49000)]) == [] and len(S.scene([line(40000, 44000, "물소리")], [flow(110000, 113000)])) == 1  # 앞 단계가 적은 것도 센다
 assert S.sounds(heat(rain=(0, 500, 0.9), wave=(0, 500, 0.9), toll=(0, 500, 0.9))) == []  # 잘못 듣는 일이 많아 쓰지 않는 칸
 assert S.sounds(heat(**{"break": (100, 110, 0.5)}))[0]["endMs"] == 4000 + S.SHARD
+# 게임에서는 장난으로 우는 시늉이 흐느낌으로 들려서 더 뚜렷할 때만 낸다. 다른 분류와 다른 소리는 그대로다
+mixed = heat(cry=(50, 80, 0.34), laugh=(200, 230, 0.6))
+assert [[r["text"] for r in S.add({"cues": []}, x, S.Q.rule_of(c))] for c, x in (("드라마", mixed), ("게임", mixed), ("게임", heat(cry=(50, 80, 0.6))))] == [["흐느끼는 소리", "웃음소리"], ["웃음소리"], ["흐느끼는 소리"]]
 print("통과")

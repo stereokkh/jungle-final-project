@@ -98,8 +98,10 @@ from botocore.exceptions import ClientError  # noqa: E402
 
 import bedrock as A  # noqa: E402
 import caption_job as J  # noqa: E402
+import demo_captions as D  # noqa: E402
 import own_sfx as O  # noqa: E402
 import sure_sfx as S  # noqa: E402
+import word_motion as M  # noqa: E402
 
 G, Q = A.G, J.V.Q
 A.POLL = 0
@@ -111,7 +113,12 @@ sound.write_bytes((np.sin(np.arange(16000 * 6) / 8) * 3000).astype("<i2").tobyte
 
 # 받아쓰기: 부호는 앞 단어에 붙고, 사람 번호와 시각이 남고, 올린 소리는 지운다
 words = A.words(sound)
-assert [w["text"] for w in words] == ["안녕하세요.", "니가", "이겼노.", "Nice", "weather", "today."] and words[1] == {"text": "니가", "startMs": 2000, "endMs": 2400, "speaker": "1-spk_1"}, words
+assert [w["text"] for w in words] == ["안녕하세요.", "니가", "이겼노.", "Nice", "weather", "today."] and words[1] == {"text": "니가", "startMs": 2000, "endMs": 2400, "speaker": "1-spk_1", "sure": 0.9}, words
+# 못 믿겠다고 한 말이 이어진 곳만 뺀다
+assert [w["sure"] for w in A.heard([{"sure": x} for x in (0.9, 0.05, 0.9, 0.01, 0.0, 0.07, 0.9, 0.02, 0.03)])] == [0.9, 0.05, 0.9, 0.9] and A.heard([]) == []
+# Transcribe가 자신 없어 한 영상에만 "잘못 들은 곳이 많을 수 있음"을 적는다. 낱말이 적으면 따지지 않고, 자신 값은 자막에 넣지 않는다
+said = lambda sure, many=40: [{"text": "네.", "startMs": 2000 * i, "endMs": 2000 * i + 500, "stopMs": 2000 * i + 500, "speaker": "1-spk_0", "sure": sure} for i in range(many)]  # noqa: E731
+assert [D.talk("x", said(*x))["credit"] == D.SHAKY for x in ((0.7,), (0.8,), (0.7, 20))] == [True, False, False] and "sure" not in json.dumps(D.talk("x", said(0.7)))
 start = hits[0][1]
 assert hits[0][0] == "StartTranscriptionJob" and start["LanguageCode"] == "ko-KR" and start["Media"]["MediaFileUri"].startswith("s3://bucket/captions-tmp/") and not files
 assert [h for h, _ in hits] == ["StartTranscriptionJob", "GetTranscriptionJob", "DeleteTranscriptionJob"] and spent == [("amazon-transcribe", {"audio_ms": 6000}, True)]
@@ -208,7 +215,7 @@ class Claude:  # until초까지 막힌다. 한 번 막힐 때마다 cost초를 �
 
 def lines(claude, count=80):
     """말하는 사람이 80번 바뀌는 영상 한 편 → (답을 받은 줄 수, 걸린 시간(초))"""
-    clock[0], A.client = 0.0, lambda *_: claude
+    clock[0], A.client, A.closed_until = 0.0, lambda *_: claude, 0.0
     return sum("reply" in Q.send(ask | {"questions": {"see": ask["questions"]["see"]}}, "", 0) for _ in range(count)), clock[0]
 
 
@@ -221,7 +228,17 @@ assert got == 0 and took < J.PATIENCE - J.SPARE + 10, took  # 내내 붐비면 1
 got, took = lines(Claude("", 0, 0), 400)
 assert got > 250 and took < J.PATIENCE - J.SPARE + 10, (got, took)  # 줄이 아주 많아도 받은 것까지는 남는다
 late = Claude("AccessDeniedException", 1, 0.5)  # 1초 뒤에 권한이 열린다
-assert lines(late) == (78, 1 + 78 * 2) and late.asked == 80
+assert lines(late) == (0, 0.5) and late.asked == 1  # 권한이 없으면 한 번만 거절당하고 그 단계에서는 더 묻지 않는다
+tick(A.HOLD)
+os.environ["CAPTION_UNTIL"] = "1e9"
+see = ask | {"questions": {"see": ask["questions"]["see"]}}
+assert "reply" in Q.send(see, "", 0) and not A.shut()  # 시간이 지나면 저절로 다시 물어, 그사이 열렸으면 답을 받는다
+made, got = [], {"asked": 0, "tokens": 0, "errors": []}
+late, clock[0], A.closed_until = Claude("AccessDeniedException", 1e9, 0.5), 0.0, 0.0
+A.client = lambda *_: late
+answers = M.sender("", got)(M.Later(((i,) for i in range(10)), lambda i: made.append(i) or see))
+assert answers == [None] * 10 and made == [0] and late.asked == 1 and got["errors"] == ["AWS: AccessDeniedException"] + [A.SHUT] * 9, (answers, made, got)  # 묻지 않을 화면은 영상에서 꺼내지 않는다
+A.closed_until = 0.0
 del os.environ["CAPTION_UNTIL"]
 assert lines(Claude("", 0, 0), 400)[0] == 400  # 단계 밖에서는 시간을 재지 않는다
 A.time, A.client = time, real
