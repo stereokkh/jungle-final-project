@@ -1,9 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useOutletContext } from 'react-router'
 import { AnnounceRegion } from '../a11y/announce'
 import Modal from '../a11y/Modal'
 import CatchErrors from '../app/CatchErrors'
 import { useMedia } from '../app/useMedia'
+import { session } from '../data/session'
+import type { Video } from '../data/types'
+import Avatar from '../shared/Avatar'
 import Icon, { type IconName } from '../shared/Icon'
 import AssistDialog from './AssistDialog'
 import { keepFocus } from './keepFocus'
@@ -27,8 +30,16 @@ const CREATE: [string, IconName, string, string][] = [
   ['새 클립 만들기', 'plus', '/studio/content/my-clips', '방송과 영상에서 짧은 장면을 잘라 만듭니다'],
 ]
 
+// 영상 하나를 다루는 화면이 왼쪽 메뉴에 보여 줄 영상. 제목은 영상을 받기 전에도 알 수 있다
+type Shown = { title?: string; video: Video | null }
+export function useVideoMenu(title: string | undefined, video: Video | null) {
+  const show = useOutletContext<(shown: Shown | null) => void>()
+  useEffect(() => { show({ title, video }); return () => show(null) }, [show, title, video])
+}
+
 // 방송하는 사람이 쓰는 스튜디오의 틀(Figma S1~S21 공통): 위쪽 줄 + 왼쪽 메뉴 + 본문.
-// 채널 그림과 이름은 다음 PR에서 넣기로 해서(12/28 결정) 왼쪽 메뉴 위에는 아직 두지 않는다.
+// 영상 하나를 편집할 때는 왼쪽이 그 영상의 메뉴로 바뀌고, 맨 위에 내 채널이 보인다.
+// 다른 화면의 메뉴에는 채널을 다음 PR에서 넣기로 해서(12/28 결정) 아직 두지 않는다.
 export default function StudioLayout() {
   const narrow = useMedia(NARROW)
   const { pathname } = useLocation()
@@ -37,6 +48,10 @@ export default function StudioLayout() {
   const [closed, setClosed] = useState<string[]>([]) // 접은 묶음
   const [dialog, setDialog] = useState<null | { kind: 'assist' | 'create' | 'account'; anchor?: HTMLElement }>(null)
   const [query, setQuery] = useState('')
+  const editing = useMatch('/studio/videos/:videoId/edit')
+  const [shown, setShown] = useState<Shown | null>(null)
+  const me = session.use()
+  const channel = shown?.video?.channel ?? { name: me?.name ?? '내 채널', picture_url: null }
 
   function search(event: FormEvent) {
     event.preventDefault()
@@ -68,8 +83,23 @@ export default function StudioLayout() {
       </header>
       <div className="st-body">
         {(!narrow || open) && (
-          <nav className={narrow ? 'st-side open' : 'st-side'} aria-label="스튜디오 메뉴">
-            <ul role="list">
+          <nav className={narrow ? 'st-side open' : 'st-side'} aria-label={editing ? '동영상 메뉴' : '스튜디오 메뉴'}>
+            {editing ? (
+              <>
+                <div className="st-side-channel"><Avatar name={channel.name} picture={channel.picture_url} /><p><small>내 채널</small><b>{channel.name}</b></p></div>
+                <ul role="list">
+                  <li>{link('동영상 목록으로', '/studio/content/videos', 'arrow')}</li>
+                </ul>
+                <div className="st-side-video">
+                  <span className="st-thumb" aria-hidden="true">{shown?.video?.thumbnail_url && <img src={shown.video.thumbnail_url} alt="" onError={(event) => { event.currentTarget.hidden = true }} />}</span>
+                  <p><small>편집하는 동영상</small><b>{shown?.title ?? '제목 없음'}</b></p>
+                </div>
+                <ul role="list">
+                  <li className="st-single">{link('편집기', pathname, 'edit')}</li>
+                  {shown?.video && <li className="st-single"><Link to={`/watch/${encodeURIComponent(shown.video.video_id)}`}><Icon name="play" /><span>다시보기 열기</span></Link></li>}
+                </ul>
+              </>
+            ) : <ul role="list">
               {MENU.map((group) => group.to ? (
                 <li key={group.name} className="st-single">{link(group.name, group.to, group.icon)}</li>
               ) : (
@@ -85,11 +115,11 @@ export default function StudioLayout() {
                   )}
                 </li>
               ))}
-            </ul>
+            </ul>}
           </nav>
         )}
         <main id="main" tabIndex={-1} className="st-main" key={pathname} onClickCapture={keepFocus}>
-          <CatchErrors><Outlet /></CatchErrors>
+          <CatchErrors><Outlet context={setShown} /></CatchErrors>
         </main>
       </div>
       {dialog?.kind === 'assist' && <AssistDialog onClose={() => setDialog(null)} />}

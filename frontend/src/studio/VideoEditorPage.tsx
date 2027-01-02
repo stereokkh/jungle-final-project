@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
 import { speak, stopSpeaking } from '../a11y/speech'
 import { usePage } from '../a11y/usePage'
@@ -11,6 +11,7 @@ import type { Video } from '../data/types'
 import { onFailure } from '../data/ViewerProvider'
 import { attachHls } from '../features/player/attachHls'
 import { DESCRIPTION_LINES } from './sample'
+import { useVideoMenu } from './StudioLayout'
 import { Page } from './ui'
 
 const EVERY = 10_000 // 다시보기가 만들어졌는지 묻는 간격
@@ -79,14 +80,10 @@ function Editor({ videoId }: { videoId: string }) {
   }, [videoId, liveId, turn])
 
   const title = video?.title ?? state?.title
+  useVideoMenu(title, video)
   const sub = [title, video && `영상 길이 ${spoken(video.duration_ms / 1000)}`].filter(Boolean).join(' · ')
   return (
-    <Page title="동영상 편집기" titleRef={titleRef} real sub={sub || undefined} actions={
-      <>
-        {video && <Link to={`/watch/${encodeURIComponent(video.video_id)}`} className="button st-outline">다시보기 열기</Link>}
-        <Link to="/studio/content/videos" className="button st-outline">동영상 목록</Link>
-      </>
-    }>
+    <Page title="동영상 편집기" titleRef={titleRef} real sub={sub || undefined}>
       {problem ? (
           <div className="st-soft-row">
             <p role="alert">{video ? '나레이션을' : '다시보기를'} 불러오지 못했습니다. {problem}</p>
@@ -292,7 +289,7 @@ function Workspace({ liveId, video, first }: { liveId: string; video: Video | nu
     stopSpeaking()
     if (player.current) { player.current.volume = volume.current; player.current.pause() }
   }, [])
-  useEffect(() => () => clearTimeout(trial.current?.timer), [])
+  useEffect(() => endTrial, [endTrial]) // 화면을 떠나면 읽던 것도 멈춘다
   function listen(line: Line) {
     if (trial.current?.line.id === line.id) return endTrial()
     endTrial()

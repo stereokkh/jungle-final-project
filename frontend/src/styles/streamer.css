@@ -39,7 +39,7 @@
   .st-top { flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .st-search { order: 3; flex-basis: 100%; max-width: none; }
   .st-top-actions { margin-left: auto; }
-  .st-side.open { position: fixed; z-index: 5; top: 0; left: 0; height: 100dvh; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35); }
+  .st-side.open { position: fixed; background: linear-gradient(var(--soft), var(--soft)), var(--bg); z-index: 5; top: 0; left: 0; height: 100dvh; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35); }
   .st-layout main.st-main { padding: 1.25rem 1rem 2.5rem; }
 }
 @media (width < 36rem) { .st-top-actions .button { padding: 0 0.625rem; } }
@@ -448,6 +448,15 @@
 .st-stream-picture { width: 100%; aspect-ratio: 16 / 9; border-radius: 0.75rem; object-fit: cover; background: #000000; }
 .st-stream-done { display: -webkit-box; overflow: hidden; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .st-stream-done:focus { outline: none; } /* 저절로 받는 초점이라 테두리를 그리지 않는다 */
+
+/* 영상 하나를 편집할 때의 왼쪽 메뉴: 내 채널, 편집하는 영상, 그 영상에서 할 일 */
+.st-side-channel { display: flex; align-items: center; gap: 0.75rem; padding: 0 0.75rem 1rem; }
+.st-side-channel .avatar { flex: none; }
+.st-side-channel p, .st-side-video p { min-width: 0; margin: 0; }
+.st-side-channel small, .st-side-video small { display: block; color: var(--text-sub); font-size: 0.75rem; }
+.st-side-channel b, .st-side-video b { display: -webkit-box; overflow: hidden; font-size: 0.9375rem; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.st-side-video { display: grid; gap: 0.5rem; margin: 0.5rem 0; padding: 1rem 0.75rem 0.75rem; border-top: 1px solid var(--line); }
+.st-side-video .st-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 
 /* 동영상 편집기(VideoEditorPage). 넓은 화면에서는 나레이션 칸의 높이를 왼쪽 영상에 똑같이 맞춘다 */
 .st-editor { display: grid; gap: 1.5rem; }

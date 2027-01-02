@@ -36,7 +36,7 @@ export function pieceStarts(playlist: string) {
 // 방송에 나간 해설을 다시보기의 시각으로 바꾼다. 해설이 없던 방송은 빈 목록이다(CDN은 없는 파일에 403으로 답한다)
 export async function fetchSaid(liveId: string, playbackUrl: string): Promise<Line[]> {
   const get = (url: string) => fetch(url, { signal: AbortSignal.timeout(15_000) })
-  const said = await get(playbackUrl.replace(/hls\/[^/]+\/index\.m3u8.*$/, `hls/live/${liveId}/ad.json`))
+  const said = await get(playbackUrl.replace(/hls\/[^/]+\/index\.m3u8.*$/, `hls/live/${encodeURIComponent(liveId)}/ad.json`))
   if (said.status === 403 || said.status === 404) return []
   const playlist = await get(playbackUrl)
   if (!said.ok || !playlist.ok) throw new ApiError(said.ok ? playlist.status : said.status)

@@ -27,7 +27,7 @@ async function open(page: Page, { ready = true, described = true, replay = true 
       } })
     }
     if (pathname.endsWith('/videos/v_1a2b') && now.ready) {
-      return route.fulfill({ json: { video_id: 'v_1a2b', title: '함께 김장', duration_ms: 35_500, tracks: { description: null, captions: null }, thumbnail_url: null, playback_url: `${MEDIA}/v_1a2b/index.m3u8` } })
+      return route.fulfill({ json: { video_id: 'v_1a2b', title: '함께 김장', duration_ms: 35_500, tracks: { description: null, captions: null }, thumbnail_url: null, channel: { id: 7, name: '김장 채널' }, playback_url: `${MEDIA}/v_1a2b/index.m3u8` } })
     }
     await route.fulfill({ status: 404, json: { error: { code: 'video_not_found' } } })
   })
@@ -215,4 +215,31 @@ test('영상과 나레이션 칸의 위아래 끝이 맞고, 페이지가 괜히
     const extra = await page.evaluate(() => document.documentElement.scrollHeight - Math.max(innerHeight, document.querySelector('.st-timeline')!.getBoundingClientRect().bottom + scrollY))
     expect(extra).toBeLessThan(120)
   }
+})
+
+test('편집기에서는 왼쪽이 내 채널과 그 영상의 메뉴로 바뀌고, 나가면 돌아온다', async ({ page }) => {
+  await open(page)
+  await done(page)
+  const menu = page.getByRole('navigation', { name: '동영상 메뉴' })
+  await expect(menu).toContainText('김장 채널')
+  await expect(menu).toContainText('함께 김장')
+  await expect(menu.getByRole('link', { name: '편집기' })).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link', { name: '다시보기 열기' })).toHaveAttribute('href', /watch\/v_1a2b/)
+  await menu.getByRole('link', { name: '동영상 목록으로' }).click()
+  await expect(page.getByRole('navigation', { name: '스튜디오 메뉴' })).toBeVisible()
+})
+
+test('들어 보던 중에 화면을 떠나면 나레이션이 나오지 않는다', async ({ page }) => {
+  await open(page)
+  await done(page)
+  await page.evaluate(() => {
+    const spoken: string[] = []
+    Object.assign(window, { spoken })
+    window.speechSynthesis.speak = (said) => { spoken.push(said.text) }
+    HTMLMediaElement.prototype.play = () => new Promise(() => {}) // 영상이 나오지 않는 상태
+  })
+  await page.getByRole('button', { name: '들어 보기' }).click()
+  await page.getByRole('link', { name: '동영상 목록으로' }).click()
+  await page.waitForTimeout(5500) // 영상이 안 나오면 5초 뒤에 읽기 시작한다
+  expect(await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)).toEqual([])
 })
