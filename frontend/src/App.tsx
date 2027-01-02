@@ -33,6 +33,7 @@ import RevenuePage from './studio/RevenuePage'
 import ReviewPage from './studio/ReviewPage'
 import StudioLayout from './studio/StudioLayout'
 import UploadPage from './studio/UploadPage'
+import VideoEditorPage from './studio/VideoEditorPage'
 import VideoStatsPage from './studio/VideoStatsPage'
 import StatsOverviewPage from './studio/StatsOverviewPage'
 import { FollowersPage, ManagersPage, RestrictedPage, SubscribersPage } from './studio/ViewersPages'
@@ -81,6 +82,7 @@ export default function App() {
             <Route path="viewers/subscribers" element={<SubscribersPage />} />
             <Route path="viewers/restricted" element={<RestrictedPage />} />
             <Route path="viewers/managers" element={<ManagersPage />} />
+            <Route path="videos/:videoId/edit" element={<VideoEditorPage />} />
             <Route path="content/lives" element={<StudioLivesPage />} />
             <Route path="content/videos" element={STUDIO_SAMPLE ? <VideosPage /> : <MyVideosPage />} />
             <Route path="content/my-clips" element={<MyClipsPage />} />

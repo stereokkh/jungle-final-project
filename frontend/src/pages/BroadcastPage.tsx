@@ -9,6 +9,7 @@ import { CATEGORIES, changeBroadcast, fetchBroadcast, makeNewKey, saveFailure, t
 import { session } from '../data/session'
 import { onFailure } from '../data/ViewerProvider'
 import DetectionEditor from '../features/broadcast/DetectionEditor'
+import StreamDoneDialog, { editorPath, useStreamDone } from '../studio/StreamDoneDialog'
 import { Box, Page } from '../studio/ui'
 import { Loading, Message } from './WatchPage'
 
@@ -69,8 +70,8 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
     async function look() {
       const asked = changes.current
       try {
-        const { state, live } = await fetchBroadcast(token)
-        if (current && asked === changes.current) onData((old) => old && { ...old, state, live })
+        const { state, live, save_replay } = await fetchBroadcast(token)
+        if (current && asked === changes.current) onData((old) => old && { ...old, state, live, save_replay })
       } catch (error) {
         if (current) onFailure(error)
       }
@@ -79,6 +80,7 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
     next()
     return () => { current = false; clearTimeout(timer) }
   }, [token, onData])
+  const { done, open, setOpen } = useStreamDone(data)
   const [told, setTold] = useState(state)
   useEffect(() => {
     if (state === told) return
@@ -105,6 +107,7 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
         <div className={`broadcast-state ${state}`}>
           <p><b>{name}</b>{live && state === 'on' && ` · 시청자 ${live.viewer_count.toLocaleString()}명`}</p>
           <p>{text}</p>
+          {done?.replay && <Link to={editorPath(done)} state={{ title: done.title }} className="button st-outline">끝난 방송 수정하기</Link>}
           {live && state === 'on' && <Link to={`/live/${live.live_id}`} target="_blank" className="button st-outline">시청 화면 새 창으로 열기</Link>}
         </div>
         <div className="st-live">
@@ -115,6 +118,7 @@ function Studio({ token, data, onData }: { token: string; data: Broadcast; onDat
           <DetectionEditor saved={data.detection} liveUrl={state === 'on' ? live?.playback_url ?? null : null} onSave={(detection) => change(() => changeBroadcast(token, { detection }), ['detection'])} />
         </Box>
       </div>
+      {open && done && <StreamDoneDialog done={done} onClose={() => setOpen(false)} />}
     </Page>
   )
 }
