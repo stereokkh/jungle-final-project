@@ -106,6 +106,7 @@ test('실패한 자막을 다시 처리하고 영상의 공개를 멈춘다', as
   await retry.press('Enter')
   await expect(page.getByRole('heading', { name: '자막을 다시 만들까요?' })).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0) // 다 닫힌 뒤에 다시 연다
   await expect(retry).toBeFocused()
   expect(server.posts).toEqual([])
   await retry.press('Enter')
@@ -144,6 +145,7 @@ test('사유를 골라야 이용을 정지하고, 다시 허용하면 사유가 
   await open.press('Enter')
   await expect(page.getByRole('heading', { name: '이용을 정지할까요?' })).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0) // 다 닫힌 뒤에 다시 연다
   await expect(open).toBeFocused()
 
   await open.press('Enter')

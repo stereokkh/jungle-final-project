@@ -4,6 +4,7 @@ uploading → (올리기 끝) → processing → (변환 끝) → review → (�
 """
 
 import logging
+import secrets
 import threading
 import time
 
@@ -14,6 +15,7 @@ from botocore.exceptions import ClientError
 from src.config import settings
 from src.db import connect
 from src.modules.jobs.queue import VERSIONS, request
+from src.modules.stats.aws import CDN
 
 logger = logging.getLogger("uvicorn.error")
 REGION = "ap-northeast-2"
@@ -178,9 +180,11 @@ def start(conn: psycopg.Connection, video: dict) -> None:
             raise
         raise Rejected("영상 파일이 아니거나 읽을 수 없는 형식입니다.") from None
     used = conn.execute(
-        """SELECT coalesce(sum(duration_ms), 0) AS ms FROM videos
-           WHERE convert_job IS NOT NULL
-             AND coalesce(retried_at, created_at) > now() - interval '1 day'"""
+        """SELECT coalesce(sum(duration_ms), 0) AS ms FROM (
+               SELECT duration_ms, coalesce(retried_at, created_at) AS converted_at
+               FROM videos WHERE convert_job IS NOT NULL
+               UNION ALL SELECT duration_ms, converted_at FROM deleted_videos
+           ) all_videos WHERE converted_at > now() - interval '1 day'"""
     ).fetchone()["ms"]
     if used + info["duration_ms"] > MAX_DAY_MS:
         raise Rejected("오늘 변환할 수 있는 양을 다 썼습니다. 내일 다시 올려 주세요.")
@@ -223,17 +227,23 @@ def finish(conn: psycopg.Connection, video: dict) -> None:
         request(conn, video["video_id"], type)
 
 
-def delete_files(video_ids: list[str]) -> None:
-    """올린 영상의 원본과 변환한 파일을 모두 지워요."""
+def live_folder(video_id: str) -> str:
+    """다시보기로 옮기기 전의 방송 조각이 있는 곳. 번호는 replay.py가 정해요."""
+    return f"hls/live/l{video_id.removeprefix('v')}/"
+
+
+def delete_files(video_ids: list[str], live: bool = False) -> None:
+    """원본과 변환한 파일을 모두 지워요. live면 방송 조각까지 지워요."""
     if not video_ids:
         return
     client = aws("s3")
     for video_id in video_ids:
         keys = [f"raw/upload/{video_id}"]
-        pages = client.get_paginator("list_objects_v2").paginate(
-            Bucket=settings.media_bucket, Prefix=f"hls/{video_id}/"
-        )
-        keys += [item["Key"] for page in pages for item in page.get("Contents", [])]
+        for folder in [f"hls/{video_id}/"] + [live_folder(video_id)] * live:
+            pages = client.get_paginator("list_objects_v2").paginate(
+                Bucket=settings.media_bucket, Prefix=folder
+            )
+            keys += [item["Key"] for page in pages for item in page.get("Contents", [])]
         for i in range(0, len(keys), 1000):  # 한 번에 1,000개까지 지울 수 있어요
             objects = [{"Key": key} for key in keys[i : i + 1000]]
             done = client.delete_objects(
@@ -241,6 +251,19 @@ def delete_files(video_ids: list[str]) -> None:
             )
             if done.get("Errors"):
                 raise RuntimeError(f"파일을 지우지 못했어요: {done['Errors'][0]}")
+
+
+def clear_cdn(video_id: str, live: bool) -> None:
+    """CloudFront에 남은 사본을 지워요. 파일을 지운 뒤에 불러야 다시 생기지 않아요."""
+    folders = [f"hls/{video_id}/"] + [live_folder(video_id)] * live
+    paths = [f"/{folder}*" for folder in folders]
+    aws("cloudfront").create_invalidation(
+        DistributionId=CDN["video"],
+        InvalidationBatch={
+            "Paths": {"Quantity": len(paths), "Items": paths},
+            "CallerReference": secrets.token_hex(8),
+        },
+    )
 
 
 def reject(conn: psycopg.Connection, video_id: str, reason: str) -> None:

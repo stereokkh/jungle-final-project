@@ -1,12 +1,15 @@
 """수집한 채널의 유튜브 프로필(json)을 DB에 넣어요. 여러 번 돌려도 같은 결과예요.
 
-python -m src.modules.videos.load_channels <s3-videos/metadata/youtube/channels_*.json>
+python -m src.modules.videos.load_channels <channels_*.json> <받은 날. 예) 2026-12-29>
 json은 유튜브 공식 API(channels.list)의 답이에요. 약관에 따라 30일 안에 새로 받아요.
+json에 없는 채널은 유튜브에서 사라진 것으로 보고 프로필을 비워요.
+그래서 json에 모든 채널을 담아야 해요.
 """
 
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -22,8 +25,15 @@ CONTACT = re.compile(
 
 UPDATE = """
 UPDATE channels SET picture_url = %(picture_url)s, about = %(about)s,
-                    youtube_subscribers = %(youtube_subscribers)s
+                    youtube_subscribers = %(youtube_subscribers)s,
+                    youtube_fetched_on = %(fetched_on)s
 WHERE source_id = %(source_id)s
+"""
+CLEAR = """
+UPDATE channels SET picture_url = NULL, about = NULL, youtube_subscribers = NULL,
+                    youtube_fetched_on = NULL
+WHERE source_id <> ALL(%s)
+  AND num_nonnulls(picture_url, about, youtube_subscribers, youtube_fetched_on) > 0
 """
 
 
@@ -39,13 +49,21 @@ def to_row(item: dict) -> dict:
     }
 
 
-def load(conn: psycopg.Connection, items: list[dict]) -> int:
+def load(
+    conn: psycopg.Connection, items: list[dict], fetched_on: date
+) -> tuple[int, int]:
+    """(넣은 채널 수, 비운 채널 수)"""
+    if not items:
+        raise ValueError("채널이 하나도 없는 파일이에요")  # 모든 프로필이 지워져요
+    rows = [to_row(item) | {"fetched_on": fetched_on} for item in items]
     with conn.transaction():
-        rows = [to_row(item) for item in items]
-        return sum(conn.execute(UPDATE, row).rowcount for row in rows)
+        loaded = sum(conn.execute(UPDATE, row).rowcount for row in rows)
+        ids = [row["source_id"] for row in rows]
+        return loaded, conn.execute(CLEAR, [ids]).rowcount
 
 
 if __name__ == "__main__":
     with connect() as conn:
         items = json.loads(Path(sys.argv[1]).read_text("utf-8"))
-        print(load(conn, items), "개 채널에 넣음")
+        loaded, cleared = load(conn, items, date.fromisoformat(sys.argv[2]))
+        print(f"{loaded}개 채널에 넣고 {cleared}개 채널은 비움")

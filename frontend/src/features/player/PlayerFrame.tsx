@@ -4,7 +4,7 @@ import { useSupport } from '../../a11y/support'
 import { useApp } from '../../app/AppContext'
 import { useIsMobile } from '../../app/useIsMobile'
 import { spokenTime } from '../../data/format'
-import { addressOf } from '../../data/types'
+import { addressOf, type Video } from '../../data/types'
 import Icon, { type IconName } from '../../shared/Icon'
 import { CAPTION_COLORS, captionFontOf, captionSizeBy } from './captionStyle'
 import HelpDialog from './HelpDialog'
@@ -50,6 +50,7 @@ type FrameProps = {
   hasCaptions: boolean
   soundOnly?: boolean // 소리 자막만 있는 방송. 설정에서 '끄기'와 '소리만'만 고른다
   hasDescription: boolean
+  tracks?: Video['tracks'] // 라이브에는 없다
   theater?: boolean
   onToggleTheater?: () => void
   onMinimize?: () => void // 소형 플레이어로 줄인다
@@ -345,6 +346,7 @@ export default function PlayerFrame(props: FrameProps) {
       '?': openShortcuts,
       m: mute,
       c: props.hasCaptions && props.onToggleCaptions,
+      d: props.hasDescription && props.onToggleDescription, // 유튜브에 없는 키. 버튼까지 가지 않고도 해설을 켜고 끈다
       f: toggleFullscreen,
       t: !mobile && !fullscreen && props.onToggleTheater,
       i: !support.visual && props.onMinimize,
@@ -463,6 +465,7 @@ export default function PlayerFrame(props: FrameProps) {
             captionsOn={props.captionsOn}
             hasCaptions={props.hasCaptions}
             soundOnly={props.soundOnly}
+            tracks={props.tracks}
             descriptionOn={props.descriptionOn}
             onToggleDescription={props.hasDescription ? props.onToggleDescription : undefined}
             onShortcuts={mobile ? undefined : () => { setSettings(false); settingsRef.current?.focus(); openShortcuts() }} // 창을 닫으면 톱니바퀴로 초점이 돌아온다

@@ -16,6 +16,7 @@ import { useSleep } from './sleep'
 import { useCaptionKind } from './captionKind'
 import { useCues } from './useCues'
 import { useKeepPosition } from './useKeepPosition'
+import { usePauseAway } from './usePauseAway'
 import { usePlayerState } from './usePlayerState'
 import VideoScreen from './VideoScreen'
 
@@ -36,6 +37,7 @@ function Player({ video, player, element }: Held) {
   const { at, next, previous } = list ? aroundInQueue(list, video) : { at: -1, next: undefined, previous: undefined }
   const ref = useRef<HTMLElement>(null)
   useKeepPosition(video, player)
+  usePauseAway(player, element)
   // 초점이 있는 동안 1초마다 다시 읽지 않게, 사람이 옮겼을 때와 초점을 받았을 때만 읽을 시각을 바꾼다(WatchPlayer의 Timeline과 같다)
   const [spoken, setSpoken] = useState(() => Math.floor(player.getCurrentMs() / 1000))
   const [held, setHeld] = useState(false) // 키보드로 초점을 둔 동안에는 값도 멈춘다(WatchPlayer의 Timeline과 같다)

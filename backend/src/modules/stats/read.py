@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from src.db import connect
 
 STARTED = datetime.now(UTC)
-FREE_BYTES = 100 * 10**9  # 영상 CloudFront 무료 요금제의 한 달 전송량
+PLAN_BYTES = 50 * 10**12  # 영상 CloudFront Pro 요금제의 한 달 전송량
 SERVERS = {"main": "메인 서버", "live": "라이브 서버"}
 
 # 보는 기간(시간) → 차트 막대 하나의 길이
@@ -138,8 +138,8 @@ def find_problems(stats: dict, traffic: dict) -> list[dict]:
     unknown = sum(a["unknown_calls"] for a in ai)
     text = f"금액을 모르는 AI 호출이 {unknown:,}번 있습니다. 실제 비용은 더 많습니다."
     add(unknown, None, "ai", text)
-    used = traffic.get("video_bytesdownloaded", 0) / FREE_BYTES
-    text = f"이번 달 영상 전송량이 무료 100GB의 {used:.0%}입니다."
+    used = traffic.get("video_bytesdownloaded", 0) / PLAN_BYTES
+    text = f"이번 달 영상 전송량이 요금제 50TB의 {used:.0%}입니다."
     add(used >= 0.8, None, "aws", text)
     return found
 
