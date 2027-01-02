@@ -56,6 +56,9 @@ assert fed(6).heard == 0 and fed(8).heard == 5000 and fed(14).heard == 10000
 (c,) = fed(20, laugh=(50, 80, 0.6)).cues()
 assert (c["startMs"], c["endMs"], c["text"], c["cueType"]) == (2000, 3200, "[웃음소리]", "sfx") and c["words"][0]["effect"] == "laugh", c
 
+# 게임에서는 장난으로 우는 시늉이 흐느낌으로 들려서 더 뚜렷할 때만 낸다
+assert [len(fed(20, kind, cry=(50, 80, x)).cues()) for kind, x in ((None, 0.34), ("게임", 0.34), ("게임", 0.6))] == [1, 0, 1]
+
 # 들은 자리의 경계(5초)에 걸친 소리도 한 줄이고, 번호와 시작이 바뀌지 않는다
 ear = L.Ear(None, Fake(cry=(100, 200, 0.6)))
 first = []

@@ -130,7 +130,7 @@ class Ear:
     def _sounds(self) -> None:
         a = max(0, len(self.score) - PAST)
         at = (self.first + a) * CELL
-        found = [r | {"startMs": r["startMs"] + at, "endMs": r["endMs"] + at} for r in S.sounds(self.score[a:], LIVE) + more(self.score[a:])]
+        found = [r | {"startMs": r["startMs"] + at, "endMs": r["endMs"] + at} for r in S.sounds(self.score[a:], S.least(LIVE, self.rule)) + more(self.score[a:])]
         for r in found:
             if self.sport and r["group"] == "clap":
                 r["most"] = CHEER

@@ -22,9 +22,9 @@ PULSE, TIMES, APART = 0.15, 4, (1000, 5000)  # 점수, 울린 횟수, 울림 사
 REST = 3000  # 벨은 울리다 쉬기를 되풀이한다. 이만큼(ms)까지 쉰 것은 한 줄로 잇는다
 
 
-def sounds(p) -> list[dict]:
+def sounds(p, rule: Q.Rule = Q.Rule()) -> list[dict]:
     """점수 → 낼 줄 모두. 되풀이되는 삐는 처음 울린 때부터 잠깐만 띄운다"""
-    rows = S.sounds(p, ALONE) + more(p)
+    rows = S.sounds(p, S.least(ALONE, rule)) + more(p)
     for r in rows:
         r.pop("at", None)
         if "most" in r:

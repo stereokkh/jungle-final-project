@@ -51,7 +51,7 @@ def main() -> None:
         if not rows:
             return print("물을 후보가 없음")
         M.time.sleep(Q.rest())  # 앞 단계가 쓴 1분 한도가 비워질 때까지
-        answers = M.sender(Q.G.read_key(), got)([M.wet(M.frame(video, r["at"]), Q._clip(sound, max(0, r["at"] - 1000), r["at"] + 1000)) for r in rows])
+        answers = M.sender(Q.G.read_key(), got)(M.Later(((r["at"],) for r in rows), lambda at: M.wet(M.frame(video, at), Q._clip(sound, max(0, at - 1000), at + 1000))))
     new = X.add(track["cues"], [(r, "water") for r, a in zip(rows, answers) if M.splash(a) == "보글보글"], rule)
     if new:
         temp = path.with_name(path.name + ".tmp")  # 중간에 꺼져도 반쯤 쓴 파일이 남지 않는다

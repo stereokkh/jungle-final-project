@@ -25,6 +25,8 @@ SLOW = None  # 있으면 대사 다음에 이것으로 효과음을 만든다. v
 SOUNDS, AFTER = None, None  # vod_captions.py가 바꾼다. 효과음을 만드는 것(없으면 Q.make)과, 대사와 효과음이 다 된 뒤에 할 일(단어 파일, 효과음)
 W.G.DATA /= "demo"  # 채점에 쓰는 대사 파일(영상이름.transcribe.json)을 덮어쓰지 않게 따로 둔다. 키와 저장된 답은 그대로 같이 쓴다
 
+SHAKY = "AI가 만든 자막 (검수 전, 잘못 들은 곳이 많을 수 있음)"  # 영상 아래에 뜨는 글. 듣지 못하는 사람은 틀린 자막을 알아채기 어려워서 미리 알린다
+
 
 # to_json과 save는 영상-자막뽑기/extract.py와 같다. 거기서 부르면 av와 numpy가 따라와 램을 19MB 더 쓰고, 그 폴더가 없으면 멈춘다
 def to_json(video_id: str, lines: list[tuple[int, int, str]], version: int) -> dict:
@@ -84,6 +86,8 @@ def talk(video_id: str, words: list[dict]) -> dict:
         if turn:
             cue["turn"] = True
     settle(track["cues"], words)
+    if W.A.shaky(words):
+        track["credit"] = SHAKY
     return track
 
 
