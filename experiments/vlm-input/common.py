@@ -1,21 +1,26 @@
 """영상을 읽는 함수와, 부분들이 주고받는 모양."""
 
+import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXPERIMENTS = Path(os.environ.get("EXPERIMENTS", HERE.parent))  # 모델과 파이썬 환경이 다른 작업 폴더에 있으면 그곳을 적는다
 MODELS = EXPERIMENTS / "yolo-world" / "models"
 PUBG = HERE / "pubg"
+DATA = Path(os.environ.get("DATA", HERE))  # 결과와 올린 영상, 탐지 범위 설정을 두는 곳
 LOOK = 10  # 1초에 보는 장수. 물건과 픽셀 변화는 이 간격으로 살핀다
 HOLD = 1.0  # 그림이 이만큼(초) 넘게 비면 마지막 그림이 멈춰 있는 것으로 본다
 
 
 def python(*folder):
-    """실험 폴더의 파이썬. 리눅스(infra/narration의 도커)에서는 한 파이썬에 모두 설치해서 지금 도는 것을 쓴다."""
-    return EXPERIMENTS.joinpath(*folder, ".venv", "Scripts", "python.exe") if os.name == "nt" else Path(sys.executable)
+    """실험 폴더의 파이썬. 한 파이썬에 모두 설치한 곳(start.py가 만든 .venv, 리눅스의 도커)에서는 지금 도는 것을 쓴다."""
+    if os.name != "nt" or Path(sys.prefix) == HERE / ".venv":
+        return Path(sys.executable)
+    return EXPERIMENTS.joinpath(*folder, ".venv", "Scripts", "python.exe")
 
 
 def upright(frame):
@@ -107,13 +112,47 @@ def group_areas(shots, step, length):
     return sorted(rows, key=lambda r: (r["start"], r.get("order", 0), r["box"][1]))
 
 
+PACE = 5  # 해설을 1초에 읽는 글자 수
+HEARD = "말과 소리만 들어도 알 수 있는 내용이라 뺐습니다."
+
+
+def lines(answer):
+    """답 하나에 든 해설들 [{"at": 말하려는 시각 또는 None, "text", "heard": 소리만으로 알 수 있어 뺄 것인가}]. 해설이 하나뿐이던 때의 답도 읽는다."""
+    if answer.get("lines") is not None:
+        return answer["lines"]
+    text = answer.get("say") or answer.get("text")
+    return [{"at": None, "text": text, "heard": False}] if text else []
+
+
+def save(file, what):
+    part = file.with_name(file.name + ".part")
+    part.write_text(json.dumps(what, ensure_ascii=False, indent=1), encoding="utf-8")
+    for left in reversed(range(20)):
+        try:
+            return part.replace(file)
+        except PermissionError:  # 마침 다른 곳에서 읽는 중이면 윈도우가 바꿔 주지 않는다
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
 def kill(run):
     """그 아래 프로그램까지 끝낸다."""
     if run.poll() is None:
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.pid)], capture_output=True)
         else:
-            run.kill()
+            import psutil
+
+            try:
+                tree = [*psutil.Process(run.pid).children(recursive=True), psutil.Process(run.pid)]
+            except psutil.NoSuchProcess:
+                return
+            for one in tree:
+                try:
+                    one.kill()
+                except psutil.NoSuchProcess:
+                    pass
 
 
 def event(t, frame_t, kind, what, **detail):
