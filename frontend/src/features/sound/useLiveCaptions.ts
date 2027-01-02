@@ -16,7 +16,7 @@ function shift(cue: Cue, by: number): Cue {
     ...cue,
     startMs: cue.startMs + by,
     endMs: cue.endMs + by,
-    ...(cue.words && { words: cue.words.map((word) => ({ ...word, startMs: word.startMs + by, endMs: word.endMs + by })) }),
+    ...(cue.words && { words: cue.words.map((word) => ({ ...word, startMs: word.startMs + by, endMs: word.endMs + by, ...(word.fly && { fly: { ...word.fly, startMs: (word.fly.startMs ?? cue.startMs) + by, ...(word.fly.lastMs && { lastMs: word.fly.lastMs + by }) } }) })) }),
     ...(cue.music && { music: { ...cue.music, endMs: cue.music.endMs + by } }),
   }
 }

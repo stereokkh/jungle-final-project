@@ -42,6 +42,14 @@ def test_narration_folder():
     )
 
 
+def test_vtuber():
+    _, video = to_row(ITEM | {"genre": "vtuber"})
+    assert (video["category"], video["raw_key"]) == (
+        "버튜버",
+        "raw/youtube/vtuber/abcdefghijk.mp4",
+    )
+
+
 def test_unknown_license_stops():
     with pytest.raises(KeyError):
         to_row(

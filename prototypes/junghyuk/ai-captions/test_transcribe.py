@@ -244,6 +244,10 @@ with tempfile.TemporaryDirectory() as folder:
 
     with G.sound_file(pcm) as out:  # 이미 꺼낸 소리는 그대로 쓰고 지우지 않는다
         assert out == pcm
+    os.environ["CAPTION_SOUND"] = str(pcm)  # 다듬는 단계는 영상을 받아도 caption_job.py가 넘긴 소리를 쓴다
+    with G.sound_file(Path("영상.mp4")) as out:
+        assert out == pcm
+    del os.environ["CAPTION_SOUND"]
     assert pcm.exists()
     pcm.write_bytes(b"")
     try:
@@ -287,4 +291,8 @@ assert W.mend(row, silent) == (row, []) and W.mend(say("모두 한국어 말입�
 many = [w for k in range(20) for w in say("이것은 ocean 한국어 말입니다 그래서", k * 20_000)]
 asks.clear()
 assert W.mend(many, lambda a, b: asks.append(a) or [])[0] == many and len(asks) == W.MOST
+
+# 한글 낱말에 낀 로마자 한 글자
+assert W.STRAY.sub("", "친구들a아.") == "친구들아." and W.STRAY.sub("", "2kg이나") == "2kg이나" and W.STRAY.sub("", "x는") == "x는"
+assert W.STRAY.sub("", "ㅓ어") == "어" and W.STRAY.sub("", "ㅋㅋ") == "ㅋㅋ" and W.STRAY.sub("", "ㅠㅠ") == "ㅠㅠ"
 print("모두 통과")

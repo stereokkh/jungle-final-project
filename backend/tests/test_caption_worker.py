@@ -1,6 +1,7 @@
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -167,8 +168,32 @@ def test_retries_only_when_it_can_help(db):
     assert tracks(db) == []
 
 
+def test_check_looks_at_aws_before_switching(db, monkeypatch, capsys):
+    """captions.sh on은 check가 실패하면 돌던 자막 프로그램을 바꾸지 않아요."""
+    asked = []
+
+    def ready():
+        asked.append(1)
+        raise SystemExit("AWS 권한이 없습니다")
+
+    aws = SimpleNamespace(ready=ready)
+    code = SimpleNamespace(
+        G=SimpleNamespace(read_key=lambda: ""),
+        V=SimpleNamespace(Q=SimpleNamespace(A=aws)),
+    )
+    monkeypatch.setattr(worker, "program", lambda: code)
+    monkeypatch.delenv("CAPTION_AI", raising=False)
+    worker.main(["check"])  # 구글을 쓸 때는 AWS를 보지 않아요
+    assert asked == [] and "준비됐어요" in capsys.readouterr().out
+
+    monkeypatch.setenv("CAPTION_AI", "bedrock")
+    with pytest.raises(SystemExit):
+        worker.main(["check"])
+    assert asked == [1] and "준비됐어요" not in capsys.readouterr().out
+
+
 def test_never_takes_uploaded_videos(db, capsys):
-    """올린 영상의 소리와 화면은 구글로 보내지 않아요."""
+    """올린 영상의 소리와 화면은 바깥 AI로 보내지 않아요."""
     db.execute("DELETE FROM ai_jobs")
     db.execute(
         """INSERT INTO videos (video_id, origin, title, channel_id, category, status,

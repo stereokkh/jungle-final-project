@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useMedia } from '../app/useMedia'
+import { captionSizeBy } from '../features/player/captionStyle'
 import { FIRST_LOOK, readLook, type CaptionLook } from '../features/sound/look'
 import { createStore } from '../shared/store'
 import { announce } from './announce'
@@ -10,6 +11,7 @@ export const showsSpeech = (kind: CaptionKind) => kind !== 'sound'
 export const showsSounds = (kind: CaptionKind) => kind !== 'speech'
 export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'pink' | 'violet' | 'blue'
 export type CaptionFont = 'pretendard' | 'maruburi' | 'nanum-square-round' | 'hakgyo-dunggeunmiso'
+export type CaptionPlace = 'bottom' | 'speaker' // 아래, 말하는 사람 옆
 export type Theme = 'auto' | 'light' | 'dark'
 // 설정 화면과 빠른 설정이 함께 쓰는 고르는 값
 export const TEXT_SIZES: { value: Size; label: string }[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
@@ -36,6 +38,7 @@ export type Support = {
   captionFont: CaptionFont
   captionBack: number // 자막 배경의 진하기(%)
   captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
+  captionPlace: CaptionPlace // 대사가 뜨는 자리
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
   pauseAway: boolean // 다른 탭이나 창으로 가서 화면이 보이지 않으면 영상을 멈춘다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
@@ -49,7 +52,7 @@ export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ?
 
 const DEFAULTS: Support = {
   visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, contrastChosen: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, letterByLetter: false, pauseAway: false,
+  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, captionPlace: 'bottom', letterByLetter: false, pauseAway: false,
   autoplay: true, previews: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
@@ -70,6 +73,8 @@ function load(): Support {
     if (saved.highContrast === true) saved.contrastChosen = true
     // 작게·보통·크게(1~3)로 저장한 값은 그때의 크기(px)로 바꾼다
     saved.captionSize = { 1: 18, 2: 22, 3: 28 }[saved.captionSize as number] ?? saved.captionSize
+    // 고를 수 있는 크기(18~40)를 벗어난 값은 가장 가까운 크기로 맞춘다
+    if (typeof saved.captionSize === 'number') saved.captionSize = captionSizeBy(saved.captionSize, 0)
     // 종류가 다른 값은 버린다. 예전에 저장한 값이 화면을 깨뜨리지 않게 하려는 것이다.
     const valid = Object.entries(DEFAULTS).filter(([name, value]) => typeof saved[name] === typeof value)
     return { ...DEFAULTS, ...Object.fromEntries(valid.map(([name]) => [name, saved[name]])), captionLook: readLook(saved.captionLook) }

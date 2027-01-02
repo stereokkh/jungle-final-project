@@ -51,6 +51,14 @@ def test_cost_matches_the_document():
     assert cost_of(*VISION, 1000, 400, 0) == Decimal("0.00064")
 
 
+def test_caption_models_have_prices():
+    # worker.py의 spent()가 적는 이름 그대로예요. 이름이 어긋나면 금액이 비어요
+    minute = cost_of("aws", "amazon-transcribe", "audio_ms", 60_000, 0, None)
+    assert minute == Decimal("0.006")
+    claude = ("aws", "global.anthropic.claude-haiku-5-5", "token")
+    assert cost_of(*claude, 1_000_000, 0, 1_000_000) == Decimal("0.60")
+
+
 def test_unknown_cost_is_none_not_zero():
     assert cost_of("example-ai", "new-model", "token", 10, 0, 10) is None
     assert cost_of(*VISION, None, 0, None) is None

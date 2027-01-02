@@ -17,7 +17,7 @@ const SHATTER = { fall: 0.75, least: 1.7 }
 const FLYING: Partial<Record<Effect, number>> = {
   slam: 2.45, hit: 2.45, thud: 2.45, burst: 2.45, open: 2.45, shut: 2.45,
   ring: 2.35, phone: 2.35, doorbell: 2.35, bell: 2.35, beep: 2.35, honk: 2.35, blow: 2.35, alarm: 2.35,
-  scream: 1.5, laugh: 2, clap: 2, cheer: 2, crowd: 2, whistle: 2.4, sad: 2.4,
+  scream: 1.5, laugh: 2, clap: 2, cheer: 2, crowd: 2, whistle: 2.4, sad: 2.4, flow: 2.4,
 }
 
 // 소리의 느낌을 색으로도 보인다. 비슷한 느낌끼리 같은 색이다. 고대비에서는 쓰지 않는다
@@ -535,14 +535,18 @@ export function paintFly(node: HTMLElement, cue: Cue, now: number, box: DOMRect)
     const size = Math.min(1, 0.5 + time * 4)
     put(x + way * go * go * 1.2, rawY - go * go * 0.05, 1, `skewX(${-way * go * 24}deg) scale(${size * (1 + go * 0.62)},${size * (1 - go * 0.2)})`)
   } else {
-    // 웃음, 박수, 환호, 휘파람, 흐느낌: 얼굴을 가리지 않게 머리 위에서 떠오른다. 자막이 있는 아래쪽으로는 내려가지 않는다
+    // 웃음, 박수, 환호, 휘파람, 흐느낌: 얼굴을 가리지 않게 머리 위에서 떠오른다. 자막이 있는 아래쪽으로는 내려가지 않는다. 물은 가릴 얼굴이 없어 더 가까이 붙인다
     const life = (span.endMs - span.startMs) / 1000
-    put(x, Math.max(0.1, Math.min(0.66, rawY - 0.24) - ease(time / life) * 0.05), Math.min(1, time / 0.15, Math.max(0, life - time) / 0.25), '')
+    put(x, Math.max(0.1, Math.min(0.66, rawY - (effect === 'flow' ? 0.12 : 0.24)) - ease(time / life) * 0.05), Math.min(1, time / 0.15, Math.max(0, life - time) / 0.25), '')
     letters.forEach((letter, index) => {
       let [left, top, size] = [0, 0, 1]
       if (effect === 'laugh') top = -hump((time - index * 0.16) / 0.4) * 0.3
       if (effect === 'whistle') top = -hump(time - index * 0.2) * 0.3
       if (effect === 'sad') top = ease(time / 1.6 - index * 0.15) * 0.12
+      if (effect === 'flow') { // 끓으면 글자가 거품처럼 차례로 솟고, 그 밖의 물은 위에서 한 글자씩 흘러내린다
+        if (fly.text === '보글보글') [top, size] = [-Math.max(0, sin(time * 8 - index * 0.8)) * 0.4, ease((time - index * 0.1) / 0.16)]
+        else [top, size] = [(ease((time - index * 0.12) / 0.3) - 1) * 0.6 + sin(time * 5 - index) * 0.05, ease((time - index * 0.12) / 0.14)]
+      }
       if (effect === 'cheer' || effect === 'crowd') size = 1 + ease(time / 0.5) * 0.3
       if (effect === 'clap' && time < 0.5) left = ((letters.length - 1) / 2 - index) * 0.2 * hump((time % 0.25) / 0.25)
       letter.style.transform = `translate(${left}em,${top}em) scale(${size})`
