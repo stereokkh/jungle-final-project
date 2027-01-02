@@ -49,6 +49,7 @@ type FrameProps = {
   descriptionOn: boolean
   onToggleDescription: () => void
   hasCaptions: boolean
+  places?: 'found' | 'finding' | 'none' // 자막에 말하는 사람의 자리가 있는지, 서버가 아직 찾는 중인지
   soundOnly?: boolean // 소리 자막만 있는 방송. 설정에서 '끄기'와 '소리만'만 고른다
   hasDescription: boolean
   tracks?: Video['tracks'] // 라이브에는 없다
@@ -468,6 +469,7 @@ export default function PlayerFrame(props: FrameProps) {
             live={live}
             captionsOn={props.captionsOn}
             hasCaptions={props.hasCaptions}
+            places={props.places}
             soundOnly={props.soundOnly}
             tracks={props.tracks}
             descriptionOn={props.descriptionOn}

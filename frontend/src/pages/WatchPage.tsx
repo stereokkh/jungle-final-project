@@ -264,6 +264,7 @@ function Watch({ video: found, autoplay, embed }: { video: Video; autoplay: bool
       cues={captions.cues}
       hasCues={hasCues}
       noCaptions={captions.status === 'empty' || captions.status === 'missing'}
+      polishing={captions.polishing === true}
       captionsOn={captionsOn}
       onToggleCaptions={toggleCaptions}
       descriptionOn={descriptionOn}

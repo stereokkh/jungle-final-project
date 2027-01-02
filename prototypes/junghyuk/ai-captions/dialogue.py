@@ -632,17 +632,17 @@ def main() -> None:
         groups = [g for g in runs(cues, words) if not g[1][0].get("song")]  # 가사에는 이름표를 붙이지 않으니 묻지 않는다
         time.sleep(Q.rest())
         ask = M.sender(key, got)
-        replies = ask([speaking(M.strip(video, looks(run)), Q._clip(sound, max(0, run[0]["startMs"] - 100), min(run[-1]["endMs"], run[0]["startMs"] + 4000)), run[0]["text"]) for _, run in groups])
+        replies = ask(M.Later(groups, lambda _, run: speaking(M.strip(video, looks(run)), Q._clip(sound, max(0, run[0]["startMs"] - 100), min(run[-1]["endMs"], run[0]["startMs"] + 4000)), run[0]["text"])))
         named = name_voices(groups, replies, persons(groups, heard))
 
     def write(body: dict, check: Callable, i: int) -> dict:
-        if i and not Q.A.late():
+        if i and not Q.A.ON:  # AWS에는 1분마다 비는 무료 한도가 없다
             time.sleep(PACE)
         return G.ask(body, key, check, limit=60, again=1)["reply"]
 
     count = len(cues)
     cues, turned, bad = translate(cues, write, ask)
-    if bad and not Q.A.late():  # 서버가 붐벼 원래 글로 남은 묶음만 한 번 더 묻는다. 자막은 이미 나온 뒤라 더 기다려도 된다
+    if bad and not Q.A.late() and not Q.A.shut():  # 서버가 붐벼 원래 글로 남은 묶음만 한 번 더 묻는다. 자막은 이미 나온 뒤라 더 기다려도 된다
         time.sleep(CROWDED)
         cues, more, bad = translate(cues, write, ask)
         turned += more

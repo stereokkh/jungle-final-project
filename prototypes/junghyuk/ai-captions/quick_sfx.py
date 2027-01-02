@@ -353,12 +353,15 @@ class Rule:
     middle: bool = False  # 영상 중간의 음악도 낸다
     bang: bool = True  # 쿵 소리와 폭발음을 낸다
     scream_card: bool = True  # 비명에 알림 카드를 띄운다(important)
+    sob: float = 0.0  # 소리 모델의 흐느낌 점수가 이만큼은 돼야 "흐느끼는 소리"를 낸다. 0이면 모든 분류에 쓰는 기준이다
 
 
 # 팀 약속 문서(video-metadata.md)의 category 값. 사용자가 듣고 답한 것이 있는 분류만 다르게 한다 (2026-12-25)
 RULES = {
     "요리": Rule(sounds=False),  # 요리와 먹방은 효과음이 없어도 된다
-    "게임": Rule(twice=True, bang=False, scream_card=False),  # 게임의 총소리는 중요하지 않다. 비명은 자막만 내고 알림 카드는 띄우지 않는다
+    # 게임의 총소리는 중요하지 않다. 비명은 자막만 내고 알림 카드는 띄우지 않는다
+    # 장난으로 우는 시늉과 길게 지르는 말을 흐느낌으로 듣는다. 게임 13편(74분)에서 나온 흐느낌 5줄이 한 편에 몰려 있었고(점수 0.24~0.34) 진짜로 우는 곳은 없었다 (2027-01-02)
+    "게임": Rule(twice=True, bang=False, scream_card=False, sob=0.5),
     "예능": Rule(twice=True),
     "연예": Rule(twice=True),
     "연예·일상": Rule(twice=True),  # 수집한 영상은 예능과 연예를 이 이름으로 넣는다
