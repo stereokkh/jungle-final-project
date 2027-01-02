@@ -10,6 +10,7 @@ https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude
 
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -27,6 +28,7 @@ TRIES = 5  # 답이 안 오거나 붐빌 때 boto3가 묻는 횟수. 처음 것�
 LAST = 75  # 그만 물을 때(CAPTION_UNTIL)가 지나고도 이미 물은 답을 기다리는 가장 긴 시간(초). caption_job.py가 단계를 끄기 15초 전이다
 POLL, WAIT = 3, 900  # 받아쓰기가 끝났는지 보는 사이와 기다리는 가장 긴 시간(초)
 SOON_MS, SOON_BYTES = (500, 3_600_000), 26_214_400  # 바로 받아쓰기(TranscribeAudio)가 받는 길이와, 소리를 요청에 바로 넣을 수 있는 크기(약 13분 39초). 더 크면 S3에 올려 둔 것을 읽게 한다
+QUICK = "CAPTION_QUICK"  # 빠른 첫 자막을 쓸지 정하는 환경 변수. captions.sh on quick=off처럼 적는다
 # 영상을 바꿔도 똑같이 실패하는 까닭들. 권한을 주거나 계정을 고쳐야 한다. 같은 뜻이라도 서비스마다 이름이 다르다
 SETUP = {"AccessDeniedException", "AccessDenied", "UnrecognizedClientException", "ExpiredTokenException", "ExpiredToken", "InvalidAccessKeyId", "NoCredentialsError", "SubscriptionRequiredException"}
 PASSING = {"ExpiredTokenException", "ExpiredToken", "NoCredentialsError"}  # 그 가운데 서버의 임시 권한이 새것으로 바뀌는 순간에 잠깐 날 수 있는 것
@@ -183,6 +185,17 @@ def read_soon(items: list[dict]) -> list[dict]:
     return [w for w in words if w["text"]]
 
 
+def quick_most() -> int:
+    """빠른 첫 자막을 쓰는 가장 긴 영상(ms). 안 쓰면 0. 받아쓰기 값이 두 배가 되므로 끄거나 긴 영상만 뺄 수 있게 한다.
+
+    안 적음, on → 1시간(받아 주는 가장 긴 길이), 15 → 15분, off → 0. 잘못 적으면(예: 15분, flase) 돈이 안 드는 쪽인 0으로 본다. 어떻게 읽었는지는 켤 때 ready가 알려 준다
+    """
+    said = os.environ.get(QUICK, "").strip().lower()
+    if said in ("", "on"):
+        return SOON_MS[1]
+    return min(int(said) * 60_000, SOON_MS[1]) if re.fullmatch("[0-9]{1,4}", said) else 0
+
+
 def quick(media: dict, long: int, soon, over: threading.Event) -> None:
     """같은 소리를 답이 빠른 TranscribeAudio로도 받아써서, 아래 words보다 먼저 오면 soon(단어들)을 부른다. 보는 사람이 첫 자막을 덜 기다리게 하는 일이라, 무엇이 잘못돼도 알리기만 한다.
 
@@ -207,7 +220,7 @@ def words(sound: Path, soon=None) -> list[dict]:
         raise G.Stop("MEDIA_BUCKET이 없습니다.", "server_setup", again=False)
     key, long, state = f"{FOLDER}{name}.wav", sound.stat().st_size // 2 * 1000 // G.SR, None
     media, over = {"MediaFileUri": f"s3://{bucket}/{key}"}, threading.Event()
-    if not SOON_MS[0] <= long <= SOON_MS[1]:
+    if not SOON_MS[0] <= long <= quick_most():
         soon = None
     try:
         s3, ear = client("s3"), client("transcribe")
@@ -269,12 +282,15 @@ def ready() -> None:
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"{stop(e)}" + " captions.sh allow-bedrock을 먼저 해요" * (why(e) in SETUP)) from None
     print("대사 받아쓰기(S3, Transcribe): 돼요", flush=True)
-    name = "BadRequestException"  # 소리가 아니라고 답하면 권한은 있는 것이다
-    try:
-        ear.transcribe_audio(Media={"MediaBytes": b"check"}, Language="ko")
-    except Exception as e:  # noqa: BLE001
-        name = why(e)
-    print("빠른 첫 자막(TranscribeAudio):", "돼요" if name == "BadRequestException" else f"안 돼요({name}). 첫 자막이 지금처럼 1분쯤 뒤에 나와요" + ". captions.sh allow-bedrock을 다시 하면 빨라져요" * (name in SETUP), flush=True)
+    name, most = "BadRequestException", quick_most() // 60_000  # 소리가 아니라고 답하면 권한은 있는 것이다
+    if not most:
+        print(f"빠른 첫 자막(TranscribeAudio): 껐어요({QUICK}={os.environ[QUICK]}). 첫 자막이 1분쯤 뒤에 나와요", flush=True)
+    else:
+        try:
+            ear.transcribe_audio(Media={"MediaBytes": b"check"}, Language="ko")
+        except Exception as e:  # noqa: BLE001
+            name = why(e)
+        print("빠른 첫 자막(TranscribeAudio):", f"돼요. {most}분까지인 영상에 써요" if name == "BadRequestException" else f"안 돼요({name}). 첫 자막이 1분쯤 뒤에 나와요" + ". captions.sh allow-bedrock을 다시 하면 빨라져요" * (name in SETUP), flush=True)
     got = judge({"input": [{"type": "text", "text": "1 + 1 = 2"}], "questions": {"see": {"type": "noul", "instructions": "This is correct."}}})
     print("이름표와 번역(Claude):", "돼요" if "reply" in got else f"안 돼요({got['error']}). 대사와 효과음은 그래도 나와요", flush=True)
 

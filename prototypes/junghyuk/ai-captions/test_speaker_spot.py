@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import av
@@ -62,6 +63,20 @@ with tempfile.TemporaryDirectory() as folder:  # 1.5초에 장면이 바뀌는 3
     half = lambda picture: picture[:, : picture.shape[1] // 2].mean() - picture[:, picture.shape[1] // 2 :].mean()  # noqa: E731
     cuts = lambda find, some=spans: [cut for *_, cut, _ in P.watch(path, some, find)]  # noqa: E731
     assert cuts(lambda picture: [left] if half(picture) > 50 else [right]) == [True, False, False, False]  # 말끝 가까이(EDGE)의 전환은 따지지 않는다
+    # 줄마다 되돌리지 않고 이어 읽어도 줄 하나씩 따로 읽은 것과 같다. 붙은 줄, 겹친 줄, 떨어진 줄, 앞으로 돌아가는 줄, 영상이 끝난 뒤의 줄
+    mixed = [(0, 500, 700), (700, 1000, 1200), (900, 1500, 1800), (2500, 2800, 2900), (1000, 1400, 1700), (2600, 3000, 9000), (2700, 3000, 9000)]
+    look = lambda picture: [(round(half(picture) / 1000 + 0.3, 3), 0.2, round(half(picture) / 1000 + 0.5, 3), 0.4)]  # noqa: E731
+    plain = lambda rows: [(photo.tobytes(), now, every, cut, small.tobytes()) for photo, now, every, cut, small in rows]  # noqa: E731
+    assert plain(P.watch(path, mixed, look)) == [x for span in mixed for x in plain(P.watch(path, [span], look))]
+    real, back = av.open, []
+
+    @contextlib.contextmanager
+    def counted(name: str):
+        with real(name) as box:
+            yield SimpleNamespace(streams=box.streams, start_time=box.start_time, decode=box.decode, seek=lambda *a, **k: back.append(box.seek(*a, **k)))
+
+    with patch.object(av, "open", counted):
+        assert len(list(P.watch(path, mixed, look))) == 7 and len(back) == 4, back  # 처음, 겹친 줄, 앞으로 돌아가는 줄, 끝난 뒤의 줄만 되돌린다
     assert cuts(lambda picture: [left], spans[:1]) == [False]  # 화면이 바뀌어도 얼굴 자리가 그대로면 같은 사람이다
 
 # 한 영상에서 MOST번까지만 묻는다. 나머지 줄도 버리지 않고, 피할 얼굴만 적어 누군지 모르는 줄로 둔다

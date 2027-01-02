@@ -5,7 +5,7 @@ python live_ear.py             API의 방송 목록을 보며 방송마다 자�
 python live_ear.py <소리.pcm>   소리 파일을 방송처럼 넣어 나오는 줄을 본다
 
 왜 늦지 않나: 라이브 서버(infra/live)는 조각을 바로 올리고 시청자에게는 20초 늦게 보여 준다. 그사이에 소리의 앞뒤를 모두 듣고 정한다.
-10초씩 5초마다 듣고 가운데 5초의 점수만 쓰는 것도, 기준값도 올린 영상(sure_sfx.py)과 같다. 효과음은 소리가 난 뒤 보통 6초, 음악은 늦으면 16초에 정해진다.
+10초씩 5초마다 듣고 가운데 5초의 점수만 쓰는 것도, 기준값도 올린 영상(sure_sfx.py)과 같다. 효과음은 소리가 난 뒤 보통 6초, 음악은 늦으면 16초에 정해진다(잔잔하게 시작한 음악은 커진 때부터 센다).
 처음 보는 영상 두 묶음(31편, 36편)에서 중요한 소리를 74%와 89% 찾았고, 정답에 없는 줄은 9%와 14%다. 드라마만 보면 8개 중 3개, 4개 중 1개로 약하다(놓친 것은 대부분 문소리) (2026-12-30, 정답은 귀로 들은 것이 아님).
 웃음소리는 조각의 화면도 본다. 웃는 얼굴이 하나면 그 위에 "하하"를 띄운다(laugh_spot.py). 화면도 밖으로 보내지 않는다.
 파일의 모양은 docs/interfaces/sound-caption.md의 "라이브"에 있다.
@@ -51,6 +51,7 @@ CHEER = 4000  # 스포츠에서는 환호와 박수를 이만큼(ms)까지만 �
 # 하나씩은 약한 삐도 고르게 되풀이되면 낸다. 이미 본 275편(1136분)에서 맞는 한 곳만 나왔다 (2026-12-30)
 PULSE, TIMES, APART = 0.15, 4, (1000, 5000)  # 점수, 울린 횟수, 울림 사이의 시간(ms)
 REST = 3000  # 벨은 울리다 쉬기를 되풀이한다. 이만큼(ms)까지 쉰 것은 한 줄로 잇는다
+GONE = 13_000  # 음악을 이보다(ms) 늦게 알아챘으면 그때 시작한 것으로 적는다. 화면은 20초 늦게 나가고 파일을 받는 데 3초쯤 걸려서, 이보다 앞은 이미 지나갔다
 RECENT = 10_000  # 물과 비는 이보다(ms) 먼저 시작했으면 새로 내지 않는다. 화면이 이미 지나갔다
 
 
@@ -173,8 +174,8 @@ class Ear:
             same = next((s for s in self.songs if a < s["endMs"] + 4000 and s["startMs"] < b + 4000), None)
             if same:
                 same["endMs"] = max(same["endMs"], b)
-            else:
-                self.songs.append({"id": self._number(), "startMs": a, "endMs": b})
+            else:  # 잔잔하게 시작한 음악은 커진 뒤에야 안다. 시작한 때를 그대로 적으면 처음 5초만 나오는 "음악"이라는 이름이 지나가 버리고 막대만 뜬다
+                self.songs.append({"id": self._number(), "startMs": max(a, self.heard - GONE), "endMs": b})
         self.songs = [s for s in self.songs if s["endMs"] > self.heard - KEEP]
 
     def cues(self) -> list[dict]:

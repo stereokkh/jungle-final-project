@@ -94,6 +94,19 @@ def listen(sound: Path):
     return np.concatenate(out)[: count * 1000 // G.SR // CELL + 1]
 
 
+def kept(sound: Path) -> Path:
+    """미리 들어 둔 점수를 두는 곳. 소리 파일 옆이라 소리와 함께 지워진다"""
+    return sound.with_suffix(".heat.npy")
+
+
+def hear(sound: Path) -> None:
+    """점수만 미리 적어 둔다. caption_job.py가 대사 받아쓰기를 기다리는 동안 부른다. 하는 일의 양은 같고 때만 당겨진다"""
+    temp = sound.with_suffix(".heat.tmp")
+    with temp.open("wb") as f:
+        np.save(f, listen(sound))
+    temp.replace(kept(sound))  # 다 적은 것만 쓰게 한다
+
+
 def onset(p, group: str, ms: int, lead: int = LEAD, least: float | None = None) -> int:
     """ms에서 앞으로 되짚은 시작. 예: 웃음 점수가 0.1, 0.25, 0.3, 0.5이고 기준이 0.4면 0.5가 아니라 0.25인 칸(기준의 절반은 0.2)"""
     score, low = p[:, GROUPS.index(group)], (least or SURE[group]) * LOW
@@ -348,7 +361,7 @@ def main() -> None:
         return print("모델 파일이 없어 건너뜀")
     track = json.loads(path.read_text(encoding="utf-8"))
     with G.sound_file(video) as sound:
-        p = listen(sound)
+        p = np.load(kept(sound)) if kept(sound).exists() else listen(sound)
     rows = add(track, p, rule)
     import maybe_sfx as X  # 서로 부르므로 여기서 연다
 
@@ -364,4 +377,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    get() if sys.argv[1:] == ["--get"] else main()
+    get() if sys.argv[1:] == ["--get"] else hear(Path(sys.argv[2])) if sys.argv[1] == "--hear" else main()

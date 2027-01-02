@@ -27,6 +27,7 @@ import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 
 import dialogue as D
@@ -41,6 +42,7 @@ WIDTH = 640  # 얼굴을 찾을 때의 화면 너비. 모델은 10~300픽셀의 
 FACE = 0.6  # 이 점수 이상만 얼굴로 본다. 새 영상 24편에서 큰 얼굴 26개 중 24개를 찾았다 (2026-12-31)
 SAME = 0.3  # 이만큼 겹치면 같은 얼굴이다
 EVERY = 300  # 줄이 떠 있는 동안 얼굴을 다시 찾는 간격(ms)
+NEXT = 3000  # 다음 줄이 이 안에(ms) 시작하면 영상을 뒤로 돌리지 않고 이어서 읽는다. 돌리면 1초 앞의 온전한 화면부터 다시 풀어야 하고, 온전한 화면은 보통 2~5초마다 있다
 GLIMPSE = 90  # 화면을 보는 간격(ms). 모든 화면을 보면 서버 CPU를 더 쓰는데, 장면이 바뀐 것은 이만큼마다 봐도 안다
 SEEN = 0.5  # 말하는 사람이 보인다는 확률
 CLOSE = 0.15  # AI가 답한 자리에서 이만큼 안에 있는 얼굴만 그 사람으로 본다
@@ -133,13 +135,18 @@ def watch(video: Path, spans: list[tuple[int, int, int]], find):
         track.codec_context.thread_count, track.codec_context.thread_type = 2, "AUTO"
         track.codec_context.skip_frame = "NONREF"  # 다른 화면이 쓰지 않는 화면은 풀지 않는다. CPU가 30%쯤 덜 든다
         zero = (box.start_time or 0) / av.time_base
+        frames, left, past, at = None, [], 0, 0.0  # 앞줄을 읽다 멈춘 자리: 아직 안 푼 화면들, 풀었지만 앞줄의 것이 아니던 화면, 앞줄이 사라진 때, 그 화면의 때
         for a, said, b in spans:
             ask, due, photo, now, every = a + max((said - a) // 5, min(EDGE, (said - a) // 2)), a, None, [], []
             cut, small, last = False, None, None
-            box.seek(int((zero + max(0, a / 1000 - 1)) / track.time_base), stream=track)
-            for f in box.decode(track):
+            if not left or not past <= a <= at + NEXT:  # 앞줄과 겹치는 줄은 지나간 화면을 다시 봐야 한다
+                box.seek(int((zero + max(0, a / 1000 - 1)) / track.time_base), stream=track)
+                frames, left = box.decode(track), []
+            past = b
+            for f in chain(left, frames):
                 at = (f.time - zero) * 1000
                 if at >= b:
+                    left = [f]
                     break
                 if at < a or last and at - last[2] < GLIMPSE:
                     continue
@@ -155,6 +162,8 @@ def watch(video: Path, spans: list[tuple[int, int, int]], find):
                 due = max(due, int(at) + EVERY)
                 if asked:
                     photo, now, small = T.photo(f, 960), faces, gray
+            else:
+                left = []  # 영상이 끝났다
             yield photo, now, merge(every), cut, small
 
 

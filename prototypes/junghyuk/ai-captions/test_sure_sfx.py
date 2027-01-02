@@ -1,5 +1,7 @@
 """sure_sfx.py 시험. 구글에 보내지 않는다."""
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -133,6 +135,23 @@ assert len(S.scene(other, [flow(1000, 3000), flow(30000, 32000)])) == 1  # 같�
 assert S.scene([line(40000, 44000, "물소리")], [flow(46000, 49000)]) == [] and len(S.scene([line(40000, 44000, "물소리")], [flow(110000, 113000)])) == 1  # 앞 단계가 적은 것도 센다
 assert S.sounds(heat(rain=(0, 500, 0.9), wave=(0, 500, 0.9), toll=(0, 500, 0.9))) == []  # 잘못 듣는 일이 많아 쓰지 않는 칸
 assert S.sounds(heat(**{"break": (100, 110, 0.5)}))[0]["endMs"] == 4000 + S.SHARD
+# 미리 들어 둔 점수가 있으면 다시 듣지 않고, 만든 자막은 같다
+with tempfile.TemporaryDirectory() as folder:
+    sound, out, tracks = Path(folder, "a.pcm"), Path(folder, "t.json"), []
+    sound.write_bytes(bytes(640000))
+    S.MODEL, S.MEL, keep = sound, sound, (S.MODEL, S.MEL, S.listen, sys.argv)
+    sys.argv = ["", str(sound), str(out), "드라마"]
+    for early in (False, True):
+        S.listen = lambda _: heat(laugh=(50, 80, 0.6), music=(200, 400, 0.8))
+        if early:
+            S.hear(sound)
+            S.listen = None  # 부르면 멈춘다
+        out.write_text('{"cues": []}', encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            S.main()
+        tracks.append(out.read_text(encoding="utf-8") + out.with_name("t.json.tunes").read_text(encoding="utf-8"))
+    assert tracks[0] == tracks[1] and "웃음소리" in tracks[0] and [p.name for p in Path(folder).glob("*heat*")] == ["a.heat.npy"]
+    S.MODEL, S.MEL, S.listen, sys.argv = keep
 # 게임에서는 장난으로 우는 시늉이 흐느낌으로 들려서 더 뚜렷할 때만 낸다. 다른 분류와 다른 소리는 그대로다
 mixed = heat(cry=(50, 80, 0.34), laugh=(200, 230, 0.6))
 assert [[r["text"] for r in S.add({"cues": []}, x, S.Q.rule_of(c))] for c, x in (("드라마", mixed), ("게임", mixed), ("게임", heat(cry=(50, 80, 0.6))))] == [["흐느끼는 소리", "웃음소리"], ["웃음소리"], ["흐느끼는 소리"]]

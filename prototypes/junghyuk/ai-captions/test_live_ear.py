@@ -112,6 +112,10 @@ assert len(m["music"]["bars"]) == 300 * L.B.BARS
 assert m["id"] == 1 and 199_000 <= m["music"]["endMs"] <= 200_000, m["music"]["endMs"]
 assert fed(60, music=(250, 1400, 0.2)).cues() == []
 
+# 잔잔하게 시작해 30초 뒤에 커진 음악도 이름이 나온다. 화면이 지나간 앞부분은 버리고, 바로 알아챈 음악의 시작은 그대로다
+(m,) = fed(90, music=[(250, 1000, 0.2), (1000, 2000, 0.8)]).cues()
+assert 30_000 <= m["startMs"] <= 40_000 and m["endMs"] == m["startMs"] + 5000 and m["music"]["endMs"] == 80_000, m
+
 # 들은 데의 끝에 걸린 짧은 소리를 음악으로 늘려 보지 않는다. 뒤가 조용하면 한 번에 들었을 때도 음악이 아니다
 weak = {"music": [(125, 155, 0.9), (240, 250, 0.9)]}
 assert L.B.tunes(Fake(**weak).p[:, col("music")]) == [] and fed(14, **weak).cues() == [] and fed(60, **weak).cues() == []
