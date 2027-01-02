@@ -13,6 +13,11 @@ export type CaptionColor = 'white' | 'yellow' | 'cyan' | 'green' | 'orange' | 'p
 export type CaptionFont = 'pretendard' | 'maruburi' | 'nanum-square-round' | 'hakgyo-dunggeunmiso'
 export type CaptionPlace = 'bottom' | 'speaker' // 아래, 말하는 사람 옆
 export type Theme = 'auto' | 'light' | 'dark'
+// 설정 화면과 빠른 설정이 함께 쓰는 고르는 값
+export const TEXT_SIZES: { value: Size; label: string }[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
+export const THEMES: { value: Theme; label: string }[] = [
+  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
+]
 // 시각 지원의 첫 화면. ask는 아직 고르지 않은 것이다. PC는 한 번 묻고, 휴대폰은 묻지 않고 큰 버튼 화면을 보여 준다.
 export type Start = 'ask' | 'home' | 'buttons'
 
@@ -23,6 +28,7 @@ export type Support = {
   textSize: Size
   textRaised: boolean // 시각 지원을 켜면서 글자를 저절로 키웠는지. 끌 때 되돌린다
   highContrast: boolean
+  contrastChosen: boolean // 고대비를 직접 켜거나 껐는지. 고르기 전에는 기기 설정을 따른다
   theme: Theme
   lessMotion: boolean // 움직임 줄이기. 꺼 두면 기기 설정을 따른다
   captions: boolean // 자막(CC)
@@ -34,18 +40,20 @@ export type Support = {
   captionLook: CaptionLook // 자막 옵션(프리셋, 커스텀, 소리마다 바꾼 것)
   captionPlace: CaptionPlace // 대사가 뜨는 자리
   letterByLetter: boolean // 대사가 말에 맞춰 한 글자씩 나온다
+  pauseAway: boolean // 다른 탭이나 창으로 가서 화면이 보이지 않으면 영상을 멈춘다
   autoplay: boolean // 영상이 끝나면 다음 영상을 재생한다
   previews: boolean // 카드에 마우스를 올리면 소리 없이 미리 재생한다
   barClosed: boolean // 홈의 보기 지원 줄을 닫았는지
+  giftAloud: boolean // 라이브에 후원이 오면 화면 낭독기로 읽어 준다
   whileWatching: 'gather' | 'now' | 'off' // 시각 지원: 영상을 보는 중에 온 알림을 모았다가, 바로, 또는 알리지 않는다
   daily: boolean // 시각 지원: 라이브가 아닌 알림은 하루에 한 번 모아 받는다
 }
 export type SupportOption = { [K in keyof Support]: Support[K] extends boolean ? K : never }[keyof Support]
 
 const DEFAULTS: Support = {
-  visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, theme: 'auto', lessMotion: false,
-  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, captionPlace: 'bottom', letterByLetter: false,
-  autoplay: true, previews: true, barClosed: false, whileWatching: 'gather', daily: false,
+  visual: false, description: false, start: 'ask', textSize: 1, textRaised: false, highContrast: false, contrastChosen: false, theme: 'auto', lessMotion: false,
+  captions: false, captionKind: 'all', captionSize: 22, captionColor: 'white', captionBack: 75, captionLook: FIRST_LOOK, captionPlace: 'bottom', letterByLetter: false, pauseAway: false,
+  autoplay: true, previews: true, barClosed: false, giftAloud: true, whileWatching: 'gather', daily: false,
   captionFont: 'pretendard',
 }
 
@@ -61,6 +69,8 @@ function load(): Support {
       if (typeof saved.captionSize === 'number') saved.captionSize = Math.min(3, saved.captionSize + 1)
       localStorage.setItem(CAPTION_SIZE_KEY, '2')
     }
+    // 기기 설정을 따르기 전에 고대비를 켜 둔 사람은 이미 고른 것이다
+    if (saved.highContrast === true) saved.contrastChosen = true
     // 작게·보통·크게(1~3)로 저장한 값은 그때의 크기(px)로 바꾼다
     saved.captionSize = { 1: 18, 2: 22, 3: 28 }[saved.captionSize as number] ?? saved.captionSize
     // 고를 수 있는 크기(18~40)를 벗어난 값은 가장 가까운 크기로 맞춘다
@@ -74,28 +84,35 @@ function load(): Support {
 }
 
 function useSupportState() {
-  const [support, setSupport] = useState(load)
+  const [saved, setSupport] = useState(load)
   const deviceDark = useMedia('(prefers-color-scheme: dark)')
   const deviceLessMotion = useMedia('(prefers-reduced-motion: reduce)')
+  const deviceContrast = useMedia('(prefers-contrast: more)')
+  const support = saved.contrastChosen ? saved : { ...saved, highContrast: deviceContrast }
   const dark = support.theme === 'dark' || (support.theme === 'auto' && deviceDark)
+
+  const { highContrast } = support
 
   useLayoutEffect(() => {
     // <html data-*>에 적어 두면 CSS만으로 색과 크기를 바꿀 수 있다(base.css)
     const { dataset } = document.documentElement
-    dataset.visual = support.visual ? 'on' : 'off'
-    dataset.textSize = String(support.textSize)
-    dataset.contrast = support.highContrast ? 'high' : 'normal'
+    dataset.visual = saved.visual ? 'on' : 'off'
+    dataset.textSize = String(saved.textSize)
+    dataset.contrast = highContrast ? 'high' : 'normal'
     dataset.theme = dark ? 'dark' : 'light'
-    dataset.motion = support.lessMotion || deviceLessMotion ? 'less' : 'full'
+    dataset.motion = saved.lessMotion || deviceLessMotion ? 'less' : 'full'
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(support))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
     } catch {
       // 저장하지 못해도 지금 화면에서는 그대로 쓸 수 있다.
     }
-  }, [support, dark, deviceLessMotion])
+  }, [saved, highContrast, dark, deviceLessMotion])
 
   const change = (changes: Partial<Support>) => setSupport((old) => ({ ...old, ...changes }))
-  const toggle = (name: SupportOption) => setSupport((old) => ({ ...old, [name]: !old[name] }))
+  const toggle = (name: SupportOption) => {
+    if (name === 'highContrast') return change({ highContrast: !highContrast, contrastChosen: true })
+    setSupport((old) => ({ ...old, [name]: !old[name] }))
+  }
 
   // 시각 지원을 켜면 해설과 큰 글자도 함께 켠다. 글자 크기를 이미 키운 사람의 값은 건드리지 않는다.
   function setVisual(on: boolean) {

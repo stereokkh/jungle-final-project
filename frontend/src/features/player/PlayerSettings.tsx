@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { progressOf, type TrackName } from '../../data/making'
+import type { Video } from '../../data/types'
 import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type CaptionPlace } from '../../a11y/support'
 import Icon from '../../shared/Icon'
 import CaptionSize from './CaptionSize'
@@ -53,7 +55,7 @@ export function Choices<T extends string | number>({ name, legend, choices, valu
 type View = 'main' | 'captions' | 'style' | 'rate' | 'sleep' | 'quality'
 
 // 톱니바퀴를 누르면 플레이어 안에 열리는 설정. 자막 모양은 바꾸는 대로 영상 위의 자막에 바로 보인다.
-export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, onShortcuts, onLook, onClose }: {
+export default function PlayerSettings({ player, live, captionsOn, hasCaptions, soundOnly = false, descriptionOn, onToggleDescription, tracks, onShortcuts, onLook, onClose }: {
   player: Player
   live: boolean
   captionsOn: boolean
@@ -61,6 +63,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
   soundOnly?: boolean // 소리 자막만 있는 방송이면 고를 것이 '끄기'와 '소리만'이다
   descriptionOn: boolean
   onToggleDescription: (() => void) | undefined // 해설이 없는 영상이면 undefined
+  tracks?: Video['tracks'] // 자막과 해설을 어디까지 만들었는지. 라이브에는 없다
   onShortcuts?: () => void // [키보드 단축키] 창을 연다. 휴대폰에서는 없다
   onLook?: () => void // [자막 옵션] 창을 연다. 자막이 없는 방송에는 없다
   onClose: () => void
@@ -105,6 +108,17 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
       <span>{label}</span><span className="mini-switch" aria-hidden="true" />
     </button>
   )
+  // 아직 고를 수 없는 줄. 까닭을 함께 보여 주고, 초점이 가면 읽히도록 disabled 대신 aria-disabled를 쓴다(#320)
+  const waiting = (name: TrackName, label: string) => {
+    const progress = tracks && progressOf(name, tracks[name])
+    if (!progress) return null
+    return (
+      <>
+        <button type="button" className="settings-row" aria-disabled="true" aria-describedby={`waiting-${name}`}><span>{label}</span><small aria-hidden="true">{progress.short}</small></button>
+        <p id={`waiting-${name}`} className="settings-note">{progress.text}</p>
+      </>
+    )
+  }
   const page = (title: string, content: ReactNode) => (
     <>
       <button type="button" className="settings-back" onClick={() => setView('main')}><Icon name="left" />{title}<span className="sr-only">, 설정으로 돌아가기</span></button>
@@ -116,9 +130,9 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
     <div ref={ref} className="player-settings" role="group" aria-label="자막과 재생 설정">
       {view === 'main' && (
         <>
-          {row('captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
+          {(!hasCaptions && waiting('captions', '자막')) || row('captions', '자막', hasCaptions ? labelOf(CAPTION_CHOICES, captions) : '없음', !hasCaptions)}
           {row('style', '자막 모양', String(support.captionSize), !hasCaptions)}
-          {onOff('해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
+          {(!onToggleDescription && waiting('description', '해설')) || onOff('해설', descriptionOn, () => onToggleDescription?.(), !onToggleDescription)}
           {!live && !support.visual && row('sleep', '취침 타이머', sleepNow)}
           {!live && row('rate', '재생 속도', rateName(rate))}
           {!live && !support.visual && row('quality', '화질', qualityName, qualities.length === 0)}
@@ -128,7 +142,12 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
           <button type="button" className="settings-row settings-close" onClick={onClose}><span>닫기</span></button>
         </>
       )}
-      {view === 'captions' && page('자막', <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />)}
+      {view === 'captions' && page('자막', (
+        <>
+          <Choices name="player-captions" legend="자막" choices={choices} value={captions} onChange={chooseCaptions} />
+          {!live && onOff('화면을 떠나면 멈추기', support.pauseAway, () => toggle('pauseAway'))}
+        </>
+      ))}
       {view === 'rate' && page('재생 속도', <Choices name="player-rate" legend="재생 속도" choices={RATES.map((value) => ({ value, label: rateName(value) }))} value={rate} onChange={player.setRate} />)}
       {view === 'sleep' && page('취침 타이머', <Choices name="player-sleep" legend="취침 타이머" choices={SLEEP_CHOICES} value={timer?.minutes ?? 0} onChange={setSleep} />)}
       {view === 'quality' && page('화질', <Choices name="player-quality" legend="화질" choices={[...qualities.map((value) => ({ value, label: `${value}p${value >= 720 ? ' HD' : ''}` })), { value: 0, label: '자동' }]} value={quality ?? 0} onChange={(value) => player.setQuality(value || null)} />)}

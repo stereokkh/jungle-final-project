@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { announce } from '../a11y/announce'
-import { showsSounds, showsSpeech, useSupport, type Size, type Start, type SupportOption, type Theme } from '../a11y/support'
+import { showsSounds, showsSpeech, TEXT_SIZES, THEMES, useSupport, type Start, type SupportOption } from '../a11y/support'
 import Segments from '../a11y/Segments'
 import Switch from '../a11y/Switch'
 import { usePage } from '../a11y/usePage'
@@ -21,10 +21,6 @@ import NotFoundPage from './NotFoundPage'
 import SettingsFrame, { GROUPS, useSplitSettings, type Group } from './SettingsFrame'
 
 // 화면 글자 크기. 자막 글자 크기(막대)와는 따로 고른다. 이름을 바꿀지는 멘토링 뒤에 정한다
-const TEXT_SIZES: { value: Size; label: string }[] = [{ value: 1, label: '보통' }, { value: 2, label: '크게' }, { value: 3, label: '아주 크게' }]
-const THEMES: { value: Theme; label: string }[] = [
-  { value: 'auto', label: '기기 설정대로' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' },
-]
 const MOTIONS = [{ value: 'auto', label: '기기 설정대로' }, { value: 'less', label: '항상 줄이기' }]
 const STARTS: { value: Start; label: string }[] = [{ value: 'home', label: '홈' }, { value: 'buttons', label: '큰 버튼' }]
 
@@ -127,6 +123,7 @@ function useSections() {
       <Row label="대사 자리" hint="말하는 사람 옆을 고르면 대사가 얼굴을 피해 그 사람 가까이에 뜹니다. 누가 말하는지 모르면 가운데나 아래에 나옵니다."><Segments label="대사 자리" choices={CAPTION_PLACE_CHOICES} value={support.captionPlace} onChange={(captionPlace) => change({ captionPlace })} /></Row>
       <Row label="자막 옵션" hint={`프리셋을 고르고, 소리마다 움직임과 색을 바꾸거나 숨깁니다. 지금은 ${styleNameOf(support.captionLook)}입니다.`}>{openButton('자막 옵션', () => openDialog('look'))}</Row>
       <Row label="한 글자씩 보기" hint="대사가 말에 맞춰 한 글자씩 나옵니다.">{option('letterByLetter', '한 글자씩 보기')}</Row>
+      <Row label="화면을 떠나면 멈추기" hint="다른 탭이나 창으로 가서 영상이 보이지 않으면 멈춥니다. 옆 모니터에 보이면 멈추지 않습니다. 라이브와 작은 창(PIP)은 그대로 재생합니다.">{option('pauseAway', '화면을 떠나면 멈추기')}</Row>
       <div className="caption-preview" role="img" aria-label="자막 미리 보기">
         <div className={support.captionBack === 0 ? 'captions bare' : 'captions'} style={preview}>
           {showsSounds(support.captionKind) && <CaptionLine cue={SOUND_LINE} player={PAUSED} letterByLetter={false} withSpeaker={false} />}
