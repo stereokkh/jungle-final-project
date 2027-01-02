@@ -61,7 +61,7 @@ def tracks(db):
 def test_makes_and_saves_captions(db):
     seen = []
 
-    def run(path, video_id, category, beat, log, first):
+    def run(path, video_id, category, beat, log, first, better):
         seen.append((path.name, path.read_text(), video_id, category))
         beat()
         log("m", {"total_input_tokens": 7, "total_output_tokens": 2}, True)
@@ -121,6 +121,75 @@ def test_first_captions_stay_when_polishing_fails(db):
         False,
         1,
     )
+
+
+FACE = {"faces": [[0.1, 0.1, 0.2, 0.2]]}
+
+
+def test_shows_polished_captions_before_finding_faces(db):
+    """얼굴 자리는 나중에 붙어요. 그동안 다듬은 자막을 먼저 보여 줘요."""
+
+    def run(*a, first, better, **k):
+        first(TRACK)
+        better(BETTER)
+        got = read_captions()
+        assert (got["cues"][0]["text"], got["polishing"]) == ("다듬은 안녕", True)
+        assert state(db)[0] == "processing" and len(tracks(db)) == 1
+        return {"track": {"cues": [BETTER["cues"][0] | {"near": FACE}]}}
+
+    assert worker.work(run, "w") == "done"
+    got = read_captions()
+    assert (got["polishing"], got["version"]) == (False, 3)
+    assert got["cues"][0]["near"] == FACE and got["cues"][0]["text"] == "다듬은 안녕"
+
+
+def test_polished_captions_stay_when_faces_fail(db):
+    """얼굴을 찾다가 서버가 꺼져 다시 해도 처음 자막으로 돌아가지 않아요."""
+
+    def run(*a, first, better, **k):
+        first(TRACK)
+        better(BETTER)
+        raise RuntimeError
+
+    worker.work(run, "w")
+    db.execute("UPDATE ai_jobs SET updated_at = now() - interval '2 minutes'")
+
+    def again(*a, first, **k):
+        first(TRACK)
+        assert read_captions()["cues"][0]["text"] == "다듬은 안녕"
+        return {"track": BETTER}
+
+    assert worker.work(again, "w") == "done"
+
+
+@pytest.mark.parametrize("moment", ["first", "better"])
+def test_later_saves_do_not_replace_human_edits(db, moment):
+    """처음 자막 뒤에 고쳤든 다듬은 자막 뒤에 고쳤든 사람이 고친 것이 남아요."""
+    edit = "UPDATE caption_tracks SET original = body, version = version + 1"
+    edited = []
+
+    def run(*a, first, better, **k):
+        for name, save, track in (("first", first, TRACK), ("better", better, BETTER)):
+            save(track)
+            if name == moment:
+                db.execute(edit)
+                edited.append(read_captions())
+        return {"track": {"cues": [BETTER["cues"][0] | {"near": FACE}]}}
+
+    assert worker.work(run, "w") == "done"
+    got = read_captions()
+    assert (got["cues"], got["version"]) == (edited[0]["cues"], edited[0]["version"])
+
+
+def test_polished_captions_are_dropped_when_the_job_was_taken(db):
+    def run(*a, first, better, **k):
+        first(TRACK)
+        db.execute("UPDATE ai_jobs SET worker_id = 'other'")
+        better(BETTER)
+        return {"track": BETTER}
+
+    assert worker.work(run, "w") == "lost"
+    assert tracks(db)[0][0]["cues"][0]["text"] == "안녕"
 
 
 def test_polished_captions_do_not_replace_human_edits(db):

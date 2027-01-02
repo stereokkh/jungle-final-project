@@ -314,8 +314,10 @@ def cut(_, env, timeout, **__):
 J.subprocess.run, before = cut, len(spent)
 with contextlib.redirect_stdout(io.StringIO()):
     J.polish(Path(folder.name, "x.mp4"), out)
+    J.subprocess.run = lambda *_, **__: SimpleNamespace(returncode=0, stdout="", stderr="")
+    J.steps(Path(folder.name, "x.mp4"), out, [["speaker_spot.py"]])  # 얼굴 자리는 따로 돌린다. 앞에서 적은 비용을 또 적지 않는다
 J.subprocess.run = run
-assert len(until) == 7 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
+assert len(until) == 6 and all(-J.SPARE - 5 < u <= -J.SPARE for u in until) and spent[before:] == [("claude", None, False)], (until, spent)
 
 # 끝까지: 영상 하나를 처음 자막과 다듬은 자막까지 만든다. 다듬기는 다른 프로세스라 구글로 새는 곳이 있으면 키가 없어 드러난다
 if "--quick" not in sys.argv:
@@ -335,16 +337,18 @@ if "--quick" not in sys.argv:
     import dialect
 
     assert dialect.is_local(words)  # 사투리 영상이다. 그래도 소리를 들어야 하는 단계는 부르지 않는다
-    first, note = [], io.StringIO()
+    first, better, note = [], [], io.StringIO()
     hits.clear()
     spent.clear()
     with contextlib.redirect_stdout(note):
-        got = J.run(video, "v_1", None, first=first.append, log=lambda *row: spent.append(row))
+        got = J.run(video, "v_1", None, first=first.append, better=better.append, log=lambda *row: spent.append(row))
     claude = [(model, usage["total_tokens"], ok) for model, usage, ok in spent if model == A.MODEL]  # 다듬기는 다른 프로세스에서 묻지만 비용은 빠짐없이 적는다
     assert claude == [(A.MODEL, 110, True)] * sum("invoke" in h for h, _ in hits) and claude and spent[0][0] == "amazon-transcribe", (spent, hits)
     ran = re.findall(r"^(\w+\.py)", note.getvalue(), re.M)
     assert ran == ["sure_sfx.py", "music_bars.py", "boil_sfx.py", "clap_beats.py", "word_motion.py", "dialogue.py", "speaker_spot.py"] and "Traceback" not in note.getvalue(), note.getvalue()
     said = [c["text"] for c in got["track"]["cues"] if c["cueType"] == "dialogue"]
+    plain = lambda track: [{k: v for k, v in c.items() if k != "near"} for c in track["cues"]]  # noqa: E731
+    assert len(better) == 1 and plain(better[0]) == plain(got["track"]) != plain(first[0])  # 얼굴 자리 말고는 먼저 보여 준 다듬은 자막과 같다
     assert len(first) == 1 and any("안녕하세요" in t for t in said) and any("날씨가" in t for t in said) and not any("weather" in t for t in said), (got, first)
     assert not files
 server.shutdown()

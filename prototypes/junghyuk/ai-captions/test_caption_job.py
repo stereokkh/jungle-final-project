@@ -65,6 +65,11 @@ with tempfile.TemporaryDirectory() as folder:
     J.polish = lambda video, out, category: (order.append("다듬기"), out.write_text(json.dumps({"videoId": "v_1", "cues": [], "polished": True}), encoding="utf-8"))
     got = go(quiet, first=lambda t: order.append(t["videoId"]))
     assert order == ["v_1", "다듬기"] and got["track"]["polished"], (order, got)
+    faces, J.steps = J.steps, lambda video, out, todo: order.append(todo[0][0])  # better를 주면 얼굴 자리를 찾기 전에 다듬은 자막을 먼저 넘긴다
+    order.clear()
+    got = go(quiet, first=lambda t: order.append("처음"), better=lambda t: order.append(t["polished"]))
+    assert order == ["처음", "다듬기", True, "speaker_spot.py"] and got["track"]["polished"], (order, got)
+    J.steps = faces
     kinds, plain = [], J.V.swift  # 먹방으로 보이면 다듬기에도 효과음을 내지 않는 규칙을 넘긴다
     J.polish = lambda video, out, category: kinds.append(category)
     for eats in (True, False):
