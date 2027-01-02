@@ -103,6 +103,8 @@ function spent(server) {
 const MAIN = {
   running: '🟢 메인 서버 켜짐', pending: '🟠 메인 서버 켜지는 중', stopping: '🟠 메인 서버 꺼지는 중', stopped: '🔴 메인 서버 꺼짐 (홈페이지 멈춤)',
 }
+// 서울의 t4g.medium $0.0416 + 디스크(50GB) $0.0062 + IP 주소 $0.005 (2026년 12월). DB 요금은 따로예요
+const MAIN_PRICE = '$0.05'
 const MAIN_OFF = '⚫ 메인 서버 (꺼짐)'
 const isDown = (main) => ['stopping', 'stopped'].includes(main.state)
 
@@ -119,9 +121,9 @@ export function panel(servers, main, signal) {
     gpuState = `${now} (켠 사람: ${gpu.tags.StartedName || '명령으로 켬'})`
   }
   return {
-    content: `${mainState}\n${gpuState}${isOn(gpu) ? ` · ${spent(gpu)}` : ''}`,
+    content: `${mainState}${main.state === 'running' ? ` · 1시간에 약 ${MAIN_PRICE}` : ''}\n${gpuState}${isOn(gpu) ? ` · ${spent(gpu)}` : ''}`,
     components: [
-      ...row(button('state:main', mainState, 2, true), button('on:main', '메인 서버 켜기', 2),
+      ...row(button('state:main', mainState, 2, true), button('on:main', `메인 서버 켜기 (${MAIN_PRICE}/시간)`, 2),
         button('off:main', '끄기', 4, main.state !== 'running')),
       ...row(button('state:gpu', gpuState, 2, true), button('on:gpu', `라이브 서버 켜기 (${PRICE}/시간)`, 2),
         button('off:gpu', '끄기', 4, !isOn(gpu))),
