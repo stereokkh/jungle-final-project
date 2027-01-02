@@ -9,6 +9,18 @@ cat >$DIR/Caddyfile <<EOF
 {
 	auto_https off
 	admin 127.0.0.1:2019
+	# 오류 기록에 접속한 사람의 주소와 요청 머리글을 남기지 않아요.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+			}
+		}
+	}
 }
 https://$NAME {
 	tls /etc/letsencrypt/live/$NAME/fullchain.pem /etc/letsencrypt/live/$NAME/privkey.pem

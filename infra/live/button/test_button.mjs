@@ -96,7 +96,7 @@ test('채널에는 켠 사람만 보이고, 자세한 내용은 켠 사람의 DM
   assert.equal(runs[0].LaunchTemplate.LaunchTemplateName, 'audivia-live-gpu')
   assert.equal(label(GPU), '🟢 라이브 서버 켜짐 (켠 사람: 혜성7)')
   assert.equal(noOff(), false)
-  assert.equal(message.content, `🟢 메인 서버 켜짐\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
+  assert.equal(message.content, `🟢 메인 서버 켜짐 · 1시간에 약 $0.05\n${label(GPU)} · 켠 지 0분, 총 $0.01 미만`)
   assert.equal(dms[0].to, '7')
   assert.match(dms[0].content, /^<@7> .*실행했습니다/)
   assert.match(dms[0].embeds[0].title, /라이브 서버를 실행했습니다/)

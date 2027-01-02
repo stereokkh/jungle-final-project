@@ -55,3 +55,5 @@ ALTER TABLE channels ADD COLUMN IF NOT EXISTS picture_url text;
 ALTER TABLE channels ADD COLUMN IF NOT EXISTS about text;
 -- 유튜브의 구독자 수예요. 우리 서비스의 구독자는 subscriptions 표에서 세요.
 ALTER TABLE channels ADD COLUMN IF NOT EXISTS youtube_subscribers bigint CHECK (youtube_subscribers >= 0);
+-- 위 세 칸을 유튜브에서 받은 날. 약관에 따라 30일 안에 새로 받아요.
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS youtube_fetched_on date;
