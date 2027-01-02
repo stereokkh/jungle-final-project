@@ -249,6 +249,7 @@ function Watch({ video: found, autoplay }: { video: Video; autoplay: boolean }) 
       cues={captions.cues}
       hasCues={hasCues}
       noCaptions={captions.status === 'empty' || captions.status === 'missing'}
+      polishing={captions.polishing === true}
       captionsOn={captionsOn}
       onToggleCaptions={toggleCaptions}
       descriptionOn={descriptionOn}

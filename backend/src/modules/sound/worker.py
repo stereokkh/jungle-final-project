@@ -95,18 +95,22 @@ def beat(job_key: str, worker_id: str) -> None:
         queue.heartbeat(conn, job_key, worker_id)
 
 
-def show_first(video_id: str, job_key: str, worker_id: str, track: dict) -> None:
-    """다듬기 전의 자막을 먼저 저장해요. 다듬는 데 몇 분이 걸려도 바로 볼 수 있어요.
+def show(
+    name: str, replace: bool, video_id: str, job_key: str, worker_id: str, track: dict
+) -> None:
+    """작업이 끝나기 전에 지금까지 만든 자막을 저장해요. 오래 걸려도 바로 볼 수 있어요.
 
-    이미 자막이 있으면 바꾸지 않아요. 여기서 실패해도 다듬기는 이어서 해요."""
+    처음 자막(replace=False)은 이미 있는 자막을 바꾸지 않아요. 다시 하는 작업이 전에
+    다듬어 둔 자막을 되돌리면 안 돼요. 여기서 실패해도 다음 단계는 이어서 해요."""
     if not track["cues"]:  # 다듬으면서 소리가 더해질 수 있어요
         return
     try:
         with connect() as conn:
             if queue.heartbeat(conn, job_key, worker_id):  # 아직 내가 맡은 작업일 때만
-                print(job_key, "처음 자막:", load(conn, video_id, track), flush=True)
+                said = load(conn, video_id, track, replace=replace)
+                print(job_key, f"{name}:", said, flush=True)
     except (Exception, SystemExit) as error:
-        print(job_key, "처음 자막을 저장하지 못함:", type(error).__name__, flush=True)
+        print(job_key, f"{name} 저장 못 함:", type(error).__name__, flush=True)
 
 
 def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
@@ -120,6 +124,7 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
             alive = partial(beat, job_key, worker_id)
             replay_file.join(video["playback_url"], path, alive)
         beat(job_key, worker_id)
+        mine = (video["video_id"], job_key, worker_id)
         return run(
             path,
             video["video_id"],
@@ -127,7 +132,9 @@ def make(run: Callable, video: dict, job_key: str, worker_id: str) -> dict:
             beat=partial(beat, job_key, worker_id),
             log=partial(spent, video["video_id"], job_key),
             # 넘겨야 이름표와 번역까지 만들어요.
-            first=partial(show_first, video["video_id"], job_key, worker_id),
+            first=partial(show, "처음 자막", False, *mine),
+            # 얼굴 자리만 빼고 다 됐을 때예요. 그 자리는 1~2분 더 걸려서 나중에 붙여요.
+            better=partial(show, "다듬은 자막", True, *mine),
         )
 
 

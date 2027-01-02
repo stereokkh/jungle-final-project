@@ -52,6 +52,7 @@ type Props = {
   cues: Cue[]
   hasCues: boolean // 받아 온 자막이 있는지
   noCaptions: boolean // 아직 없거나, 만들어도 낼 것이 없는 영상인지
+  polishing: boolean // 먼저 나온 자막이라 서버가 아직 다듬는 중인지. 말하는 사람의 자리는 맨 나중에 온다
   captionsOn: boolean
   onToggleCaptions: () => void
   descriptionOn: boolean
@@ -76,6 +77,7 @@ export default function WatchPlayer(props: Props) {
   const sounds = withSounds ? cues.filter((cue) => isSound(cue) && !(element && inBars(cue, shown))) : [] // 음악은 구석의 막대로 보여 준다
   // 말하는 사람 옆을 골랐으면 그 사람이 보이는 대사는 그 옆에, 누군지 모르는 대사는 빈 가운데에, 나머지는 늘 있던 자리에 둔다. 자막을 직접 옮겼으면 옮긴 자리가 먼저다
   const [spot, setSpot] = useState<Spot | null>(null) // 옮긴 자막의 자리
+  useEffect(() => { if (support.captionPlace === 'speaker') setSpot(null) }, [support.captionPlace]) // 옮겨 둔 채로 켜면 아무 일도 안 일어난 것처럼 보인다
   const [low, setLow] = useState<Cue[]>([]) // 옆에도 가운데에도 놓을 자리가 없어 아래로 보낸 줄
   const beside = support.captionPlace === 'speaker' && !spot && element ? speech.filter((cue) => cue.near && !low.includes(cue)) : []
   const scenes = useCues(player, SCENES)
@@ -198,6 +200,7 @@ export default function WatchPlayer(props: Props) {
       descriptionOn={descriptionOn}
       onToggleDescription={props.onToggleDescription}
       hasCaptions={props.hasCues}
+      places={props.cues.some((cue) => cue.near) ? 'found' : props.polishing ? 'finding' : 'none'}
       hasDescription={hasDescription(video)}
       tracks={video.tracks}
       theater={props.theater}
