@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { progressOf, type TrackName } from '../../data/making'
 import type { Video } from '../../data/types'
-import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind } from '../../a11y/support'
+import { useSupport, type CaptionColor, type CaptionFont, type CaptionKind, type CaptionPlace } from '../../a11y/support'
 import Icon, { type IconName } from '../../shared/Icon'
 import { leaveBehind, quiet, still } from '../../shared/motion'
 import CaptionSize from './CaptionSize'
@@ -30,6 +30,7 @@ export const CAPTION_FONT_CHOICES: Choice<CaptionFont>[] = [
 export const CAPTION_BACK_CHOICES: Choice<number>[] = [
   { value: 0, label: '없음' }, { value: 50, label: '연하게' }, { value: 75, label: '보통' }, { value: 100, label: '진하게' },
 ]
+export const CAPTION_PLACE_CHOICES: Choice<CaptionPlace>[] = [{ value: 'bottom', label: '아래' }, { value: 'speaker', label: '말하는 사람 옆' }]
 const labelOf = <T,>(choices: Choice<T>[], value: T) => choices.find((choice) => choice.value === value)?.label ?? ''
 
 // 하나만 고르는 목록. 화살표 키로 옮기는 것은 라디오 버튼이 맡는다.
@@ -190,6 +191,7 @@ export default function PlayerSettings({ player, live, captionsOn, hasCaptions, 
             {onLook && <button type="button" className="settings-row" onClick={onLook}><span>자막 옵션</span><small>{styleNameOf(support.captionLook)}</small><Icon name="right" /></button>}
             <p className="settings-label" aria-hidden="true">글자 크기</p>
             <CaptionSize />
+            {!live && <Choices name="player-place" legend="대사 자리" choices={CAPTION_PLACE_CHOICES} value={support.captionPlace} onChange={(captionPlace) => change({ captionPlace })} />}
             <Choices name="player-font" legend="글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} />
             <Choices name="player-color" legend="글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} />
             <Choices name="player-back" legend="배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} />

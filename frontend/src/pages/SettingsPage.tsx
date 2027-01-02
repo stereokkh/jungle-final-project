@@ -12,7 +12,7 @@ import { useViewer } from '../data/ViewerProvider'
 import HiddenList from '../features/library/HiddenList'
 import { CAPTION_COLORS, captionFontOf } from '../features/player/captionStyle'
 import CaptionSize from '../features/player/CaptionSize'
-import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_FONT_CHOICES } from '../features/player/PlayerSettings'
+import { CAPTION_BACK_CHOICES, CAPTION_CHOICES, CAPTION_COLOR_CHOICES, CAPTION_FONT_CHOICES, CAPTION_PLACE_CHOICES } from '../features/player/PlayerSettings'
 import type { Clock } from '../features/player/followPlayer'
 import CaptionLine from '../features/sound/CaptionLine'
 import { styleNameOf } from '../features/sound/look'
@@ -120,6 +120,7 @@ function useSections() {
       <Row label="글꼴"><Segments label="자막 글꼴" choices={CAPTION_FONT_CHOICES} value={support.captionFont} onChange={(captionFont) => change({ captionFont })} /></Row>
       <Row label="글자색"><Segments label="자막 글자색" choices={CAPTION_COLOR_CHOICES} value={support.captionColor} onChange={(captionColor) => change({ captionColor })} /></Row>
       <Row label="배경 진하기"><Segments label="자막 배경 진하기" choices={CAPTION_BACK_CHOICES} value={support.captionBack} onChange={(captionBack) => change({ captionBack })} /></Row>
+      <Row label="대사 자리" hint="말하는 사람 옆을 고르면 대사가 얼굴을 피해 그 사람 가까이에 뜹니다. 누가 말하는지 모르면 가운데나 아래에 나옵니다."><Segments label="대사 자리" choices={CAPTION_PLACE_CHOICES} value={support.captionPlace} onChange={(captionPlace) => change({ captionPlace })} /></Row>
       <Row label="자막 옵션" hint={`프리셋을 고르고, 소리마다 움직임과 색을 바꾸거나 숨깁니다. 지금은 ${styleNameOf(support.captionLook)}입니다.`}>{openButton('자막 옵션', () => openDialog('look'))}</Row>
       <Row label="한 글자씩 보기" hint="대사가 말에 맞춰 한 글자씩 나옵니다.">{option('letterByLetter', '한 글자씩 보기')}</Row>
       <Row label="화면을 떠나면 멈추기" hint="다른 탭이나 창으로 가서 영상이 보이지 않으면 멈춥니다. 옆 모니터에 보이면 멈추지 않습니다. 라이브와 작은 창(PIP)은 그대로 재생합니다.">{option('pauseAway', '화면을 떠나면 멈추기')}</Row>

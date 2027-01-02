@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from sound import SR, save_sound
 
-URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+URL = "https://google.invalid" if os.environ.get("CAPTION_AI") == "bedrock" else "https://generativelanguage.googleapis.com/v1beta/interactions"  # AWS를 켜면 연결될 수 없는 주소라 구글로 아무것도 가지 않는다
 DATA = Path(os.environ.get("CAPTION_DATA") or Path(__file__).parent / ".cache")  # 서버에서는 환경 변수로 정한다
 KEY_FILE = DATA / "gemini.env"  # 바탕화면은 OneDrive에 올라가서 그 밖에 둔다
 CACHE = DATA / "gemini"
@@ -63,8 +63,13 @@ log: Callable | None = None  # 구글에 보낼 때마다 부른다: log(모델,
 
 
 def spent(model: str, reply: dict | None) -> None:
+    """AI를 부른 것 하나를 적는다. 다듬기는 다른 프로세스라 log가 없다. 그래서 CAPTION_SPENT 파일에 적어 두면 caption_job.py가 읽어 log로 넘긴다"""
+    row = model, (reply or {}).get("usage"), reply is not None
     if log:
-        log(model, (reply or {}).get("usage"), reply is not None)
+        log(*row)
+    elif os.environ.get("CAPTION_SPENT"):
+        with open(os.environ["CAPTION_SPENT"], "a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
 
 
 def stop_for(text: str, errors: list[str]) -> Stop:
@@ -84,6 +89,8 @@ class Clip:  # dataclass는 부르는 데만 1.6MB를 써서 직접 적었다
 
 
 def read_key() -> str:
+    if os.environ.get("CAPTION_AI") == "bedrock":  # 키 대신 서버의 AWS 권한을 쓴다
+        return ""
     text = KEY_FILE.read_text(encoding="utf-8-sig") if KEY_FILE.exists() else ""
     found = re.search(r"^\s*GEMINI_API_KEY\s*=[ \t]*(.*)$", text, re.M)
     key = os.environ.get("GEMINI_API_KEY", "").strip() or (found.group(1).strip().strip("\"'") if found else "")  # 서버는 환경 변수로 준다
@@ -96,7 +103,11 @@ def read_key() -> str:
 
 @contextmanager
 def sound_file(source: Path):
-    """보낼 소리 파일. .pcm이면 그대로 쓴다. 영상이면 꺼내서 쓰고 지운다. 이때는 꺼내는 도구가 램에 남아 15MB를 더 쓴다."""
+    """보낼 소리 파일. .pcm이면 그대로 쓴다. 영상이면 꺼내서 쓰고 지운다. 이때는 꺼내는 도구가 램에 남아 15MB를 더 쓴다.
+
+    환경 변수 CAPTION_SOUND가 있으면 영상에서 꺼내지 않고 그 파일을 쓴다. caption_job.py가 이미 꺼낸 소리를 다듬는 단계들에 이렇게 넘긴다.
+    """
+    source = Path(os.environ.get("CAPTION_SOUND") or source)
     if source.suffix == ".pcm":
         if source.stat().st_size < 2:
             raise ValueError("소리 파일이 비어 있습니다.")
@@ -218,6 +229,10 @@ def ask(body: dict, key: str, read, got: Callable[[str], None] | None = None, li
     limit초 동안 아무것도 오지 않거나 연결이 끊기면 again번까지 다시 보낸다. 하루 횟수가 적은 모델은 again을 0으로 둔다.
     body에 stream이 있으면 답을 조금씩 받으며 got을 부른다(_live). 답이 오기 시작한 뒤에는 끊겨도 다시 보내지 않는다.
     """
+    import bedrock  # 서로 부르므로 여기서 연다
+
+    if bedrock.ON:
+        return bedrock.write(body, read)
     size, send = pieces(body)
     mark = hashlib.sha256()
     for piece in send():

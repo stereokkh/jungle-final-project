@@ -30,7 +30,7 @@ const SINCE = [{ value: 0, label: '전체' }, { value: 1, label: '오늘' }, { v
 const AIDS = [{ value: 'all', label: '전체' }, { value: 'description', label: '해설 완성' }, { value: 'captions', label: '자막 완성' }]
 const LENGTHS = [{ value: 'all', label: '전체' }, { value: 'short', label: '3분 미만' }, { value: 'middle', label: '3~20분' }, { value: 'long', label: '20분 초과' }]
 // 영상 정보(I1)의 분류 가운데 실제로 쓰는 것
-const TOPICS = ['전체', '요리', '여행', '음악', '교육', '다큐', '드라마', '연예·일상', '게임', '스포츠', '뉴스', '기타'].map((name) => ({ value: name, label: name }))
+const TOPICS = ['전체', '요리', '여행', '음악', '교육', '다큐', '드라마', '연예·일상', '게임', '버튜버', '스포츠', '뉴스', '기타'].map((name) => ({ value: name, label: name }))
 
 type Filters = { kind: string; aid: string; length: string; since: number; topic: string; sort: string }
 const NO_FILTERS: Filters = { kind: 'all', aid: 'all', length: 'all', since: 0, topic: '전체', sort: 'match' }

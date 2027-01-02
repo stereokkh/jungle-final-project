@@ -29,7 +29,7 @@ MINE = f"{ALL_VIDEOS} WHERE c.user_id = %(user_id)s"
 # I1의 분류. PostgreSQL은 글자 속의 \0을 받지 않아요.
 Category = Literal[
     "드라마", "다큐", "뉴스", "교육", "예능", "스포츠", "연예", "기타",
-    "요리", "게임", "음악", "여행", "연예·일상", "나레이션",
+    "요리", "게임", "음악", "여행", "연예·일상", "나레이션", "버튜버",
 ]  # fmt: skip
 Title = Annotated[
     str,

@@ -3,8 +3,14 @@
 python test_word_motion.py
 """
 
+import contextlib
 import copy
+import io
+import json
 import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import word_motion as M  # noqa: E402
@@ -117,6 +123,14 @@ import numpy as np  # noqa: E402
 one, two = (np.zeros((18, 32), "int16") for _ in range(2))
 one[:, 8:24], two[:, 8:24] = np.arange(16) * 4 + 40, np.arange(16)[::-1] * 4 + 40
 assert M.changed(one, two) and not M.changed(one, one + 3) and M.changed(one, one * 3)
+# 물소리는 장면마다 다른 글자가 나온다. 모르겠다고 하거나 확률이 낮으면 글자 없이 자막만 움직이고, 비는 묻지 않는다
+for text, word, odds, out in (("물소리", "쪼르륵", 0.9, "쪼르륵"), ("물소리", "보글보글", 0.7, "보글보글"), ("물소리", "보글보글", 0.5, None), ("물소리", "none", 0.9, None), ("빗소리", "쏴아", 0.9, None)):
+    sent, base = [], fake({})
+    ask = lambda bodies, word=word, odds=odds, sent=sent, base=base: [sent.append(b) or {"word": {"probabilities": {k: odds if k == word else 0.0 for k in M.WET}}} if b["questions"].get("word", {}).get("criteria") == M.WET else base([b])[0] for b in bodies]  # noqa: E731
+    k = {"cues": [cue(1, 1000, 4000, text)]}
+    M.add_motion(k, ask, lambda ms: b"png")
+    w = k["cues"][0]["words"][0]
+    assert w["effect"] == "flow" and w.get("fly", {}).get("text") == out and len(sent) == (text == "물소리"), (text, word, odds, w)
 # 우는 소리와 비명은 말과 절반 넘게 겹치면 튀어나오지 않는다. 웃음은 말과 겹쳐도 된다
 for text, end, out in (("흐느끼는 소리", 3000, False), ("흐느끼는 소리", 2000, True), ("비명", 3000, False), ("웃음소리", 3000, True)):
     k = {"cues": [cue(1, 1000, 4000, text), cue(2, 1000, end, "말", "dialogue")]}
@@ -129,6 +143,29 @@ assert "effect" not in M.dress(row | {"text": "발소리"})["words"][0]
 got = []
 M.add_motion({"cues": [cue(1, 1000, 4000, "웃음소리")]}, lambda b: got.extend(b) or [None] * len(b), lambda ms: b"png", None, lambda ms: {"type": "audio", "at": ms})
 assert [b["input"][-1]["type"] for b in got] == ["audio", "image"] * 3 and got[0]["input"][-1]["at"] == 1000 and "input" in got[0] and len(M.spot("웃음소리", b"png")["input"]) == 2
+
+# AWS를 쓸 때는 화면마다 한 번만 묻는다. Claude는 소리를 듣지 못해서, 소리를 함께 주면 같은 그림을 두 번 보내고 돈도 두 번 낸다
+quiet = {"rest": lambda: 0, "_clip": lambda *_: {"type": "audio"}}
+video = {"frame": lambda _, ms: str(ms).encode(), "calm_ms": lambda *_: 9999, "bottom": lambda *_: 1.0, "sender": lambda key, got: lambda bodies: sent.extend(bodies) or fake({})(bodies)}
+files = {"sound_file": lambda _: contextlib.nullcontext(), "loudness": lambda _: [], "read_key": lambda: ""}
+with tempfile.TemporaryDirectory() as folder, patch.multiple(M, **video), patch.multiple(M.Q, **quiet), patch.multiple(M.Q.G, **files):
+    for on, times in ((True, 1), (False, 2)):
+        sent, path = [], Path(folder, "cues.json")
+        path.write_text(json.dumps({"cues": [cue(1, 1000, 4000, "문이 쾅 하는 소리"), cue(2, 6000, 9000, "전화 소리")]}), encoding="utf-8")
+        with patch.object(M.Q.A, "ON", on), patch.object(sys, "argv", ["", "film.mp4", str(path)]), contextlib.redirect_stdout(io.StringIO()):
+            M.main()
+        looks = [b["input"][1]["data"] for b in sent if "see" in b["questions"]]
+        assert len(set(looks)) == 5 and all(looks.count(x) == times for x in looks), (on, looks)  # 문은 두 장, 전화는 석 장
+        assert any(p["type"] == "audio" for b in sent for p in b["input"]) != on, on
+        assert [w["fly"]["text"] for c in json.loads(path.read_text(encoding="utf-8"))["cues"] for w in c["words"] if "fly" in w] == ["쾅!", "따르릉"], on
+
+# 웃는 얼굴을 이 컴퓨터에서 찾으면(laugh) 웃음소리는 묻지 않는다. 못 찾으면 줄만 움직인다. 다른 소리는 그대로 묻는다
+got, asked = [], []
+for out in (flies("하하", 0.3, 0.4, 1000, lastMs=2100), None):
+    k = {"cues": [cue(1, 1000, 4000, "웃음소리"), cue(2, 6000, 8000, "전화 소리")]}
+    M.add_motion(k, lambda b: asked.extend(b) or [None] * len(b), lambda ms: b"png", lambda ms: 1100, laugh=lambda *when, out=out: got.append(when) or out)
+    assert k["cues"][0]["words"][0].get("fly") == out and k["cues"][0]["words"][0]["effect"] == "laugh" and "fly" not in k["cues"][1]["words"][0], k
+assert got == [(1000, 1100, 4000)] * 2 and all("웃음소리" not in b["input"][0]["text"] for b in asked) and asked, got
 
 # 붙인 단어는 줄 안에 있고, 글을 이으면 줄의 글과 같다 (I3)
 for c in t["cues"][1:]:

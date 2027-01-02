@@ -7,7 +7,7 @@ python music_bars.py <영상> <자막.json> [분류]
 bars는 간격마다 숫자 BARS개다. 낮은 소리부터 높은 소리까지의 세기를 0~9로 적었다. 꾸밈이 아니라 그때의 실제 소리다.
 corner는 rb, lb, rt, lt(오른쪽·왼쪽, 아래·위) 가운데 하나다. 영상에 박힌 글자를 가리지 않게 네 구석 중 가장 빈 곳을 고른다.
 라이브는 끝을 미리 알 수 없어 live_sfx.py가 Live로 0.5초마다 막대를 이어 보내고, 음악이 멎으면 지운다.
-sure_sfx.py가 남긴 음악 점수가 있으면 음악 줄을 그것으로 새로 만든다. 얌넷은 말에 덮인 음악을 거의 못 듣는다(말보다 12dB 작은 음악에서 14%, 이 점수는 79%).
+sure_sfx.py가 남긴 음악 점수가 있으면 음악 줄을 그것으로 새로 만든다. 얌넷은 말에 덮인 음악을 거의 못 듣는다(말보다 12dB 작은 음악에서 14%, 이 점수는 79%, STILL을 둔 뒤로는 99%).
 영상 중간의 음악도 넣는다. "음악" 글자는 시작할 때 5초만 나오고, 그 뒤로는 화면이 막대만 움직인다. 사용자가 정함 (2026-12-29)
 묻지 않고 이 PC에서만 셈한다. 음악 자막이 없으면 아무것도 하지 않는다.
 """
@@ -47,19 +47,25 @@ def until(music: list, start: int, end: int) -> int:
 
 CELL = 40  # sure_sfx.py가 남긴 점수 한 칸의 길이(ms)
 HEARD, MEAN, HOLE, SHORT = 0.3, 3000, 4000, 4000  # 앞뒤 3초 평균이 0.3 이상이면 음악이다. 4초까지 끊긴 것은 잇고, 4초보다 짧은 것은 버린다. 재기 전에 정한 값이고, 음악 종류가 다른 영상으로 확인했다 (2026-12-29, 결과.md)
+STILL = 0.15  # 시작한 음악은 평균이 이보다 낮아질 때까지 이어진 것으로 본다. 말에 덮인 잔잔한 음악은 0.15~0.35를 오르내려, 시작과 끝을 같은 값으로 재면 흐르는 도중에 막대가 꺼졌다. 말만 있을 때는 0.01쯤이다
+# 진짜 음악을 진짜 말보다 12, 18데시벨 작게 깔고 쟀다 (2027-01-02). 값을 고른 7곡: 77% → 98%, 처음 듣는 10곡: 42% → 70%(3곡은 아직 절반도 못 잡는다). 음악이 아닌 소리 73분에서 헛 막대는 42초 → 84초로 늘었고, 거의 물방울과 세탁기다
 
 
-def tunes(score: list[float]) -> list[tuple[int, int]]:
-    """0.04초마다의 음악 점수 → 음악이 흐르는 동안들(ms). 예: 10~30초가 0.8이고 20~22초만 0.1이면 → [(10000, 30000)]"""
+def tunes(score: list[float], known: list[tuple[int, int]] = ()) -> list[tuple[int, int]]:
+    """0.04초마다의 음악 점수 → 음악이 흐르는 동안들(ms). 예: 10~30초가 0.8이고 20~22초만 0.1이면 → [(10000, 30000)]
+
+    HEARD를 한 번은 넘어야 음악이고, 그 앞뒤로 STILL 이상인 동안을 모두 잇는다. known은 이미 음악이라고 한 동안들(ms)이다. 라이브에서 크게 들린 처음이 지나가 버린 뒤에도 이어지게 한다."""
     import numpy as np
 
     n, p = MEAN // CELL, np.asarray(score, float)
     if not len(p):
         return []
     even = np.convolve(np.pad(p, (n // 2, n - 1 - n // 2), mode="edge"), np.ones(n) / n, "valid")
-    on, out = np.flatnonzero(even >= HEARD), []
+    on, out = np.flatnonzero(even >= STILL), []
     for r in np.split(on, np.flatnonzero(np.diff(on) > HOLE // CELL) + 1) if len(on) else []:
-        real = r[0] + np.flatnonzero(p[r[0] : r[-1] + 1] >= HEARD)  # 평균은 앞뒤로 번지므로 점수가 정말 넘은 칸에서 시작하고 끝낸다
+        if even[r].max() < HEARD and not any(a < (r[-1] + 1) * CELL and r[0] * CELL < b for a, b in known):
+            continue
+        real = r[0] + np.flatnonzero(p[r[0] : r[-1] + 1] >= STILL)  # 평균은 앞뒤로 번지므로 점수가 정말 넘은 칸에서 시작하고 끝낸다
         if len(real) and (real[-1] - real[0] + 1) * CELL >= SHORT:
             out.append((int(real[0]) * CELL, int(real[-1] + 1) * CELL))
     return out

@@ -1,13 +1,13 @@
 #!/bin/bash
 # 메인 서버(ARM)에서 자막 만들기를 임시로 켜고 꺼요. AWS CloudShell(서울)에서 저장소를 받은 뒤 실행해요.
 #   bash infra/captions/captions.sh allow        처음 한 번: 서버가 수집한 영상의 원본을 읽을 수 있게 해요
-#   bash infra/captions/captions.sh key          처음 한 번: 구글 키를 넣어요. 화면에 보이지 않아요
-#   bash infra/captions/captions.sh on           깃허브에 올린 지금 커밋으로 만들어서 켜요
+#   bash infra/captions/captions.sh allow-bedrock  처음 한 번: 구글 대신 AWS의 AI를 쓸 수 있게 해요. 쓴 만큼 돈이 들어요
+#   bash infra/captions/captions.sh on           AWS의 AI로 켜요. 구글은 쓰지 않아요. 권한이 없으면 돌던 것을 그대로 두고 멈춰요
 #   bash infra/captions/captions.sh add 영상id    그 영상의 자막을 만들게 해요. 수집한 영상만 돼요
 #   bash infra/captions/captions.sh status       램, CPU, 최근 기록을 봐요
 #   bash infra/captions/captions.sh off          끄고 이미지까지 지워요. 만든 자막은 DB에 남아요
 #   bash infra/captions/captions.sh live         on 다음에: 방송의 소리 자막을 켜요. 방송 받기(infra/live)가 있어야 해요
-#   bash infra/captions/captions.sh live talk    live와 같고 대사도 만들어요. 방송 소리가 구글로 가니 팀이 정한 뒤에만 켜요
+#   bash infra/captions/captions.sh live talk    live와 같고 대사도 만들어요. 방송 소리가 AWS로 가고 돈이 드니 팀이 정한 뒤에만 켜요(allow-bedrock 먼저)
 #   bash infra/captions/captions.sh live-off     방송의 소리 자막을 꺼요. off보다 먼저 해요
 # 먼저 DB에 자막 표가 있어야 해요(infra/connect-db.sh).
 set -euo pipefail
@@ -34,23 +34,26 @@ allow)
 {\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/raw/youtube/*\"}]}"
   echo "수집한 영상을 읽을 수 있어요."
   ;;
-key)
-  read -rsp "결제를 연결하지 않은 구글 키를 붙여 넣고 Enter: " KEY && echo
-  [[ $KEY =~ ^[A-Za-z0-9._-]{20,}$ ]] || { echo "구글 키 모양이 아니에요."; exit 1; }
-  aws ssm put-parameter --name /audivia/gemini-key --type SecureString --overwrite --value "$KEY" >/dev/null
-  echo "넣었어요."
+allow-bedrock)
+  BUCKET=$(aws ssm get-parameter --name /audivia/media-bucket --query Parameter.Value --output text)
+  aws iam put-role-policy --role-name audivia-server --policy-name captions-bedrock --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
+{\"Effect\":\"Allow\",\"Action\":[\"transcribe:StartTranscriptionJob\",\"transcribe:GetTranscriptionJob\",\"transcribe:DeleteTranscriptionJob\",\"transcribe:StartStreamTranscriptionWebSocket\"],\"Resource\":\"*\"},
+{\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\",\"s3:DeleteObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/captions-tmp/*\"},
+{\"Effect\":\"Allow\",\"Action\":\"bedrock:InvokeModel\",\"Resource\":[\"arn:aws:bedrock:*:*:inference-profile/global.anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5\",\"arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5\"]}]}"
+  echo "AWS의 AI를 쓸 수 있어요."
   ;;
 on)
   SHA=$(git rev-parse HEAD)
   # API와 CPU, 램을 나눠 쓰니 한도를 둬요. 넘으면 자막만 멈추고 API는 그대로예요.
+  # --cpu-shares: CPU가 모자랄 때의 순서예요. 적지 않은 API와 방송 받기가 1024라 가장 먼저 쓰고, 라이브 자막(256), 이 자막(64) 차례예요. CPU가 남으면 한도까지 다 써요.
   on_server "SHA=$SHA"'
 D=$(mktemp -d); trap "rm -rf $D" EXIT
 curl -fsSL "https://github.com/stereokkh/jungle-final-project/archive/$SHA.tar.gz" | tar xz -C "$D" --strip-components=1
 docker build -q -t "audivia-captions:$SHA" -f "$D/infra/captions/Dockerfile" "$D" >/dev/null
 secret() { aws ssm get-parameter --region ap-northeast-2 --name "/audivia/$1" --with-decryption --query Parameter.Value --output text; }
-export DATABASE_URL GEMINI_API_KEY MEDIA_BUCKET
-DATABASE_URL=$(secret database-url); GEMINI_API_KEY=$(secret gemini-key); MEDIA_BUCKET=$(secret media-bucket)
-LIMITS="--memory 900m --memory-swap 900m --cpus 1 -e DATABASE_URL -e GEMINI_API_KEY -e MEDIA_BUCKET"
+export DATABASE_URL MEDIA_BUCKET CAPTION_AI=bedrock
+DATABASE_URL=$(secret database-url); MEDIA_BUCKET=$(secret media-bucket)
+LIMITS="--memory 900m --memory-swap 900m --cpus 1 --cpu-shares 64 -e DATABASE_URL -e MEDIA_BUCKET -e CAPTION_AI"
 docker run --rm $LIMITS "audivia-captions:$SHA" python -m src.modules.sound.worker check
 docker rm -f captions >/dev/null 2>&1 || true
 docker run -d --name captions --restart unless-stopped $LIMITS --log-opt max-size=10m --log-opt max-file=3 "audivia-captions:$SHA" >/dev/null
@@ -61,15 +64,14 @@ add)
   on_server "docker exec captions python -m src.modules.sound.worker add $2"
   ;;
 live)
-  # on이 만든 이미지를 그대로 써요. talk을 붙이지 않으면 소리를 밖으로 보내지 않아 구글 키도 DB도 필요 없고, 읽고 쓰는 곳은 hls/live/뿐이에요(권한은 setup-live.sh가 줬어요).
+  # on이 만든 이미지를 그대로 써요. talk을 붙이지 않으면 소리를 밖으로 보내지 않아 DB가 필요 없고, 읽고 쓰는 곳은 hls/live/뿐이에요(권한은 setup-live.sh가 줬어요).
   # 라이브 자막 켜는 법: 소리만은 live, 대사까지는 live talk. 켜져 있으면 live-off를 먼저 해요. 아무것도 안 하면 꺼져 있어요.
   TALK=off; [ "${2:-}" != talk ] || TALK=on
   on_server "SHA=$(git rev-parse HEAD) LIVE_TALK=$TALK"'
 docker image inspect "audivia-captions:$SHA" >/dev/null 2>&1 || { echo "이 커밋의 이미지가 없어요. on을 먼저 해요."; exit 1; }
-export API=https://audivia.cloud/api/v1 MEDIA_BUCKET LIVE_TALK GEMINI_API_KEY=
-[ $LIVE_TALK = off ] || GEMINI_API_KEY=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/gemini-key --with-decryption --query Parameter.Value --output text)
+export API=https://audivia.cloud/api/v1 MEDIA_BUCKET LIVE_TALK CAPTION_AI=bedrock
 MEDIA_BUCKET=$(aws ssm get-parameter --region ap-northeast-2 --name /audivia/media-bucket --query Parameter.Value --output text)
-docker run -d --label audivia=captions-live --name captions-live --restart unless-stopped --memory 900m --memory-swap 900m --cpus 1 -e MEDIA_BUCKET -e API -e LIVE_TALK -e GEMINI_API_KEY --log-opt max-size=10m --log-opt max-file=3 "audivia-captions:$SHA" python -u /captions/live_ear.py >/dev/null
+docker run -d --label audivia=captions-live --name captions-live --restart unless-stopped --memory 900m --memory-swap 900m --cpus 1 --cpu-shares 256 -e MEDIA_BUCKET -e API -e LIVE_TALK -e CAPTION_AI --log-opt max-size=10m --log-opt max-file=3 "audivia-captions:$SHA" python -u /captions/live_ear.py >/dev/null
 sleep 8; docker ps --filter name=captions-live --format "{{.Names}} {{.Status}}"; docker logs --tail 3 captions-live 2>&1'
   ;;
 live-off) on_server 'docker stop captions-live >/dev/null; docker container prune -f --filter "label=audivia=captions-live" >/dev/null; echo 껐어요' ;;

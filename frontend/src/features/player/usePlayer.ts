@@ -20,7 +20,9 @@ export function createFor(video: Video, preview = false) {
   element.preload = 'none'
   if (video.thumbnail_url) element.poster = video.thumbnail_url
   keepOwnControls(element)
-  return { player: createPlayer(element, attachHls(element, video.playback_url, preview)), element }
+  const live = Boolean(video.live) && !preview
+  if (live) void import('hls.js').catch(() => {}) // 재생을 누른 뒤에 받기 시작하면 아이폰이 소리 나는 재생을 막을 수 있다
+  return { player: createPlayer(element, attachHls(element, video.playback_url, preview, live)), element }
 }
 
 // 브라우저 기본 컨트롤이 우리 컨트롤 위에 겹치지 않게 한다.
